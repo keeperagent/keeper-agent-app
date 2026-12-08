@@ -20,55 +20,6 @@ const SidebarWrapper = styled.div`
     text-decoration: none;
   }
 
-  .utils {
-    display: flex;
-    align-self: center;
-    margin-bottom: var(--margin-bottom);
-
-    .global-search {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-
-      .overlay {
-        position: absolute;
-        top: 0;
-        left: 0;
-        z-index: 1;
-        cursor: pointer;
-        width: 100%;
-        height: 100%;
-      }
-
-      &:hover {
-        .search-icon svg {
-          animation: shake 0.3s ease-in-out;
-        }
-      }
-    }
-
-    .search-icon {
-      background-color: ${({ theme }: { theme: ITheme }) =>
-        theme?.colorBgTransparent};
-      border-radius: 1rem;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
-
-      svg {
-        width: 2rem;
-        height: 1.8rem;
-        min-width: 2rem;
-        min-height: 1.8rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-      }
-    }
-  }
-
   .toggle {
     display: flex;
     justify-content: center;
@@ -177,6 +128,7 @@ const SidebarWrapper = styled.div`
   .menu {
     height: 100%;
     margin: 0;
+    margin-top: 1.2rem;
     overflow: visible;
     overflow-y: auto;
     padding: 0 1.7rem;

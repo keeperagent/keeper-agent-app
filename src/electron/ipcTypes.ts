@@ -642,11 +642,6 @@ export type IpcOpenExternalLinkPayload = {
   url: string;
 };
 
-// Search
-export type IpcGlobalSearchPayload = {
-  searchText: string;
-};
-
 // RelationshipGraph — only the wallets call takes a payload (encryptKey)
 export type IpcGetRelationshipGraphWalletsPayload = {
   encryptKey?: string;

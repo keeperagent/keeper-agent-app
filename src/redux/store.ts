@@ -32,7 +32,6 @@ import browserReducer from "./browser";
 import scheduleReducer from "./schedule";
 import jobReducer from "./job";
 import systemLogReducer from "./systemLog";
-import searchReducer from "./search";
 import agentReducer from "./agent";
 import mcpServerReducer from "./mcpServer";
 import agentSkillReducer from "./agentSkill";
@@ -49,7 +48,6 @@ const reducers = combineReducers({
   WalletGroup: walletGroupReducer,
   Wallet: walletReducer,
   ResourceGroup: resourceGroupReducer,
-  Search: searchReducer,
   Resource: resourceReducer,
   Profile: profileReducer,
   ProfileGroup: profileGroupReducer,

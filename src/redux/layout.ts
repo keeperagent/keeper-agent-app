@@ -17,7 +17,6 @@ interface ILayoutState {
   isReadHistoryInstruction: boolean;
   isReadScheduleInstruction: boolean;
   isShowBalance: boolean;
-  isModalGlobalSearchOpen: boolean;
   isModalAgentOpen: boolean;
 }
 
@@ -37,7 +36,6 @@ const initialState: ILayoutState = {
   isReadHistoryInstruction: false,
   isReadScheduleInstruction: false,
   isShowBalance: false,
-  isModalGlobalSearchOpen: false,
   isModalAgentOpen: false,
 };
 
@@ -132,12 +130,6 @@ export const layoutSlice = createSlice({
     ) => {
       state.isShowBalance = action?.payload;
     },
-    actSetModalGlobalSearchOpen: (
-      state: ILayoutState,
-      action: PayloadAction<boolean>
-    ) => {
-      state.isModalGlobalSearchOpen = action?.payload;
-    },
   },
 });
 
@@ -157,7 +149,6 @@ export const {
   actSetReadHistoryInstruction,
   actSetReadScheduleInstruction,
   actSetShowBalance,
-  actSetModalGlobalSearchOpen,
 } = layoutSlice.actions;
 export const layoutSelector = (state: RootState) => state.Layout;
 export default layoutSlice.reducer;

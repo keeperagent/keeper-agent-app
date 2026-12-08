@@ -129,6 +129,27 @@ export const Wrapper = styled.div`
     height: 60rem;
   }
 
+  .graph-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSecondary};
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 220ms ease,
+      visibility 220ms ease;
+    pointer-events: none;
+
+    &.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
   .zoom-controls {
     position: absolute;
     right: 1.2rem;

@@ -33,7 +33,6 @@ import { telegramBotService } from "./chatGateway/adapters/telegram";
 import { whatsappService } from "./chatGateway/adapters/whatsapp";
 import { scheduleManager } from "./schedule";
 import { agentJobScheduler } from "./service/agentJobScheduler";
-import { searchController } from "./controller/search";
 import { agentController } from "./controller/appAgent";
 import { mcpServerController } from "./controller/mcpServer";
 import { agentSkillController } from "./controller/agentSkill";
@@ -86,7 +85,6 @@ const runMainProcess = () => {
   runJobController();
   masterPasswordController();
   runEncryptKeyController();
-  searchController();
   agentController();
   mcpServerController();
   agentSkillController();

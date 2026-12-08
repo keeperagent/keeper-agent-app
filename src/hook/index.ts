@@ -177,7 +177,6 @@ export {
   useGetCacheEncryptKey,
   useSetCacheEncryptKey,
 } from "./encryptKeyCache";
-export { useGlobalSearch } from "./search";
 export {
   useCheckMasterPasswordExists,
   useSetupMasterPassword,
