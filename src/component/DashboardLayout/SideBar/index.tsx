@@ -14,35 +14,27 @@ import {
   PreferencesIcon,
   ClockIcon,
   LookupIcon,
-  SearchIcon,
   AgentIcon,
   DistributeIcon,
 } from "@/component/Icon";
 import { RootState } from "@/redux/store";
 import logoUrl from "@/asset/logo.ico";
-import { actSetModalGlobalSearchOpen, actSetSidebarOpen } from "@/redux/layout";
+import { actSetSidebarOpen } from "@/redux/layout";
 import { useTranslation } from "@/hook";
-import { SearchInput } from "@/component/Input";
 import { SidebarWrapper } from "./style";
 import MenuItem from "./MenuItem";
 
 interface IProps {
   isSidebarOpen: boolean;
-  actSetModalGlobalSearchOpen: (payload: boolean) => void;
   actSetSidebarOpen: (payload: boolean) => void;
 }
 
 interface SidebarContentProps {
   isSidebarOpen: boolean;
   translate: (key: string) => string;
-  onOpenGlobalSearch: () => void;
 }
 
-const SidebarContent = ({
-  isSidebarOpen,
-  translate,
-  onOpenGlobalSearch,
-}: SidebarContentProps) => (
+const SidebarContent = ({ isSidebarOpen, translate }: SidebarContentProps) => (
   <Fragment>
     <Link to="/dashboard/home">
       <div className="logo-wrapper">
@@ -54,37 +46,6 @@ const SidebarContent = ({
         </div>
       </div>
     </Link>
-
-    <div className="utils">
-      <div
-        className="global-search"
-        style={{
-          padding: isSidebarOpen ? "0" : "0 0.8rem",
-        }}
-      >
-        <div className="overlay" onClick={onOpenGlobalSearch} />
-
-        {isSidebarOpen ? (
-          <SearchInput
-            onChange={() => {}}
-            value={""}
-            placeholder={translate("button.search")}
-            style={{
-              width: "100%",
-            }}
-          />
-        ) : (
-          <div
-            className="search-icon"
-            style={{
-              padding: isSidebarOpen ? "1rem 1rem" : "1.3rem 1.45rem",
-            }}
-          >
-            <SearchIcon />
-          </div>
-        )}
-      </div>
-    </div>
 
     <ul className="menu">
       <MenuItem
@@ -166,17 +127,9 @@ const Sidebar = (props: IProps) => {
     props?.actSetSidebarOpen(!isSidebarOpen);
   };
 
-  const onOpenGlobalSearch = () => {
-    props?.actSetModalGlobalSearchOpen(true);
-  };
-
   return (
     <SidebarWrapper className={!isSidebarOpen ? "close" : ""}>
-      <SidebarContent
-        isSidebarOpen={isSidebarOpen}
-        translate={translate}
-        onOpenGlobalSearch={onOpenGlobalSearch}
-      />
+      <SidebarContent isSidebarOpen={isSidebarOpen} translate={translate} />
 
       <div className="toggle" onClick={onToggleSideBar}>
         <div className="icon">
@@ -195,6 +148,5 @@ export default connect(
   }),
   {
     actSetSidebarOpen,
-    actSetModalGlobalSearchOpen,
   },
 )(Sidebar);

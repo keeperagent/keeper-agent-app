@@ -2851,17 +2851,6 @@ export type ICampaignProfileColumn = {
   value?: string;
 };
 
-export type IGlobalSearchResult = {
-  campaigns: ICampaign[];
-  workflows: IWorkflow[];
-  schedules: ISchedule[];
-  walletGroups: IWalletGroup[];
-  resourceGroups: IResourceGroup[];
-  profileGroups: IProfileGroup[];
-  staticProxyGroups: IStaticProxyGroup[];
-  nodeEndpointGroups: INodeEndpointGroup[];
-};
-
 export enum MCPServerStatus {
   CONNECTED = "connected",
   DISCONNECTED = "disconnected",

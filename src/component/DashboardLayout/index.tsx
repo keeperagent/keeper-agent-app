@@ -16,7 +16,6 @@ import { IUser } from "@/types/interface";
 import LogViewer from "@/component/LogViewer";
 import Sidebar from "./SideBar";
 import TopBar from "./TopBar";
-import ModalGlobalSearch from "./ModalGlobalSearch";
 import { LayoutWrapper, ContentWrapper, MainSectionWrapper } from "./style";
 
 const thresholdDuration = 1 * 60 * 60 * 1000; // 1 hour
@@ -120,7 +119,6 @@ const DashboardLayout = (props: IProps) => {
         className={isFullScreen ? "fullscreen" : ""}
       >
         <TopBar />
-        <ModalGlobalSearch />
         <ContentWrapper
           className={
             (pathname?.includes("/dashboard/workflow") ||

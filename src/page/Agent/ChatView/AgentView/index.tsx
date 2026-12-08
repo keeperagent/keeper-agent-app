@@ -266,7 +266,7 @@ const AgentView = (props: any) => {
         value={selectedAgentProfileId || null}
         onChange={onSelectProfile}
         options={agentProfileOptions}
-        style={{ width: 180, marginRight: 8 }}
+        style={{ width: 260, marginRight: 8 }}
         className="custom-select"
         showSearch
         onSearch={onSearchProfile}

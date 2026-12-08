@@ -54,6 +54,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const [encryptKeyInputValue, setEncryptKeyInputValue] = useState("");
 
   const [searchText, setSearchText] = useState("");
+  const [isGraphSettled, setIsGraphSettled] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [activeCategories, setActiveCategories] = useState<
@@ -461,6 +462,10 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     if (!graph) {
       return;
     }
+    // Every re-run recomputes positions and re-fits the camera (including on
+    // a light/dark toggle, since colors depend on it) — cover the canvas
+    // again until the new fit has painted, so a reposition never flashes.
+    setIsGraphSettled(false);
     if (nodes.length === 0) {
       graph.setPointPositions(new Float32Array(0));
       graph.setPointColors(new Float32Array(0));
@@ -591,7 +596,13 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
 
     lastUserCameraInteractionAtRef.current = 0;
     userHasTakenCameraControlRef.current = false;
-    graph.fitView(300, 0.1);
+    graph.fitView(0, 0.1);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setIsGraphSettled(true);
+      });
+    });
 
     let hasAppliedFreeNodeDriftCorrection = false;
     const MAX_FREE_NODE_DRIFT_MULTIPLIER = 1.4;
@@ -970,6 +981,14 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
           ) : nodes.length === 0 ? (
             <Empty style={{ margin: "6rem auto" }} />
           ) : null}
+
+          <div
+            className={`graph-loading-overlay${
+              nodes.length > 0 && !isGraphSettled ? "" : " hidden"
+            }`}
+          >
+            <Spin size="middle" />
+          </div>
 
           <div className="stat-strip">
             <div className="stat">
