@@ -1,5 +1,9 @@
 import { Graph } from "@cosmos.gl/graph";
-import { HUB_FOOTPRINT_RADIUS, IClusterAssignment, ILayoutNode } from "./layout";
+import {
+  HUB_FOOTPRINT_RADIUS,
+  IClusterAssignment,
+  ILayoutNode,
+} from "./layout";
 
 const MAX_FREE_NODE_DRIFT_MULTIPLIER = 1.4;
 const SETTLE_INTERVAL_MS = 350;
@@ -13,12 +17,22 @@ type IParams = {
   isUserRecentlyInControlOfCamera: () => boolean;
 };
 
-// Periodically re-fits the camera and rescales point sizes to stay
-// zoom-stable while the simulation keeps drifting, and once it naturally
-// stops, nudges any node left outside the main cluster mass back within a
-// reasonable radius (the `simulationCluster` force never fully collapses
-// free-floating nodes, so without this they can drift arbitrarily far away).
-// Returns the interval id so the caller can clear it on unmount/re-run.
+export const calibratePointSizesForZoom = (
+  graph: Graph | null,
+  sizes: Float32Array,
+) => {
+  const fitZoomLevel = graph?.getZoomLevel();
+  if (!fitZoomLevel) {
+    return;
+  }
+  const calibratedSizes = new Float32Array(sizes.length);
+  for (let index = 0; index < sizes.length; index += 1) {
+    calibratedSizes[index] = sizes[index] / fitZoomLevel;
+  }
+  graph?.setPointSizes(calibratedSizes);
+  graph?.render(undefined, 0);
+};
+
 export const startSettleLoop = ({
   graphRef,
   layoutNodes,
@@ -38,16 +52,7 @@ export const startSettleLoop = ({
       return;
     }
     graphRef.current?.fitView(300, 0.1);
-
-    const fitZoomLevel = graphRef.current?.getZoomLevel();
-    if (fitZoomLevel) {
-      const calibratedSizes = new Float32Array(sizes.length);
-      for (let index = 0; index < sizes.length; index += 1) {
-        calibratedSizes[index] = sizes[index] / fitZoomLevel;
-      }
-      graphRef.current?.setPointSizes(calibratedSizes);
-      graphRef.current?.render(undefined, 0);
-    }
+    calibratePointSizesForZoom(graphRef.current, sizes);
 
     if (
       hasAppliedFreeNodeDriftCorrection ||
@@ -65,8 +70,7 @@ export const startSettleLoop = ({
     clusterAssignment.centerByIndex.forEach(
       ([centerX, centerY], clusterIndex) => {
         const radius =
-          clusterAssignment.radiusByIndex[clusterIndex] ||
-          HUB_FOOTPRINT_RADIUS;
+          clusterAssignment.radiusByIndex[clusterIndex] || HUB_FOOTPRINT_RADIUS;
         minX = Math.min(minX, centerX - radius);
         maxX = Math.max(maxX, centerX + radius);
         minY = Math.min(minY, centerY - radius);

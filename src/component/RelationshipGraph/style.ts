@@ -138,11 +138,15 @@ export const Wrapper = styled.div`
     justify-content: center;
     background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSecondary};
     opacity: 1;
-    transition: opacity 220ms ease;
+    visibility: visible;
+    transition:
+      opacity 220ms ease,
+      visibility 220ms ease;
     pointer-events: none;
 
     &.hidden {
       opacity: 0;
+      visibility: hidden;
     }
   }
 

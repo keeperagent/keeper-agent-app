@@ -30,7 +30,10 @@ import {
   restoreDefaultSimulationDecay,
   runWarmupSimulation,
 } from "./utils/simulationWarmup";
-import { startSettleLoop } from "./utils/settleLoop";
+import {
+  calibratePointSizesForZoom,
+  startSettleLoop,
+} from "./utils/settleLoop";
 import { useAgentTaskPulse } from "./hooks/useAgentTaskPulse";
 import { useGraphHighlight } from "./hooks/useGraphHighlight";
 
@@ -85,6 +88,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const clusterAssignmentRef = useRef<IClusterAssignment | null>(null);
   const categoryIndicesRef = useRef<Record<string, number[]>>({});
   const baseColorsRef = useRef<Float32Array | null>(null);
+  const pointSizesRef = useRef<Float32Array | null>(null);
   const settleIntervalIdRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
   );
@@ -290,6 +294,15 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
         }
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
+            if (
+              !userHasTakenCameraControlRef.current &&
+              pointSizesRef.current
+            ) {
+              calibratePointSizesForZoom(
+                graphRef.current,
+                pointSizesRef.current,
+              );
+            }
             setIsGraphSettled(true);
           });
         });
@@ -359,6 +372,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     );
     categoryIndicesRef.current = buffers.categoryIndices;
     baseColorsRef.current = buffers.colors;
+    pointSizesRef.current = buffers.sizes;
 
     graph.setPointPositions(buffers.positions);
     graph.setPointColors(buffers.colors);
@@ -374,13 +388,15 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     lastUserCameraInteractionAtRef.current = 0;
     userHasTakenCameraControlRef.current = false;
 
-    runWarmupSimulation(graph);
-
-    graph.fitView(0, 0.1);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        setIsGraphSettled(true);
-      });
+    // Positions the camera once the (device-ready-gated) warmup above has
+    // actually run, but does not itself reveal — that's left to
+    // onSimulationEnd (fires once the library's own convergence check
+    // confirms it) or the fallback timeout below, so the overlay never
+    // lifts on our own guess that the warmup budget was enough. Reads
+    // graphRef.current rather than the closed-over `graph` since a newer
+    // data push or unmount could happen before this resolves.
+    runWarmupSimulation(graph).then(() => {
+      graphRef.current?.fitView(0, 0.1);
     });
 
     settleRevealTimeoutRef.current = setTimeout(() => {
