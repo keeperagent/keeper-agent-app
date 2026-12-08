@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { Tooltip } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
@@ -29,21 +30,31 @@ const MenuItem = (props: MenuItemProps) => {
     navigate(url);
   };
 
+  const menuItemContent = (
+    <MenuItemWrapper
+      className={active ? "menu-item-wrapper active" : "menu-item-wrapper"}
+      isLightMode={isLightMode}
+      isSidebarOpen={isSidebarOpen}
+    >
+      <div className="menu-item single">
+        <span className="menu-item__icon">{Icon}</span>
+
+        {isSidebarOpen ? (
+          <span className="menu-item__label">{label}</span>
+        ) : null}
+      </div>
+    </MenuItemWrapper>
+  );
+
   return (
     <BeforeRouteChangeBlocker onClick={onClick}>
-      <MenuItemWrapper
-        className={active ? "menu-item-wrapper active" : "menu-item-wrapper"}
-        isLightMode={isLightMode}
-        isSidebarOpen={isSidebarOpen}
-      >
-        <div className="menu-item single">
-          <span className="menu-item__icon">{Icon}</span>
-
-          {isSidebarOpen ? (
-            <span className="menu-item__label">{label}</span>
-          ) : null}
-        </div>
-      </MenuItemWrapper>
+      {isSidebarOpen ? (
+        menuItemContent
+      ) : (
+        <Tooltip title={label} placement="right">
+          {menuItemContent}
+        </Tooltip>
+      )}
     </BeforeRouteChangeBlocker>
   );
 };

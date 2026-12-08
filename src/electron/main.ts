@@ -4,7 +4,7 @@ import fs from "fs";
 import { pathToFileURL } from "node:url";
 import { FILE_PROTOCOL_NAME } from "./constant";
 import { runMainProcess } from "./mainProcess";
-import { dbReady } from "./database";
+import { dbReady, db } from "./database";
 import { createFolderIfNotExist } from "./service/init";
 import {
   registerDeeplink,
@@ -128,6 +128,9 @@ app.on("will-quit", async () => {
   encryptKeyCache.clear();
   masterPasswordManager.clearMasterPassword();
   await cleanupAllAgentSessions();
+  try {
+    await db.close();
+  } catch {}
 });
 
 app.on("activate", async () => {

@@ -1,3 +1,7 @@
+import { IGraphNode, IGraphNodeType } from "@/electron/type";
+import { CATEGORY_LIST } from "../constant";
+import { IClusterAssignment } from "./layout";
+
 export const hexToRgba = (
   hex: string,
   alpha = 1,
@@ -95,4 +99,65 @@ export const fadeTowardClusterEdge = (
   );
 
   return hslToHex(hue, fadedSaturation, fadedLightness);
+};
+
+export const categoryColor = (
+  type: IGraphNodeType,
+  isLightMode: boolean,
+): string => {
+  const category = CATEGORY_LIST.find((item) => item.type === type);
+  if (!category) {
+    return isLightMode ? "#888888" : "#aaaaaa";
+  }
+  return isLightMode ? category.colorLight : category.colorDark;
+};
+
+const MULTI_HUE_CATEGORY_TYPES = new Set<IGraphNodeType>([
+  "WALLET",
+  "WALLET_GROUP",
+  "AGENT",
+  "AGENT_TASK",
+]);
+
+export const legendSwatchBackground = (
+  type: IGraphNodeType,
+  isLightMode: boolean,
+): string => {
+  const base = categoryColor(type, isLightMode);
+  if (!MULTI_HUE_CATEGORY_TYPES.has(type)) {
+    return base;
+  }
+  const [hue, saturation, lightness] = hexToHsl(base);
+  const stops = [0, 1, 2].map((subIndex) =>
+    hslToHex(hue + subIndex * SUB_CLUSTER_HUE_STEP, saturation, lightness),
+  );
+  return `linear-gradient(135deg, ${stops.join(", ")})`;
+};
+
+export const clusterColor = (
+  clusterIndex: number,
+  clusterAssignment: IClusterAssignment,
+  isLightMode: boolean,
+): string => {
+  const subClusterMeta = clusterAssignment.subClusterMetaByIndex[clusterIndex];
+  if (!subClusterMeta) {
+    return isLightMode ? "#888888" : "#aaaaaa";
+  }
+  const [baseHue, saturation, lightness] = hexToHsl(
+    categoryColor(subClusterMeta.type, isLightMode),
+  );
+  const hue = baseHue + subClusterMeta.subIndex * SUB_CLUSTER_HUE_STEP;
+  return hslToHex(hue, saturation, lightness);
+};
+
+export const nodeDisplayColor = (
+  node: IGraphNode,
+  clusterAssignment: IClusterAssignment | null,
+  isLightMode: boolean,
+): string => {
+  const clusterIndex = clusterAssignment?.indexByNodeId[node.id];
+  if (clusterAssignment && clusterIndex !== undefined) {
+    return clusterColor(clusterIndex, clusterAssignment, isLightMode);
+  }
+  return categoryColor(node.type, isLightMode);
 };
