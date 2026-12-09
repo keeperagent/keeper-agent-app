@@ -706,6 +706,7 @@ class AgentChatBridge {
             subagentType,
             runId: runIdForReply,
             input,
+            startedAt: Date.now(),
           });
         },
         onToolEnd: (toolName, evtRunId, result, input) => {
@@ -720,6 +721,7 @@ class AgentChatBridge {
             toolName,
             runId: runIdForReply,
             result: truncateToolResultForIpc(result),
+            endedAt: Date.now(),
           });
           steps.push({
             toolName,

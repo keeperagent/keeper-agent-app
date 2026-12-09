@@ -470,6 +470,36 @@ export const tryParseChart = (
   return null;
 };
 
+export const formatDuration = (ms: number): string => {
+  if (!Number.isFinite(ms) || ms < 0) {
+    return "";
+  }
+  const totalSeconds = ms / 1000;
+  if (totalSeconds < 60) {
+    if (totalSeconds < 10) {
+      const rounded = totalSeconds.toFixed(1);
+      return rounded === "0.0" ? "0s" : `${rounded}s`;
+    }
+    return `${Math.round(totalSeconds)}s`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.round(totalSeconds % 60);
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+};
+
+const getGroupDurationMs = (toolCalls: ToolCallState[]): number | null => {
+  const startedTimes = toolCalls
+    .map((toolCall) => toolCall.startedAt)
+    .filter((value): value is number => typeof value === "number");
+  const endedTimes = toolCalls
+    .map((toolCall) => toolCall.endedAt)
+    .filter((value): value is number => typeof value === "number");
+  if (!startedTimes.length || !endedTimes.length) {
+    return null;
+  }
+  return Math.max(...endedTimes) - Math.min(...startedTimes);
+};
+
 export const getGroupSummary = (toolCalls: ToolCallState[]): string => {
   const anyRunning = toolCalls.some(
     (toolCall) => toolCall.state === ToolCallStateStatus.RUNNING,
@@ -481,6 +511,11 @@ export const getGroupSummary = (toolCalls: ToolCallState[]): string => {
     );
     return runningTool ? `${getToolLabel(runningTool.toolName)}` : "Working";
   }
+
+  const groupDurationMs = getGroupDurationMs(toolCalls);
+  const durationSuffix = groupDurationMs
+    ? ` · ${formatDuration(groupDurationMs)}`
+    : "";
 
   const searchCount = toolCalls.filter((toolCall) =>
     SEARCH_TOOL_NAMES.has(toolCall.toolName as any),
@@ -495,7 +530,9 @@ export const getGroupSummary = (toolCalls: ToolCallState[]): string => {
           ?.value || ""
       : "";
     const truncated = query.length > 60 ? query.slice(0, 60) + "…" : query;
-    return truncated ? `Searched · ${truncated}` : "Searched";
+    return truncated
+      ? `Searched · ${truncated}${durationSuffix}`
+      : `Searched${durationSuffix}`;
   }
-  return `Used ${toolCalls.length} tool${toolCalls.length !== 1 ? "s" : ""}`;
+  return `Used ${toolCalls.length} tool${toolCalls.length !== 1 ? "s" : ""}${durationSuffix}`;
 };

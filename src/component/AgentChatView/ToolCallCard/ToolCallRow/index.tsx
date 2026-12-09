@@ -16,6 +16,7 @@ import {
   tryParseChart,
   SEARCH_TOOL_NAMES,
   TodoItemStatus,
+  formatDuration,
 } from "../util";
 import ChartResult from "../ChartResult";
 import TodoList from "../TodoList";
@@ -136,6 +137,14 @@ const ToolCallRow = ({
             {toolCall.state === ToolCallStateStatus.RUNNING && (
               <span className="pulse-dot" />
             )}
+
+            {toolCall.state !== ToolCallStateStatus.RUNNING &&
+              typeof toolCall.startedAt === "number" &&
+              typeof toolCall.endedAt === "number" && (
+                <span className="tool-duration">
+                  {formatDuration(toolCall.endedAt - toolCall.startedAt)}
+                </span>
+              )}
 
             {toolCall.state === ToolCallStateStatus.DONE &&
               webSearchResultItems.length > 0 && (

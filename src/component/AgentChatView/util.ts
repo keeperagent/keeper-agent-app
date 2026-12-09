@@ -65,6 +65,8 @@ export type ToolCallState = {
   input: Record<string, unknown>;
   result?: string;
   state: ToolCallStateStatus;
+  startedAt?: number;
+  endedAt?: number;
 };
 
 export type DisplayMessage = {

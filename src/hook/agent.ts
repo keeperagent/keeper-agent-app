@@ -501,6 +501,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
         subagentType,
         runId,
         input,
+        startedAt,
       } = payload || {};
       if (payloadSessionId === sessionIdRef.current && toolName) {
         // Defer any accumulated streaming text — save it to preTurnContentRef
@@ -535,6 +536,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
           toolName,
           input: normalizedInput,
           state: ToolCallStateStatus.RUNNING,
+          startedAt: startedAt || Date.now(),
         };
         toolCallMapRef.current.set(resolvedRunId, newToolCall);
         setToolCallStates(Array.from(toolCallMapRef.current.values()));
@@ -547,6 +549,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
         toolName,
         runId,
         result,
+        endedAt,
       } = payload || {};
       if (payloadSessionId === sessionIdRef.current) {
         // Update the matching tool call to done state
@@ -578,6 +581,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
               ? ToolCallStateStatus.ERROR
               : ToolCallStateStatus.DONE,
             result,
+            endedAt: endedAt || Date.now(),
           });
           setToolCallStates(Array.from(toolCallMapRef.current.values()));
         }
