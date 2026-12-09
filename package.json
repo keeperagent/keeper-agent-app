@@ -202,7 +202,7 @@
       "output": "release"
     },
     "win": {
-      "icon": "src/asset/logo.ico",
+      "icon": "src/asset/appIcon.ico",
       "target": [
         {
           "target": "nsis",
