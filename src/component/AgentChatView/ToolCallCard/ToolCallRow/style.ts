@@ -131,6 +131,12 @@ export const ToolCallRowWrapper = styled.div`
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
     }
 
+    .tool-duration {
+      font-size: 1rem;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+      font-variant-numeric: tabular-nums;
+    }
+
     .todo-counter {
       font-size: 1rem;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};

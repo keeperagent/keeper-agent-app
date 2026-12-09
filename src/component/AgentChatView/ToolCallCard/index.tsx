@@ -30,8 +30,6 @@ const ToolCallGroup = ({
   alwaysExpanded,
   staticTodos,
 }: ToolCallGroupProps) => {
-  const [expanded, setExpanded] = useState(true);
-
   const latestWriteTodosRunId = toolCalls.findLast(
     (toolCall) => toolCall.toolName === TOOL_KEYS.WRITE_TODOS,
   )?.runId;
@@ -42,6 +40,10 @@ const ToolCallGroup = ({
     (toolCall) =>
       toolCall.toolName === TOOL_KEYS.RENDER_CHART &&
       tryParseChart(toolCall.result),
+  );
+
+  const [expanded, setExpanded] = useState(
+    () => alwaysExpanded || anyRunning || Boolean(isActive) || hasChart,
   );
 
   useEffect(() => {

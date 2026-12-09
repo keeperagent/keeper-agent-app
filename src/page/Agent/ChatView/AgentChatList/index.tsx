@@ -10,7 +10,7 @@ import { IAgentProfileListItem } from "@/electron/type";
 import { ChatRole } from "@/electron/chatGateway/types";
 import { actSaveSelectedAgentProfile } from "@/redux/agent";
 import { sanitizeForDisplay } from "@/component/AgentChatView/util";
-import { formatMessengerTime } from "./util";
+import { formatMessengerTime } from "@/service/util";
 import { Wrapper } from "./style";
 
 const PAGE_SIZE = 30;

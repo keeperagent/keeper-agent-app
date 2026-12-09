@@ -11,6 +11,7 @@ import {
   useSaveClipboardImage,
   sendOpenExternalLink,
 } from "@/hook";
+import { formatMessengerTime } from "@/service/util";
 import { CopyIcon, CheckIcon, PaperPlaneIcon } from "@/component/Icon";
 import { ChatRole } from "@/electron/chatGateway/types";
 import {
@@ -168,6 +169,7 @@ const AgentChatView = ({
   const prevHasPlanReviewRef = useRef(false);
   const prevLoadingRef = useRef(false);
   const conversationClearedRef = useRef(false);
+  const isInitialMountRef = useRef(true);
 
   const onCopyMessage = (content: string, index: number) => {
     copy(content);
@@ -372,6 +374,19 @@ const AgentChatView = ({
   useEffect(() => {
     const currentLen = messages.length;
 
+    if (isInitialMountRef.current) {
+      if (currentLen > 0) {
+        conversationEndRef.current?.scrollIntoView({ block: "end" });
+
+        setTimeout(() => {
+          isInitialMountRef.current = false;
+        }, 500);
+      }
+      prevMessagesLenRef.current = currentLen;
+      prevLoadingRef.current = loading;
+      return;
+    }
+
     if (currentLen === 0 && prevMessagesLenRef.current > 0) {
       conversationClearedRef.current = true;
     }
@@ -406,6 +421,10 @@ const AgentChatView = ({
 
   useEffect(() => {
     const handleChartReady = () => {
+      if (isInitialMountRef.current) {
+        conversationEndRef.current?.scrollIntoView({ block: "end" });
+        return;
+      }
       conversationEndRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "end",
@@ -417,10 +436,11 @@ const AgentChatView = ({
 
   useEffect(() => {
     if (hasPlanReview && !prevHasPlanReviewRef.current) {
-      planReviewRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
+      planReviewRef.current?.scrollIntoView(
+        isInitialMountRef.current
+          ? { block: "nearest" }
+          : { behavior: "smooth", block: "nearest" },
+      );
     }
     prevHasPlanReviewRef.current = hasPlanReview;
   }, [messages]);
@@ -549,11 +569,7 @@ const AgentChatView = ({
 
               const isUser = msg.role === ChatRole.HUMAN || msg.role === "user";
               const timestamp = msg.timestamp
-                ? msg.timestamp.toLocaleTimeString("en-US", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                  })
+                ? formatMessengerTime(msg.timestamp.getTime())
                 : "";
 
               return (

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol } from "electron";
+import { app, BrowserWindow, net, protocol, nativeImage } from "electron";
 import path from "path";
 import fs from "fs";
 import { pathToFileURL } from "node:url";
@@ -17,7 +17,9 @@ import { cleanupAllAgentSessions } from "./controller/appAgent";
 import { applyScreenCaptureProtection } from "./controller/preference";
 import { parseWindowsPath, parseUnixPath } from "./util";
 
+const devIconPath = path.join(app.getAppPath(), "src", "asset", "appIcon.ico");
 let mainWindow: BrowserWindow | null = null;
+
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.setName("Keeper Agent");
 protocol.registerSchemesAsPrivileged([
@@ -58,6 +60,7 @@ const createWindow = async () => {
   }
 
   mainWindow = new BrowserWindow({
+    icon: app.isPackaged ? undefined : devIconPath,
     webPreferences: {
       contextIsolation: true,
       preload: path.join(__dirname, "../preload/index.js"),
@@ -82,6 +85,15 @@ const createWindow = async () => {
 };
 
 app.on("ready", async () => {
+  if (!app.isPackaged && process.platform === "darwin") {
+    try {
+      const dockIcon = nativeImage.createFromPath(devIconPath);
+      if (!dockIcon.isEmpty()) {
+        app.dock?.setIcon(dockIcon);
+      }
+    } catch {}
+  }
+
   // Register protocol to support file.
   protocol.handle(FILE_PROTOCOL_NAME, async (request) => {
     try {
