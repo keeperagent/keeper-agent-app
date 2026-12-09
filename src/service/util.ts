@@ -38,6 +38,23 @@ const formatTimeToDate = (timestamp: number) => {
   return dayjs(timestamp).format("YYYY-MM-DD HH:mm:ss");
 };
 
+const MESSENGER_TIME_WEEK_DAYS = 7;
+
+const formatMessengerTime = (timestamp: number): string => {
+  const date = dayjs(timestamp);
+  const now = dayjs();
+
+  if (date.isSame(now, "day")) {
+    return date.format("HH:mm");
+  }
+
+  if (now.diff(date, "day") < MESSENGER_TIME_WEEK_DAYS) {
+    return date.format("ddd");
+  }
+
+  return date.format("DD/MM/YY");
+};
+
 const formatDurationBetween = (startTime: number, endTime: number): string => {
   const dur = dayjs.duration(dayjs(endTime).diff(dayjs(startTime)));
   const parts: string[] = [];
@@ -299,6 +316,7 @@ const formatDuration = (ms: number): string => {
 export {
   formatTime,
   formatTimeToDate,
+  formatMessengerTime,
   formatDuration,
   formatDurationBetween,
   getTranslateContent,
