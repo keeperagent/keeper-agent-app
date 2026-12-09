@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import { message } from "antd";
 import { MESSAGE } from "@/electron/constant";
-import { IAgentProfile, IAppLog, IGetListResponse } from "@/electron/type";
+import {
+  IAgentProfile,
+  IAgentProfileListItem,
+  IAppLog,
+  IGetListResponse,
+} from "@/electron/type";
 import {
   actSaveGetListAgentProfile,
   actSaveCreateAgentProfile,
@@ -10,6 +15,7 @@ import {
 } from "@/redux/agentProfile";
 import type {
   IpcGetListAgentProfilePayload,
+  IpcGetListAgentProfileSortedByLastMessagePayload,
   IpcGetOneAgentProfilePayload,
   IpcGetAgentProfileEncryptKeyPayload,
   IpcCreateAgentProfilePayload,
@@ -37,6 +43,33 @@ const useGetListAgentProfile = () => {
   );
 
   return { loading, isSuccess, getListAgentProfile };
+};
+
+const useGetListAgentProfileSortedByLastMessage = () => {
+  const [data, setData] =
+    useState<IGetListResponse<IAgentProfileListItem> | null>(null);
+
+  const { execute, loading, isSuccess } =
+    useIpcAction<IpcGetListAgentProfileSortedByLastMessagePayload>(
+      MESSAGE.GET_LIST_AGENT_PROFILE_SORTED_BY_LAST_MESSAGE,
+      MESSAGE.GET_LIST_AGENT_PROFILE_SORTED_BY_LAST_MESSAGE_RES,
+      {
+        onSuccess: (payload) => setData(payload?.data || null),
+      },
+    );
+
+  const getListAgentProfileSortedByLastMessage = (
+    page: number,
+    pageSize: number,
+    searchText?: string,
+  ) => execute({ page, pageSize, searchText });
+
+  return {
+    loading,
+    isSuccess,
+    data,
+    getListAgentProfileSortedByLastMessage,
+  };
 };
 
 const useGetOneAgentProfile = () => {
@@ -203,13 +236,14 @@ const useGetMainAgentSystemPrompt = () => {
 const useGetAgentProfileEncryptKey = () => {
   const [encryptKey, setEncryptKey] = useState<string>("");
 
-  const { execute, loading } = useIpcAction<IpcGetAgentProfileEncryptKeyPayload>(
-    MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY,
-    MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY_RES,
-    {
-      onSuccess: (payload) => setEncryptKey(payload?.encryptKey || ""),
-    },
-  );
+  const { execute, loading } =
+    useIpcAction<IpcGetAgentProfileEncryptKeyPayload>(
+      MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY,
+      MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY_RES,
+      {
+        onSuccess: (payload) => setEncryptKey(payload?.encryptKey || ""),
+      },
+    );
 
   const getAgentProfileEncryptKey = (id: number) => {
     setEncryptKey("");
@@ -221,6 +255,7 @@ const useGetAgentProfileEncryptKey = () => {
 
 export {
   useGetListAgentProfile,
+  useGetListAgentProfileSortedByLastMessage,
   useGetOneAgentProfile,
   useCreateAgentProfile,
   useUpdateAgentProfile,

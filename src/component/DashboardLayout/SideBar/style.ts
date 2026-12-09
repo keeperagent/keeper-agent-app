@@ -64,8 +64,8 @@ const SidebarWrapper = styled.div`
 
       .logo {
         margin-right: 0;
-        height: 3rem;
-        width: 3rem;
+        height: 4rem;
+        width: 4rem;
       }
 
       .text {
@@ -81,8 +81,8 @@ const SidebarWrapper = styled.div`
     padding: 2rem;
 
     .logo {
-      height: 4rem;
-      width: 4rem;
+      height: 5.5rem;
+      width: 5.5rem;
     }
 
     .text {

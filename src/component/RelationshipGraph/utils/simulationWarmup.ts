@@ -5,8 +5,7 @@ const WARMUP_SIMULATION_DECAY = 400;
 const MAX_WARMUP_STEPS = 600;
 const MAX_WARMUP_MS = 1500;
 
-export const runWarmupSimulation = async (graph: Graph): Promise<void> => {
-  await graph.ready;
+export const runWarmupSimulation = (graph: Graph) => {
   graph.setConfigPartial({ simulationDecay: WARMUP_SIMULATION_DECAY });
   const warmupStartedAt = Date.now();
   for (let stepIndex = 0; stepIndex < MAX_WARMUP_STEPS; stepIndex += 1) {

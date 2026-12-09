@@ -93,7 +93,7 @@ const PageWrapper = styled.div`
     }
 
     &.only-chat {
-      gap: 0;
+      gap: 1.2rem;
 
       .right-wrapper {
         margin-left: 0;

@@ -54,27 +54,7 @@ const ContextBarWrapper = styled.div`
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-
-    .action-icon {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.4rem;
-      border-radius: 0.6rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
-
-      &:hover {
-        background: ${({ theme }: { theme: ITheme }) => theme?.colorBgTag};
-      }
-
-      svg {
-        width: 1.4rem;
-        height: 1.4rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-    }
+    gap: 1rem;
   }
 `;
 

@@ -676,6 +676,12 @@ export type IpcChatHistoryClearPayload = {
   agentProfileId?: number | null;
 };
 
+export type IpcGetListAgentProfileSortedByLastMessagePayload = {
+  page: number;
+  pageSize: number;
+  searchText?: string;
+};
+
 // Keeper MCP Token
 export type IpcCreateMcpTokenPayload = {
   data: IMcpToken & { plainToken: string };

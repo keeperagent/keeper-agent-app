@@ -30,23 +30,15 @@ import {
   restoreDefaultSimulationDecay,
   runWarmupSimulation,
 } from "./utils/simulationWarmup";
-import {
-  calibratePointSizesForZoom,
-  startSettleLoop,
-} from "./utils/settleLoop";
+import { startSettleLoop } from "./utils/settleLoop";
 import { useAgentTaskPulse } from "./hooks/useAgentTaskPulse";
 import { useGraphHighlight } from "./hooks/useGraphHighlight";
 
 type IProps = { isLightMode: boolean };
 
-// Reuses campaignId 0, the same fallback campaign-scoped screens use when
-// none is selected, so a key typed there is already picked up here for free.
 const ENCRYPT_KEY_CACHE_ID = 0;
 
 const USER_CAMERA_RECENCY_MS = 1500;
-// Last-resort safety net only — the normal path reveals via
-// onSimulationEnd once the (accelerated) simulation converges. This exists
-// only in case that never fires, so the overlay never blocks indefinitely.
 const MAX_INITIAL_SETTLE_WAIT_MS = 5000;
 
 const activeMapFromPredicate = (
@@ -88,7 +80,6 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const clusterAssignmentRef = useRef<IClusterAssignment | null>(null);
   const categoryIndicesRef = useRef<Record<string, number[]>>({});
   const baseColorsRef = useRef<Float32Array | null>(null);
-  const pointSizesRef = useRef<Float32Array | null>(null);
   const settleIntervalIdRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
   );
@@ -211,8 +202,6 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     );
   };
 
-  // Construct the Graph once; data/colors/clusters are pushed in imperatively
-  // by the effects below — the instance is never torn down except on unmount.
   useEffect(() => {
     if (!canvasContainerRef.current) {
       return () => {};
@@ -294,15 +283,6 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
         }
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
-            if (
-              !userHasTakenCameraControlRef.current &&
-              pointSizesRef.current
-            ) {
-              calibratePointSizesForZoom(
-                graphRef.current,
-                pointSizesRef.current,
-              );
-            }
             setIsGraphSettled(true);
           });
         });
@@ -372,7 +352,6 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     );
     categoryIndicesRef.current = buffers.categoryIndices;
     baseColorsRef.current = buffers.colors;
-    pointSizesRef.current = buffers.sizes;
 
     graph.setPointPositions(buffers.positions);
     graph.setPointColors(buffers.colors);
@@ -388,15 +367,13 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     lastUserCameraInteractionAtRef.current = 0;
     userHasTakenCameraControlRef.current = false;
 
-    // Positions the camera once the (device-ready-gated) warmup above has
-    // actually run, but does not itself reveal — that's left to
-    // onSimulationEnd (fires once the library's own convergence check
-    // confirms it) or the fallback timeout below, so the overlay never
-    // lifts on our own guess that the warmup budget was enough. Reads
-    // graphRef.current rather than the closed-over `graph` since a newer
-    // data push or unmount could happen before this resolves.
-    runWarmupSimulation(graph).then(() => {
-      graphRef.current?.fitView(0, 0.1);
+    runWarmupSimulation(graph);
+
+    graph.fitView(0, 0.1);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setIsGraphSettled(true);
+      });
     });
 
     settleRevealTimeoutRef.current = setTimeout(() => {

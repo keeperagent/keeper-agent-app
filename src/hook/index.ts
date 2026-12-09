@@ -197,6 +197,7 @@ export {
 } from "./setting";
 export {
   useGetListAgentProfile,
+  useGetListAgentProfileSortedByLastMessage,
   useGetOneAgentProfile,
   useCreateAgentProfile,
   useUpdateAgentProfile,

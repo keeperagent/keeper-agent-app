@@ -3082,6 +3082,14 @@ export type IAgentProfile = {
   updateAt?: number;
 };
 
+export type IAgentProfileListItem = {
+  id: number;
+  name: string;
+  description?: string;
+  isMainAgent?: boolean;
+  lastMessage: { content: string; timestamp: number; role: string } | null;
+};
+
 export type TurnUsage = {
   inputTokens: number;
   outputTokens: number;

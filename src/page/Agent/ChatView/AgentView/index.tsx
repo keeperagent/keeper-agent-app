@@ -12,6 +12,7 @@ import {
 import { IAgentProfile } from "@/electron/type";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import {
+  AGENT_LAYOUT_MODE,
   actSetLayoutMode,
   actSaveSelectedAgentProfile,
   defaultAgentContext,
@@ -315,7 +316,11 @@ const AgentView = (props: any) => {
       showLayoutOption
       layoutMode={layoutMode}
       onSetLayoutMode={props?.actSetLayoutMode}
-      extraActions={agentProfilePicker}
+      extraActions={
+        layoutMode === AGENT_LAYOUT_MODE.CHAT_OPTIMIZE
+          ? null
+          : agentProfilePicker
+      }
     />
   );
 };
