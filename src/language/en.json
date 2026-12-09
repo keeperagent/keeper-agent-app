@@ -960,6 +960,7 @@
   "setting.exportData": "Export data",
   "setting.receivNofiTelegram": "Receive notifications via Telegram",
   "setting.enterBotToken": "Enter Bot token",
+  "setting.enterChatId": "Enter chat ID",
   "setting.enterApiKey": "Enter API key",
   "setting.importDatabaseHelpText": "Note: All existing data of the app will be overwritten with new data",
   "setting.selectFolderExport": "Folder to save data",
