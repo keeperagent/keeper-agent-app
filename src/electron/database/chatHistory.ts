@@ -61,6 +61,55 @@ class ChatHistoryDB {
     }
   }
 
+  async getLastMessagePerAgentProfile(
+    platformId: ChatPlatform,
+    platformChatId: string,
+  ): Promise<
+    [
+      Record<number, { content: string; timestamp: number; role: string }>,
+      Error | null,
+    ]
+  > {
+    try {
+      const rows = await ChatHistoryModel.findAll({
+        where: {
+          isSummary: false,
+          platformId,
+          platformChatId,
+          agentProfileId: { [Op.ne]: null },
+        },
+        order: [["timestamp", "DESC"]],
+        raw: true,
+      });
+
+      const lastMessageByAgentProfileId: Record<
+        number,
+        { content: string; timestamp: number; role: string }
+      > = {};
+      (rows as any[]).forEach((row) => {
+        const agentProfileId = row.agentProfileId;
+        if (
+          agentProfileId == null ||
+          lastMessageByAgentProfileId[agentProfileId]
+        ) {
+          return;
+        }
+        lastMessageByAgentProfileId[agentProfileId] = {
+          content: row.content,
+          timestamp: row.timestamp,
+          role: row.role,
+        };
+      });
+
+      return [lastMessageByAgentProfileId, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `ChatHistoryDB.getLastMessagePerAgentProfile error: ${err?.message}`,
+      });
+      return [{}, err];
+    }
+  }
+
   async getMessagesForSummarization(
     platformId: ChatPlatform,
     platformChatId: string,

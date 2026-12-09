@@ -45,8 +45,6 @@ import {
 import { listChainConfig } from "@/page/Agent/config";
 import WalletView from "../WalletView";
 import PresetItem from "./PresetItem";
-import SettingIcon from "@/component/Icon/Setting";
-import { CustomizationIcon } from "@/component/Icon";
 import {
   ContextBarWrapper,
   OptionWrapper,
@@ -55,6 +53,26 @@ import {
   DrawerPresetSection,
 } from "./style";
 import { EMPTY_STRING } from "@/config/constant";
+
+const CHIP_TOOLTIP_OVERLAY_STYLE = { fontSize: "1.2rem" };
+
+const useChipTooltip = () => {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isHovering, setIsHovering] = useState(false);
+
+  const onMenuOpenChange = (open: boolean) => {
+    setIsMenuOpen(open);
+    if (open) {
+      setIsHovering(false);
+    }
+  };
+
+  return {
+    tooltipOpen: isHovering && !isMenuOpen,
+    onMenuOpenChange,
+    onTooltipOpenChange: setIsHovering,
+  };
+};
 
 const ContextBar = (props: any) => {
   const {
@@ -92,6 +110,11 @@ const ContextBar = (props: any) => {
   const [presetPopoverOpen, setPresetPopoverOpen] = useState(false);
   const [drawerPresetName, setDrawerPresetName] = useState("");
   const [activePresetId, setActivePresetId] = useState<number | null>(null);
+
+  const chainChipTooltip = useChipTooltip();
+  const nodeProviderChipTooltip = useChipTooltip();
+  const tokenChipTooltip = useChipTooltip();
+  const campaignChipTooltip = useChipTooltip();
 
   useEffect(() => {
     getListNodeEndpointGroup({ page: 1, pageSize: 100 });
@@ -260,6 +283,7 @@ const ContextBar = (props: any) => {
         <Dropdown
           trigger={["click"]}
           placement="bottomLeft"
+          onOpenChange={chainChipTooltip.onMenuOpenChange}
           menu={{
             items: listChainConfig?.map((config) => ({
               key: config.dexscreenerKey,
@@ -286,19 +310,29 @@ const ContextBar = (props: any) => {
             },
           }}
         >
-          <span className={`context-chip ${!chainConfig ? "placeholder" : ""}`}>
-            {chainConfig && (
-              <img className="chip-icon" src={chainConfig?.logo} alt="" />
-            )}
-            <span className="chip-label">
-              {chainConfig?.chainName || EMPTY_STRING}
+          <Tooltip
+            title={translate("agent.contextBar.chainTooltip")}
+            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
+            open={chainChipTooltip.tooltipOpen}
+            onOpenChange={chainChipTooltip.onTooltipOpenChange}
+          >
+            <span
+              className={`context-chip ${!chainConfig ? "placeholder" : ""}`}
+            >
+              {chainConfig && (
+                <img className="chip-icon" src={chainConfig?.logo} alt="" />
+              )}
+              <span className="chip-label">
+                {chainConfig?.chainName || EMPTY_STRING}
+              </span>
             </span>
-          </span>
+          </Tooltip>
         </Dropdown>
 
         <Dropdown
           trigger={["click"]}
           placement="bottomLeft"
+          onOpenChange={nodeProviderChipTooltip.onMenuOpenChange}
           menu={{
             items: filteredNodeEndpointGroups?.map(
               (group: INodeEndpointGroup) => {
@@ -333,8 +367,11 @@ const ContextBar = (props: any) => {
             title={
               filteredNodeEndpointGroups?.length === 0
                 ? translate("agent.noNodeProvider")
-                : ""
+                : translate("agent.contextBar.nodeProviderTooltip")
             }
+            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
+            open={nodeProviderChipTooltip.tooltipOpen}
+            onOpenChange={nodeProviderChipTooltip.onTooltipOpenChange}
           >
             <span
               className={`context-chip ${!nodeEndpointGroup ? "placeholder" : ""}`}
@@ -349,6 +386,7 @@ const ContextBar = (props: any) => {
         <Popover
           trigger="click"
           placement="bottomLeft"
+          onOpenChange={tokenChipTooltip.onMenuOpenChange}
           content={
             <Input
               size="medium"
@@ -364,18 +402,26 @@ const ContextBar = (props: any) => {
             />
           }
         >
-          <span
-            className={`context-chip ${!tokenAddress ? "placeholder" : ""}`}
+          <Tooltip
+            title={translate("agent.contextBar.tokenTooltip")}
+            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
+            open={tokenChipTooltip.tooltipOpen}
+            onOpenChange={tokenChipTooltip.onTooltipOpenChange}
           >
-            <span className="chip-label">
-              {tokenAddress ? truncateAddress(tokenAddress) : "Token"}
+            <span
+              className={`context-chip ${!tokenAddress ? "placeholder" : ""}`}
+            >
+              <span className="chip-label">
+                {tokenAddress ? truncateAddress(tokenAddress) : "Token"}
+              </span>
             </span>
-          </span>
+          </Tooltip>
         </Popover>
 
         <Dropdown
           trigger={["click"]}
           placement="bottomLeft"
+          onOpenChange={campaignChipTooltip.onMenuOpenChange}
           menu={{
             items: listCampaign?.map((campaignItem: ICampaign) => ({
               key: String(campaignItem.id),
@@ -400,18 +446,31 @@ const ContextBar = (props: any) => {
             },
           }}
         >
-          <span className={`context-chip ${!campaign ? "placeholder" : ""}`}>
-            <span className="chip-label">
-              {campaign?.name || translate("sidebar.campaign")}
+          <Tooltip
+            title={translate("agent.contextBar.campaignTooltip")}
+            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
+            open={campaignChipTooltip.tooltipOpen}
+            onOpenChange={campaignChipTooltip.onTooltipOpenChange}
+          >
+            <span className={`context-chip ${!campaign ? "placeholder" : ""}`}>
+              <span className="chip-label">
+                {campaign?.name || translate("sidebar.campaign")}
+              </span>
             </span>
-          </span>
+          </Tooltip>
         </Dropdown>
 
-        <span
-          className={`context-chip ${isAllWallet && !listProfileId?.length ? "" : ""}`}
+        <Tooltip
+          title={translate("agent.contextBar.walletTooltip")}
+          overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
         >
-          <span className="chip-label">{walletLabel}</span>
-        </span>
+          <span
+            className={`context-chip ${isAllWallet && !listProfileId?.length ? "" : ""}`}
+            onClick={() => setDrawerOpen(true)}
+          >
+            <span className="chip-label">{walletLabel}</span>
+          </span>
+        </Tooltip>
 
         <div className="context-actions">
           <Popover
@@ -420,20 +479,14 @@ const ContextBar = (props: any) => {
             open={presetPopoverOpen}
             onOpenChange={setPresetPopoverOpen}
             content={presetContent}
-            title="Presets"
+            title={translate("agent.presets")}
           >
-            <span className="action-icon" title="Presets">
-              <CustomizationIcon width={14} height={14} />
-            </span>
+            <Button size="small">{translate("agent.presets")}</Button>
           </Popover>
 
-          <span
-            className="action-icon"
-            title={translate("button.setting")}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <SettingIcon width={14} height={14} />
-          </span>
+          <Button size="small" onClick={() => setDrawerOpen(true)}>
+            {translate("button.setting")}
+          </Button>
         </div>
       </ContextBarWrapper>
 

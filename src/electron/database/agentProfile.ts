@@ -1,11 +1,17 @@
 import _ from "lodash";
-import { IAgentProfile, IGetListResponse } from "@/electron/type";
+import {
+  IAgentProfile,
+  IAgentProfileListItem,
+  IGetListResponse,
+} from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import {
   formatDBResponse,
   formatAgentProfile,
 } from "@/electron/service/formatData";
 import { encryptionService } from "@/electron/service/encrypt";
+import { ChatPlatform } from "@/electron/chatGateway/types";
+import { chatHistoryDB } from "./chatHistory";
 import {
   AgentProfileModel,
   AgentTaskModel,
@@ -85,6 +91,79 @@ class AgentProfileDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getListAgentProfile() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
+  async getListAgentProfileSortedByLastMessage(
+    page: number,
+    pageSize: number,
+    searchText?: string,
+  ): Promise<[IGetListResponse<IAgentProfileListItem> | null, Error | null]> {
+    try {
+      const { Op } = await import("sequelize");
+      const condition: any = { isActive: true };
+      if (searchText) {
+        condition.name = { [Op.like]: `%${searchText}%` };
+      }
+
+      const [profileRows, [lastMessageByAgentProfileId]] = await Promise.all([
+        AgentProfileModel.findAll({
+          where: condition,
+          attributes: ["id", "name", "description", "isMainAgent"],
+          raw: true,
+        }),
+        chatHistoryDB.getLastMessagePerAgentProfile(
+          ChatPlatform.KEEPER,
+          ChatPlatform.KEEPER,
+        ),
+      ]);
+
+      const rows = profileRows as any[];
+      const sortedRows = [...rows].sort((rowA, rowB) => {
+        const lastMessageA = lastMessageByAgentProfileId[rowA.id];
+        const lastMessageB = lastMessageByAgentProfileId[rowB.id];
+        if (lastMessageA && lastMessageB) {
+          return lastMessageB.timestamp - lastMessageA.timestamp;
+        }
+        if (lastMessageA) {
+          return -1;
+        }
+        if (lastMessageB) {
+          return 1;
+        }
+        if (Boolean(rowA.isMainAgent) !== Boolean(rowB.isMainAgent)) {
+          return rowA.isMainAgent ? -1 : 1;
+        }
+        return (rowA.name || "").localeCompare(rowB.name || "");
+      });
+
+      const totalData = sortedRows.length;
+      const start = (page - 1) * pageSize;
+      const data: IAgentProfileListItem[] = sortedRows
+        .slice(start, start + pageSize)
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          description: row.description,
+          isMainAgent: Boolean(row.isMainAgent),
+          lastMessage: lastMessageByAgentProfileId[row.id] || null,
+        }));
+
+      return [
+        {
+          data,
+          totalData,
+          page,
+          pageSize,
+          totalPage: Math.ceil(totalData / pageSize),
+        },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListAgentProfileSortedByLastMessage() error: ${err?.message}`,
       });
       return [null, err];
     }

@@ -17,6 +17,7 @@ import {
 import { PageWrapper } from "./style";
 import TokenChart from "./TokenChart";
 import AgentView from "./AgentView";
+import AgentChatList from "./AgentChatList";
 import ContextBar from "./ContextBar";
 
 const DEFAULT_SPLIT_PERCENT = 50;
@@ -241,6 +242,8 @@ const ChatView = (props: any) => {
             />
           </Fragment>
         )}
+
+        {isChatOnly && <AgentChatList />}
 
         <div
           className="right-wrapper"

@@ -14,6 +14,7 @@ import { agentProfileChatBridge } from "@/electron/chatGateway/agentProfileBridg
 import { agentChatBridge } from "@/electron/chatGateway/bridge";
 import type {
   IpcGetListAgentProfilePayload,
+  IpcGetListAgentProfileSortedByLastMessagePayload,
   IpcGetOneAgentProfilePayload,
   IpcGetAgentProfileEncryptKeyPayload,
   IpcCreateAgentProfilePayload,
@@ -48,6 +49,22 @@ export const agentProfileController = () => {
     },
   );
 
+  onIpc<IpcGetListAgentProfileSortedByLastMessagePayload>(
+    MESSAGE.GET_LIST_AGENT_PROFILE_SORTED_BY_LAST_MESSAGE,
+    MESSAGE.GET_LIST_AGENT_PROFILE_SORTED_BY_LAST_MESSAGE_RES,
+    async (event, payload) => {
+      const { page, pageSize, searchText } = payload || {};
+      const [res] = await agentProfileDB.getListAgentProfileSortedByLastMessage(
+        page,
+        pageSize,
+        searchText,
+      );
+      event.reply(MESSAGE.GET_LIST_AGENT_PROFILE_SORTED_BY_LAST_MESSAGE_RES, {
+        data: res,
+      });
+    },
+  );
+
   onIpc<IpcGetOneAgentProfilePayload>(
     MESSAGE.GET_ONE_AGENT_PROFILE,
     MESSAGE.GET_ONE_AGENT_PROFILE_RES,
@@ -65,10 +82,14 @@ export const agentProfileController = () => {
       const { id } = payload || {};
       const [encryptKey, err] = await agentProfileDB.getEncryptKey(id);
       if (err) {
-        event.reply(MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY_RES, { encryptKey: "" });
+        event.reply(MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY_RES, {
+          encryptKey: "",
+        });
         return;
       }
-      event.reply(MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY_RES, { encryptKey: encryptKey || "" });
+      event.reply(MESSAGE.GET_AGENT_PROFILE_ENCRYPT_KEY_RES, {
+        encryptKey: encryptKey || "",
+      });
     },
   );
 
