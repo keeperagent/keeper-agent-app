@@ -482,8 +482,9 @@ export const formatDuration = (ms: number): string => {
     }
     return `${Math.round(totalSeconds)}s`;
   }
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.round(totalSeconds % 60);
+  const roundedTotalSeconds = Math.round(totalSeconds);
+  const minutes = Math.floor(roundedTotalSeconds / 60);
+  const seconds = roundedTotalSeconds % 60;
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 };
 
