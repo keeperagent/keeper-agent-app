@@ -51,11 +51,12 @@ const AgentChatList = (props: any) => {
       return;
     }
     setTotalData(data.totalData);
-    setPage(data.page);
     if (requestModeRef.current === "append") {
       setItems((previous) => [...previous, ...data.data]);
+      setPage(data.page);
     } else {
       setItems(data.data);
+      setPage(Math.max(1, Math.ceil(data.data.length / PAGE_SIZE)));
     }
   }, [data]);
 
