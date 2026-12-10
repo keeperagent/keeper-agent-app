@@ -69,6 +69,7 @@ class CampaignProfileDB {
     isRunning,
     numberOfRound,
     listId = [],
+    excludeIds = [],
     isActive,
     encryptKey,
     sortField,
@@ -80,6 +81,7 @@ class CampaignProfileDB {
     isRunning?: boolean;
     numberOfRound?: number;
     listId?: number[];
+    excludeIds?: number[];
     isActive?: boolean;
     encryptKey?: string;
     sortField?: ISorter;
@@ -101,6 +103,7 @@ class CampaignProfileDB {
             ? { round: { [Op.lt]: numberOfRound } }
             : {},
           listId?.length > 0 ? { id: { [Op.in]: listId } } : {},
+          excludeIds?.length > 0 ? { id: { [Op.notIn]: excludeIds } } : {},
           isSearchInDatabase
             ? {
                 [Op.or]: [

@@ -252,8 +252,7 @@ class AppLogDB {
   async getLatestJobLogsInRun(
     scheduleId: number,
     sinceTimestamp: number,
-  ): Promise<Map<number, IAppLog>> {
-    const latestByJobId = new Map<number, IAppLog>();
+  ): Promise<[Map<number, IAppLog> | null, Error | null]> {
     try {
       const listRow: any[] = await AppLogModel.findAll({
         where: {
@@ -265,6 +264,7 @@ class AppLogDB {
         raw: false,
       });
 
+      const latestByJobId = new Map<number, IAppLog>();
       listRow.forEach((row) => {
         const log = row.toJSON() as IAppLog;
         if (typeof log.jobId === "number") {
@@ -272,12 +272,12 @@ class AppLogDB {
         }
       });
 
-      return latestByJobId;
+      return [latestByJobId, null];
     } catch (err: any) {
       logEveryWhere({
         message: `getLatestJobLogsInRun() error: ${err?.message}`,
       });
-      return latestByJobId;
+      return [null, err];
     }
   }
 

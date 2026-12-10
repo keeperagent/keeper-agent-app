@@ -27,6 +27,10 @@ export class HandoffSession implements IHandoffSession {
     this.pendingHandoffProfiles.clear();
   };
 
+  getPendingHandoffProfileIds = (): number[] => {
+    return Array.from(this.pendingHandoffProfiles.keys());
+  };
+
   saveSimulator = (profileId: number, simulator: ISimulator): void => {
     this.simulators.set(profileId, simulator);
   };

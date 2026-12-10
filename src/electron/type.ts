@@ -2762,6 +2762,9 @@ export interface IHandoffSession {
   handoffFlowProfile: (profileId: number, flowProfile: IFlowProfile) => void;
   commitHandoff: () => void; // job ended, profiles it handed off become available to the next job
   destroy: () => Promise<void>; // closes browsers, increments rounds, cleans up
+  // ids staged by handoffFlowProfile but not yet committed — already isRunning:false in DB,
+  // but reserved for the next job, not up for grabs by another thread in the current job
+  getPendingHandoffProfileIds: () => number[];
 }
 
 // extra context a caller can pass to Workflow.runWorkflow

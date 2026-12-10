@@ -86,7 +86,7 @@ class AgentJobScheduler {
   };
 
   private resumeInterruptedSchedules = async (): Promise<void> => {
-    const [listSchedule] = await scheduleDB.getCronDrivenSchedulesToResume();
+    const [listSchedule] = await scheduleDB.getRunningSchedulesToResume();
     const listScheduleToResume = (listSchedule || []).filter(
       (schedule) => Boolean(schedule.id) && Boolean(schedule.lastStartedAt),
     );
@@ -155,6 +155,13 @@ class AgentJobScheduler {
 
   register = (schedule: ISchedule): void => {
     if (!schedule.id) {
+      return;
+    }
+    if (
+      schedule.type !== ScheduleType.AGENT &&
+      schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT &&
+      schedule.isCompleted
+    ) {
       return;
     }
     const cronExpr =
@@ -230,6 +237,13 @@ class AgentJobScheduler {
     }
     if (!schedule.isActive) {
       return { canStart: false, reason: "Schedule is not active" };
+    }
+    if (
+      schedule.type !== ScheduleType.AGENT &&
+      schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT &&
+      schedule.isCompleted
+    ) {
+      return { canStart: false, reason: "Schedule is already completed" };
     }
 
     const needsUnlock =
@@ -350,6 +364,16 @@ class AgentJobScheduler {
       });
       return;
     }
+    if (
+      schedule.type !== ScheduleType.AGENT &&
+      schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT &&
+      schedule.isCompleted
+    ) {
+      logEveryWhere({
+        message: `AgentJobScheduler: schedule ${scheduleId} skipped — already completed`,
+      });
+      return;
+    }
     if (!bypassPause && schedule.isPaused) {
       logEveryWhere({
         message: `AgentJobScheduler: schedule ${scheduleId} skipped — isPaused=${schedule.isPaused}`,
@@ -382,6 +406,54 @@ class AgentJobScheduler {
       return;
     }
 
+    const runStartedAt = isResume ? schedule.lastStartedAt || 0 : Date.now();
+
+    let latestJobLogInRun = new Map<number, IAppLog>();
+    if (isResume) {
+      const [resumeLogMap, resumeLogErr] = await appLogDB.getLatestJobLogsInRun(
+        scheduleId,
+        runStartedAt,
+      );
+      if (resumeLogErr) {
+        logEveryWhere({
+          message: `AgentJobScheduler: schedule ${scheduleId} resume aborted — could not load run history: ${resumeLogErr.message}`,
+        });
+        return;
+      }
+      latestJobLogInRun = resumeLogMap || new Map();
+    }
+
+    if (this.runningScheduleIds.has(scheduleId)) {
+      await appLogDB.createAppLog({
+        logType: AppLogType.SCHEDULE,
+        scheduleId,
+        status: AgentScheduleStatus.SKIPPED,
+        action: ScheduleType.AGENT,
+        errorMessage: "Skipped: previous run of this schedule is still running",
+        startedAt: Date.now(),
+        finishedAt: Date.now(),
+      });
+      logEveryWhere({
+        message: `AgentJobScheduler: schedule ${scheduleId} skipped — previous run still running`,
+      });
+      return;
+    }
+    if (this.runningScheduleIds.size >= MAX_CONCURRENT_RUNS) {
+      await appLogDB.createAppLog({
+        logType: AppLogType.SCHEDULE,
+        scheduleId,
+        status: AgentScheduleStatus.SKIPPED,
+        action: ScheduleType.AGENT,
+        errorMessage: `Skipped: concurrency limit (${MAX_CONCURRENT_RUNS}) reached`,
+        startedAt: Date.now(),
+        finishedAt: Date.now(),
+      });
+      logEveryWhere({
+        message: `AgentJobScheduler: schedule ${scheduleId} skipped — concurrency limit reached`,
+      });
+      return;
+    }
+
     logEveryWhere({
       message: `AgentJobScheduler: schedule ${scheduleId} executing ${jobs.length} job(s)`,
     });
@@ -389,23 +461,14 @@ class AgentJobScheduler {
     this.runningScheduleIds.add(scheduleId);
     const session = new HandoffSession();
     try {
-      const runStartedAt = isResume ? schedule.lastStartedAt || 0 : Date.now();
       if (!isResume) {
         await scheduleDB.setLastStartedAt(scheduleId, runStartedAt);
       }
       await scheduleDB.setIsRunning(scheduleId, true);
 
-      let latestJobLogInRun = new Map<number, IAppLog>();
-      if (isResume) {
-        latestJobLogInRun = await appLogDB.getLatestJobLogsInRun(
-          scheduleId,
-          runStartedAt,
-        );
-      }
-
       const getJobRunState = (
         job: IJob,
-      ): "done" | "retrying" | "interrupted" | "pending" => {
+      ): "done" | "retrying" | "interrupted" | "error" | "pending" => {
         const log = latestJobLogInRun.get(job.id || 0);
         if (!log) {
           return "pending";
@@ -421,6 +484,11 @@ class AgentJobScheduler {
         }
         if (log.status === AgentScheduleStatus.INTERRUPTED) {
           return "interrupted";
+        }
+        // Retries already exhausted (and the failure already notified) before the crash —
+        // restore that outcome instead of re-running with a fresh retry budget.
+        if (log.status === AgentScheduleStatus.ERROR) {
+          return "error";
         }
         return "pending";
       };
@@ -440,6 +508,12 @@ class AgentJobScheduler {
           }
           if (state === "retrying") {
             return { status: AgentScheduleStatus.RETRYING };
+          }
+          if (state === "error") {
+            return {
+              status: AgentScheduleStatus.ERROR,
+              log: latestJobLogInRun.get(job.id || 0) || null,
+            };
           }
           await notifyScheduleFailure(
             schedule,
@@ -496,11 +570,15 @@ class AgentJobScheduler {
         await session.destroy();
       } finally {
         this.runningScheduleIds.delete(scheduleId);
-        await scheduleDB.setIsRunning(scheduleId, false);
+        await scheduleDB.setIsRunning(scheduleId, false, Date.now());
         if (
           schedule.type !== ScheduleType.AGENT &&
           schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT
         ) {
+          await scheduleDB.updateSchedule({
+            id: scheduleId,
+            isCompleted: true,
+          });
           this.unregister(scheduleId);
         }
       }

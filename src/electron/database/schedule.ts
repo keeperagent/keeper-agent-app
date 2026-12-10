@@ -379,17 +379,19 @@ class ScheduleDB {
     }
   };
 
+  private isWorkflowScheduleCondition = () => ({
+    [Op.or]: [
+      { type: { [Op.is]: null } },
+      { type: { [Op.ne]: ScheduleType.AGENT } },
+    ],
+  });
+
   private cronDrivenScheduleCondition = () => ({
     [Op.or]: [
       { type: ScheduleType.AGENT, cronExpr: { [Op.not]: null } },
       {
         [Op.and]: [
-          {
-            [Op.or]: [
-              { type: { [Op.is]: null } },
-              { type: { [Op.ne]: ScheduleType.AGENT } },
-            ],
-          },
+          this.isWorkflowScheduleCondition(),
           {
             [Op.or]: [
               { repeat: SCHEDULE_REPEAT.NO_REPEAT },
@@ -426,8 +428,7 @@ class ScheduleDB {
     }
   };
 
-  // cron-driven schedules that were mid-run when the app stopped — resumed on startup/unlock
-  getCronDrivenSchedulesToResume = async (): Promise<
+  getRunningSchedulesToResume = async (): Promise<
     [ISchedule[] | null, Error | null]
   > => {
     try {
@@ -436,7 +437,13 @@ class ScheduleDB {
           isRunning: true,
           isActive: true,
           isPaused: false,
-          ...this.cronDrivenScheduleCondition(),
+          [Op.or]: [
+            this.cronDrivenScheduleCondition(),
+            {
+              ...this.isWorkflowScheduleCondition(),
+              repeatPerDay: SCHEDULE_REPEAT_PER_DAY.MANY_TIME_PER_DAY,
+            },
+          ],
         },
         include: [{ model: JobModel, required: false }],
         raw: false,
@@ -447,7 +454,7 @@ class ScheduleDB {
       return [listSchedule, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `getCronDrivenSchedulesToResume() error: ${err?.message}`,
+        message: `getRunningSchedulesToResume() error: ${err?.message}`,
       });
       return [null, err];
     }
@@ -456,9 +463,13 @@ class ScheduleDB {
   setIsRunning = async (
     scheduleId: number,
     isRunning: boolean,
+    lastEndTime?: number,
   ): Promise<void> => {
     try {
-      await ScheduleModel.update({ isRunning }, { where: { id: scheduleId } });
+      await ScheduleModel.update(
+        lastEndTime === undefined ? { isRunning } : { isRunning, lastEndTime },
+        { where: { id: scheduleId } },
+      );
     } catch (err: any) {
       logEveryWhere({ message: `setIsRunning() error: ${err?.message}` });
     }

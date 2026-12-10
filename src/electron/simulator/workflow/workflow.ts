@@ -1117,6 +1117,7 @@ export class Workflow {
             field: this.campaign?.sortField || "",
             order: this.campaign?.sortOrder || "",
           },
+          excludeIds: this.session?.getPendingHandoffProfileIds(),
         });
       });
 
