@@ -295,22 +295,14 @@ WalletModel.belongsTo(WalletGroupModel, {
   onDelete: "CASCADE",
 });
 
-export const Schedule_Job = db.define(
-  "Schedule_Job",
-  {},
-  { timestamps: false },
-);
-JobModel.belongsToMany(ScheduleModel, {
-  through: Schedule_Job,
-  foreignKey: "jobId",
-  constraints: true,
-  onDelete: "CASCADE",
+JobModel.belongsTo(ScheduleModel, {
+  foreignKey: { name: "scheduleId", allowNull: true },
+  as: "schedule",
+  constraints: false,
 });
-ScheduleModel.belongsToMany(JobModel, {
-  through: Schedule_Job,
-  foreignKey: "scheduleId",
-  constraints: true,
-  onDelete: "CASCADE",
+ScheduleModel.hasMany(JobModel, {
+  foreignKey: { name: "scheduleId", allowNull: true },
+  constraints: false,
 });
 
 // @JobModel

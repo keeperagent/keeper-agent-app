@@ -11,6 +11,7 @@ const PanelWrapper = styled.div`
 
   .heading {
     display: flex;
+    align-items: center;
     padding: 1.5rem 1rem 0 1rem;
 
     .back {
@@ -18,7 +19,6 @@ const PanelWrapper = styled.div`
       align-items: center;
       cursor: pointer;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      align-self: flex-start;
 
       &:hover {
         color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
@@ -54,6 +54,12 @@ const PanelWrapper = styled.div`
       cursor: pointer;
       margin-left: auto;
 
+      span {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+
       &:hover {
         svg {
           fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
@@ -61,10 +67,10 @@ const PanelWrapper = styled.div`
       }
 
       svg {
-        height: 1.3rem;
-        width: 1.3rem;
-        min-width: 1.3rem;
-        min-height: 1.3rem;
+        height: 1.5rem;
+        width: 1.5rem;
+        min-width: 1.5rem;
+        min-height: 1.5rem;
         fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
       }
     }

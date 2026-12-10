@@ -132,7 +132,7 @@ const ConnectTelegram = (props: IProps) => {
         >
           <PasswordInput
             name="chatIdTelegram"
-            placeholder={translate("setting.chatIdIdPlaceholder")}
+            placeholder={translate("setting.enterChatId")}
           />
         </Form.Item>
       </Form>

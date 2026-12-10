@@ -1,13 +1,7 @@
 import _ from "lodash";
 import dayjs from "dayjs";
 import { Op } from "sequelize";
-import {
-  JobModel,
-  ScheduleModel,
-  WorkflowModel,
-  CampaignModel,
-  Schedule_Job,
-} from "./index";
+import { JobModel, ScheduleModel, WorkflowModel, CampaignModel } from "./index";
 import { IJob } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { encryptionService } from "@/electron/service/encrypt";
@@ -38,7 +32,7 @@ class JobDB {
           }),
         },
         include: [
-          { model: ScheduleModel, required: false },
+          { model: ScheduleModel, as: "schedule", required: false },
           { model: WorkflowModel, required: false, as: "workflow" },
           { model: CampaignModel, required: false, as: "campaign" },
         ],
@@ -57,56 +51,47 @@ class JobDB {
       return false;
     }
 
-    const currentTime = new Date();
-    const lastRunTime = new Date(job?.lastRunTime!);
-    const maxTime = dayjs(lastRunTime).add(job?.timeout, "minute");
-    const isJobTimeout = dayjs(currentTime).isAfter(maxTime);
-    if (!isJobTimeout) {
-      return false;
+    const maxTime = dayjs(job.lastRunTime).add(job.timeout, "minute");
+    return dayjs().isAfter(maxTime);
+  }
+
+  async notifyJobTimeout(job: IJob): Promise<void> {
+    if (!job?.schedule?.alertTelegram || job?.campaignId === undefined) {
+      return;
     }
 
-    // notify via telegram
-    if (
-      job?.schedule &&
-      job?.schedule?.alertTelegram &&
-      job?.campaignId !== undefined
-    ) {
-      const [preference] = await preferenceService.getOnePreference();
-
-      const [totalProfile, totalUnFinishedProfile] =
-        await campaignProfileDB?.getCampaignProfileStatus(
-          Number(job?.campaignId),
-        );
-      let message = "";
-      message += `<i>Job timeout: ${job?.timeout} minutes</i>\n`;
-      message += `<strong>Job starts at:</strong> ${dayjs(
-        job?.lastRunTime,
-      ).format("YYYY-MM-DD HH:mm")}\n`;
-      message += `<strong>Current time:</strong> ${dayjs().format(
-        "YYYY-MM-DD HH:mm",
-      )}\n`;
-
-      message += `<strong>Schedule name:</strong> ${
-        job?.schedule?.name || "--"
-      }\n`;
-      message += `<strong>Campaign name:</strong> ${
-        job?.campaign?.name || "--"
-      }\n`;
-      message += `<strong>Workflow name:</strong> ${
-        job?.workflow?.name || "--"
-      }\n`;
-      message += `<strong>Total profile:</strong> ${totalProfile || 0}\n`;
-      message += `<strong>Total unfinished profile:</strong> ${
-        totalUnFinishedProfile || 0
-      }\n`;
-      await telegramBotService.sendMessage(
-        preference?.botTokenTelegram || "",
-        message,
-        preference?.chatIdTelegram?.toString() || "",
+    const [preference] = await preferenceService.getOnePreference();
+    const [totalProfile, totalUnFinishedProfile] =
+      await campaignProfileDB?.getCampaignProfileStatus(
+        Number(job?.campaignId),
       );
-    }
+    let message = "";
+    message += `<i>Job timeout: ${job?.timeout} minutes</i>\n`;
+    message += `<strong>Job starts at:</strong> ${dayjs(
+      job?.lastRunTime,
+    ).format("YYYY-MM-DD HH:mm")}\n`;
+    message += `<strong>Current time:</strong> ${dayjs().format(
+      "YYYY-MM-DD HH:mm",
+    )}\n`;
 
-    return true;
+    message += `<strong>Schedule name:</strong> ${
+      job?.schedule?.name || "--"
+    }\n`;
+    message += `<strong>Campaign name:</strong> ${
+      job?.campaign?.name || "--"
+    }\n`;
+    message += `<strong>Workflow name:</strong> ${
+      job?.workflow?.name || "--"
+    }\n`;
+    message += `<strong>Total profile:</strong> ${totalProfile || 0}\n`;
+    message += `<strong>Total unfinished profile:</strong> ${
+      totalUnFinishedProfile || 0
+    }\n`;
+    await telegramBotService.sendMessage(
+      preference?.botTokenTelegram || "",
+      message,
+      preference?.chatIdTelegram?.toString() || "",
+    );
   }
 
   findOneJob = async (job: IJob): Promise<[IJob | null, Error | null]> => {
@@ -114,7 +99,7 @@ class JobDB {
       const data = await JobModel.findOne({
         where: job,
         include: [
-          { model: ScheduleModel, required: false },
+          { model: ScheduleModel, as: "schedule", required: false },
           { model: WorkflowModel, required: false, as: "workflow" },
           { model: CampaignModel, required: false, as: "campaign" },
         ],
@@ -133,6 +118,7 @@ class JobDB {
 
   async createJob(data: any): Promise<[any, Error | null]> {
     try {
+      // scheduleId is a plain column on Job now — already included via the spread below
       const createdJob: any = await JobModel.create(
         {
           ...data,
@@ -148,10 +134,6 @@ class JobDB {
         },
       );
 
-      if (data?.scheduleId) {
-        await createdJob?.setSchedules(data?.scheduleId);
-      }
-
       return [createdJob, null];
     } catch (err: any) {
       logEveryWhere({ message: `createJob() error: ${err?.message}` });
@@ -163,7 +145,7 @@ class JobDB {
     try {
       const data = await JobModel.findOne({
         where: { id },
-        include: [{ model: ScheduleModel, required: false }],
+        include: [{ model: ScheduleModel, as: "schedule", required: false }],
         raw: false,
       });
 
@@ -227,16 +209,7 @@ class JobDB {
 
   async deleteJob(condition: any): Promise<Error | null> {
     try {
-      const listJob: any[] = await JobModel.findAll({ where: condition });
       await JobModel.destroy({ where: condition });
-
-      if (listJob) {
-        await Schedule_Job.destroy({
-          where: {
-            jobId: { [Op.in]: listJob.map((job: IJob) => formatJob(job)?.id) },
-          },
-        });
-      }
       return null;
     } catch (err: any) {
       logEveryWhere({ message: `deleteJob() error: ${err?.message}` });

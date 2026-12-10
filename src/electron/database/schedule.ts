@@ -8,13 +8,7 @@ import {
   ISorter,
   ScheduleType,
 } from "@/electron/type";
-import {
-  CampaignModel,
-  JobModel,
-  Schedule_Job,
-  ScheduleModel,
-  WorkflowModel,
-} from "./index";
+import { CampaignModel, JobModel, ScheduleModel, WorkflowModel } from "./index";
 import {
   SCHEDULE_REPEAT,
   SCHEDULE_REPEAT_PER_DAY,
@@ -24,6 +18,7 @@ import { logEveryWhere } from "@/electron/service/util";
 import { formatSchedule } from "@/electron/service/formatData";
 import { jobDB } from "./job";
 import { appLogDB } from "./appLog";
+import { toCronExpr } from "@/electron/schedule/util";
 
 class ScheduleDB {
   private enrichSchedules = async (
@@ -47,8 +42,12 @@ class ScheduleDB {
       }
     }
     for (const schedule of listSchedule) {
-      if (schedule.type === ScheduleType.AGENT && schedule.cronExpr) {
-        schedule.nextRunAt = computeNextRunAt(schedule.cronExpr) || undefined;
+      const cronExpr =
+        schedule.type === ScheduleType.AGENT
+          ? schedule.cronExpr
+          : toCronExpr(schedule);
+      if (cronExpr) {
+        schedule.nextRunAt = computeNextRunAt(cronExpr) || undefined;
       }
     }
     return listSchedule;
@@ -251,20 +250,18 @@ class ScheduleDB {
           await jobDB.deleteJob({ id: { [Op.in]: listJobToDelete } });
         }
         if (listNewJob?.length > 0) {
-          for (let i = 0; i < listNewJob.length; i++) {
-            const job = listNewJob[i];
-            await jobDB.createJob({
-              ...job,
-              scheduleId: schedule?.id!,
-              isRunWithSchedule: true,
-            });
-          }
+          await Promise.all(
+            listNewJob.map((job) =>
+              jobDB.createJob({
+                ...job,
+                scheduleId: schedule?.id!,
+                isRunWithSchedule: true,
+              }),
+            ),
+          );
         }
         if (listJobToUpdate?.length > 0) {
-          for (let i = 0; i < listJobToUpdate.length; i++) {
-            const job = listJobToUpdate[i];
-            await jobDB.updateJob(job);
-          }
+          await Promise.all(listJobToUpdate.map((job) => jobDB.updateJob(job)));
         }
       }
 
@@ -308,10 +305,6 @@ class ScheduleDB {
         return err;
       }
 
-      await Schedule_Job.destroy({
-        where: { scheduleId: { [Op.in]: listId } },
-      });
-
       return null;
     } catch (err: any) {
       logEveryWhere({ message: `deleteSchedule() error: ${err?.message}` });
@@ -321,12 +314,6 @@ class ScheduleDB {
 
   resetScheduleEachDay = async () => {
     try {
-      await ScheduleModel.update(
-        {
-          isCompleted: false,
-        },
-        { where: { onlyRunOnce: false } },
-      );
       await JobModel.update(
         {
           isCompleted: false,
@@ -375,125 +362,73 @@ class ScheduleDB {
             "ASC",
           ],
         ],
-        include: [
-          {
-            model: JobModel,
-            required: false,
-          },
-        ],
-        raw: false,
+        attributes: ["id"],
+        raw: true,
       });
       if (!data) {
         return [null, null];
       }
 
-      let schedule: any = formatSchedule(data);
-      const listJob = schedule?.listJob || [];
-      for (const job of listJob) {
-        if (!job?.isCompleted) {
-          continue;
-        }
-        await jobDB.updateJob({
-          id: job?.id!,
-          isCompleted: false,
-        });
-      }
-
-      [schedule] = await this.getOneSchedule(schedule?.id!);
+      const [schedule] = await this.getOneSchedule((data as any)?.id);
       return [schedule, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `getScheduleRunMultipleTimesPerDay() error: ${err?.message}`,
+        message: `getScheduleToRunMultipleTimesPerDay() error: ${err?.message}`,
       });
       return [null, err];
     }
   };
 
-  getScheduleToRunOnceTimePerDay = async (): Promise<
-    [ISchedule | null, Error | null]
-  > => {
-    const currentTime = new Date().getTime();
-    const isEvenDay = new Date().getDate() % 2 === 0;
-    const repeatCondition = isEvenDay
-      ? SCHEDULE_REPEAT.EVEN_DAY
-      : SCHEDULE_REPEAT.ODD_DAY;
+  private isWorkflowScheduleCondition = () => ({
+    [Op.or]: [
+      { type: { [Op.is]: null } },
+      { type: { [Op.ne]: ScheduleType.AGENT } },
+    ],
+  });
 
-    try {
-      const data = await ScheduleModel.findOne({
-        where: {
-          isCompleted: false,
-          isActive: true,
-          isRunning: false,
-          isPaused: false,
-          startTime: { [Op.lte]: currentTime },
-          repeatPerDay: SCHEDULE_REPEAT_PER_DAY.ONCE_PER_DAY,
-          [Op.or]: [
-            { repeat: { [Op.eq]: SCHEDULE_REPEAT.EVERY_DAY } },
-            { repeat: { [Op.eq]: repeatCondition } },
-          ],
-        },
-        order: [["startTime", "ASC"]],
-        include: [
+  private cronDrivenScheduleCondition = () => ({
+    [Op.or]: [
+      { type: ScheduleType.AGENT, cronExpr: { [Op.not]: null } },
+      {
+        [Op.and]: [
+          this.isWorkflowScheduleCondition(),
           {
-            model: JobModel,
-            required: false,
+            [Op.or]: [
+              { repeat: SCHEDULE_REPEAT.NO_REPEAT },
+              { repeatPerDay: SCHEDULE_REPEAT_PER_DAY.ONCE_PER_DAY },
+            ],
           },
         ],
-        raw: false,
-      });
+      },
+    ],
+  });
 
-      if (!data) {
-        return [null, null];
-      }
-
-      return [formatSchedule(data), null];
-    } catch (err: any) {
-      logEveryWhere({
-        message: `getScheduleToRunOnceTimePerDay() error: ${err?.message}`,
-      });
-      return [null, err];
-    }
-  };
-
-  getNoRepeatScheduleToRun = async (): Promise<
-    [ISchedule | null, Error | null]
+  getCronDrivenSchedulesToRegister = async (): Promise<
+    [ISchedule[] | null, Error | null]
   > => {
-    const currentTime = new Date().getTime();
-
     try {
-      const data = await ScheduleModel.findOne({
+      const listData = await ScheduleModel.findAll({
         where: {
-          isRunning: false,
-          isCompleted: false,
           isActive: true,
           isPaused: false,
-          startTime: { [Op.lte]: currentTime },
-          repeat: SCHEDULE_REPEAT.NO_REPEAT,
+          ...this.cronDrivenScheduleCondition(),
         },
-        order: [["startTime", "ASC"]],
-        include: [
-          {
-            model: JobModel,
-            required: false,
-          },
-        ],
+        include: [{ model: JobModel, required: false }],
         raw: false,
       });
-
-      if (!data) {
-        return [null, null];
-      }
-
-      return [formatSchedule(data), null];
+      const listSchedule = listData?.map((item: Model<any, any>) =>
+        formatSchedule(item),
+      );
+      return [listSchedule, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `getNoRepeatScheduleToRun() error: ${err?.message}`,
+        message: `getCronDrivenSchedulesToRegister() error: ${err?.message}`,
       });
       return [null, err];
     }
   };
 
-  getAllRunningSchedule = async (): Promise<
+  getRunningSchedulesToResume = async (): Promise<
     [ISchedule[] | null, Error | null]
   > => {
     try {
@@ -501,26 +436,42 @@ class ScheduleDB {
         where: {
           isRunning: true,
           isActive: true,
+          isPaused: false,
+          [Op.or]: [
+            this.cronDrivenScheduleCondition(),
+            {
+              ...this.isWorkflowScheduleCondition(),
+              repeatPerDay: SCHEDULE_REPEAT_PER_DAY.MANY_TIME_PER_DAY,
+            },
+          ],
         },
-        order: [["startTime", "ASC"]],
-        include: [
-          {
-            model: JobModel,
-            required: false,
-          },
-        ],
+        include: [{ model: JobModel, required: false }],
         raw: false,
       });
       const listSchedule = listData?.map((item: Model<any, any>) =>
         formatSchedule(item),
       );
-
       return [listSchedule, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `getAllRunningSchedule() error: ${err?.message}`,
+        message: `getRunningSchedulesToResume() error: ${err?.message}`,
       });
       return [null, err];
+    }
+  };
+
+  setIsRunning = async (
+    scheduleId: number,
+    isRunning: boolean,
+    lastEndTime?: number,
+  ): Promise<void> => {
+    try {
+      await ScheduleModel.update(
+        lastEndTime === undefined ? { isRunning } : { isRunning, lastEndTime },
+        { where: { id: scheduleId } },
+      );
+    } catch (err: any) {
+      logEveryWhere({ message: `setIsRunning() error: ${err?.message}` });
     }
   };
 
@@ -535,37 +486,6 @@ class ScheduleDB {
       );
     } catch (err: any) {
       logEveryWhere({ message: `setLastStartedAt() error: ${err?.message}` });
-    }
-  };
-
-  getActiveAgentSchedules = async (): Promise<
-    [ISchedule[] | null, Error | null]
-  > => {
-    try {
-      const listData = await ScheduleModel.findAll({
-        where: {
-          isActive: true,
-          isPaused: false,
-          type: ScheduleType.AGENT,
-          cronExpr: { [Op.not]: null },
-        },
-        include: [
-          {
-            model: JobModel,
-            required: false,
-          },
-        ],
-        raw: false,
-      });
-      const listSchedule = listData?.map((item: Model<any, any>) =>
-        formatSchedule(item),
-      );
-      return [listSchedule, null];
-    } catch (err: any) {
-      logEveryWhere({
-        message: `getActiveAgentSchedules() error: ${err?.message}`,
-      });
-      return [null, err];
     }
   };
 }

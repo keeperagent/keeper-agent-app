@@ -210,6 +210,7 @@ const Job = (props: IProps) => {
   const lastLogStatusColorMap: Record<string, string> = {
     [AgentScheduleStatus.SUCCESS]: "var(--color-success)",
     [AgentScheduleStatus.ERROR]: "var(--color-error)",
+    [AgentScheduleStatus.INTERRUPTED]: "var(--color-error)",
     [AgentScheduleStatus.RUNNING]: "var(--color-blue)",
     [AgentScheduleStatus.RETRYING]: "var(--color-yellow)",
     [AgentScheduleStatus.SKIPPED]: "var(--color-text-secondary)",

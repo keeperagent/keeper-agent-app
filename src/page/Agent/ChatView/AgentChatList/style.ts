@@ -47,12 +47,28 @@ const Wrapper = styled.div`
     gap: 0.8rem;
   }
 
+  .agent-item__name-group {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    flex: 1;
+  }
+
   .agent-item__name {
     font-size: 1.3rem;
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .agent-item__main-dot {
+    flex-shrink: 0;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--color-text-hover);
   }
 
   .agent-item__time {

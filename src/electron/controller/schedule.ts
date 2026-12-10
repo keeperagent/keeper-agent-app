@@ -4,8 +4,6 @@ import { scheduleDB } from "@/electron/database/schedule";
 import { AppLogModel } from "@/electron/database";
 import { workflowManager } from "@/electron/simulator/workflow";
 import { agentJobScheduler } from "@/electron/service/agentJobScheduler";
-import { logEveryWhere } from "@/electron/service/util";
-import { ScheduleType } from "@/electron/type";
 import type {
   IpcGetListSchedulePayload,
   IpcGetOneSchedulePayload,
@@ -57,7 +55,7 @@ export const runScheduleController = () => {
       const { data } = payload;
 
       const [res, err] = await scheduleDB.createSchedule(data);
-      if (res?.type === ScheduleType.AGENT) {
+      if (res) {
         agentJobScheduler.register(res);
       }
 
@@ -76,7 +74,7 @@ export const runScheduleController = () => {
 
       const [res, err] = await scheduleDB.updateSchedule(data);
 
-      if (res?.type === "agent") {
+      if (res) {
         agentJobScheduler.reschedule(res);
       }
 
@@ -99,9 +97,7 @@ export const runScheduleController = () => {
           continue;
         }
 
-        if (schedule.type === ScheduleType.AGENT) {
-          agentJobScheduler.unregister(scheduleId);
-        }
+        agentJobScheduler.unregister(scheduleId);
 
         const { listJob = [] } = schedule;
         for (const job of listJob) {
@@ -133,24 +129,11 @@ export const runScheduleController = () => {
     MESSAGE.RUN_SCHEDULE_NOW,
     MESSAGE.RUN_SCHEDULE_NOW_RES,
     async (event, payload) => {
-      const [schedule] = await scheduleDB.getOneSchedule(payload.scheduleId);
-      if (!schedule) {
-        event.reply(MESSAGE.RUN_SCHEDULE_NOW_RES, {
-          error: "Schedule not found",
-        });
-        return;
-      }
-      if (!schedule.isActive) {
-        event.reply(MESSAGE.RUN_SCHEDULE_NOW_RES, {
-          error: "Schedule is not active",
-        });
-        return;
-      }
-      event.reply(MESSAGE.RUN_SCHEDULE_NOW_RES, { error: null });
-      agentJobScheduler.runNow(payload.scheduleId).catch((err) => {
-        logEveryWhere({
-          message: `agentJobScheduler.runNow(${payload.scheduleId}) error: ${err?.message}`,
-        });
+      const outcome = await agentJobScheduler.runNow(payload.scheduleId);
+      event.reply(MESSAGE.RUN_SCHEDULE_NOW_RES, {
+        error: outcome.started
+          ? null
+          : outcome.reason || "Could not start schedule",
       });
     },
   );

@@ -53,7 +53,7 @@ const agentJobSchema = z.object({
     ])
     .optional()
     .describe(
-      "Condition that must be met for this job to run. 'skip_if_prev_failed' skips if the previous job failed. 'llm' uses conditionPrompt evaluated against the previous result.",
+      "Condition that must be met for this job to run. 'skip_if_prev_failed' skips if the previous job failed (agent and workflow jobs). 'llm' uses conditionPrompt evaluated against the previous result (agent jobs only).",
     ),
   conditionPrompt: z
     .string()
@@ -186,11 +186,17 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
             }
           }
 
+          if (job.conditionType === JobConditionType.LLM) {
+            return safeStringify({
+              error: `Workflow job at order ${job.order} cannot use conditionType 'llm'. Use 'none' or 'skip_if_prev_failed'.`,
+            });
+          }
           listJob.push({
             type: JobType.WORKFLOW,
             order: job.order,
             campaignId: campaign.id,
             workflowId: workflow.id,
+            conditionType: job.conditionType || JobConditionType.NONE,
             isRunWithSchedule: true,
             toolContextJson: job.workflowVariables?.length
               ? JSON.stringify({ workflowVariables: job.workflowVariables })

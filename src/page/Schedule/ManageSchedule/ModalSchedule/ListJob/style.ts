@@ -5,6 +5,7 @@ const Wrapper = styled.div`
   margin-bottom: 2rem;
   margin-top: var(--margin-top);
   max-height: 70rem;
+  overflow-y: auto;
   padding: 0 0.5rem;
 
   .add {

@@ -8,7 +8,6 @@ import {
   AgentScheduleStatus,
   JobType,
 } from "@/electron/type";
-import { SCHEDULE_LOG_ACTION } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import {
   AppLogModel,
@@ -54,16 +53,7 @@ class AppLogDB {
       if (jobType === JobType.AGENT) {
         conditions.push({ action: JobType.AGENT });
       } else if (jobType === JobType.WORKFLOW) {
-        conditions.push({
-          action: {
-            [Op.in]: [
-              JobType.WORKFLOW,
-              SCHEDULE_LOG_ACTION.JOB_START,
-              SCHEDULE_LOG_ACTION.JOB_COMPLETED,
-              SCHEDULE_LOG_ACTION.JOB_TIMEOUT,
-            ],
-          },
-        });
+        conditions.push({ action: JobType.WORKFLOW });
       }
       if (searchText) {
         conditions.push({
@@ -236,13 +226,12 @@ class AppLogDB {
     }
   }
 
-  // Called on startup to reset any RUNNING schedule logs (interrupted by app restart)
   async resetRunningScheduleLogs(): Promise<void> {
     try {
       await AppLogModel.update(
         {
-          status: AgentScheduleStatus.ERROR,
-          errorMessage: "Interrupted: app restarted while job was running",
+          status: AgentScheduleStatus.INTERRUPTED,
+          errorMessage: "App restarted while job was running",
           finishedAt: Date.now(),
           updateAt: Date.now(),
         } as any,
@@ -257,6 +246,38 @@ class AppLogDB {
       logEveryWhere({
         message: `resetRunningScheduleLogs() error: ${err?.message}`,
       });
+    }
+  }
+
+  async getLatestJobLogsInRun(
+    scheduleId: number,
+    sinceTimestamp: number,
+  ): Promise<[Map<number, IAppLog> | null, Error | null]> {
+    try {
+      const listRow: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          scheduleId,
+          startedAt: { [Op.gte]: sinceTimestamp },
+        },
+        order: [["startedAt", "ASC"]],
+        raw: false,
+      });
+
+      const latestByJobId = new Map<number, IAppLog>();
+      listRow.forEach((row) => {
+        const log = row.toJSON() as IAppLog;
+        if (typeof log.jobId === "number") {
+          latestByJobId.set(log.jobId, log);
+        }
+      });
+
+      return [latestByJobId, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestJobLogsInRun() error: ${err?.message}`,
+      });
+      return [null, err];
     }
   }
 

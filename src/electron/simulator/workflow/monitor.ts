@@ -3,7 +3,7 @@ import {
   IFlowProfile,
   IFakeProfile,
   ICampaignProfile,
-  IExecutionSession,
+  IHandoffSession,
   ISorter,
   INodeConfig,
 } from "@/electron/type";
@@ -462,12 +462,14 @@ export class Monitor {
     numberOfRound,
     encryptKey,
     sortField,
+    excludeIds,
   }: {
     campaignId: number;
     workflowId: number;
     numberOfRound: number;
     encryptKey: string;
     sortField: ISorter;
+    excludeIds?: number[];
   }): Promise<ICampaignProfile[]> => {
     let listCampaignProfileId: number[] = [];
     const [campaign] = await campaignDB.getOneCampaign(campaignId);
@@ -484,6 +486,7 @@ export class Monitor {
       campaignId,
       numberOfRound,
       listId: listCampaignProfileId,
+      excludeIds,
       sortField,
     });
     let listCampaignProfile = res?.data as ICampaignProfile[];
@@ -541,7 +544,7 @@ export class Monitor {
   };
 
   pickFlowProfileFromSession = async (
-    session: IExecutionSession,
+    session: IHandoffSession,
   ): Promise<IFlowProfile | null> => {
     for (const [profileId, flowProfile] of session.flowProfiles.entries()) {
       const profile = flowProfile.profile;

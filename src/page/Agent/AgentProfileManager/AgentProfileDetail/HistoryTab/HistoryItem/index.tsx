@@ -22,6 +22,7 @@ import { HistoryItemWrapper } from "./style";
 const scheduleStatusColorMap: Record<string, string> = {
   [AgentScheduleStatus.SUCCESS]: "green",
   [AgentScheduleStatus.ERROR]: "red",
+  [AgentScheduleStatus.INTERRUPTED]: "red",
   [AgentScheduleStatus.RUNNING]: "blue",
   [AgentScheduleStatus.RETRYING]: "orange",
   [AgentScheduleStatus.SKIPPED]: "default",

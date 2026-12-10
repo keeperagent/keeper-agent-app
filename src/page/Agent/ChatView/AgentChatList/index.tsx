@@ -109,7 +109,12 @@ const AgentChatList = (props: any) => {
           >
             <div className="agent-item__body">
               <div className="agent-item__row">
-                <span className="agent-item__name">{profile.name}</span>
+                <span className="agent-item__name-group">
+                  <span className="agent-item__name">{profile.name}</span>
+                  {profile.isMainAgent && (
+                    <span className="agent-item__main-dot" />
+                  )}
+                </span>
                 {lastMessage && (
                   <span className="agent-item__time">
                     {formatMessengerTime(lastMessage.timestamp)}

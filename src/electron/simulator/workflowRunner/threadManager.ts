@@ -30,8 +30,8 @@ import {
 } from "@/electron/constant";
 import { StopSignal } from "@/electron/simulator/stopSignal";
 import { logEveryWhere } from "@/electron/service/util";
-import { ExecutionSession } from "@/electron/simulator/workflow/executionSession";
-import { IExecutionSession } from "@/electron/type";
+import { HandoffSession } from "@/electron/simulator/workflow/handoffSession";
+import { IHandoffSession } from "@/electron/type";
 import { workflowDB } from "@/electron/database/workflow";
 import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain/evmContractSniper";
 import {
@@ -62,7 +62,7 @@ export class ThreadManager {
   private evmContractSnipperManager: EVMContractSnipperManager;
   private solanaVanityAddressManager: SolanaVanityAddressManager;
   private telegramSniperManager: TelegramSniperManager;
-  private session: ExecutionSession | null = null;
+  private session: HandoffSession | null = null;
 
   constructor({
     baseBrowser,
@@ -85,8 +85,8 @@ export class ThreadManager {
     this.telegramSniperManager = telegramSniperManager;
   }
 
-  setSession = (session: IExecutionSession | null): void => {
-    this.session = session as ExecutionSession | null;
+  setSession = (session: IHandoffSession | null): void => {
+    this.session = session as HandoffSession | null;
   };
 
   // collect profileId → simulator map for handoffToNext — called before skipping browser close

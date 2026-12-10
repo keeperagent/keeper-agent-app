@@ -250,7 +250,8 @@ const CalendarView = ({
     const statusColorClass =
       lastStatus === AgentScheduleStatus.SUCCESS
         ? "success"
-        : lastStatus === AgentScheduleStatus.ERROR
+        : lastStatus === AgentScheduleStatus.ERROR ||
+            lastStatus === AgentScheduleStatus.INTERRUPTED
           ? "error"
           : "";
 

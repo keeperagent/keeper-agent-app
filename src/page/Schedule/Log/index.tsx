@@ -45,7 +45,6 @@ import {
   sendOpenExternalLink,
 } from "@/hook";
 import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
-import { SCHEDULE_LOG_ACTION } from "@/electron/constant";
 import {
   PageWrapper,
   NameWrapper,
@@ -106,11 +105,7 @@ const renderScheduleLogType = (
   const workflowLabel = translate("schedule.typeWorkflow");
   const agentLabel = translate("schedule.typeAgent");
 
-  if (
-    logType === SCHEDULE_LOG_ACTION.JOB_START ||
-    logType === SCHEDULE_LOG_ACTION.JOB_COMPLETED ||
-    logType === SCHEDULE_LOG_ACTION.JOB_TIMEOUT
-  ) {
+  if (logType === JobType.WORKFLOW) {
     return {
       content: workflowLabel,
       backgroundColor: "var(--background-pink)",
@@ -155,6 +150,11 @@ const renderStatus = (
     },
     [AgentScheduleStatus.ERROR]: {
       content: translate("scheduleLog.statusError"),
+      bg: "var(--background-error)",
+      color: "var(--color-error)",
+    },
+    [AgentScheduleStatus.INTERRUPTED]: {
+      content: translate("scheduleLog.statusInterrupted"),
       bg: "var(--background-error)",
       color: "var(--color-error)",
     },

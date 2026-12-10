@@ -53,6 +53,7 @@ export enum AgentScheduleStatus {
   ERROR = "error",
   SKIPPED = "skipped",
   RETRYING = "retrying",
+  INTERRUPTED = "interrupted",
 }
 
 export enum LLMProvider {
@@ -216,8 +217,8 @@ export type IProfile = {
 export type IStructuredLogPayload = {
   message?: string;
   type?: LOG_TYPE;
-  campaignId?: number;
-  workflowId?: number;
+  campaignId?: number | null;
+  workflowId?: number | null;
   campaignName?: string;
   workflowName?: string;
   threadId?: string | number;
@@ -2703,7 +2704,6 @@ export type ISchedule = {
   durationBetweenRun?: number;
   startTime?: number;
   alertTelegram?: boolean;
-  onlyRunOnce?: boolean;
 
   // agent schedule
   cronExpr?: string;
@@ -2736,8 +2736,6 @@ export type IJob = {
   encryptKey?: string; // input only: plaintext value sent to backend, never returned from backend
   hasEncryptKey?: boolean; // output only: indicates whether an encryptKey is stored in DB
   timeout?: number;
-  retry?: number; // number of retries on failure
-  startTime?: string;
   onlyRunOnce?: boolean;
 
   // agent job
@@ -2758,11 +2756,20 @@ export type IJob = {
   lastLog?: IAppLog;
 };
 
-export interface IExecutionSession {
+export interface IHandoffSession {
   flowProfiles: Map<number, IFlowProfile>; // profileId → FlowProfile surviving from previous job
   browsers: Map<number, any>; // profileId → open browser instance
   handoffFlowProfile: (profileId: number, flowProfile: IFlowProfile) => void;
+  commitHandoff: () => void; // job ended, profiles it handed off become available to the next job
   destroy: () => Promise<void>; // closes browsers, increments rounds, cleans up
+  // ids staged by handoffFlowProfile but not yet committed — already isRunning:false in DB,
+  // but reserved for the next job, not up for grabs by another thread in the current job
+  getPendingHandoffProfileIds: () => number[];
+}
+
+// extra context a caller can pass to Workflow.runWorkflow
+export interface IRunWorkflowOption {
+  jobId?: number; // job that triggered this run — used to mark the right job completed
 }
 
 export enum AppLogType {
