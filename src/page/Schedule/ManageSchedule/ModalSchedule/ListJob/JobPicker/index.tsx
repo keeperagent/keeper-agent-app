@@ -19,9 +19,11 @@ import {
   IJob,
   LLMProvider,
   JobType,
+  JobConditionType,
 } from "@/electron/type";
 import { TrashBoldIcon } from "@/component/Icon";
 import HandoffToNextToggle from "@/page/Schedule/ManageSchedule/HandoffToNextToggle";
+import JobConditionSelect from "@/page/Schedule/ManageSchedule/JobConditionSelect";
 import { LlmProviderPicker } from "@/component";
 import { PasswordInput } from "@/component/Input";
 import { EMPTY_STRING } from "@/config/constant";
@@ -136,10 +138,16 @@ const JobPicker = (props: IProps) => {
         index,
       );
     } else {
+      // AI conditions only work for agent jobs
+      let conditionType = job.conditionType;
+      if (conditionType === JobConditionType.LLM) {
+        conditionType = JobConditionType.NONE;
+      }
       onChangeJob(
         {
           ...job,
           type: JobType.WORKFLOW,
+          conditionType,
           prompt: undefined,
           llmProvider: undefined,
           agentProfileId: null,
@@ -181,6 +189,10 @@ const JobPicker = (props: IProps) => {
     onChangeJob({ ...job, agentProfileId: value || null }, index);
   };
 
+  const onChangeCondition = (conditionType: JobConditionType) => {
+    onChangeJob({ ...job, conditionType }, index);
+  };
+
   const onChangeHandoffToNext = (checked: boolean) => {
     onChangeJob({ ...job, handoffToNext: checked }, index);
   };
@@ -190,6 +202,26 @@ const JobPicker = (props: IProps) => {
   };
 
   const currentProvider = job.llmProvider || LLMProvider.CLAUDE;
+
+  const renderJobFlowSettings = () => {
+    return (
+      <Fragment>
+        {index > 0 && (
+          <JobConditionSelect
+            value={job.conditionType}
+            onChange={onChangeCondition}
+          />
+        )}
+
+        {!isLastJob && (
+          <HandoffToNextToggle
+            checked={Boolean(job.handoffToNext)}
+            onChange={onChangeHandoffToNext}
+          />
+        )}
+      </Fragment>
+    );
+  };
 
   return (
     <Wrapper>
@@ -337,6 +369,8 @@ const JobPicker = (props: IProps) => {
                     shouldHideValue={true}
                   />
                 </Form.Item>
+
+                {renderJobFlowSettings()}
               </Fragment>
             )}
           </Form>
@@ -384,14 +418,9 @@ const JobPicker = (props: IProps) => {
               />
             </Form.Item>
           )}
-        </Form>
-      )}
 
-      {!isLastJob && (
-        <HandoffToNextToggle
-          checked={Boolean(job.handoffToNext)}
-          onChange={onChangeHandoffToNext}
-        />
+          {renderJobFlowSettings()}
+        </Form>
       )}
 
       <div className="tool">
