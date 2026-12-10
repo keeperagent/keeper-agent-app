@@ -1,7 +1,12 @@
 import { Node } from "@xyflow/react";
+import _ from "lodash";
 import {
   ICampaign,
+  IJob,
+  ISchedule,
+  IWorkflow,
   IWorkflowVariable,
+  JobType,
   ISetAttributeNodeConfig,
   ICrawlTextNodeConfig,
   IGetRandomValueNodeConfig,
@@ -406,4 +411,41 @@ const getVariablesFromNodes = (
   return mapVariable;
 };
 
-export { getVariablesFromNodes };
+const getHandoffChainWorkflows = (
+  listSchedule: ISchedule[] | null | undefined,
+  workflowId: number,
+): IWorkflow[] => {
+  const chainWorkflowById: Record<number, IWorkflow> = {};
+
+  (listSchedule || []).forEach((schedule: ISchedule) => {
+    const orderedJobs: IJob[] = _.orderBy(
+      schedule?.listJob || [],
+      ["order"],
+      ["asc"],
+    );
+
+    orderedJobs.forEach((job: IJob, index: number) => {
+      if (job.type === JobType.AGENT || job.workflowId !== workflowId) {
+        return;
+      }
+
+      for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+        const precedingJob = orderedJobs[cursor];
+        if (!precedingJob.handoffToNext) {
+          break;
+        }
+        if (
+          precedingJob.type !== JobType.AGENT &&
+          precedingJob.workflowId &&
+          precedingJob.workflow
+        ) {
+          chainWorkflowById[precedingJob.workflowId] = precedingJob.workflow;
+        }
+      }
+    });
+  });
+
+  return Object.values(chainWorkflowById);
+};
+
+export { getVariablesFromNodes, getHandoffChainWorkflows };

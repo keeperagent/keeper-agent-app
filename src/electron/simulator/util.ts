@@ -16,6 +16,7 @@ import {
   IWorkflowVariable,
   INodeConfig,
   ISkipSetting,
+  WorkflowVariableSourceType,
 } from "@/electron/type";
 
 export interface ISimulator {
@@ -105,6 +106,7 @@ export const updateVariable = (
     const newVariable: IWorkflowVariable = {
       ...oldVariable,
       value: variable?.value,
+      sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
     };
     const indexOfVariable = _.findIndex(newListVariable, {
       variable: variable?.variable,
@@ -114,6 +116,7 @@ export const updateVariable = (
     newListVariable.push({
       value: variable?.value,
       variable: variable?.variable!,
+      sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
     });
   }
 

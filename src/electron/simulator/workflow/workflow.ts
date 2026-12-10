@@ -49,6 +49,7 @@ import {
   getStartNodeId,
   getNextNodeId,
   getVariableFromProfile,
+  buildHandoffVariables,
 } from "./util";
 import { Monitor } from "./monitor";
 import { Executor } from "./executor";
@@ -1082,7 +1083,7 @@ export class Workflow {
       });
 
       if (flowProfile) {
-        const { profile, isSaveProfile, campaignConfig } =
+        const { profile, isSaveProfile, campaignConfig, listVariable } =
           flowProfile as IFlowProfile;
         const initialTimestamp = new Date().getTime();
         return {
@@ -1096,7 +1097,11 @@ export class Workflow {
           threadID,
           initialTimestamp,
           nextRunTimestamp: initialTimestamp,
-          listVariable: [],
+          listVariable: buildHandoffVariables(
+            listVariable,
+            this.workflow,
+            this.globalVariables,
+          ),
           loopCounters: {},
         };
       }
