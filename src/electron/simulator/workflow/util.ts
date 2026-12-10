@@ -7,6 +7,7 @@ import {
   IResource,
   IWorkflow,
   IWorkflowVariable,
+  WorkflowVariableSourceType,
 } from "@/electron/type";
 import {
   EXTENSION,
@@ -19,6 +20,7 @@ import {
   getCampaignAdditionalColumn,
   getResourceColumn,
 } from "@/service/tableView";
+import { updateVariable } from "@/electron/simulator/util";
 
 const updateItemInList = (indexOfData: number, listData: any[], data?: any) => {
   const tempListData = [...listData];
@@ -116,17 +118,21 @@ const getVariableFromProfile = (
   // global variables — lowest priority
   globalVariables.forEach((variable: IWorkflowVariable) => {
     if (variable?.variable) {
-      mapVariable[variable.variable] = variable;
+      mapVariable[variable.variable] = {
+        ...variable,
+        sourceType: WorkflowVariableSourceType.GLOBAL,
+      };
     }
   });
 
-  // workflow variables — middle priority
+  // workflow config variables — middle priority
   workflow?.listVariable?.forEach((variable: IWorkflowVariable) => {
     if (variable?.variable) {
       mapVariable[variable.variable] = {
         value: variable?.value,
         label: variable?.label,
         variable: variable?.variable,
+        sourceType: WorkflowVariableSourceType.WORKFLOW,
       };
     }
   });
@@ -144,14 +150,17 @@ const getVariableFromProfile = (
       {
         value: profile?.wallet?.address,
         variable: WALLET_VARIABLE.WALLET_ADDRESS,
+        sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
       },
       {
         value: profile?.wallet?.phrase,
         variable: WALLET_VARIABLE.WALLET_PHRASE,
+        sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
       },
       {
         value: profile?.wallet?.privateKey,
         variable: WALLET_VARIABLE.WALLET_PRIVATE_KEY,
+        sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
       },
     ];
     listWalletVariable.forEach((variable: IWorkflowVariable) => {
@@ -170,6 +179,7 @@ const getVariableFromProfile = (
           value: (resource as any)?.[column?.dataIndex!],
           label: column?.title!,
           variable: column?.variable,
+          sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
         };
       }
     });
@@ -183,11 +193,39 @@ const getVariableFromProfile = (
         value: (profile as any)?.[column?.dataIndex!],
         label: column?.title!,
         variable: column?.variable,
+        sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
       };
     }
   });
 
   const listVariable = Object.values(mapVariable);
+  return _.sortBy(
+    listVariable,
+    (variable: IWorkflowVariable) => variable?.variable,
+  );
+};
+
+const buildHandoffVariables = (
+  carriedListVariable: IWorkflowVariable[] | undefined,
+  nextWorkflow: IWorkflow | null,
+  globalVariables: IWorkflowVariable[] = [],
+): IWorkflowVariable[] => {
+  let listVariable = getVariableFromProfile(
+    null,
+    null,
+    nextWorkflow,
+    globalVariables,
+  );
+
+  (carriedListVariable || [])
+    .filter(
+      (variable) =>
+        variable?.sourceType === WorkflowVariableSourceType.OTHER_WORKFLOW,
+    )
+    .forEach((variable) => {
+      listVariable = updateVariable(listVariable, variable);
+    });
+
   return _.sortBy(
     listVariable,
     (variable: IWorkflowVariable) => variable?.variable,
@@ -200,4 +238,5 @@ export {
   updateItemInList,
   enhanceConfigWithExtensionID,
   getVariableFromProfile,
+  buildHandoffVariables,
 };

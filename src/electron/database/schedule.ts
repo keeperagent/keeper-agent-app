@@ -68,6 +68,7 @@ class ScheduleDB {
     sortField?: ISorter,
     scheduleId?: number,
     type?: ScheduleType,
+    workflowId?: number,
   ): Promise<[IGetListResponse<ISchedule> | null, Error | null]> => {
     try {
       let condition: any = {
@@ -85,6 +86,20 @@ class ScheduleDB {
       }
       if (scheduleId && !isNaN(scheduleId)) {
         condition = { id: scheduleId };
+      }
+      if (workflowId) {
+        const matchingJobs: any[] = await JobModel.findAll({
+          where: { workflowId },
+          attributes: ["scheduleId"],
+          raw: true,
+        });
+        const matchingScheduleIds = Array.from(
+          new Set(matchingJobs.map((job) => job.scheduleId).filter(Boolean)),
+        );
+        condition = {
+          ...condition,
+          id: { [Op.in]: matchingScheduleIds },
+        };
       }
 
       const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";

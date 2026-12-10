@@ -18,7 +18,8 @@ export const runScheduleController = () => {
     MESSAGE.GET_LIST_SCHEDULE,
     MESSAGE.GET_LIST_SCHEDULE_RES,
     async (event, payload) => {
-      const { page, pageSize, searchText, sortBy, scheduleId } = payload;
+      const { page, pageSize, searchText, sortBy, scheduleId, workflowId } =
+        payload;
 
       const [res] = await scheduleDB.getListSchedule(
         page,
@@ -26,6 +27,8 @@ export const runScheduleController = () => {
         searchText,
         sortBy,
         scheduleId,
+        undefined,
+        workflowId,
       );
 
       event.reply(MESSAGE.GET_LIST_SCHEDULE_RES, {

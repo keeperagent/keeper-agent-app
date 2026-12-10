@@ -14,10 +14,11 @@ import {
 } from "@/electron/type";
 import { settingSelector } from "@/redux/setting";
 import { getVariableFromCampaign } from "@/component/Workflow/util";
-import { getVariablesFromNodes } from "./util";
+import { getVariablesFromNodes, getHandoffChainWorkflows } from "./util";
 import { removeSpecialCharacter } from "@/component/Workflow/Panel/util";
 import { useTranslation } from "@/hook";
 import { useGetListSetting } from "@/hook/setting";
+import { useGetListSchedule } from "@/hook/schedule";
 import { ListVariableWrapper, PopoverContentWrapper, Wrapper } from "./style";
 import Variable from "./Variable";
 
@@ -58,6 +59,10 @@ const WorkflowVariable = (props: IProps) => {
   const listSetting = useSelector(
     (state: RootState) => settingSelector(state).listSetting,
   );
+  const { getListSchedule } = useGetListSchedule();
+  const listSchedule = useSelector(
+    (state: RootState) => state?.Schedule?.listSchedule || [],
+  );
 
   useEffect(() => {
     getListSetting({
@@ -66,6 +71,17 @@ const WorkflowVariable = (props: IProps) => {
       type: SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
     });
   }, []);
+
+  useEffect(() => {
+    if (!selectedWorkflow?.id) {
+      return;
+    }
+    getListSchedule({
+      page: 1,
+      pageSize: 999,
+      workflowId: selectedWorkflow.id,
+    });
+  }, [selectedWorkflow?.id]);
 
   useEffect(() => {
     if (fieldName && form) {
@@ -94,20 +110,19 @@ const WorkflowVariable = (props: IProps) => {
         }
       });
 
-    // other-workflow variables — second priority
-    selectedCampaign?.listWorkflow?.forEach((otherWorkflow: IWorkflow) => {
-      if (otherWorkflow.id === selectedWorkflow?.id) {
-        return;
-      }
-
+    // handoff-chain variables — second priority
+    const handoffChainWorkflows = selectedWorkflow?.id
+      ? getHandoffChainWorkflows(listSchedule, selectedWorkflow.id)
+      : [];
+    handoffChainWorkflows.forEach((chainWorkflow: IWorkflow) => {
       try {
-        const parsedData = JSON.parse(otherWorkflow.data || "{}");
+        const parsedData = JSON.parse(chainWorkflow.data || "{}");
         const otherNodes: Node[] = parsedData.nodes || [];
         const otherVars = getVariablesFromNodes(otherNodes, translate);
         Object.values(otherVars).forEach((variable: IWorkflowVariable) => {
           mapVariable[variable.variable] = {
             ...variable,
-            sourceLabel: `${translate("from")} ${otherWorkflow.name}`,
+            sourceLabel: `${translate("from")} ${chainWorkflow.name}`,
             sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
           };
         });
@@ -208,6 +223,7 @@ const WorkflowVariable = (props: IProps) => {
     translate,
     currentValue,
     listSetting,
+    listSchedule,
     searchText,
   ]);
 

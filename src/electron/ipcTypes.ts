@@ -337,6 +337,7 @@ export type IpcUpdateNodeEndpointGroupPayload = {
 export type IpcGetListSchedulePayload = IpcPagePayload & {
   sortBy?: ISorter;
   scheduleId?: number;
+  workflowId?: number;
 };
 
 export type IpcGetOneSchedulePayload = {
