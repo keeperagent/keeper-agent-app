@@ -49,11 +49,6 @@ export default (db: Sequelize) =>
         allowNull: true,
         defaultValue: 0,
       },
-      onlyRunOnce: {
-        type: DataTypes.BOOLEAN,
-        allowNull: true,
-        defaultValue: 0,
-      },
       isRunning: {
         type: DataTypes.BOOLEAN,
         allowNull: true,

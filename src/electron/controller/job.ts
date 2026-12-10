@@ -1,6 +1,6 @@
 import { MESSAGE } from "@/electron/constant";
 import { jobDB } from "@/electron/database/job";
-import { scheduleManager } from "@/electron/schedule";
+import { agentJobScheduler } from "@/electron/service/agentJobScheduler";
 import { workflowManager } from "@/electron/simulator/workflow";
 import type {
   IpcDeletePayload,
@@ -61,7 +61,7 @@ export const runJobController = () => {
     MESSAGE.MARK_JOB_COMPLETED_RES,
     async (event, payload) => {
       const { jobId } = payload;
-      await scheduleManager.markJobCompleted(jobId);
+      await agentJobScheduler.markJobCompleted(jobId);
 
       event.reply(MESSAGE.MARK_JOB_COMPLETED_RES, {});
     },

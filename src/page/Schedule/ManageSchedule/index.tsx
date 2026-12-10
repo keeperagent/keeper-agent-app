@@ -121,6 +121,7 @@ const getRepeatationLabel = (value: string, translate: any) => {
 const historyColorMap: Record<string, string> = {
   [AgentScheduleStatus.SUCCESS]: "var(--color-success)",
   [AgentScheduleStatus.ERROR]: "var(--color-error)",
+  [AgentScheduleStatus.INTERRUPTED]: "var(--color-error)",
   [AgentScheduleStatus.RUNNING]: "var(--color-blue)",
   [AgentScheduleStatus.RETRYING]: "var(--color-yellow)",
 };
@@ -143,7 +144,13 @@ const deriveScheduleLastRunStatus = (
   if (!statuses.length) {
     return null;
   }
-  if (statuses.some((status) => status === AgentScheduleStatus.ERROR)) {
+  if (
+    statuses.some(
+      (status) =>
+        status === AgentScheduleStatus.ERROR ||
+        status === AgentScheduleStatus.INTERRUPTED,
+    )
+  ) {
     return AgentScheduleStatus.ERROR;
   }
   if (statuses.some((status) => status === AgentScheduleStatus.RUNNING)) {

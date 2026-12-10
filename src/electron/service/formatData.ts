@@ -270,23 +270,13 @@ const formatAgentProfile = (data: any): IAgentProfile => {
 };
 
 const formatSchedule = (data: any): ISchedule => {
-  let formatedData = formatDBResponse(data);
+  const formatedData = formatDBResponse(data);
+  const listJob = (formatedData?.Jobs || []).map((job: IJob) => formatJob(job));
 
-  formatedData = {
-    ...formatedData,
-    listJob: formatedData?.Jobs || [],
-  };
-  formatedData = _.omit(formatedData, ["Jobs", "Schedule_Job"]);
-  let listJob = formatedData?.listJob;
-  listJob = listJob
-    ?.map((job: IJob) => _.omit(job, "Schedule_Job"))
-    ?.map((job: IJob) => formatJob(job));
-  formatedData = {
-    ...formatedData,
+  const schedule: ISchedule = {
+    ..._.omit(formatedData, ["Jobs"]),
     listJob,
   };
-
-  const schedule: ISchedule = formatedData;
   return schedule;
 };
 
@@ -294,21 +284,14 @@ const formatJob = (data: any): IJob => {
   let formatedData = formatDBResponse(data);
   const hasEncryptKey = Boolean(formatedData?.encryptKey);
   formatedData = _.omit(formatedData, ["encryptKey"]);
-  formatedData = {
+
+  const job: IJob = {
     ...formatedData,
-    schedule:
-      formatedData?.Schedules && formatedData?.Schedules?.length > 0
-        ? formatSchedule(formatedData?.Schedules[0])
-        : null,
+    schedule: formatedData?.schedule
+      ? formatSchedule(formatedData.schedule)
+      : null,
     hasEncryptKey,
   };
-
-  formatedData = {
-    ...formatedData,
-    scheduleId: formatedData?.schedule?.id || 0,
-  };
-  formatedData = _.omit(formatedData, ["Schedules"]);
-  const job: IJob = formatedData;
   return job;
 };
 

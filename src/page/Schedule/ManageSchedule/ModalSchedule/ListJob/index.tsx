@@ -23,11 +23,7 @@ const ListJob = (props: IProps) => {
   }, []);
 
   return (
-    <Wrapper
-      style={{
-        overflowY: listJob?.length > 2 ? "scroll" : "hidden",
-      }}
-    >
+    <Wrapper>
       {listJob.map((job, index) => (
         <JobPicker
           key={`${job?.id}-${index}`}

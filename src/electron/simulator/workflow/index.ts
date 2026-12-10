@@ -83,7 +83,11 @@ export class WorkflowManager {
         const [fetchedEncryptKey] = await jobDB.getEncryptKey(job.id);
         encryptKey = fetchedEncryptKey || "";
       }
-      workflow.runWorkflow(encryptKey).catch(() => {});
+      workflow
+        .runWorkflow(encryptKey, undefined, undefined, undefined, {
+          jobId: job?.id,
+        })
+        .catch(() => {});
       await sleep(5000);
     }
   };

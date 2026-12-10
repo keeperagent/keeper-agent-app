@@ -16,10 +16,11 @@ import {
 import {
   ICampaign,
   ICampaignProfile,
-  IExecutionSession,
+  IHandoffSession,
   IFlowProfile,
   IGenerateProfileNodeConfig,
   INodeConfig,
+  IRunWorkflowOption,
   IWorkflow,
   IWorkflowVariable,
   SETTING_TYPE,
@@ -41,7 +42,7 @@ import { logEveryWhere } from "@/electron/service/util";
 import { mainWindow } from "@/electron/main";
 import { jobDB } from "@/electron/database/job";
 import { CurrentInstance } from "./currentInstance";
-import { ExecutionSession } from "./executionSession";
+import { HandoffSession } from "./handoffSession";
 import { IWorkflowData, EdgeConditionType, INode } from "./common";
 import {
   enhanceConfigWithExtensionID,
@@ -72,9 +73,11 @@ export class Workflow {
   private campaign: ICampaign | null;
   private encryptKey: string;
   private currentInstance: CurrentInstance;
-  private session: IExecutionSession | null;
+  private session: IHandoffSession | null;
   private handoffToNext: boolean;
   private globalVariables: IWorkflowVariable[];
+  // job that triggered the current run (0 when the run is not tied to a job, e.g. manual run)
+  private jobId: number;
 
   constructor(
     workflowId: number,
@@ -102,13 +105,15 @@ export class Workflow {
     this.session = null;
     this.handoffToNext = false;
     this.globalVariables = [];
+    this.jobId = 0;
   }
 
   runWorkflow = async (
     encryptKey: string,
     overrideListVariable?: IWorkflowVariable[],
-    session?: IExecutionSession,
+    session?: IHandoffSession,
     handoffToNext?: boolean,
+    runOption?: IRunWorkflowOption,
   ) => {
     this.session = session || null;
     this.handoffToNext = Boolean(this.session && handoffToNext);
@@ -128,6 +133,7 @@ export class Workflow {
       return;
     }
 
+    this.jobId = runOption?.jobId || 0;
     await this.stopWorkflow(true); // reset state of last run
     const err = await this.prepareBeforeRun(encryptKey);
     if (err) {
@@ -237,7 +243,7 @@ export class Workflow {
       const simulators =
         this.executor.threadManager.collectSimulatorsForHandoff();
       for (const [profileId, simulator] of simulators.entries()) {
-        (this.session as ExecutionSession).saveSimulator(profileId, simulator);
+        (this.session as HandoffSession).saveSimulator(profileId, simulator);
       }
       // clear thread entries WITHOUT closing browsers — browsers now owned by session
       this.executor.threadManager.clearThreadsWithoutClosing();
@@ -963,21 +969,34 @@ export class Workflow {
       return;
     }
 
+    // A run triggered by a schedule always carries the exact job id to update — no need to
+    // (re-)find it by workflowId+campaignId, which could match the wrong row if more than one
+    // schedule points at the same campaign+workflow pair.
+    if (this.jobId) {
+      await jobDB.updateJob({
+        id: this.jobId,
+        isRunning: true,
+        lastRunTime: new Date().getTime(),
+        encryptKey: this.encryptKey,
+      });
+      return;
+    }
+
+    // not tied to a specific job (e.g. a manual run from the workflow editor) — find-or-create
+    // the one-off job row that tracks this workflow+campaign pair
     const [existedJob] = await jobDB.findOneJob({
       workflowId: this?.workflowId,
       campaignId: this?.campaignId,
-      isRunWithSchedule: this.scheduleId !== 0,
+      isRunWithSchedule: false,
     });
     if (existedJob === null) {
       await jobDB.createJob({
         workflowId: this?.workflowId,
         campaignId: this?.campaignId,
-        isRunWithSchedule: this.scheduleId !== 0,
+        isRunWithSchedule: false,
         onlyRunOnce: true,
         order: 0,
         isCompleted: false,
-        isPending: false,
-        isFirstJob: true,
         isRunning: true,
         encryptKey: this.encryptKey,
         lastRunTime: new Date().getTime(),
@@ -997,39 +1016,19 @@ export class Workflow {
       return;
     }
 
-    const [existedJob] = await jobDB.findOneJob({
-      workflowId: this?.workflowId,
-      campaignId: this?.campaignId,
-      isRunWithSchedule: this.scheduleId !== 0,
-    });
-    if (existedJob === null) {
-      return;
-    }
-
-    if (existedJob?.isRunWithSchedule) {
+    if (this.jobId) {
       await jobDB.updateJob({
-        id: existedJob?.id,
+        id: this.jobId,
         isRunning: false,
         lastEndTime: new Date().getTime(),
       });
-    } else {
-      await jobDB.updateJob({
-        id: existedJob?.id,
-        isRunning: false,
-        encryptKey: "",
-        lastEndTime: new Date().getTime(),
-      });
-    }
-  };
-
-  private markJobCompleted = async () => {
-    if (!this.workflowId || !this.campaignId) {
       return;
     }
 
     const [existedJob] = await jobDB.findOneJob({
       workflowId: this?.workflowId,
       campaignId: this?.campaignId,
+      isRunWithSchedule: false,
     });
     if (existedJob === null) {
       return;
@@ -1037,6 +1036,31 @@ export class Workflow {
 
     await jobDB.updateJob({
       id: existedJob?.id,
+      isRunning: false,
+      encryptKey: "",
+      lastEndTime: new Date().getTime(),
+    });
+  };
+
+  private markJobCompleted = async () => {
+    if (!this.workflowId || !this.campaignId) {
+      return;
+    }
+
+    let jobIdToComplete = this.jobId;
+    if (!jobIdToComplete) {
+      const [existedJob] = await jobDB.findOneJob({
+        workflowId: this?.workflowId,
+        campaignId: this?.campaignId,
+      });
+      if (existedJob === null) {
+        return;
+      }
+      jobIdToComplete = existedJob?.id!;
+    }
+
+    await jobDB.updateJob({
+      id: jobIdToComplete,
       isCompleted: true,
       isRunning: false,
       lastEndTime: new Date().getTime(),

@@ -3,7 +3,7 @@ import {
   IFlowProfile,
   IFakeProfile,
   ICampaignProfile,
-  IExecutionSession,
+  IHandoffSession,
   ISorter,
   INodeConfig,
 } from "@/electron/type";
@@ -541,7 +541,7 @@ export class Monitor {
   };
 
   pickFlowProfileFromSession = async (
-    session: IExecutionSession,
+    session: IHandoffSession,
   ): Promise<IFlowProfile | null> => {
     for (const [profileId, flowProfile] of session.flowProfiles.entries()) {
       const profile = flowProfile.profile;

@@ -28,6 +28,10 @@ export default (db: Sequelize) =>
         type: DataTypes.INTEGER,
         allowNull: true,
       },
+      scheduleId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
       handoffToNext: {
         type: DataTypes.BOOLEAN,
         allowNull: true,

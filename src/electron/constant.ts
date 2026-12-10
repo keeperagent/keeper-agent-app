@@ -1019,12 +1019,6 @@ export enum LIKE_TWITTER_ACTION {
   UNLIKE = "UNLIKE",
 }
 
-export const SCHEDULE_LOG_ACTION = {
-  JOB_START: "JOB_START",
-  JOB_COMPLETED: "JOB_COMPLETED",
-  JOB_TIMEOUT: "JOB_TIMEOUT",
-};
-
 export const UNABLE_TO_GET_PROXY = "Unable to get proxy";
 export enum PROFILE_STATUS {
   ACTIVE = "ACTIVE",

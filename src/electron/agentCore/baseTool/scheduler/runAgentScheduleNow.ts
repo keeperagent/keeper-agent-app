@@ -23,7 +23,13 @@ export const runAgentScheduleNowTool = () =>
         return scheduleNotFoundResponse(err!);
       }
 
-      agentJobScheduler.runNow(schedule.id!);
+      const outcome = await agentJobScheduler.runNow(schedule.id!);
+      if (!outcome.started) {
+        return safeStringify({
+          error: outcome.reason || "Could not start schedule",
+        });
+      }
+
       return safeStringify({
         message: `Schedule "${schedule.name}" triggered. It is now running in the background.`,
       });

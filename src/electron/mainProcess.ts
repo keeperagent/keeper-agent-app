@@ -31,7 +31,6 @@ import { masterPasswordController } from "./controller/masterPassword";
 import { runEncryptKeyController } from "./controller/encryptKeyCache";
 import { telegramBotService } from "./chatGateway/adapters/telegram";
 import { whatsappService } from "./chatGateway/adapters/whatsapp";
-import { scheduleManager } from "./schedule";
 import { agentJobScheduler } from "./service/agentJobScheduler";
 import { agentController } from "./controller/appAgent";
 import { mcpServerController } from "./controller/mcpServer";
@@ -101,7 +100,6 @@ const runMainProcess = () => {
   walletTradeController();
   relationshipGraphController();
 
-  scheduleManager.start();
   whatsappService.start();
   telegramBotService.start();
 

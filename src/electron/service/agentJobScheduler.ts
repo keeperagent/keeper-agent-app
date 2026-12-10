@@ -1,67 +1,82 @@
 import cron from "node-cron";
-import _ from "lodash";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import {
-  createMainAgent,
-  createAgentFromProfile,
-  createLLM,
-} from "@/electron/agentCore";
-import { ToolContext } from "@/electron/agentCore/toolContext";
 import { masterPasswordManager } from "@/electron/service/masterPassword";
 import { scheduleDB } from "@/electron/database/schedule";
 import { appLogDB } from "@/electron/database/appLog";
-import { agentProfileDB } from "@/electron/database/agentProfile";
 import { jobDB } from "@/electron/database/job";
-import { preferenceService } from "@/electron/service/preference";
-import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
-import { logEveryWhere } from "@/electron/service/util";
-import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
 import { JobModel } from "@/electron/database/index";
+import { logEveryWhere, sleep } from "@/electron/service/util";
 import { workflowManager } from "@/electron/simulator/workflow";
-import { ExecutionSession } from "@/electron/simulator/workflow/executionSession";
-import type {
-  ISchedule,
-  IJob,
-  IAppLog,
-  IWorkflowVariable,
-  IExecutionSession,
-} from "@/electron/type";
+import { HandoffSession } from "@/electron/simulator/workflow/handoffSession";
 import {
-  LLMProvider,
+  runScheduleJobs,
+  type IJobRunResult,
+} from "@/electron/schedule/jobExecutor";
+import { runWorkflowJob } from "@/electron/schedule/workflowJobRunner";
+import {
+  runAgentJob,
+  startAgentRetryPoller,
+  stopAgentRetryPoller,
+} from "@/electron/schedule/agentJobRunner";
+import {
+  startScheduleMaintenance,
+  getPreference,
+} from "@/electron/schedule/scheduleMaintenance";
+import {
+  toCronExpr,
+  shouldRunToday,
+  notifyScheduleFailure,
+} from "@/electron/schedule/util";
+import { SCHEDULE_REPEAT } from "@/electron/constant";
+import type { ISchedule, IJob, IAppLog } from "@/electron/type";
+import {
   ScheduleType,
   JobType,
-  JobConditionType,
   AgentScheduleStatus,
   AppLogType,
 } from "@/electron/type";
 
+const toJobRunResult = (log: IAppLog): IJobRunResult => ({
+  status: (log.status as AgentScheduleStatus) || AgentScheduleStatus.ERROR,
+  log,
+});
+
 const MAX_CONCURRENT_RUNS = 2;
-const RETRY_POLL_INTERVAL_MS = 30_000;
+const RESUME_POLL_INTERVAL_MS = 30_000;
+const POLL_SCHEDULE_IDLE_MS = 60_000;
+const POLL_SCHEDULE_TRIGGERED_MS = 1_000;
 
 class AgentJobScheduler {
   private tasks = new Map<number, cron.ScheduledTask>();
   private runningScheduleIds = new Set<number>();
-  private retryPollTimer: NodeJS.Timeout | null = null;
 
   init = async (): Promise<void> => {
     try {
       await appLogDB.resetRunningScheduleLogs();
-      const [schedules] = await scheduleDB.getActiveAgentSchedules();
-      if (!schedules) {
-        return;
-      }
-      for (const schedule of schedules) {
-        try {
-          this.register(schedule);
-        } catch (err: any) {
-          logEveryWhere({
-            message: `AgentJobScheduler.init(): failed to register schedule ${schedule.id}: ${err?.message}`,
-          });
+      await startScheduleMaintenance();
+
+      const [schedules] = await scheduleDB.getCronDrivenSchedulesToRegister();
+      if (schedules) {
+        for (const schedule of schedules) {
+          try {
+            this.register(schedule);
+          } catch (err: any) {
+            logEveryWhere({
+              message: `AgentJobScheduler.init(): failed to register schedule ${schedule.id}: ${err?.message}`,
+            });
+          }
         }
+        logEveryWhere({
+          message: `AgentJobScheduler: initialized ${schedules.length} schedule(s)`,
+        });
       }
-      this.startRetryPoller();
-      logEveryWhere({
-        message: `AgentJobScheduler: initialized ${schedules.length} schedule(s)`,
+
+      startAgentRetryPoller();
+      this.startManyTimesPerDayPoller();
+      // not awaited — it waits for the app to be unlocked
+      this.resumeInterruptedSchedules().catch((err: any) => {
+        logEveryWhere({
+          message: `AgentJobScheduler: resumeInterruptedSchedules error: ${err?.message}`,
+        });
       });
     } catch (err: any) {
       logEveryWhere({
@@ -70,21 +85,103 @@ class AgentJobScheduler {
     }
   };
 
+  private resumeInterruptedSchedules = async (): Promise<void> => {
+    const [listSchedule] = await scheduleDB.getCronDrivenSchedulesToResume();
+    const listScheduleToResume = (listSchedule || []).filter(
+      (schedule) => Boolean(schedule.id) && Boolean(schedule.lastStartedAt),
+    );
+    if (listScheduleToResume.length === 0) {
+      return;
+    }
+
+    while (getPreference()?.isStopAllSchedule) {
+      await sleep(RESUME_POLL_INTERVAL_MS);
+    }
+    while (!masterPasswordManager.isMasterPasswordSet()) {
+      await sleep(RESUME_POLL_INTERVAL_MS);
+    }
+
+    for (const schedule of listScheduleToResume) {
+      while (this.runningScheduleIds.size >= MAX_CONCURRENT_RUNS) {
+        await sleep(RESUME_POLL_INTERVAL_MS);
+      }
+      logEveryWhere({
+        message: `AgentJobScheduler: resuming interrupted schedule ${schedule.id}`,
+      });
+      this.executeSchedule(schedule.id!, false, true).catch((err: any) => {
+        logEveryWhere({
+          message: `AgentJobScheduler: resume error for schedule ${schedule.id}: ${err?.message}`,
+        });
+      });
+    }
+  };
+
+  private startManyTimesPerDayPoller = async (): Promise<void> => {
+    while (true) {
+      const preference = getPreference();
+      if (!preference || preference.isStopAllSchedule) {
+        await sleep(POLL_SCHEDULE_IDLE_MS);
+        continue;
+      }
+
+      const [schedule] = await scheduleDB.getScheduleToRunMultipleTimesPerDay();
+      const triggered = await this.triggerPolledSchedule(schedule);
+      await sleep(
+        triggered ? POLL_SCHEDULE_TRIGGERED_MS : POLL_SCHEDULE_IDLE_MS,
+      );
+    }
+  };
+
+  private triggerPolledSchedule = async (
+    schedule: ISchedule | null,
+  ): Promise<boolean> => {
+    if (!schedule?.id) {
+      return false;
+    }
+
+    const maxRunningWorkflow = getPreference()?.maxConcurrentJob || 0;
+    if (workflowManager.totalRunningWorkflow() >= maxRunningWorkflow) {
+      return false;
+    }
+
+    await scheduleDB.updateSchedule({ id: schedule.id, isRunning: true });
+    this.executeSchedule(schedule.id, false, false).catch((err: any) => {
+      logEveryWhere({
+        message: `AgentJobScheduler: trigger error for schedule ${schedule.id}: ${err?.message}`,
+      });
+    });
+    return true;
+  };
+
   register = (schedule: ISchedule): void => {
-    if (!schedule.id || !schedule.cronExpr) {
+    if (!schedule.id) {
+      return;
+    }
+    const cronExpr =
+      schedule.type === ScheduleType.AGENT
+        ? schedule.cronExpr
+        : toCronExpr(schedule);
+    if (!cronExpr) {
       return;
     }
     if (this.tasks.has(schedule.id)) {
       this.unregister(schedule.id);
     }
-    if (!cron.validate(schedule.cronExpr)) {
+    if (!cron.validate(cronExpr)) {
       logEveryWhere({
-        message: `AgentJobScheduler: invalid cronExpr "${schedule.cronExpr}" for schedule ${schedule.id}`,
+        message: `AgentJobScheduler: invalid cronExpr "${cronExpr}" for schedule ${schedule.id}`,
       });
       return;
     }
 
-    const task = cron.schedule(schedule.cronExpr, () => {
+    const isDailyWorkflowTrigger =
+      schedule.type !== ScheduleType.AGENT &&
+      schedule.repeat !== SCHEDULE_REPEAT.NO_REPEAT;
+
+    const task = cron.schedule(cronExpr, () => {
+      if (isDailyWorkflowTrigger && !shouldRunToday(schedule.repeat)) {
+        return;
+      }
       this.executeSchedule(schedule.id!).catch((err) => {
         logEveryWhere({
           message: `AgentJobScheduler: cron fire error for schedule ${schedule.id}: ${err?.message}`,
@@ -109,22 +206,118 @@ class AgentJobScheduler {
       return;
     }
     this.unregister(schedule.id);
-    if (schedule.isActive && !schedule.isPaused && schedule.cronExpr) {
+    if (schedule.isActive && !schedule.isPaused) {
       this.register(schedule);
     }
   };
 
-  runNow = async (scheduleId: number): Promise<void> => {
-    await this.executeSchedule(scheduleId, true);
+  private canStartNow = async (
+    scheduleId: number,
+  ): Promise<{ canStart: boolean; reason?: string }> => {
+    if (this.runningScheduleIds.has(scheduleId)) {
+      return {
+        canStart: false,
+        reason: "Previous run of this schedule is still running",
+      };
+    }
+    if (getPreference()?.isStopAllSchedule) {
+      return { canStart: false, reason: "All schedules are currently stopped" };
+    }
+
+    const [schedule] = await scheduleDB.getOneSchedule(scheduleId);
+    if (!schedule) {
+      return { canStart: false, reason: "Schedule not found" };
+    }
+    if (!schedule.isActive) {
+      return { canStart: false, reason: "Schedule is not active" };
+    }
+
+    const needsUnlock =
+      schedule.type === ScheduleType.AGENT ||
+      (schedule.listJob || []).some((job) => job.hasEncryptKey);
+    if (needsUnlock && !masterPasswordManager.isMasterPasswordSet()) {
+      return { canStart: false, reason: "App is locked" };
+    }
+
+    if (this.runningScheduleIds.size >= MAX_CONCURRENT_RUNS) {
+      return { canStart: false, reason: "Concurrency limit reached" };
+    }
+    if ((schedule.listJob || []).length === 0) {
+      return { canStart: false, reason: "Schedule has no jobs" };
+    }
+
+    return { canStart: true };
+  };
+
+  runNow = async (
+    scheduleId: number,
+  ): Promise<{ started: boolean; reason?: string }> => {
+    const decision = await this.canStartNow(scheduleId);
+    if (!decision.canStart) {
+      return { started: false, reason: decision.reason };
+    }
+
+    this.executeSchedule(scheduleId, true).catch((err: any) => {
+      logEveryWhere({
+        message: `AgentJobScheduler: runNow(${scheduleId}) error: ${err?.message}`,
+      });
+    });
+    return { started: true };
+  };
+
+  markJobCompleted = async (jobId: number): Promise<void> => {
+    const [job] = await jobDB.getOneJob(jobId);
+    if (!job?.workflowId || !job?.campaignId || !job?.scheduleId) {
+      return;
+    }
+
+    const workflow = await workflowManager.getWorkflow(
+      job.workflowId,
+      job.campaignId,
+      job.scheduleId,
+    );
+    workflow.monitor.stopAllThread();
+
+    await jobDB.updateJob({
+      id: job.id!,
+      isCompleted: true,
+      isRunning: false,
+    });
+  };
+
+  private getPreviousLog = (
+    previousResult: IJobRunResult | null,
+  ): IAppLog | null => {
+    if (!previousResult) {
+      return null;
+    }
+    return previousResult.log || ({ status: previousResult.status } as IAppLog);
   };
 
   private executeSchedule = async (
     scheduleId: number,
     bypassPause = false,
+    isResume = false,
   ): Promise<void> => {
-    if (!masterPasswordManager.isMasterPasswordSet()) {
+    if (this.runningScheduleIds.has(scheduleId)) {
+      await appLogDB.createAppLog({
+        logType: AppLogType.SCHEDULE,
+        scheduleId,
+        status: AgentScheduleStatus.SKIPPED,
+        action: ScheduleType.AGENT,
+        errorMessage: "Skipped: previous run of this schedule is still running",
+        startedAt: Date.now(),
+        finishedAt: Date.now(),
+      });
       logEveryWhere({
-        message: `AgentJobScheduler: schedule ${scheduleId} skipped — app is locked`,
+        message: `AgentJobScheduler: schedule ${scheduleId} skipped — previous run still running`,
+      });
+      return;
+    }
+
+    if (getPreference()?.isStopAllSchedule) {
+      logEveryWhere({
+        message: `AgentJobScheduler: schedule ${scheduleId} skipped — all schedules are stopped`,
       });
       return;
     }
@@ -140,6 +333,17 @@ class AgentJobScheduler {
       });
       return;
     }
+
+    const needsUnlock =
+      schedule.type === ScheduleType.AGENT ||
+      (schedule.listJob || []).some((job) => job.hasEncryptKey);
+    if (needsUnlock && !masterPasswordManager.isMasterPasswordSet()) {
+      logEveryWhere({
+        message: `AgentJobScheduler: schedule ${scheduleId} skipped — app is locked`,
+      });
+      return;
+    }
+
     if (!schedule.isActive) {
       logEveryWhere({
         message: `AgentJobScheduler: schedule ${scheduleId} skipped — isActive=${schedule.isActive}`,
@@ -169,7 +373,7 @@ class AgentJobScheduler {
       return;
     }
 
-    const jobs: IJob[] = _.orderBy(schedule.listJob || [], ["order"], ["asc"]);
+    const jobs: IJob[] = schedule.listJob || [];
 
     if (jobs.length === 0) {
       logEveryWhere({
@@ -183,534 +387,139 @@ class AgentJobScheduler {
     });
 
     this.runningScheduleIds.add(scheduleId);
-    await scheduleDB.setLastStartedAt(scheduleId, Date.now());
-
-    const session = new ExecutionSession();
+    const session = new HandoffSession();
     try {
-      let prevLog: IAppLog | null = null;
-      let prevHandoffToNext = false; // did the previous job hand off its session?
+      const runStartedAt = isResume ? schedule.lastStartedAt || 0 : Date.now();
+      if (!isResume) {
+        await scheduleDB.setLastStartedAt(scheduleId, runStartedAt);
+      }
+      await scheduleDB.setIsRunning(scheduleId, true);
 
-      for (let jobIndex = 0; jobIndex < jobs.length; jobIndex++) {
-        const job = jobs[jobIndex];
-        const isLastJob = jobIndex === jobs.length - 1;
-        const currentHandoffToNext = !isLastJob && Boolean(job.handoffToNext);
-
-        // receive session from previous job if it had handoffToNext=true
-        const sessionForThisJob = prevHandoffToNext ? session : undefined;
-
-        logEveryWhere({
-          message: `AgentJobScheduler: running job ${job.id} (type=${job.type}) for schedule ${scheduleId}`,
-        });
-
-        if (job.type === JobType.WORKFLOW) {
-          prevLog = await this.executeWorkflowJob(
-            schedule,
-            job,
-            sessionForThisJob,
-            currentHandoffToNext,
-          );
-        } else {
-          prevLog = await this.executeAgentJob(schedule, job, prevLog);
-        }
-
-        prevHandoffToNext = currentHandoffToNext;
-        if (
-          prevLog?.status === AgentScheduleStatus.ERROR ||
-          prevLog?.status === AgentScheduleStatus.SKIPPED ||
-          prevLog?.status === AgentScheduleStatus.RETRYING
-        ) {
-          continue;
-        }
-
-        await JobModel.update(
-          { isCompleted: true, lastEndTime: Date.now() },
-          { where: { id: job.id } },
+      let latestJobLogInRun = new Map<number, IAppLog>();
+      if (isResume) {
+        latestJobLogInRun = await appLogDB.getLatestJobLogsInRun(
+          scheduleId,
+          runStartedAt,
         );
       }
+
+      const getJobRunState = (
+        job: IJob,
+      ): "done" | "retrying" | "interrupted" | "pending" => {
+        const log = latestJobLogInRun.get(job.id || 0);
+        if (!log) {
+          return "pending";
+        }
+        if (log.status === AgentScheduleStatus.SUCCESS) {
+          return "done";
+        }
+        if (job.type === JobType.WORKFLOW) {
+          return "pending";
+        }
+        if (log.status === AgentScheduleStatus.RETRYING) {
+          return "retrying";
+        }
+        if (log.status === AgentScheduleStatus.INTERRUPTED) {
+          return "interrupted";
+        }
+        return "pending";
+      };
+
+      await runScheduleJobs({
+        jobs,
+        session,
+        shouldSkipJob: (job) => isResume && getJobRunState(job) !== "pending",
+        getResultOfSkippedJob: async (job) => {
+          const state = getJobRunState(job);
+          if (state === "done") {
+            const log = await appLogDB.getLatestScheduleJobLog(
+              scheduleId,
+              job.id!,
+            );
+            return { status: AgentScheduleStatus.SUCCESS, log };
+          }
+          if (state === "retrying") {
+            return { status: AgentScheduleStatus.RETRYING };
+          }
+          await notifyScheduleFailure(
+            schedule,
+            job,
+            "Interrupted: app restarted while job was running",
+          );
+          return { status: AgentScheduleStatus.ERROR };
+        },
+        runWorkflowJob: async (job, context) => {
+          logEveryWhere({
+            message: `AgentJobScheduler: running job ${job.id} (type=${job.type}) for schedule ${scheduleId}`,
+          });
+          return runWorkflowJob(job, context, {
+            scheduleId,
+            scheduleName: schedule.name,
+            // reset on a fresh fire, not on a resume
+            shouldResetRound: !isResume,
+            onError: (failedJob, errorMessage) =>
+              notifyScheduleFailure(schedule, failedJob, errorMessage),
+          });
+        },
+        runAgentJob: async (job, context) => {
+          logEveryWhere({
+            message: `AgentJobScheduler: running job ${job.id} (type=${job.type}) for schedule ${scheduleId}`,
+          });
+          const log = await runAgentJob(
+            schedule,
+            job,
+            this.getPreviousLog(context.previousResult),
+          );
+          return toJobRunResult(log);
+        },
+        onJobSkipped: async (job) => {
+          await appLogDB.createAppLog({
+            logType: AppLogType.SCHEDULE,
+            scheduleId,
+            jobId: job.id,
+            action: JobType.WORKFLOW,
+            status: AgentScheduleStatus.SKIPPED,
+            errorMessage: "Condition evaluated to skip",
+            startedAt: Date.now(),
+            finishedAt: Date.now(),
+          });
+        },
+        onJobSucceeded: async (job) => {
+          await JobModel.update(
+            { isCompleted: true, lastEndTime: Date.now() },
+            { where: { id: job.id } },
+          );
+        },
+      });
     } finally {
-      // destroy session — closes browsers, increments rounds
-      await session.destroy();
-      this.runningScheduleIds.delete(scheduleId);
+      try {
+        await session.destroy();
+      } finally {
+        this.runningScheduleIds.delete(scheduleId);
+        await scheduleDB.setIsRunning(scheduleId, false);
+        if (
+          schedule.type !== ScheduleType.AGENT &&
+          schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT
+        ) {
+          this.unregister(scheduleId);
+        }
+      }
       logEveryWhere({
         message: `AgentJobScheduler: schedule ${scheduleId} finished`,
       });
     }
   };
 
-  private executeWorkflowJob = async (
-    schedule: ISchedule,
-    job: IJob,
-    session?: IExecutionSession,
-    handoffToNext?: boolean,
-  ): Promise<IAppLog> => {
-    if (!job.workflowId || !job.campaignId) {
-      const [log] = await appLogDB.createAppLog({
-        logType: AppLogType.SCHEDULE,
-        scheduleId: schedule.id!,
-        jobId: job.id,
-        action: JobType.WORKFLOW,
-        status: AgentScheduleStatus.ERROR,
-        errorMessage: "Missing workflowId or campaignId",
-        startedAt: Date.now(),
-        finishedAt: Date.now(),
-      });
-      return log!;
-    }
-
-    const [logEntry] = await appLogDB.createAppLog({
-      logType: AppLogType.SCHEDULE,
-      scheduleId: schedule.id!,
-      jobId: job.id,
-      action: JobType.WORKFLOW,
-      status: AgentScheduleStatus.RUNNING,
-      startedAt: Date.now(),
-    });
-
-    try {
-      let overrideListVariable: IWorkflowVariable[] | undefined;
-      if (job.toolContextJson) {
-        try {
-          const toolContext = JSON.parse(job.toolContextJson);
-          if (Array.isArray(toolContext.workflowVariables)) {
-            overrideListVariable = toolContext.workflowVariables;
-          }
-        } catch {
-          logEveryWhere({
-            message: `AgentJobScheduler: failed to parse toolContextJson for workflow job ${job.id}`,
-          });
-        }
-      }
-
-      const workflow = await workflowManager.getWorkflow(
-        job.workflowId,
-        job.campaignId,
-        schedule.id!,
-      );
-
-      const [jobEncryptKey, encryptKeyErr] = await jobDB.getEncryptKey(job.id!);
-      if (encryptKeyErr) {
-        throw encryptKeyErr;
-      }
-      await workflow.runWorkflow(
-        jobEncryptKey || "",
-        overrideListVariable,
-        session,
-        handoffToNext,
-      );
-
-      const [updated] = await appLogDB.updateAppLog(logEntry?.id!, {
-        status: AgentScheduleStatus.SUCCESS,
-        result: "Workflow completed",
-        finishedAt: Date.now(),
-      });
-      return updated!;
-    } catch (err: any) {
-      const [failed] = await appLogDB.updateAppLog(logEntry?.id!, {
-        status: AgentScheduleStatus.ERROR,
-        errorMessage: err?.message,
-        finishedAt: Date.now(),
-      });
-      await this.notifyFailure(schedule, job, err?.message);
-      return failed!;
-    }
-  };
-
-  private executeAgentJob = async (
-    schedule: ISchedule,
-    job: IJob,
-    prevLog: IAppLog | null,
-  ): Promise<IAppLog> => {
-    const shouldSkip = await this.evaluateCondition(job, prevLog);
-    if (shouldSkip) {
-      const [log] = await appLogDB.createAppLog({
-        logType: AppLogType.SCHEDULE,
-        scheduleId: schedule.id!,
-        jobId: job.id,
-        action: JobType.AGENT,
-        status: AgentScheduleStatus.SKIPPED,
-        errorMessage: "Condition evaluated to skip",
-        startedAt: Date.now(),
-        finishedAt: Date.now(),
-      });
-      return log!;
-    }
-
-    const [logEntry] = await appLogDB.createAppLog({
-      logType: AppLogType.SCHEDULE,
-      scheduleId: schedule.id!,
-      jobId: job.id,
-      action: JobType.AGENT,
-      status: AgentScheduleStatus.RUNNING,
-      retryCount: 0,
-      startedAt: Date.now(),
-    });
-
-    return this.runWithRetry(schedule, job, logEntry!, prevLog, 0);
-  };
-
-  private runWithRetry = async (
-    schedule: ISchedule,
-    job: IJob,
-    logEntry: IAppLog,
-    prevLog: IAppLog | null,
-    attempt: number,
-  ): Promise<IAppLog> => {
-    try {
-      const result = await this.runAgentJob(schedule, job, prevLog);
-      const [updated] = await appLogDB.updateAppLog(logEntry.id!, {
-        status: AgentScheduleStatus.SUCCESS,
-        result,
-        retryCount: attempt,
-        finishedAt: Date.now(),
-      });
-      return updated!;
-    } catch (err: any) {
-      const maxRetries = job.maxRetries || 0;
-
-      if (attempt < maxRetries) {
-        const delayMs = (job.retryDelayMinutes || 5) * 60_000;
-        const [updated] = await appLogDB.updateAppLog(logEntry.id!, {
-          status: AgentScheduleStatus.RETRYING,
-          errorMessage: err?.message,
-          retryCount: attempt + 1,
-          nextRetryAt: Date.now() + delayMs,
-        });
-        return updated!;
-      }
-
-      const [failed] = await appLogDB.updateAppLog(logEntry.id!, {
-        status: AgentScheduleStatus.ERROR,
-        errorMessage: err?.message,
-        retryCount: attempt,
-        finishedAt: Date.now(),
-      });
-      await this.notifyFailure(schedule, job, err?.message);
-      return failed!;
-    }
-  };
-
-  private runAgentJob = async (
-    schedule: ISchedule,
-    job: IJob,
-    prevLog: IAppLog | null,
-  ): Promise<string> => {
-    const memoryFile = schedule.memoryFileKey
-      ? `AGENT_${schedule.memoryFileKey}.md`
-      : `AGENT_SCHEDULED_${schedule.id}.md`;
-
-    const toolContext = new ToolContext();
-    toolContext.update({ autoApprove: true });
-
-    if (job.hasEncryptKey) {
-      try {
-        const [agentEncryptKey, agentEncryptKeyErr] = await jobDB.getEncryptKey(
-          job.id!,
-        );
-        if (agentEncryptKeyErr) {
-          logEveryWhere({
-            message: `AgentJobScheduler failed to get encryptKey for job ${job.id}: ${agentEncryptKeyErr?.message}`,
-          });
-        } else if (agentEncryptKey) {
-          toolContext.update({ encryptKey: agentEncryptKey });
-        }
-      } catch (err: any) {
-        logEveryWhere({
-          message: `AgentJobScheduler: failed to get encryptKey for job ${job.id}: ${err?.message}`,
-        });
-      }
-    }
-
-    if (job.toolContextJson) {
-      try {
-        const ctx = JSON.parse(job.toolContextJson);
-        if (ctx.nodeEndpointGroupId) {
-          toolContext.update({ nodeEndpointGroupId: ctx.nodeEndpointGroupId });
-        }
-      } catch {
-        logEveryWhere({
-          message: `AgentJobScheduler: failed to parse toolContextJson for job ${job.id}`,
-        });
-      }
-    }
-
-    const [preference] = await preferenceService.getOnePreference();
-
-    // If the job has agentProfileId, run it using that agent profile's config
-    let agentCreator: { agent: any; cleanup: () => Promise<void> };
-    if (job.agentProfileId) {
-      const [profile] = await agentProfileDB.getOneAgentProfile(
-        job.agentProfileId,
-      );
-      if (!profile) {
-        throw new Error(
-          `AgentProfile #${job.agentProfileId} not found for job ${job.id}`,
-        );
-      }
-      if (profile.isMainAgent) {
-        agentCreator = await createMainAgent({
-          provider: job.llmProvider as LLMProvider,
-          toolContext,
-          memoryFile,
-        });
-      } else {
-        agentCreator = await createAgentFromProfile({
-          profile,
-          toolContext,
-        });
-      }
-    } else {
-      agentCreator = await createMainAgent({
-        provider: job.llmProvider as LLMProvider,
-        toolContext,
-        memoryFile,
-      });
-    }
-
-    const { agent, cleanup } = agentCreator;
-
-    try {
-      let prompt = job.prompt || "";
-
-      if (job.useOutputFromPrev && prevLog?.result) {
-        prompt = `[Previous task result]\n${prevLog.result}\n\n[Your task]\n${prompt}`;
-      }
-
-      const notifyInstruction = this.buildNotifyInstruction(job, preference);
-      if (notifyInstruction) {
-        prompt = `${prompt}\n\n${notifyInstruction}`;
-      }
-
-      const config = {
-        configurable: { thread_id: `scheduled_${schedule.id}_${job.id}` },
-      };
-      const response = await (agent as any).invoke(
-        { messages: [new HumanMessage(prompt)] },
-        config,
-      );
-
-      const lastMessage = response?.messages?.[response.messages.length - 1];
-      const rawResult = normalizeAgentMessageContent(lastMessage?.content);
-      return await this.sendNotificationIfNeeded(job, preference, rawResult);
-    } finally {
-      await cleanup();
-    }
-  };
-
-  private buildNotifyInstruction = (job: IJob, preference: any): string => {
-    if (!job.notifyPlatform) {
-      return "";
-    }
-
-    const chatId = preference?.chatIdTelegram?.toString() || "";
-    const botToken = preference?.botTokenTelegram || "";
-
-    if (!chatId || !botToken) {
-      return "";
-    }
-
-    if (job.notifyOnlyIfAgentSays) {
-      return `If your analysis warrants a notification, end your response with [NOTIFY] on its own line. If there is nothing significant to report, end with [NO_NOTIFY].`;
-    }
-
-    return "";
-  };
-
-  private sendNotificationIfNeeded = async (
-    job: IJob,
-    preference: any,
-    result: string,
-  ): Promise<string> => {
-    if (!job.notifyPlatform) {
-      return result;
-    }
-
-    const chatId = preference?.chatIdTelegram?.toString() || "";
-    const botToken = preference?.botTokenTelegram || "";
-
-    if (!chatId || !botToken) {
-      return result;
-    }
-
-    let shouldNotify = false;
-    let cleanedResult = result;
-
-    if (job.notifyOnlyIfAgentSays) {
-      if (/\[NOTIFY\]/i.test(result)) {
-        shouldNotify = true;
-      }
-      cleanedResult = result.replace(/\[(NO_)?NOTIFY\]\s*/gi, "").trim();
-    } else {
-      shouldNotify = true;
-    }
-
-    if (shouldNotify) {
-      try {
-        await telegramBotService.sendMessage(botToken, cleanedResult, chatId);
-      } catch (err: any) {
-        logEveryWhere({
-          message: `AgentJobScheduler.sendNotificationIfNeeded() error: ${err?.message}`,
-        });
-      }
-    }
-
-    return cleanedResult;
-  };
-
-  private evaluateCondition = async (
-    job: IJob,
-    prevLog: IAppLog | null,
-  ): Promise<boolean> => {
-    const conditionType = job.conditionType || JobConditionType.NONE;
-
-    if (conditionType === JobConditionType.NONE) {
-      return false;
-    }
-
-    if (conditionType === JobConditionType.SKIP_IF_PREV_FAILED) {
-      return prevLog?.status !== AgentScheduleStatus.SUCCESS;
-    }
-
-    if (conditionType === JobConditionType.LLM) {
-      if (!prevLog?.result || !job.conditionPrompt) {
-        return false;
-      }
-      return this.evaluateLlmCondition(
-        job.conditionPrompt,
-        prevLog.result,
-        (job.llmProvider as LLMProvider) || LLMProvider.CLAUDE,
-      );
-    }
-
-    return false;
-  };
-
-  private evaluateLlmCondition = async (
-    conditionPrompt: string,
-    prevResult: string,
-    provider: LLMProvider,
-  ): Promise<boolean> => {
-    try {
-      const llm = await createLLM(provider, 0);
-      const response = await llm.invoke([
-        new SystemMessage(
-          "You are a condition evaluator. Answer only YES or NO. Do not add any other text.",
-        ),
-        new HumanMessage(
-          `Previous result:\n${prevResult}\n\nCondition: ${conditionPrompt}\n\nShould the next task run? Answer YES or NO.`,
-        ),
-      ]);
-      const answer =
-        typeof response.content === "string"
-          ? response.content.trim().toUpperCase()
-          : "";
-      return !answer.startsWith("YES");
-    } catch (err: any) {
-      logEveryWhere({
-        message: `AgentJobScheduler: LLM condition eval error: ${err?.message}`,
-      });
-      return false;
-    }
-  };
-
-  private notifyFailure = async (
-    schedule: ISchedule,
-    job: IJob,
-    errorMessage: string,
-  ): Promise<void> => {
-    try {
-      if (!job.notifyPlatform) {
-        return;
-      }
-      const [preference] = await preferenceService.getOnePreference();
-      const chatId = preference?.chatIdTelegram?.toString() || "";
-      const botToken = preference?.botTokenTelegram || "";
-      if (!chatId || !botToken) {
-        return;
-      }
-      const msg =
-        `<b>Agent Schedule Failed</b>\n` +
-        `<b>Schedule:</b> ${schedule.name}\n` +
-        `<b>Error:</b> ${errorMessage || "Unknown error"}`;
-      await telegramBotService.sendMessage(botToken, msg, chatId);
-    } catch (err: any) {
-      logEveryWhere({
-        message: `AgentJobScheduler.notifyFailure() error: ${err?.message}`,
-      });
-    }
-  };
-
-  private startRetryPoller = (): void => {
-    if (this.retryPollTimer) {
-      return;
-    }
-    this.retryPollTimer = setInterval(async () => {
-      try {
-        await this.processRetries();
-      } catch (err: any) {
-        logEveryWhere({
-          message: `AgentJobScheduler retry poller error: ${err?.message}`,
-        });
-      }
-    }, RETRY_POLL_INTERVAL_MS);
-  };
-
-  private processRetries = async (): Promise<void> => {
-    const retryingLogs = await appLogDB.getRetryingScheduleLogs(Date.now());
-    if (!retryingLogs || retryingLogs.length === 0) {
-      return;
-    }
-
-    for (const log of retryingLogs) {
-      if (!log.scheduleId || !log.jobId) {
-        continue;
-      }
-      const [schedule] = await scheduleDB.getOneSchedule(log.scheduleId);
-      if (!schedule) {
-        continue;
-      }
-      const job = (schedule.listJob || []).find((j) => j.id === log.jobId);
-      if (!job) {
-        continue;
-      }
-
-      const prevLog = await this.getPrevJobLog(log.scheduleId, log.jobId);
-      await this.runWithRetry(schedule, job, log, prevLog, log.retryCount || 0);
-    }
-  };
-
-  private getPrevJobLog = async (
-    scheduleId: number,
-    currentJobId: number,
-  ): Promise<IAppLog | null> => {
-    try {
-      const [schedule] = await scheduleDB.getOneSchedule(scheduleId);
-      if (!schedule) {
-        return null;
-      }
-      const sortedJobs = (schedule.listJob || []).sort(
-        (a, b) => (a.order || 0) - (b.order || 0),
-      );
-      const currentIdx = sortedJobs.findIndex((j) => j.id === currentJobId);
-      if (currentIdx <= 0) {
-        return null;
-      }
-      const prevJobId = sortedJobs[currentIdx - 1].id!;
-      return appLogDB.getLatestScheduleJobLog(scheduleId, prevJobId);
-    } catch {
-      return null;
-    }
-  };
-
   onUnlock = async (): Promise<void> => {
     try {
-      const [schedules] = await scheduleDB.getActiveAgentSchedules();
+      const [schedules] = await scheduleDB.getCronDrivenSchedulesToRegister();
       if (!schedules) {
         return;
       }
       for (const schedule of schedules) {
         this.register(schedule);
       }
-      this.startRetryPoller();
+      startAgentRetryPoller();
       logEveryWhere({
         message: `AgentJobScheduler.onUnlock(): re-registered ${schedules.length} schedule(s)`,
       });
@@ -738,10 +547,7 @@ class AgentJobScheduler {
       task.stop();
     }
     this.tasks.clear();
-    if (this.retryPollTimer) {
-      clearInterval(this.retryPollTimer);
-      this.retryPollTimer = null;
-    }
+    stopAgentRetryPoller();
   };
 }
 
