@@ -11,10 +11,15 @@ import {
   IWorkflow,
   SETTING_TYPE,
   WorkflowVariableSourceType,
+  ISetting,
 } from "@/electron/type";
 import { settingSelector } from "@/redux/setting";
 import { getVariableFromCampaign } from "@/component/Workflow/util";
-import { getVariablesFromNodes, getHandoffChainWorkflows } from "./util";
+import {
+  getVariablesFromNodes,
+  getHandoffChainWorkflows,
+  getPreviousOutputVariables,
+} from "./util";
 import { removeSpecialCharacter } from "@/component/Workflow/Panel/util";
 import { useTranslation } from "@/hook";
 import { useGetListSetting } from "@/hook/setting";
@@ -26,7 +31,7 @@ type IProps = {
   selectedCampaign: ICampaign | null;
   selectedWorkflow: IWorkflow | null;
   form?: FormInstance;
-  fieldName?: string;
+  fieldName?: string | (string | number)[];
   nodes: Node[];
   isAppend?: boolean;
   hideText?: boolean;
@@ -98,7 +103,9 @@ const WorkflowVariable = (props: IProps) => {
 
     // global variables — lowest priority
     listSetting
-      .filter((item) => item.type === SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE)
+      .filter(
+        (item: ISetting) => item.type === SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
+      )
       .forEach((item) => {
         if (item.workflowGlobalVariable?.variable) {
           const { variable, label } = item.workflowGlobalVariable;
@@ -110,7 +117,29 @@ const WorkflowVariable = (props: IProps) => {
         }
       });
 
-    // handoff-chain variables — second priority
+    // workflow config default — second priority, a previous-workflow output
+    // must still replace a same-named default (see previousOutputs below)
+    selectedWorkflow?.listVariable?.forEach((variable: IWorkflowVariable) => {
+      if (variable?.variable) {
+        mapVariable[variable?.variable] = {
+          ...variable,
+          sourceType: WorkflowVariableSourceType.WORKFLOW,
+        };
+      }
+    });
+
+    // output of an earlier workflow — third priority: overrides global and this
+    // workflow's own config default, but must not override profile-owned data
+    // (handoff-chain, campaign) or locally produced node values, which are
+    // written after this and so correctly take precedence below
+    const previousOutputs = selectedWorkflow?.id
+      ? getPreviousOutputVariables(listSchedule, selectedWorkflow.id, translate)
+      : [];
+    previousOutputs.forEach((variable: IWorkflowVariable) => {
+      mapVariable[variable.variable] = variable;
+    });
+
+    // handoff-chain variables — fourth priority
     const handoffChainWorkflows = selectedWorkflow?.id
       ? getHandoffChainWorkflows(listSchedule, selectedWorkflow.id)
       : [];
@@ -129,7 +158,7 @@ const WorkflowVariable = (props: IProps) => {
       } catch {}
     });
 
-    // get variable from Campaign — third priority
+    // get variable from Campaign — fifth priority
     if (selectedCampaign) {
       const listVariableOfCampaign = getVariableFromCampaign(
         selectedCampaign,
@@ -144,16 +173,6 @@ const WorkflowVariable = (props: IProps) => {
         }
       });
     }
-
-    // set variable from Workflow variables — fourth priority
-    selectedWorkflow?.listVariable?.forEach((variable: IWorkflowVariable) => {
-      if (variable?.variable) {
-        mapVariable[variable?.variable] = {
-          ...variable,
-          sourceType: WorkflowVariableSourceType.WORKFLOW,
-        };
-      }
-    });
 
     // get variable from current nodes — highest priority
     const currentNodeVars = getVariablesFromNodes(

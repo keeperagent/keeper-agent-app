@@ -1,9 +1,50 @@
+import { useEffect, useRef } from "react";
+import { connect } from "react-redux";
 import { Handle, Position } from "@xyflow/react";
+import {
+  actSaveSelectedNode,
+  actSaveSelectedEdge,
+  actSetModalOpen,
+  actSetSelectedWorkflowType,
+} from "@/redux/workflowRunner";
+import { NODE_TYPE } from "@/electron/constant";
 import { Wrapper } from "./style";
 
-const EndNode = () => {
+type IProps = {
+  id: string;
+  selected?: boolean;
+  actSaveSelectedNode: (nodeID: string | null) => void;
+  actSaveSelectedEdge: (edgeID: string | null) => void;
+  actSetModalOpen: (isOpen: boolean) => void;
+  actSetSelectedWorkflowType: (workflowType: string | null) => void;
+};
+
+const EndNode = (props: IProps) => {
+  const { id, selected } = props;
+  const previousSelected = useRef(selected);
+
+  useEffect(() => {
+    if (previousSelected.current === selected) {
+      return;
+    }
+    previousSelected.current = selected;
+    if (!selected) {
+      return;
+    }
+    props.actSaveSelectedNode(id);
+    props.actSetSelectedWorkflowType(NODE_TYPE.END_NODE);
+    props.actSaveSelectedEdge(null);
+  }, [selected, id]);
+
+  const onOpenOutputsConfig = () => {
+    props.actSaveSelectedNode(id);
+    props.actSaveSelectedEdge(null);
+    props.actSetSelectedWorkflowType(NODE_TYPE.END_NODE);
+    props.actSetModalOpen(true);
+  };
+
   return (
-    <Wrapper>
+    <Wrapper onDoubleClick={onOpenOutputsConfig}>
       <div className="text">End</div>
       <div className="handle-area">
         <Handle
@@ -17,4 +58,9 @@ const EndNode = () => {
   );
 };
 
-export default EndNode;
+export default connect(null, {
+  actSaveSelectedNode,
+  actSaveSelectedEdge,
+  actSetModalOpen,
+  actSetSelectedWorkflowType,
+})(EndNode);

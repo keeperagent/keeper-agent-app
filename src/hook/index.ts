@@ -146,6 +146,7 @@ export {
   useUpdateWorkflow,
   useCreateWorkflow,
   useGetOneWorkflow,
+  useGetWorkflowOutput,
   useExportWorkflow,
   useImportWorkflow,
 } from "./workflow";

@@ -10,6 +10,7 @@ const badgeColorMap: Record<WorkflowVariableSourceType, string> = {
   [WorkflowVariableSourceType.GLOBAL]: "var(--color-blue)",
   [WorkflowVariableSourceType.WORKFLOW]: "var(--color-success)",
   [WorkflowVariableSourceType.OTHER_WORKFLOW]: "var(--color-yellow)",
+  [WorkflowVariableSourceType.PREVIOUS_OUTPUT]: "var(--color-primary)",
 };
 
 type IProps = {
@@ -30,6 +31,9 @@ const Variable = (props: IProps) => {
     ),
     [WorkflowVariableSourceType.OTHER_WORKFLOW]: translate(
       "variable.source.otherWorkflow",
+    ),
+    [WorkflowVariableSourceType.PREVIOUS_OUTPUT]: translate(
+      "variable.source.previousOutput",
     ),
   };
 

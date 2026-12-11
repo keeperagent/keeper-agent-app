@@ -616,7 +616,34 @@ export enum WorkflowVariableSourceType {
   GLOBAL = "global",
   WORKFLOW = "workflow",
   OTHER_WORKFLOW = "other_workflow",
+  PREVIOUS_OUTPUT = "previous_output", // output of an earlier workflow in the same schedule
 }
+
+export enum WorkflowOutputMode {
+  ONE_VALUE = "one_value", // last successful profile's value, same for every profile
+  PER_PROFILE = "per_profile", // each profile reads the value it produced itself
+  ALL_TEXT = "all_text", // every successful value joined by newline
+}
+
+// one output row configured on the End node
+export type IWorkflowOutputConfig = {
+  name: string;
+  value: string;
+  mode: WorkflowOutputMode;
+};
+
+export type IWorkflowOutputs = {
+  configs: IWorkflowOutputConfig[];
+  finishedAt: number;
+  profileValues: { [profileId: string]: { [name: string]: string } };
+};
+
+// one output as shown to the user ("View output")
+export type IWorkflowOutputView = {
+  name: string;
+  mode: WorkflowOutputMode;
+  value: string;
+};
 
 export type IWorkflowVariable = {
   variable: string;

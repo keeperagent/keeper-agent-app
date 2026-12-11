@@ -19,9 +19,11 @@ import {
   IHandoffSession,
   IFlowProfile,
   IGenerateProfileNodeConfig,
+  IWorkflowOutputs,
   INodeConfig,
   IRunWorkflowOption,
   IWorkflow,
+  IWorkflowOutputConfig,
   IWorkflowVariable,
   SETTING_TYPE,
 } from "@/electron/type";
@@ -51,6 +53,12 @@ import {
   getVariableFromProfile,
   buildHandoffVariables,
 } from "./util";
+import {
+  buildWorkflowOutputs,
+  workflowOutputStore,
+  applyPreviousOutputs,
+  resolveProfileOutputs,
+} from "./output";
 import { Monitor } from "./monitor";
 import { Executor } from "./executor";
 
@@ -79,6 +87,8 @@ export class Workflow {
   private globalVariables: IWorkflowVariable[];
   // job that triggered the current run (0 when the run is not tied to a job, e.g. manual run)
   private jobId: number;
+  // what each profile of the current run produced: profileId -> { variable: value }
+  private mapProfileOutput: Map<string, { [variableName: string]: string }>;
 
   constructor(
     workflowId: number,
@@ -107,6 +117,7 @@ export class Workflow {
     this.handoffToNext = false;
     this.globalVariables = [];
     this.jobId = 0;
+    this.mapProfileOutput = new Map();
   }
 
   runWorkflow = async (
@@ -115,7 +126,7 @@ export class Workflow {
     session?: IHandoffSession,
     handoffToNext?: boolean,
     runOption?: IRunWorkflowOption,
-  ) => {
+  ): Promise<IWorkflowOutputs | null> => {
     this.session = session || null;
     this.handoffToNext = Boolean(this.session && handoffToNext);
     // give ThreadManager access to session so it can reuse open browsers from previous job
@@ -131,10 +142,11 @@ export class Workflow {
         type: LOG_TYPE.WARNING,
         message: "already run",
       });
-      return;
+      return null;
     }
 
     this.jobId = runOption?.jobId || 0;
+    this.mapProfileOutput.clear(); // instances are cached, so drop the result of the last run
     await this.stopWorkflow(true); // reset state of last run
     const err = await this.prepareBeforeRun(encryptKey);
     if (err) {
@@ -210,11 +222,15 @@ export class Workflow {
 
     await Promise.all(threadPromises);
 
+    const outputs = this.finishOutputsOfRun();
+
     if (this.handoffToNext) {
       await this.stopWorkflow();
     } else {
       await this.checkCampaignProcess(this.campaignId);
     }
+
+    return outputs;
   };
 
   stopWorkflow = async (hideLog?: boolean) => {
@@ -810,6 +826,8 @@ export class Workflow {
         message: `profile ${profile?.name || EMPTY_STRING} complete, clean up thread`,
       });
 
+      this.captureOutputsOfProfile(flowProfile);
+
       if (this.handoffToNext && this.session && profile?.id) {
         // save surviving FlowProfile to session — defer round increment to session.destroy()
         this.session.handoffFlowProfile(profile.id, {
@@ -833,6 +851,44 @@ export class Workflow {
     }
 
     await this.stopThread(threadID); // need to be run at the end
+  };
+
+  private getOutputConfigs = (): IWorkflowOutputConfig[] => {
+    const { nodes = [] } = this.monitor.getWorkflowState();
+    const endNode = nodes.find(
+      (node: INode) => node.type === NODE_TYPE.END_NODE,
+    );
+    return (endNode?.data?.config as any)?.outputs || [];
+  };
+
+  // called when a profile finished without error: read the End node outputs from its variables
+  private captureOutputsOfProfile = (flowProfile: IFlowProfile) => {
+    const listOutputConfig = this.getOutputConfigs();
+    if (listOutputConfig.length === 0) {
+      return;
+    }
+    const mapValue = resolveProfileOutputs(
+      listOutputConfig,
+      flowProfile?.listVariable || [],
+    );
+    if (!_.isEmpty(mapValue)) {
+      // a profile that runs again overwrites its earlier result: last successful run wins
+      this.mapProfileOutput.set(
+        String(flowProfile?.profile?.id || flowProfile?.threadID),
+        mapValue,
+      );
+    }
+  };
+
+  private finishOutputsOfRun = (): IWorkflowOutputs | null => {
+    const result = buildWorkflowOutputs(
+      this.getOutputConfigs(),
+      this.mapProfileOutput,
+    );
+    // the result holds its own copy, so free the collector now instead of at the next run
+    this.mapProfileOutput.clear();
+    workflowOutputStore.setLast(this.workflowId, this.campaignId, result);
+    return result;
   };
 
   private updateProfile = async (
@@ -1097,10 +1153,14 @@ export class Workflow {
           threadID,
           initialTimestamp,
           nextRunTimestamp: initialTimestamp,
-          listVariable: buildHandoffVariables(
-            listVariable,
-            this.workflow,
-            this.globalVariables,
+          listVariable: applyPreviousOutputs(
+            buildHandoffVariables(
+              listVariable,
+              this.workflow,
+              this.globalVariables,
+            ),
+            this.scheduleId,
+            profile?.id,
           ),
           loopCounters: {},
         };
@@ -1139,11 +1199,15 @@ export class Workflow {
         return null;
       }
 
-      const listVariable = getVariableFromProfile(
-        profile,
-        this.campaign,
-        this.workflow,
-        this.globalVariables,
+      const listVariable = applyPreviousOutputs(
+        getVariableFromProfile(
+          profile,
+          this.campaign,
+          this.workflow,
+          this.globalVariables,
+        ),
+        this.scheduleId,
+        profile?.id,
       );
 
       const flowProfile: IFlowProfile = {
@@ -1185,11 +1249,10 @@ export class Workflow {
     }
 
     flowProfile = flowProfile as IFlowProfile;
-    const listVariable = getVariableFromProfile(
-      null,
-      null,
-      this.workflow,
-      this.globalVariables,
+    const listVariable = applyPreviousOutputs(
+      getVariableFromProfile(null, null, this.workflow, this.globalVariables),
+      this.scheduleId,
+      flowProfile?.profile?.id,
     );
     return {
       ...flowProfile,

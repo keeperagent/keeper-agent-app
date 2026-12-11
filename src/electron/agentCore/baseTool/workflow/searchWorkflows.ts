@@ -3,6 +3,7 @@ import { z } from "zod";
 import { campaignDB } from "@/electron/database/campaign";
 import { workflowDB } from "@/electron/database/workflow";
 import { ICampaign } from "@/electron/type";
+import { getOutputConfigsFromWorkflowData } from "@/electron/simulator/workflow/output";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { TOOL_KEYS } from "@/electron/constant";
 
@@ -19,7 +20,7 @@ export const searchWorkflowsTool = () =>
   new DynamicStructuredTool({
     name: TOOL_KEYS.SEARCH_WORKFLOWS,
     description:
-      "Search and list workflows. Returns workflow IDs, names, variables, and which campaigns they belong to.\n" +
+      "Search and list workflows. Returns workflow IDs, names, variables, outputs (name + mode), and which campaigns they belong to.\n" +
       "Use this to find the workflowId and campaignId needed by run_workflow / stop_workflow.",
     schema: schema as any,
     func: async ({ searchText }: { searchText?: string }) => {
@@ -64,6 +65,9 @@ export const searchWorkflowsTool = () =>
               label: variable.label,
               value: variable.value,
             })) || [],
+          outputs: getOutputConfigsFromWorkflowData(workflow?.data).map(
+            (output) => ({ name: output.name, mode: output.mode }),
+          ),
           campaigns:
             campaignsByWorkflowId.get(workflow.id!)?.map((campaign) => ({
               id: campaign.id,

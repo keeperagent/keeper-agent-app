@@ -76,6 +76,7 @@ import BeforeQuitHandler from "./BeforeQuitHandler";
 import ModalNodeConfig from "./ModalNodeConfig";
 import ModalWorkflowSetting from "./Modal/ModalWorkflowSetting";
 import ModalTokenPrice from "./Modal//ModalTokenPrice";
+import ModalWorkflowOutput from "./Modal/ModalWorkflowOutput";
 import ModalMarketcap from "./Modal/ModalMarketcap";
 import ModalQueueData from "./Modal/ModalQueueData";
 import ModalInstruction from "./Modal/ModalInstruction";
@@ -760,6 +761,7 @@ const Workflow = (props: IProps) => {
       <ModalContractSniperResult />
       <ModalAnalyzeVariable />
       <ModalTokenPrice />
+      <ModalWorkflowOutput />
       <ModalMarketcap />
       <ContextMenu
         menuProps={menuProps}

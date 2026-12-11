@@ -6,7 +6,7 @@ import { Node } from "@xyflow/react";
 import { RootState } from "@/redux/store";
 import { actSetModalOpen, actSetNodes } from "@/redux/workflowRunner";
 import { INodeConfig, IWorkflow } from "@/electron/type";
-import { WORKFLOW_TYPE } from "@/electron/constant";
+import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { ModalWrapper } from "./common/sharedStyle";
 import OpenUrl from "./browser/OpenUrl";
@@ -92,6 +92,7 @@ import ClickExtension from "./browser/ClickExtension";
 import UploadFile from "./browser/UploadFile";
 import Debate from "./flow/Debate";
 import Checkpoint from "./flow/Checkpoint";
+import EndOutputs from "./flow/EndOutputs";
 
 type IModalProps = {
   isModalOpen: boolean;
@@ -162,6 +163,9 @@ const ModalNodeConfig = (props: IModalProps) => {
 
   const renderNodeElement = () => {
     switch (selectedWorkflowType) {
+      case NODE_TYPE.END_NODE:
+        return <EndOutputs {...propsNodeConfig} />;
+
       case WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN:
         return <LaunchTokenPumpfun {...propsNodeConfig} />;
 

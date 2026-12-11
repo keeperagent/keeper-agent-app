@@ -66,6 +66,7 @@ export type IWorkflowRunnerState = {
   isModalAnalyzeVariableOpen: boolean;
   selectedVariable: IWorkflowVariable | null;
   isModalPriceCheckingOpen: boolean;
+  isModalWorkflowOutputOpen: boolean;
   isModalMarketcapCheckingOpen: boolean;
   priceCheckingData: CacheItem[];
   marketcapCheckingData: CacheItem[];
@@ -104,6 +105,7 @@ const initialState: IWorkflowRunnerState = {
   isModalSampleContractSniperResultOpen: false,
   contractSniperResultLastUpdate: 0,
   isModalPriceCheckingOpen: false,
+  isModalWorkflowOutputOpen: false,
   isModalMarketcapCheckingOpen: false,
   currentRound: 0,
   isSleeping: false,
@@ -355,6 +357,12 @@ export const workflowSlice = createSlice({
     ) => {
       state.isModalPriceCheckingOpen = action?.payload;
     },
+    actSetModalWorkflowOutputOpen: (
+      state: IWorkflowRunnerState,
+      action: PayloadAction<boolean>,
+    ) => {
+      state.isModalWorkflowOutputOpen = action?.payload;
+    },
     actSetModalMarketcapCheckingOpen: (
       state: IWorkflowRunnerState,
       action: PayloadAction<boolean>,
@@ -436,6 +444,7 @@ export const {
   actSetPriceCheckingData,
   actSetMarketcapCheckingData,
   actSetModalPriceCheckingOpen,
+  actSetModalWorkflowOutputOpen,
   actSetModalMarketcapCheckingOpen,
   actSetMapExtensionID,
   actSyncWorkflowData,

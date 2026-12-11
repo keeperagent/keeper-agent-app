@@ -45,6 +45,11 @@ export type IpcIdPayload = {
   id: number;
 };
 
+export type IpcGetWorkflowOutputPayload = {
+  workflowId: number;
+  campaignId: number;
+};
+
 export type IpcDeletePayload = {
   data: number[];
 };

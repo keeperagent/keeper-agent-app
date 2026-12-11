@@ -25,12 +25,13 @@ import {
   actSetShowModalInstruction,
   actSetModalSampleContractSniperResultOpen,
   actSetModalPriceCheckingOpen,
+  actSetModalWorkflowOutputOpen,
   actSetModalMarketcapCheckingOpen,
   actSetSelectedWorkflowType,
 } from "@/redux/workflowRunner";
 import { useTranslation } from "@/hook";
 import { MenuWrapper, MenuItemWrapper } from "./style";
-import { WORKFLOW_TYPE } from "@/electron/constant";
+import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { LayoutDirection } from "../util";
 
 interface ContextMenuProps {
@@ -45,6 +46,7 @@ interface ContextMenuProps {
   actSetModalQueueOpen: (payload: boolean) => any;
   actSetModalSampleContractSniperResultOpen: (payload: boolean) => any;
   actSetModalPriceCheckingOpen: (payload: boolean) => any;
+  actSetModalWorkflowOutputOpen: (payload: boolean) => any;
   actSetModalMarketcapCheckingOpen: (payload: boolean) => any;
   actSetShowModalInstruction: (payload: boolean) => any;
   actSetSelectedWorkflowType: (payload: string | null) => any;
@@ -96,6 +98,10 @@ const ContextMenu = (props: ContextMenuProps) => {
 
   const onOpenModalViewContractSniperResult = () => {
     props?.actSetModalSampleContractSniperResultOpen(true);
+  };
+
+  const onOpenModalWorkflowOutput = () => {
+    props?.actSetModalWorkflowOutputOpen(true);
   };
 
   const onOpenModalPriceChecking = () => {
@@ -228,6 +234,18 @@ const ContextMenu = (props: ContextMenuProps) => {
           )}
 
         {selectedNodeID !== null &&
+          selectedWorkflowType === NODE_TYPE.END_NODE && (
+            <MenuItem onClick={onOpenModalWorkflowOutput}>
+              <MenuItemWrapper>
+                <div className="icon">
+                  <PaperIcon color="var(--color-text-secondary)" />
+                </div>
+                <div className="label">{translate("workflow.viewOutput")}</div>
+              </MenuItemWrapper>
+            </MenuItem>
+          )}
+
+        {selectedNodeID !== null &&
           selectedWorkflowType === WORKFLOW_TYPE.CHECK_TOKEN_PRICE && (
             <MenuItem onClick={onOpenModalPriceChecking}>
               <MenuItemWrapper>
@@ -273,6 +291,7 @@ export default connect(
     actSetSelectedWorkflowType,
     actSetModalSampleContractSniperResultOpen,
     actSetModalPriceCheckingOpen,
+    actSetModalWorkflowOutputOpen,
     actSetModalMarketcapCheckingOpen,
   },
 )(ContextMenu);

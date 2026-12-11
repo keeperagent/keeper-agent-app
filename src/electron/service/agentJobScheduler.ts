@@ -3,6 +3,11 @@ import { masterPasswordManager } from "@/electron/service/masterPassword";
 import { scheduleDB } from "@/electron/database/schedule";
 import { appLogDB } from "@/electron/database/appLog";
 import { jobDB } from "@/electron/database/job";
+import { workflowDB } from "@/electron/database/workflow";
+import {
+  getOutputConfigsFromWorkflowData,
+  workflowOutputStore,
+} from "@/electron/simulator/workflow/output";
 import { JobModel } from "@/electron/database/index";
 import { logEveryWhere, sleep } from "@/electron/service/util";
 import { workflowManager } from "@/electron/simulator/workflow";
@@ -41,6 +46,7 @@ const toJobRunResult = (log: IAppLog): IJobRunResult => ({
 });
 
 const MAX_CONCURRENT_RUNS = 2;
+const MAX_OUTPUT_TEXT_FOR_AGENT = 10_000;
 const RESUME_POLL_INTERVAL_MS = 30_000;
 const POLL_SCHEDULE_IDLE_MS = 60_000;
 const POLL_SCHEDULE_TRIGGERED_MS = 1_000;
@@ -494,6 +500,7 @@ class AgentJobScheduler {
       };
 
       await runScheduleJobs({
+        scheduleId,
         jobs,
         session,
         shouldSkipJob: (job) => isResume && getJobRunState(job) !== "pending",
@@ -522,6 +529,14 @@ class AgentJobScheduler {
           );
           return { status: AgentScheduleStatus.ERROR };
         },
+        getLostOutputNames: async (job) => {
+          const [finishedWorkflow] = await workflowDB.getOneWorkflow(
+            job.workflowId!,
+          );
+          return getOutputConfigsFromWorkflowData(finishedWorkflow?.data).map(
+            (output) => output.name,
+          );
+        },
         runWorkflowJob: async (job, context) => {
           logEveryWhere({
             message: `AgentJobScheduler: running job ${job.id} (type=${job.type}) for schedule ${scheduleId}`,
@@ -543,6 +558,9 @@ class AgentJobScheduler {
             schedule,
             job,
             this.getPreviousLog(context.previousResult),
+            workflowOutputStore
+              .toText(scheduleId)
+              .slice(0, MAX_OUTPUT_TEXT_FOR_AGENT),
           );
           return toJobRunResult(log);
         },
