@@ -15,10 +15,27 @@ import type {
   IpcDeletePayload,
   IpcExportWorkflowPayload,
   IpcImportWorkflowPayload,
+  IpcGetWorkflowOutputPayload,
 } from "@/electron/ipcTypes";
+import {
+  workflowOutputStore,
+  toOutputViews,
+} from "@/electron/simulator/workflow/output";
 import { onIpc } from "./helpers";
 
 export const runWorkflowController = () => {
+  onIpc<IpcGetWorkflowOutputPayload>(
+    MESSAGE.GET_WORKFLOW_OUTPUT,
+    MESSAGE.GET_WORKFLOW_OUTPUT_RES,
+    async (event, payload) => {
+      const { workflowId, campaignId } = payload;
+      const result = workflowOutputStore.getLast(workflowId, campaignId);
+      event.reply(MESSAGE.GET_WORKFLOW_OUTPUT_RES, {
+        data: toOutputViews(result),
+      });
+    },
+  );
+
   onIpc<IpcGetListWorkflowPayload>(
     MESSAGE.GET_LIST_WORKFLOW,
     MESSAGE.GET_LIST_WORKFLOW_RES,
@@ -151,6 +168,7 @@ export const runWorkflowController = () => {
         },
       });
 
+      workflowOutputStore.deleteByWorkflow(listWorkflowId);
       const [res, err] = await workflowDB.deleteWorkflow(listWorkflowId);
       event.reply(MESSAGE.DELETE_WORKFLOW_RES, {
         data: res,

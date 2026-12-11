@@ -31,6 +31,7 @@ export const runAgentJob = async (
   schedule: ISchedule,
   job: IJob,
   prevLog: IAppLog | null,
+  previousOutputsText = "", // outputs of earlier workflows of this run (in memory, never logged)
 ): Promise<IAppLog> => {
   const shouldSkip = await evaluateCondition(job, prevLog);
   if (shouldSkip) {
@@ -57,7 +58,14 @@ export const runAgentJob = async (
     startedAt: Date.now(),
   });
 
-  return runWithRetry(schedule, job, logEntry!, prevLog, 0);
+  return runWithRetry(
+    schedule,
+    job,
+    logEntry!,
+    prevLog,
+    0,
+    previousOutputsText,
+  );
 };
 
 const runWithRetry = async (
@@ -66,9 +74,15 @@ const runWithRetry = async (
   logEntry: IAppLog,
   prevLog: IAppLog | null,
   attempt: number,
+  previousOutputsText = "",
 ): Promise<IAppLog> => {
   try {
-    const result = await invokeAgent(schedule, job, prevLog);
+    const result = await invokeAgent(
+      schedule,
+      job,
+      prevLog,
+      previousOutputsText,
+    );
     const [updated] = await appLogDB.updateAppLog(logEntry.id!, {
       status: AgentScheduleStatus.SUCCESS,
       result,
@@ -105,6 +119,7 @@ const invokeAgent = async (
   schedule: ISchedule,
   job: IJob,
   prevLog: IAppLog | null,
+  previousOutputsText = "",
 ): Promise<string> => {
   const memoryFile = schedule.memoryFileKey
     ? `AGENT_${schedule.memoryFileKey}.md`
@@ -183,8 +198,12 @@ const invokeAgent = async (
   try {
     let prompt = job.prompt || "";
 
-    if (job.useOutputFromPrev && prevLog?.result) {
-      prompt = `[Previous task result]\n${prevLog.result}\n\n[Your task]\n${prompt}`;
+    if (job.useOutputFromPrev && (prevLog?.result || previousOutputsText)) {
+      let previousResult = prevLog?.result || "";
+      if (previousOutputsText) {
+        previousResult += `\n\n[Workflow outputs]\n${previousOutputsText}`;
+      }
+      prompt = `[Previous task result]\n${previousResult.trim()}\n\n[Your task]\n${prompt}`;
     }
 
     const notifyInstruction = buildNotifyInstruction(job, preference);

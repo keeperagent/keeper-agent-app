@@ -3,6 +3,7 @@ import { Op } from "sequelize";
 import { uid } from "uid/secure";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { campaignDB } from "@/electron/database/campaign";
+import { workflowOutputStore } from "@/electron/simulator/workflow/output";
 import { profileDB } from "@/electron/database/profile";
 import { staticProxyDB } from "@/electron/database/staticProxy";
 import { sleep } from "@/electron/service/util";
@@ -212,6 +213,7 @@ export const campaignController = () => {
     MESSAGE.DELETE_CAMPAIGN_RES,
     async (event, payload) => {
       const listCampaignID = payload?.data;
+      workflowOutputStore.deleteByCampaign(listCampaignID);
 
       // count total profile need to delete
       const [listCount] = await campaignProfileDB.countTotalCampaignProfile(

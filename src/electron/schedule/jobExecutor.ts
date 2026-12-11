@@ -6,11 +6,14 @@ import {
   type IAppLog,
   type IHandoffSession,
   type IJob,
+  type IWorkflowOutputs,
 } from "@/electron/type";
+import { workflowOutputStore } from "@/electron/simulator/workflow/output";
 
 export interface IJobRunResult {
   status: AgentScheduleStatus;
   log?: IAppLog | null;
+  outputs?: IWorkflowOutputs | null;
 }
 
 export interface IJobRunContext {
@@ -24,6 +27,7 @@ export interface IJobRunContext {
 }
 
 export interface IRunScheduleJobsOption {
+  scheduleId: number;
   jobs: IJob[];
   session: IHandoffSession;
   shouldSkipJob: (job: IJob) => boolean;
@@ -35,6 +39,9 @@ export interface IRunScheduleJobsOption {
     context: IJobRunContext,
   ) => Promise<IJobRunResult>;
   runAgentJob: (job: IJob, context: IJobRunContext) => Promise<IJobRunResult>;
+  // names of the outputs of a job that was skipped because it finished before an app restart:
+  // their values are gone (outputs live in memory only)
+  getLostOutputNames?: (job: IJob) => Promise<string[]>;
   onJobSucceeded?: (job: IJob) => Promise<void>;
   // called when a workflow job was not run because its condition said skip
   onJobSkipped?: (job: IJob) => Promise<void>;
@@ -66,6 +73,15 @@ const shouldSkipByCondition = (
 };
 
 const runScheduleJobs = async (option: IRunScheduleJobsOption) => {
+  workflowOutputStore.startSchedule(option.scheduleId);
+  try {
+    await runJobsInOrder(option);
+  } finally {
+    workflowOutputStore.endSchedule(option.scheduleId);
+  }
+};
+
+const runJobsInOrder = async (option: IRunScheduleJobsOption) => {
   const { jobs, session, shouldSkipJob, onJobSucceeded } = option;
   const orderedJobs = sortJobsByOrder(jobs);
 
@@ -80,6 +96,12 @@ const runScheduleJobs = async (option: IRunScheduleJobsOption) => {
     if (shouldSkipJob(job)) {
       // nothing ran, so there is no session to receive from this job
       previousHandoffToNext = false;
+      if (option.getLostOutputNames && job.type === JobType.WORKFLOW) {
+        workflowOutputStore.addLostVariableNames(
+          option.scheduleId,
+          await option.getLostOutputNames(job),
+        );
+      }
       if (option.getResultOfSkippedJob) {
         const resultOfSkippedJob = await option.getResultOfSkippedJob(job);
         if (resultOfSkippedJob) {
@@ -120,6 +142,9 @@ const runScheduleJobs = async (option: IRunScheduleJobsOption) => {
     session.commitHandoff();
     previousResult = result;
     previousHandoffToNext = currentHandoffToNext;
+    if (job.type === JobType.WORKFLOW && !isUnsuccessfulStatus(result.status)) {
+      workflowOutputStore.addJobOutputs(option.scheduleId, result.outputs);
+    }
     if (isUnsuccessfulStatus(result.status)) {
       continue;
     }

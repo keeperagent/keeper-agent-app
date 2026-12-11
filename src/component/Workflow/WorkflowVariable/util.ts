@@ -7,6 +7,8 @@ import {
   IWorkflow,
   IWorkflowVariable,
   JobType,
+  IWorkflowOutputConfig,
+  WorkflowVariableSourceType,
   ISetAttributeNodeConfig,
   ICrawlTextNodeConfig,
   IGetRandomValueNodeConfig,
@@ -40,6 +42,7 @@ import {
   IS_RESOURCE_EXIST,
 } from "@/electron/constant";
 import { SCRIPT_NAME_EN } from "@/config/constant";
+import { getOutputConfigsFromWorkflowData } from "@/electron/simulator/workflow/output";
 
 const getVariablesFromNodes = (
   nodes: Node[],
@@ -448,4 +451,49 @@ const getHandoffChainWorkflows = (
   return Object.values(chainWorkflowById);
 };
 
-export { getVariablesFromNodes, getHandoffChainWorkflows };
+const getPreviousOutputVariables = (
+  listSchedule: ISchedule[] | null | undefined,
+  workflowId: number,
+  translate: (key: string) => string,
+): IWorkflowVariable[] => {
+  const mapVariable: { [name: string]: IWorkflowVariable } = {};
+  (listSchedule || []).forEach((schedule: ISchedule) => {
+    const orderedJobs: IJob[] = _.orderBy(
+      schedule?.listJob || [],
+      ["order"],
+      ["asc"],
+    );
+    const ownIndex = _.findLastIndex(
+      orderedJobs,
+      (job: IJob) =>
+        job.type !== JobType.AGENT && job.workflowId === workflowId,
+    );
+    if (ownIndex <= 0) {
+      return;
+    }
+
+    orderedJobs.slice(0, ownIndex).forEach((job: IJob) => {
+      if (job.type === JobType.AGENT || !job.workflow) {
+        return;
+      }
+
+      getOutputConfigsFromWorkflowData(job.workflow.data).forEach(
+        (output: IWorkflowOutputConfig) => {
+          mapVariable[output.name] = {
+            variable: output.name,
+            sourceLabel: `${translate("from")} ${job.workflow?.name}`,
+            sourceType: WorkflowVariableSourceType.PREVIOUS_OUTPUT,
+          };
+        },
+      );
+    });
+  });
+
+  return Object.values(mapVariable);
+};
+
+export {
+  getVariablesFromNodes,
+  getHandoffChainWorkflows,
+  getPreviousOutputVariables,
+};

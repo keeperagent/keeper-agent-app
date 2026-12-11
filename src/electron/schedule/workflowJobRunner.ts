@@ -12,6 +12,8 @@ import { appLogDB } from "@/electron/database/appLog";
 import { CampaignProfileModel } from "@/electron/database";
 import { licenseService } from "@/electron/service/licenseService";
 import { logEveryWhere, sleep } from "@/electron/service/util";
+import { getLostVariableNamesUsed } from "@/electron/simulator/workflow/output";
+import { workflowDB } from "@/electron/database/workflow";
 import type { IJobRunContext, IJobRunResult } from "./jobExecutor";
 
 export interface IRunWorkflowJobOptions {
@@ -177,6 +179,21 @@ export const runWorkflowJob = async (
     }
   }
 
+  // outputs live in memory only: after an app restart a finished job's outputs are gone
+  const [workflowToRun] = await workflowDB.getOneWorkflow(job.workflowId);
+  const lostVariableNames = getLostVariableNamesUsed(
+    workflowToRun?.data,
+    scheduleId,
+  );
+  if (lostVariableNames.length > 0) {
+    return markJobFailed(
+      job,
+      scheduleId,
+      `Output ${lostVariableNames.join(", ")} of an earlier job is not available after an app restart`,
+      onError,
+    );
+  }
+
   const workflow = await workflowManager.getWorkflow(
     job.workflowId,
     job.campaignId,
@@ -194,7 +211,7 @@ export const runWorkflowJob = async (
     message: `job trigger, schedule: ${scheduleName} - jobId: ${job.id}`,
   });
 
-  workflow
+  const runPromise = workflow
     .runWorkflow(
       jobEncryptKey || "",
       overrideListVariable,
@@ -202,7 +219,7 @@ export const runWorkflowJob = async (
       context.handoffToNext,
       { jobId: job.id },
     )
-    .catch(() => {});
+    .catch(() => null);
 
   const timeoutEnforcer = startTimeoutEnforcer(
     job,
@@ -221,6 +238,9 @@ export const runWorkflowJob = async (
     return markJobFailed(job, scheduleId, "Job timeout", onError, logEntry?.id);
   }
 
+  // the monitor stops before the run writes its outputs, so wait for the run itself
+  const outputs = await runPromise;
+
   logEveryWhere({
     workflowId: job.workflowId,
     campaignId: job.campaignId,
@@ -231,5 +251,5 @@ export const runWorkflowJob = async (
     result: "Workflow completed",
     finishedAt: Date.now(),
   });
-  return { status: AgentScheduleStatus.SUCCESS, log: updated! };
+  return { status: AgentScheduleStatus.SUCCESS, log: updated!, outputs };
 };

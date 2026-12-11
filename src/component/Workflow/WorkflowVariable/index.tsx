@@ -11,10 +11,15 @@ import {
   IWorkflow,
   SETTING_TYPE,
   WorkflowVariableSourceType,
+  ISetting,
 } from "@/electron/type";
 import { settingSelector } from "@/redux/setting";
 import { getVariableFromCampaign } from "@/component/Workflow/util";
-import { getVariablesFromNodes, getHandoffChainWorkflows } from "./util";
+import {
+  getVariablesFromNodes,
+  getHandoffChainWorkflows,
+  getPreviousOutputVariables,
+} from "./util";
 import { removeSpecialCharacter } from "@/component/Workflow/Panel/util";
 import { useTranslation } from "@/hook";
 import { useGetListSetting } from "@/hook/setting";
@@ -26,7 +31,7 @@ type IProps = {
   selectedCampaign: ICampaign | null;
   selectedWorkflow: IWorkflow | null;
   form?: FormInstance;
-  fieldName?: string;
+  fieldName?: string | (string | number)[];
   nodes: Node[];
   isAppend?: boolean;
   hideText?: boolean;
@@ -98,7 +103,9 @@ const WorkflowVariable = (props: IProps) => {
 
     // global variables — lowest priority
     listSetting
-      .filter((item) => item.type === SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE)
+      .filter(
+        (item: ISetting) => item.type === SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
+      )
       .forEach((item) => {
         if (item.workflowGlobalVariable?.variable) {
           const { variable, label } = item.workflowGlobalVariable;
@@ -109,6 +116,13 @@ const WorkflowVariable = (props: IProps) => {
           };
         }
       });
+
+    const previousOutputs = selectedWorkflow?.id
+      ? getPreviousOutputVariables(listSchedule, selectedWorkflow.id, translate)
+      : [];
+    previousOutputs.forEach((variable: IWorkflowVariable) => {
+      mapVariable[variable.variable] = variable;
+    });
 
     // handoff-chain variables — second priority
     const handoffChainWorkflows = selectedWorkflow?.id
