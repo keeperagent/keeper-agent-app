@@ -234,6 +234,10 @@ export class Monitor {
     if (this.sleepTimeoutId) {
       clearTimeout(this.sleepTimeoutId);
       this.sleepTimeoutId = null;
+      this.isSleeping = false;
+      if (this.shouldSyncWithUI()) {
+        sendToRenderer(MESSAGE.WORKFLOW_SLEEPING_STATUS, { isSleeping: false });
+      }
     }
   };
 

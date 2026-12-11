@@ -887,9 +887,7 @@ export class Workflow {
     );
     // the result holds its own copy, so free the collector now instead of at the next run
     this.mapProfileOutput.clear();
-    if (result) {
-      workflowOutputStore.setLast(this.workflowId, this.campaignId, result);
-    }
+    workflowOutputStore.setLast(this.workflowId, this.campaignId, result);
     return result;
   };
 

@@ -19,17 +19,17 @@ const ModalWorkflowOutput = (props: IProps) => {
   const { isModalWorkflowOutputOpen, selectedWorkflow, selectedCampaign } =
     props;
   const { translate } = useTranslation();
-  const { getWorkflowOutput, outputs } = useGetWorkflowOutput();
+  const { getWorkflowOutput, clearOutputs, outputs } = useGetWorkflowOutput();
 
   useEffect(() => {
-    if (
-      isModalWorkflowOutputOpen &&
-      selectedWorkflow?.id &&
-      selectedCampaign?.id
-    ) {
+    if (!selectedWorkflow?.id || !selectedCampaign?.id) {
+      clearOutputs();
+      return;
+    }
+    if (isModalWorkflowOutputOpen) {
       getWorkflowOutput(selectedWorkflow.id, selectedCampaign.id);
     }
-  }, [isModalWorkflowOutputOpen]);
+  }, [isModalWorkflowOutputOpen, selectedWorkflow?.id, selectedCampaign?.id]);
 
   return (
     <Modal
@@ -42,7 +42,6 @@ const ModalWorkflowOutput = (props: IProps) => {
       zIndex={3}
       mask={{ closable: true }}
     >
-      s
       <WorkflowOutputs outputs={outputs} />
     </Modal>
   );

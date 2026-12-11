@@ -193,7 +193,9 @@ const useGetWorkflowOutput = () => {
     execute({ workflowId, campaignId });
   };
 
-  return { getWorkflowOutput, outputs, loading };
+  const clearOutputs = () => setOutputs([]);
+
+  return { getWorkflowOutput, clearOutputs, outputs, loading };
 };
 
 export {

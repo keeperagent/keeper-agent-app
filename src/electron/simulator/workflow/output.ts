@@ -8,7 +8,12 @@ import {
   WorkflowOutputMode,
   WorkflowVariableSourceType,
 } from "@/electron/type";
-import { NODE_TYPE } from "@/electron/constant";
+import { NODE_TYPE, WALLET_VARIABLE } from "@/electron/constant";
+import { getActualValue } from "@/electron/simulator/util";
+
+const PROFILE_OWNED_VARIABLE_NAMES = new Set<string>(
+  Object.values(WALLET_VARIABLE),
+);
 
 const MAX_LINES_IN_VIEW = 500;
 
@@ -44,13 +49,7 @@ const resolveProfileOutputs = (
       return;
     }
 
-    let actualText = config.value || "";
-    listVariable?.forEach((variable: IWorkflowVariable) => {
-      actualText = actualText.replaceAll(
-        `{{${variable?.variable}}}`,
-        String(variable?.value || ""),
-      );
-    });
+    const actualText = getActualValue(config.value || "", listVariable || []);
     if (actualText) {
       mapValue[config.name] = actualText;
     }
@@ -103,8 +102,10 @@ const getLostVariableNamesUsed = (
 ): string[] => {
   return workflowOutputStore
     .getLostVariableNames(scheduleId)
-    .filter((variableName: string) =>
-      (workflowData || "").includes(`{{${variableName}}}`),
+    .filter(
+      (variableName: string) =>
+        !PROFILE_OWNED_VARIABLE_NAMES.has(variableName) &&
+        (workflowData || "").includes(`{{${variableName}}}`),
     );
 };
 
@@ -324,9 +325,14 @@ class WorkflowOutputStore {
   setLast = (
     workflowId: number,
     campaignId: number,
-    outputs: IWorkflowOutputs,
+    outputs: IWorkflowOutputs | null,
   ) => {
-    this.mapLast.set(this.getLastKey(workflowId, campaignId), {
+    const key = this.getLastKey(workflowId, campaignId);
+    if (!outputs) {
+      this.mapLast.delete(key);
+      return;
+    }
+    this.mapLast.set(key, {
       workflowId,
       campaignId,
       outputs,

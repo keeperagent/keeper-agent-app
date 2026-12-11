@@ -232,14 +232,13 @@ export const runWorkflowJob = async (
   while (workflow.monitor.isRunning) {
     await sleep(MONITOR_POLL_MS);
   }
+
+  const outputs = await runPromise;
   timeoutEnforcer.stop();
 
   if (timeoutEnforcer.didTimeOut()) {
     return markJobFailed(job, scheduleId, "Job timeout", onError, logEntry?.id);
   }
-
-  // the monitor stops before the run writes its outputs, so wait for the run itself
-  const outputs = await runPromise;
 
   logEveryWhere({
     workflowId: job.workflowId,
