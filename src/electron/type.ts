@@ -31,17 +31,12 @@ import {
 } from "./constant";
 import { NODE_ACTION } from "./simulator/constant";
 
-export enum ScheduleType {
+export enum StepType {
   WORKFLOW = "workflow",
   AGENT = "agent",
 }
 
-export enum JobType {
-  WORKFLOW = "workflow",
-  AGENT = "agent",
-}
-
-export enum JobConditionType {
+export enum StepConditionType {
   NONE = "none",
   SKIP_IF_PREV_FAILED = "skip_if_prev_failed",
   LLM = "llm",
@@ -2712,46 +2707,77 @@ export type IProfileProxy = {
   proxy?: IStaticProxy;
 };
 
+export enum ScheduleStepTargetType {
+  WORKFLOW = "WORKFLOW",
+  PIPELINE = "PIPELINE",
+}
+
+export type IScheduleStep = {
+  id?: number;
+  scheduleId?: number;
+  order?: number;
+  targetType?: ScheduleStepTargetType;
+  targetId?: number;
+  targetWorkflow?: IWorkflow;
+  targetPipeline?: IPipeline;
+  campaignId?: number | null;
+  campaign?: ICampaign;
+  isEnabled?: boolean;
+  createAt?: number;
+  updateAt?: number;
+
+  // virtual — not stored in DB, merged at read time
+  lastLog?: IAppLog;
+};
+
 export type ISchedule = {
   id?: number;
   name?: string;
   note?: string;
-  type?: ScheduleType;
   isActive?: boolean;
   isCompleted?: boolean;
   isRunning?: boolean;
   lastEndTime?: number;
-  listJob?: IJob[];
+  listStep?: IScheduleStep[];
   createAt?: number;
   updateAt?: number;
 
-  // workflow schedule
   repeat?: string;
   repeatPerDay?: string;
   durationBetweenRun?: number;
   startTime?: number;
-  alertTelegram?: boolean;
-
-  // agent schedule
   cronExpr?: string;
   isPaused?: boolean;
-  memoryFileKey?: string; // Custom filename key for the agent's isolated memory file (AGENT_<memoryFileKey>.md).Defaults to schedule ID
   lastStartedAt?: number;
   nextRunAt?: number; // computed from cronExpr, not stored in DB
   recentLogs?: IAppLog[]; // last N logs, not stored in DB
 };
 
-export type IJob = {
+export enum PipelineOnStepFailure {
+  STOP = "STOP",
+  CONTINUE = "CONTINUE",
+}
+
+export type IPipeline = {
   id?: number;
-  type?: JobType;
-  scheduleId?: number;
-  schedule?: ISchedule;
-  order?: number;
-  isRunWithSchedule?: boolean;
-  isCompleted?: boolean;
+  name?: string;
+  note?: string;
+  onStepFailure?: PipelineOnStepFailure;
   isRunning?: boolean;
-  lastRunTime?: number;
-  lastEndTime?: number;
+  lastStartedAt?: number;
+  lastRunAt?: number; // max(AppLog.startedAt) for this pipeline, not stored on the row
+  listStep?: IPipelineStep[];
+  createAt?: number;
+  updateAt?: number;
+};
+
+export type IPipelineStep = {
+  id?: number;
+  type?: StepType;
+  pipelineId?: number;
+  pipeline?: IPipeline;
+  isEnabled?: boolean;
+  order?: number;
   createAt?: number;
   updateAt?: number;
 
@@ -2763,7 +2789,6 @@ export type IJob = {
   encryptKey?: string; // input only: plaintext value sent to backend, never returned from backend
   hasEncryptKey?: boolean; // output only: indicates whether an encryptKey is stored in DB
   timeout?: number;
-  onlyRunOnce?: boolean;
 
   // agent job
   prompt?: string;
@@ -2771,11 +2796,12 @@ export type IJob = {
   notifyOnlyIfAgentSays?: boolean;
   toolContextJson?: string;
   useOutputFromPrev?: boolean; // If true, the previous job's result is injected as context into this job's prompt
-  conditionType?: JobConditionType;
+  conditionType?: StepConditionType;
   conditionPrompt?: string;
   maxRetries?: number;
   retryDelayMinutes?: number;
   llmProvider?: string; // LLM provider to use when running this job (defaults to CLAUDE)
+  memoryFileKey?: string; // Custom filename key for the agent's isolated memory file (AGENT_<memoryFileKey>.md). Defaults to the step's id
   agentProfileId?: number | null; // If set, this agent job runs using the named agent profile config
   handoffToNext?: boolean; // If true, session (FlowProfiles + browsers) is passed to the next job instead of being destroyed
 
@@ -2833,7 +2859,9 @@ export type IAppLog = {
   workflow?: IWorkflow;
   scheduleId?: number;
   schedule?: ISchedule;
-  jobId?: number;
+  pipelineId?: number;
+  pipeline?: IPipeline;
+  stepId?: number;
   taskId?: number;
   task?: IAgentTask;
   actorType?: string;
@@ -2865,7 +2893,8 @@ export type ColumnConfig = {
 export type IRunningWorkflow = {
   campaignId: number;
   workflowId: number;
-  scheduleId: number;
+  // distinguishes concurrent runs of the same workflow+campaign (manual run, pipeline step, schedule step)
+  runId: number;
 };
 
 export type IKeyValue = {

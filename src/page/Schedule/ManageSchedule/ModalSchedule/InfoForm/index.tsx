@@ -6,7 +6,6 @@ import {
   Select,
   FormInstance,
   Switch,
-  Checkbox,
   InputNumber,
 } from "antd";
 import { connect } from "react-redux";
@@ -14,7 +13,6 @@ import cronstrue from "cronstrue";
 import { useTranslation } from "@/hook";
 import { SCHEDULE_REPEAT, SCHEDULE_REPEAT_PER_DAY } from "@/electron/constant";
 import { RootState } from "@/redux/store";
-import { ScheduleType } from "@/electron/type";
 import { actSetModalOpen } from "@/redux/schedule";
 import { Wrapper } from "./style";
 
@@ -26,7 +24,8 @@ interface IProps {
   setRepeatPerDay: (value: string) => void;
   repeatMode: string;
   setRepeatMode: (value: string) => void;
-  scheduleType?: string;
+  useCronMode: boolean;
+  setUseCronMode: (value: boolean) => void;
 }
 
 const { Option } = Select;
@@ -38,10 +37,10 @@ const InfoForm = (props: IProps) => {
     setRepeatPerDay,
     repeatMode,
     setRepeatMode,
-    scheduleType,
+    useCronMode,
+    setUseCronMode,
   } = props;
   const { translate } = useTranslation();
-  const isAgentSchedule = scheduleType === ScheduleType.AGENT;
   const [cronPreview, setCronPreview] = useState("");
 
   const onChangeCronExpr = (value: string) => {
@@ -87,7 +86,16 @@ const InfoForm = (props: IProps) => {
           />
         </Form.Item>
 
-        {isAgentSchedule ? (
+        <Form.Item label={`${translate("schedule.triggerMode")}:`}>
+          <Switch
+            checked={useCronMode}
+            onChange={setUseCronMode}
+            checkedChildren={translate("schedule.cronExpr")}
+            unCheckedChildren={translate("schedule.repeatMode")}
+          />
+        </Form.Item>
+
+        {useCronMode ? (
           <Form.Item
             label={`${translate("schedule.cronExpr")}:`}
             name="cronExpr"
@@ -207,7 +215,7 @@ const InfoForm = (props: IProps) => {
           </Fragment>
         )}
 
-        {isAgentSchedule && cronPreview && (
+        {useCronMode && cronPreview && (
           <div className="cron-preview">{cronPreview}</div>
         )}
 
@@ -217,12 +225,6 @@ const InfoForm = (props: IProps) => {
             rows={3}
             className="custom-input"
           />
-        </Form.Item>
-
-        <Form.Item name="alertTelegram" valuePropName="checked">
-          <Checkbox className="checkbox">
-            {translate("schedule.alertTelegram")}
-          </Checkbox>
         </Form.Item>
 
         <Form.Item label="Active?" valuePropName="checked" name="isActive">

@@ -1,6 +1,6 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
-import { agentJobScheduler } from "@/electron/service/agentJobScheduler";
+import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import { safeStringify } from "@/electron/agentCore/utils";
 import {
   lookupSchedule,
@@ -23,7 +23,7 @@ export const resumeAgentScheduleTool = () =>
         return scheduleNotFoundResponse(err!);
       }
 
-      await agentJobScheduler.resume(schedule.id!);
+      await scheduleTrigger.resume(schedule.id!);
       return safeStringify({ message: `Schedule "${schedule.name}" resumed.` });
     },
   });

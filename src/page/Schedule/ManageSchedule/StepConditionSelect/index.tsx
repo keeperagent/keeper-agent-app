@@ -1,30 +1,30 @@
 import { Select } from "antd";
 import { useTranslation } from "@/hook";
-import { JobConditionType } from "@/electron/type";
+import { StepConditionType } from "@/electron/type";
 import { Wrapper } from "./style";
 
 type IProps = {
-  value?: JobConditionType;
-  onChange: (value: JobConditionType) => void;
+  value?: StepConditionType;
+  onChange: (value: StepConditionType) => void;
 };
 
-const JobConditionSelect = ({ value, onChange }: IProps) => {
+const StepConditionSelect = ({ value, onChange }: IProps) => {
   const { translate } = useTranslation();
 
   const listOption = [
     {
-      value: JobConditionType.NONE,
+      value: StepConditionType.NONE,
       label: translate("schedule.conditionNone"),
     },
     {
-      value: JobConditionType.SKIP_IF_PREV_FAILED,
+      value: StepConditionType.SKIP_IF_PREV_FAILED,
       label: translate("schedule.conditionSkipIfPrevFailed"),
     },
   ];
-  // AI conditions can only be set by the agent — show them, but do not offer them
-  if (value === JobConditionType.LLM) {
+
+  if (value === StepConditionType.LLM) {
     listOption.push({
-      value: JobConditionType.LLM,
+      value: StepConditionType.LLM,
       label: translate("schedule.conditionLlm"),
     });
   }
@@ -35,13 +35,13 @@ const JobConditionSelect = ({ value, onChange }: IProps) => {
       <Select
         className="custom-select"
         size="large"
-        value={value || JobConditionType.NONE}
+        value={value || StepConditionType.NONE}
         options={listOption}
         onChange={onChange}
-        disabled={value === JobConditionType.LLM}
+        disabled={value === StepConditionType.LLM}
       />
     </Wrapper>
   );
 };
 
-export default JobConditionSelect;
+export default StepConditionSelect;

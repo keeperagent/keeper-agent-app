@@ -9,6 +9,16 @@ const Wrapper = styled.div`
   margin-bottom: var(--margin-bottom);
   position: relative;
 
+  &.disabled {
+    opacity: 0.5;
+  }
+
+  .enabled-toggle {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+  }
+
   .tool {
     position: absolute;
     top: 1rem;

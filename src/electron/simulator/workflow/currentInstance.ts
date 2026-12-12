@@ -9,13 +9,13 @@ const CAMPAIGN_PROFILE_WITHOUT_WITHOUT_SCRIPT =
 export class CurrentInstance {
   private currentWorkflowId: number;
   private currentCampaignId: number;
-  private currentScheduleId: number;
+  private currentRunId: number;
   isFreeTier: boolean;
 
   constructor() {
     this.currentWorkflowId = 0;
     this.currentCampaignId = 0;
-    this.currentScheduleId = 0;
+    this.currentRunId = 0;
     this.isFreeTier = false;
   }
 
@@ -31,11 +31,11 @@ export class CurrentInstance {
   setCurrentIntance = (
     workflowId: number,
     campaignId: number,
-    scheduleId: number,
+    runId: number,
   ) => {
     this.currentWorkflowId = workflowId;
     this.currentCampaignId = campaignId;
-    this.currentScheduleId = scheduleId;
+    this.currentRunId = runId;
   };
 
   getCurrentRunningKey = (): string | null => {
@@ -46,20 +46,20 @@ export class CurrentInstance {
     return this.getWorkflowKey(
       this.currentWorkflowId,
       this.currentCampaignId,
-      this.currentScheduleId,
+      this.currentRunId,
     );
   };
 
   getWorkflowKey = (
     workflowId: number = 0,
     campaignId: number = 0,
-    scheduleId: number = 0,
+    runId: number = 0,
   ): string => {
     if (campaignId && workflowId) {
       return [
         workflowId?.toString(),
         campaignId?.toString(),
-        scheduleId?.toString(),
+        runId?.toString(),
       ]?.toString();
     }
 

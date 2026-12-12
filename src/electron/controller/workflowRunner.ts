@@ -12,6 +12,7 @@ import {
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { workflowManager } from "@/electron/simulator/workflow";
+import { runCoordinator } from "@/electron/schedule/runCoordinator";
 import { executeCodeWithVariable } from "@/electron/simulator/util";
 import { ICheckTokenPriceInput } from "@/electron/simulator/category/pricing/priceChecking";
 import { ICheckMarketcapInput } from "@/electron/simulator/category/pricing/marketcapChecking";
@@ -81,12 +82,29 @@ export const runWorkflowRunnerController = () => {
         }
       }
 
+      const admission = runCoordinator.canStartWorkflowRun(
+        workflowId || 0,
+        campaignId,
+      );
+      if (!admission.canStart) {
+        event.reply(MESSAGE.START_WORKFLOW_RES, {
+          code: RESPONSE_CODE.OBJECT_EXISTED,
+        });
+        return;
+      }
+
       workflowManager.currentInstance.setCurrentIntance(
         workflowId || 0,
         campaignId,
         0,
       );
-      workflow.runWorkflow(encryptKey, overrideListVariable).catch(() => {});
+      runCoordinator.reserveWorkflowRun(workflowId || 0, campaignId);
+      workflow
+        .runWorkflow(encryptKey, overrideListVariable)
+        .catch(() => {})
+        .finally(() =>
+          runCoordinator.releaseWorkflowRun(workflowId || 0, campaignId),
+        );
 
       event.reply(MESSAGE.START_WORKFLOW_RES, {
         code: RESPONSE_CODE.SUCCESS,

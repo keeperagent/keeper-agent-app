@@ -16,7 +16,7 @@ import {
   AgentProfileModel,
   AgentTaskModel,
   CampaignModel,
-  JobModel,
+  PipelineStepModel,
 } from "./index";
 
 class AgentProfileDB {
@@ -299,7 +299,7 @@ class AgentProfileDB {
     listId: number[],
   ): Promise<[number | null, Error | null]> {
     try {
-      await JobModel.update(
+      await PipelineStepModel.update(
         { agentProfileId: null },
         { where: { agentProfileId: listId } },
       );

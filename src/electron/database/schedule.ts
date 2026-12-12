@@ -3,12 +3,11 @@ import _ from "lodash";
 import { CronExpressionParser } from "cron-parser";
 import {
   IGetListResponse,
-  IJob,
+  IScheduleStep,
   ISchedule,
   ISorter,
-  ScheduleType,
 } from "@/electron/type";
-import { CampaignModel, JobModel, ScheduleModel, WorkflowModel } from "./index";
+import { CampaignModel, ScheduleStepModel, ScheduleModel } from "./index";
 import {
   SCHEDULE_REPEAT,
   SCHEDULE_REPEAT_PER_DAY,
@@ -16,36 +15,30 @@ import {
 } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import { formatSchedule } from "@/electron/service/formatData";
-import { jobDB } from "./job";
-import { appLogDB } from "./appLog";
 import { toCronExpr } from "@/electron/schedule/util";
+import { scheduleStepDB } from "./scheduleStep";
+import { appLogDB } from "./appLog";
+
+const STEP_INCLUDE = [
+  {
+    model: ScheduleStepModel,
+    as: "listStep",
+    required: false,
+    include: [{ model: CampaignModel, as: "campaign", required: false }],
+  },
+];
 
 class ScheduleDB {
   private enrichSchedules = async (
     listSchedule: ISchedule[],
   ): Promise<ISchedule[]> => {
-    const allJobIds: number[] = [];
     for (const schedule of listSchedule) {
-      for (const job of schedule?.listJob || []) {
-        if (job.id) {
-          allJobIds.push(job.id);
-        }
-      }
-    }
-    if (allJobIds.length > 0) {
-      const latestLogsMap = await appLogDB.getLatestLogsForJobs(allJobIds);
-      for (const schedule of listSchedule) {
-        schedule.listJob = (schedule?.listJob || []).map((job: IJob) => ({
-          ...job,
-          lastLog: job.id ? latestLogsMap.get(job.id) : undefined,
-        }));
-      }
+      schedule.listStep = await scheduleStepDB.enrichSteps(
+        schedule.listStep || [],
+      );
     }
     for (const schedule of listSchedule) {
-      const cronExpr =
-        schedule.type === ScheduleType.AGENT
-          ? schedule.cronExpr
-          : toCronExpr(schedule);
+      const cronExpr = schedule.cronExpr || toCronExpr(schedule);
       if (cronExpr) {
         schedule.nextRunAt = computeNextRunAt(cronExpr) || undefined;
       }
@@ -67,8 +60,6 @@ class ScheduleDB {
     searchText?: string,
     sortField?: ISorter,
     scheduleId?: number,
-    type?: ScheduleType,
-    workflowId?: number,
   ): Promise<[IGetListResponse<ISchedule> | null, Error | null]> => {
     try {
       let condition: any = {
@@ -81,25 +72,8 @@ class ScheduleDB {
             }
           : {},
       };
-      if (type) {
-        condition = { type, ...condition };
-      }
       if (scheduleId && !isNaN(scheduleId)) {
         condition = { id: scheduleId };
-      }
-      if (workflowId) {
-        const matchingJobs: any[] = await JobModel.findAll({
-          where: { workflowId },
-          attributes: ["scheduleId"],
-          raw: true,
-        });
-        const matchingScheduleIds = Array.from(
-          new Set(matchingJobs.map((job) => job.scheduleId).filter(Boolean)),
-        );
-        condition = {
-          ...condition,
-          id: { [Op.in]: matchingScheduleIds },
-        };
       }
 
       const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";
@@ -116,16 +90,7 @@ class ScheduleDB {
         limit: pageSize,
         offset: (page - 1) * pageSize,
         where: condition,
-        include: [
-          {
-            model: JobModel,
-            required: false,
-            include: [
-              { model: WorkflowModel, required: false, as: "workflow" },
-              { model: CampaignModel, required: false, as: "campaign" },
-            ],
-          },
-        ],
+        include: STEP_INCLUDE,
         raw: false,
       });
 
@@ -141,9 +106,9 @@ class ScheduleDB {
 
       listSchedule = await this.enrichSchedules(listSchedule);
 
-      const scheduleIds = listSchedule
-        .map((schedule: ISchedule) => schedule.id!)
-        .filter(Boolean);
+      const scheduleIds = listSchedule.map(
+        (schedule: ISchedule) => schedule.id!,
+      );
       const recentLogsMap =
         await appLogDB.getRecentLogsForSchedules(scheduleIds);
       for (const schedule of listSchedule) {
@@ -166,16 +131,7 @@ class ScheduleDB {
     try {
       const data = await ScheduleModel.findOne({
         where: { id },
-        include: [
-          {
-            model: JobModel,
-            required: false,
-            include: [
-              { model: WorkflowModel, required: false, as: "workflow" },
-              { model: CampaignModel, required: false, as: "campaign" },
-            ],
-          },
-        ],
+        include: STEP_INCLUDE,
         raw: false,
       });
 
@@ -192,14 +148,14 @@ class ScheduleDB {
   };
 
   createSchedule = async (
-    scheduleJob: any,
+    schedule: any,
   ): Promise<[ISchedule | null, Error | null]> => {
     try {
-      const { listJob = [], ...scheduleJobData } = scheduleJob;
+      const { listStep = [], ...scheduleData } = schedule;
 
       const createdSchedule: any = await ScheduleModel.create(
         {
-          ...scheduleJobData,
+          ...scheduleData,
           isCompleted: false,
           createAt: new Date().getTime(),
           updateAt: new Date().getTime(),
@@ -207,12 +163,11 @@ class ScheduleDB {
         { raw: false },
       );
 
-      for (let i = 0; i < listJob.length; i++) {
-        const job = listJob[i];
-        await jobDB.createJob({
-          ...job,
+      for (let i = 0; i < listStep.length; i++) {
+        await scheduleStepDB.createStep({
+          ...listStep[i],
+          order: i,
           scheduleId: createdSchedule?.id,
-          isRunWithSchedule: true,
         });
       }
 
@@ -228,55 +183,64 @@ class ScheduleDB {
     schedule: ISchedule,
   ): Promise<[ISchedule | null, Error | null]> => {
     try {
-      const { listJob = [], ...scheduleData } = schedule;
-      const updateScheduleJobData = {
+      const { listStep = [], ...scheduleData } = schedule;
+      const updateScheduleData = {
         ...scheduleData,
         updateAt: new Date().getTime(),
       };
 
-      await ScheduleModel.update(_.omit(updateScheduleJobData, ["id"]), {
+      await ScheduleModel.update(_.omit(updateScheduleData, ["id"]), {
         where: { id: schedule?.id },
       });
 
-      if (listJob?.length > 0) {
+      if (listStep?.length > 0) {
         const [existedSchedule] = await this.getOneSchedule(schedule?.id!);
-        const listExistedJob = existedSchedule?.listJob || [];
-        const listJobToUpdate = [];
-        const listJobToDelete: number[] = [];
-        const listNewJob = [];
+        const listExistedStep = existedSchedule?.listStep || [];
+        const listStepToUpdate: IScheduleStep[] = [];
+        const listStepToDelete: number[] = [];
+        const listNewStep: IScheduleStep[] = [];
 
-        for (let i = 0; i < listJob.length; i++) {
-          const job = listJob[i];
-          if (job?.id) {
-            listJobToUpdate.push({ ...job, scheduleId: schedule?.id! });
+        for (let i = 0; i < listStep.length; i++) {
+          const scheduleStep = listStep[i];
+          if (scheduleStep?.id) {
+            listStepToUpdate.push({
+              ...scheduleStep,
+              order: i,
+              scheduleId: schedule?.id!,
+            });
           } else {
-            listNewJob.push(job);
+            listNewStep.push({ ...scheduleStep, order: i });
           }
         }
 
-        for (let i = 0; i < listExistedJob?.length; i++) {
-          const job = listExistedJob[i];
-          if (!listJobToUpdate.find((item) => item?.id === job?.id)) {
-            listJobToDelete.push(job?.id!);
+        for (let i = 0; i < listExistedStep?.length; i++) {
+          const scheduleStep = listExistedStep[i];
+          if (!listStepToUpdate.find((item) => item?.id === scheduleStep?.id)) {
+            listStepToDelete.push(scheduleStep?.id!);
           }
         }
 
-        if (listJobToDelete?.length > 0) {
-          await jobDB.deleteJob({ id: { [Op.in]: listJobToDelete } });
+        if (listStepToDelete?.length > 0) {
+          await scheduleStepDB.deleteStep({
+            id: { [Op.in]: listStepToDelete },
+          });
         }
-        if (listNewJob?.length > 0) {
+        if (listNewStep?.length > 0) {
           await Promise.all(
-            listNewJob.map((job) =>
-              jobDB.createJob({
-                ...job,
+            listNewStep.map((scheduleStep) =>
+              scheduleStepDB.createStep({
+                ...scheduleStep,
                 scheduleId: schedule?.id!,
-                isRunWithSchedule: true,
               }),
             ),
           );
         }
-        if (listJobToUpdate?.length > 0) {
-          await Promise.all(listJobToUpdate.map((job) => jobDB.updateJob(job)));
+        if (listStepToUpdate?.length > 0) {
+          await Promise.all(
+            listStepToUpdate.map((scheduleStep) =>
+              scheduleStepDB.updateStep(scheduleStep),
+            ),
+          );
         }
       }
 
@@ -290,55 +254,12 @@ class ScheduleDB {
 
   deleteSchedule = async (listId: number[]): Promise<Error | null> => {
     try {
-      let listSchedule: any[] = await ScheduleModel.findAll({
-        where: { id: listId },
-        include: [
-          {
-            model: JobModel,
-            required: false,
-          },
-        ],
-        raw: false,
-      });
-      listSchedule = listSchedule?.map((data: any) => formatSchedule(data));
-      const listJobId: number[] = [];
-      listSchedule?.forEach((schedule: ISchedule) => {
-        const listJob = schedule?.listJob || [];
-        listJob.forEach((job) => {
-          listJobId.push(job?.id!);
-        });
-      });
-
-      await ScheduleModel.destroy({
-        where: { id: listId },
-      });
-
-      const err = await jobDB.deleteJob({
-        id: listJobId,
-      });
-      if (err) {
-        return err;
-      }
-
+      await scheduleStepDB.deleteStep({ scheduleId: { [Op.in]: listId } });
+      await ScheduleModel.destroy({ where: { id: listId } });
       return null;
     } catch (err: any) {
       logEveryWhere({ message: `deleteSchedule() error: ${err?.message}` });
       return err;
-    }
-  };
-
-  resetScheduleEachDay = async () => {
-    try {
-      await JobModel.update(
-        {
-          isCompleted: false,
-        },
-        { where: { onlyRunOnce: false } },
-      );
-    } catch (err: any) {
-      logEveryWhere({
-        message: `resetScheduleEachDay() error: ${err?.message}`,
-      });
     }
   };
 
@@ -394,19 +315,16 @@ class ScheduleDB {
     }
   };
 
-  private isWorkflowScheduleCondition = () => ({
-    [Op.or]: [
-      { type: { [Op.is]: null } },
-      { type: { [Op.ne]: ScheduleType.AGENT } },
-    ],
+  private isDerivedCronCondition = () => ({
+    cronExpr: { [Op.is]: null },
   });
 
   private cronDrivenScheduleCondition = () => ({
     [Op.or]: [
-      { type: ScheduleType.AGENT, cronExpr: { [Op.not]: null } },
+      { cronExpr: { [Op.not]: null } },
       {
         [Op.and]: [
-          this.isWorkflowScheduleCondition(),
+          this.isDerivedCronCondition(),
           {
             [Op.or]: [
               { repeat: SCHEDULE_REPEAT.NO_REPEAT },
@@ -428,7 +346,7 @@ class ScheduleDB {
           isPaused: false,
           ...this.cronDrivenScheduleCondition(),
         },
-        include: [{ model: JobModel, required: false }],
+        include: STEP_INCLUDE,
         raw: false,
       });
       const listSchedule = listData?.map((item: Model<any, any>) =>
@@ -455,12 +373,12 @@ class ScheduleDB {
           [Op.or]: [
             this.cronDrivenScheduleCondition(),
             {
-              ...this.isWorkflowScheduleCondition(),
+              ...this.isDerivedCronCondition(),
               repeatPerDay: SCHEDULE_REPEAT_PER_DAY.MANY_TIME_PER_DAY,
             },
           ],
         },
-        include: [{ model: JobModel, required: false }],
+        include: STEP_INCLUDE,
         raw: false,
       });
       const listSchedule = listData?.map((item: Model<any, any>) =>

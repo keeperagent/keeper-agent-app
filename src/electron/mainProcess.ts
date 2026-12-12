@@ -26,12 +26,13 @@ import { fileController } from "./controller/file";
 import { browserController } from "./controller/browser";
 import { telegramController } from "./controller/telegram";
 import { runScheduleController } from "./controller/schedule";
-import { runJobController } from "./controller/job";
+import { runPipelineController } from "./controller/pipeline";
+import { runStepController } from "./controller/pipelineStep";
 import { masterPasswordController } from "./controller/masterPassword";
 import { runEncryptKeyController } from "./controller/encryptKeyCache";
 import { telegramBotService } from "./chatGateway/adapters/telegram";
 import { whatsappService } from "./chatGateway/adapters/whatsapp";
-import { agentJobScheduler } from "./service/agentJobScheduler";
+import { scheduleTrigger } from "./schedule/scheduleTrigger";
 import { agentController } from "./controller/appAgent";
 import { mcpServerController } from "./controller/mcpServer";
 import { agentSkillController } from "./controller/agentSkill";
@@ -81,7 +82,8 @@ const runMainProcess = () => {
   fileController();
   browserController();
   runScheduleController();
-  runJobController();
+  runPipelineController();
+  runStepController();
   masterPasswordController();
   runEncryptKeyController();
   agentController();
@@ -103,7 +105,7 @@ const runMainProcess = () => {
   whatsappService.start();
   telegramBotService.start();
 
-  agentJobScheduler.init();
+  scheduleTrigger.init();
   agentTaskDispatcher.startStaleWorker();
   agentTaskDispatcher.recoverOnStartup();
   agentTaskDispatcher.dispatch();

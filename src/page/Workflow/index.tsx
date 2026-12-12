@@ -12,6 +12,7 @@ import { WorkflowPageWrapper } from "./style";
 import { VIEW_MODE } from "./constant";
 import ManageWorkflow from "./ManageWorkflow";
 import WorkflowGroup from "./WorkflowGroup";
+import ManagePipeline from "./ManagePipeline";
 
 const WorkflowPage = (props: any) => {
   const { translate } = useTranslation();
@@ -68,6 +69,10 @@ const WorkflowPage = (props: any) => {
               key: VIEW_MODE.WORKFLOW_GROUP,
               label: translate("workflow.workflowGroup"),
             },
+            {
+              key: VIEW_MODE.PIPELINE,
+              label: translate("pipeline.pipeline"),
+            },
           ]}
           onChange={onChangeViewMode}
         />
@@ -76,6 +81,8 @@ const WorkflowPage = (props: any) => {
       <div className="tab-content">
         {viewMode === VIEW_MODE.WORKFLOW_GROUP ? (
           <WorkflowGroup />
+        ) : viewMode === VIEW_MODE.PIPELINE ? (
+          <ManagePipeline />
         ) : (
           <ManageWorkflow />
         )}

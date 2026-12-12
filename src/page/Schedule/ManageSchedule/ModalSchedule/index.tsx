@@ -1,44 +1,39 @@
-import { useEffect, useMemo, useState } from "react";
-import { Modal, Form, Steps, Row, Button, Alert } from "antd";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Modal, Form, Steps, Row, Button, Alert, message } from "antd";
 import _ from "lodash";
 import dayjs from "dayjs";
 import { useGetListRunningWorkflow, useTranslation } from "@/hook";
 import { updateItemInList, deleteItemInList } from "@/service/util";
-import {
-  useCreateSchedule,
-  useUpdateSchedule,
-  useCheckJobExisted,
-} from "@/hook";
+import { useCreateSchedule, useUpdateSchedule } from "@/hook";
 import { connect } from "react-redux";
 import { actSetModalOpen, actSaveSelectedSchedule } from "@/redux/schedule";
 import { RootState } from "@/redux/store";
 import {
   ISchedule,
-  IJob,
+  IScheduleStep,
   IRunningWorkflow,
-  JobType,
-  ScheduleType,
+  ScheduleStepTargetType,
 } from "@/electron/type";
 import { SCHEDULE_REPEAT, SCHEDULE_REPEAT_PER_DAY } from "@/electron/constant";
 import InfoForm from "./InfoForm";
-import ListJob from "./ListJob";
+import ListStep from "./ListStep";
 import { Wrapper } from "./style";
 
-const defaultScheduleWorkflow: IJob = {
-  timeout: 10,
-  workflowId: null,
-  campaignId: null,
-  order: 0,
+const defaultScheduleStep: IScheduleStep = {
+  targetType: ScheduleStepTargetType.WORKFLOW,
+  targetId: undefined,
+  campaignId: undefined,
+  isEnabled: true,
 };
-const emptyScheduleWorkflow: IJob[] = [defaultScheduleWorkflow];
+const emptyScheduleStep: IScheduleStep[] = [defaultScheduleStep];
 
 interface IProps {
   isModalOpen: boolean;
   actSetModalOpen: (payload: boolean) => void;
   actSaveSelectedSchedule: (payload: ISchedule | null) => void;
   selectedSchedule: ISchedule | null;
-  setCurrentStep: (value: number) => void;
-  currentStep: number;
+  setCurrentFormStep: (value: number) => void;
+  currentFormStep: number;
   listRunningWorkflow: IRunningWorkflow[];
 }
 
@@ -46,26 +41,21 @@ const ModalSchedule = (props: IProps) => {
   const {
     isModalOpen,
     selectedSchedule,
-    setCurrentStep,
-    currentStep,
+    setCurrentFormStep,
+    currentFormStep,
     listRunningWorkflow,
   } = props;
 
   const [isBtnLoading, setBtnLoading] = useState(false);
-  const [listJob, setListScheduleWorkflow] = useState<IJob[]>([]);
+  const [listScheduleStep, setListScheduleStep] = useState<IScheduleStep[]>([]);
   const [repeatPerDay, setRepeatPerDay] = useState("");
   const [repeatMode, setRepeatMode] = useState("");
+  const [useCronMode, setUseCronMode] = useState(false);
 
   const { translate } = useTranslation();
   const [form] = Form.useForm();
   const { getListRunningWorkflow, loading: isGetListRunningWorkflowLoading } =
     useGetListRunningWorkflow();
-  const {
-    checkJobExisted,
-    clearExistedJob,
-    loading: isCheckJobExistedLoading,
-    existedJob,
-  } = useCheckJobExisted();
 
   const {
     loading: isCreateLoading,
@@ -81,25 +71,13 @@ const ModalSchedule = (props: IProps) => {
   useEffect(() => {
     if (isModalOpen) {
       getListRunningWorkflow();
-    } else {
-      clearExistedJob();
     }
   }, [isModalOpen]);
-
-  const isJobExisted = useMemo(() => {
-    const job = _.find(listJob, {
-      campaignId: existedJob?.campaignId,
-      workflowId: existedJob?.workflowId,
-    });
-
-    return job && job?.id !== existedJob?.id;
-  }, [existedJob, listJob]);
 
   useEffect(() => {
     form.setFieldsValue({
       isActive: selectedSchedule ? selectedSchedule?.isActive : true,
       name: selectedSchedule?.name || "",
-      alertTelegram: Boolean(selectedSchedule?.alertTelegram),
       pickerTime: selectedSchedule?.startTime
         ? dayjs(selectedSchedule.startTime)
         : null,
@@ -115,17 +93,16 @@ const ModalSchedule = (props: IProps) => {
       selectedSchedule?.repeatPerDay || SCHEDULE_REPEAT_PER_DAY.ONCE_PER_DAY,
     );
     setRepeatMode(selectedSchedule?.repeat || SCHEDULE_REPEAT.NO_REPEAT);
+    setUseCronMode(Boolean(selectedSchedule?.cronExpr));
   }, [isModalOpen, selectedSchedule, form]);
 
   useEffect(() => {
     if (!selectedSchedule) {
-      setListScheduleWorkflow(emptyScheduleWorkflow);
+      setListScheduleStep(emptyScheduleStep);
     }
 
     if (selectedSchedule) {
-      setListScheduleWorkflow(
-        selectedSchedule?.listJob || emptyScheduleWorkflow,
-      );
+      setListScheduleStep(selectedSchedule?.listStep || emptyScheduleStep);
     }
   }, [isModalOpen, selectedSchedule]);
 
@@ -145,27 +122,45 @@ const ModalSchedule = (props: IProps) => {
 
   const onSubmitForm = async () => {
     try {
-      if (isAgentSchedule) {
-        const { name, cronExpr, isActive, note, alertTelegram } =
-          await form.validateFields([
-            "name",
-            "cronExpr",
-            "isActive",
-            "note",
-            "alertTelegram",
-          ]);
+      const listStep = listScheduleStep?.map((scheduleStep, index: number) => ({
+        ...scheduleStep,
+        order: index,
+      }));
+
+      const missingTarget = listStep?.find(
+        (scheduleStep) => !scheduleStep.targetId,
+      );
+      if (missingTarget) {
+        message.error(translate("schedule.entryMissingTarget"));
+        return;
+      }
+      const missingCampaign = listStep?.find(
+        (scheduleStep) =>
+          scheduleStep.targetType === ScheduleStepTargetType.WORKFLOW &&
+          !scheduleStep.campaignId,
+      );
+      if (missingCampaign) {
+        message.error(translate("schedule.entryMissingCampaign"));
+        return;
+      }
+
+      if (useCronMode) {
+        const { name, cronExpr, isActive, note } = await form.validateFields([
+          "name",
+          "cronExpr",
+          "isActive",
+          "note",
+        ]);
         setBtnLoading(true);
         const data = {
           name,
           cronExpr,
           isActive,
           note,
-          alertTelegram,
-          type: ScheduleType.AGENT,
-          listJob: listJob?.map((job, index: number) => ({
-            ...job,
-            order: index,
-          })),
+          // cron mode still needs a value for this NOT NULL column — it's unused once cronExpr
+          // is set (register()'s `cronExpr || toCronExpr(schedule)` always picks cronExpr first)
+          repeat: SCHEDULE_REPEAT.NO_REPEAT,
+          listStep,
         };
         if (selectedSchedule) {
           updateSchedule({ ...data, id: selectedSchedule?.id });
@@ -180,7 +175,6 @@ const ModalSchedule = (props: IProps) => {
         pickerTime,
         repeat,
         isActive,
-        alertTelegram,
         repeatPerDay,
         durationBetweenRun,
         note,
@@ -189,7 +183,6 @@ const ModalSchedule = (props: IProps) => {
         "pickerTime",
         "repeat",
         "isActive",
-        "alertTelegram",
         "repeatPerDay",
         "durationBetweenRun",
         "note",
@@ -201,15 +194,10 @@ const ModalSchedule = (props: IProps) => {
       const startTime = date.getTime();
       const data = {
         name,
-        listJob: listJob?.map((job, index: number) => ({
-          ...job,
-          order: index,
-          onlyRunOnce: repeat === SCHEDULE_REPEAT.NO_REPEAT,
-        })),
+        listStep,
         repeat,
         startTime,
         isActive,
-        alertTelegram,
         repeatPerDay,
         durationBetweenRun,
         note,
@@ -227,61 +215,58 @@ const ModalSchedule = (props: IProps) => {
     props?.actSetModalOpen(false);
     props?.actSaveSelectedSchedule(null);
     setTimeout(() => {
-      setCurrentStep(0);
+      setCurrentFormStep(0);
     }, 100);
   };
 
-  const goBackStep = () => {
-    setCurrentStep(currentStep - 1);
+  const goBackFormStep = () => {
+    setCurrentFormStep(currentFormStep - 1);
   };
 
-  const isAgentSchedule = listJob.some((job) => job.type === JobType.AGENT);
-
-  const goNextStep = async () => {
+  const goNextFormStep = async () => {
     try {
-      const fieldsToValidate = isAgentSchedule
+      const fieldsToValidate = useCronMode
         ? ["name", "cronExpr"]
         : ["name", "repeat", "pickerTime"];
       await form.validateFields(fieldsToValidate);
-      setCurrentStep(currentStep + 1);
+      setCurrentFormStep(currentFormStep + 1);
     } catch {}
   };
 
-  const onChangeJob = (job: IJob, index: number) => {
-    if (job.type !== JobType.AGENT) {
-      checkJobExisted(job?.workflowId!, job?.campaignId!);
-    }
-    setListScheduleWorkflow(updateItemInList(index, listJob, job));
+  const onChangeScheduleStep = (scheduleStep: IScheduleStep, index: number) => {
+    setListScheduleStep(
+      updateItemInList(index, listScheduleStep, scheduleStep),
+    );
   };
 
-  const onAddJob = () => {
-    setListScheduleWorkflow([...listJob, defaultScheduleWorkflow]);
+  const onAddScheduleStep = () => {
+    setListScheduleStep([...listScheduleStep, defaultScheduleStep]);
   };
 
-  const onRemoveJob = (index: number) => {
-    setListScheduleWorkflow(deleteItemInList(index, listJob));
+  const onRemoveScheduleStep = (index: number) => {
+    setListScheduleStep(deleteItemInList(index, listScheduleStep));
   };
 
   const isScheduleRunning = useMemo(() => {
     return (
       _.find(listRunningWorkflow, {
-        scheduleId: selectedSchedule?.id,
+        runId: selectedSchedule?.id,
       }) !== undefined
     );
   }, [listRunningWorkflow]);
 
-  const isCreateJob = useMemo(() => {
+  const isCreateStep = useMemo(() => {
     return _.isEmpty(selectedSchedule);
   }, [selectedSchedule]);
 
-  const onChangeStep = (step: number) => {
-    setCurrentStep(step);
+  const onChangeFormStep = (step: number) => {
+    setCurrentFormStep(step);
   };
 
   return (
     <Modal
       title={
-        isCreateJob
+        isCreateStep
           ? translate("schedule.create")
           : translate("schedule.update")
       }
@@ -294,35 +279,34 @@ const ModalSchedule = (props: IProps) => {
       confirmLoading={isBtnLoading}
       footer={
         <Row justify="end">
-          {currentStep === 1 && (
+          {currentFormStep === 1 && (
             <Button
-              onClick={goBackStep}
+              onClick={goBackFormStep}
               style={{ marginRight: "var(--margin-right)" }}
             >
               {translate("back")}
             </Button>
           )}
 
-          {currentStep === 0 && (
+          {currentFormStep === 0 && (
             <Button
-              onClick={goNextStep}
+              onClick={goNextFormStep}
               style={{ marginRight: "var(--margin-right)" }}
             >
               {translate("next")}
             </Button>
           )}
 
-          {(currentStep === 1 || selectedSchedule) && (
+          {(currentFormStep === 1 || selectedSchedule) && (
             <Button
               type="primary"
               onClick={onSubmitForm}
               loading={
                 isCreateLoading ||
                 isUpdateLoading ||
-                isGetListRunningWorkflowLoading ||
-                isCheckJobExistedLoading
+                isGetListRunningWorkflowLoading
               }
-              disabled={isScheduleRunning && !isCreateJob}
+              disabled={isScheduleRunning && !isCreateStep}
             >
               {selectedSchedule
                 ? translate("button.update")
@@ -334,8 +318,8 @@ const ModalSchedule = (props: IProps) => {
     >
       <Wrapper>
         <Steps
-          onChange={onChangeStep}
-          current={currentStep}
+          onChange={onChangeFormStep}
+          current={currentFormStep}
           labelPlacement="vertical"
           items={[
             {
@@ -349,43 +333,33 @@ const ModalSchedule = (props: IProps) => {
           style={{ padding: "0 5rem" }}
         />
 
-        {currentStep === 0 && (
+        {currentFormStep === 0 && (
           <InfoForm
             form={form}
             setRepeatPerDay={setRepeatPerDay}
             repeatPerDay={repeatPerDay}
             setRepeatMode={setRepeatMode}
             repeatMode={repeatMode}
-            scheduleType={selectedSchedule?.type}
+            useCronMode={useCronMode}
+            setUseCronMode={setUseCronMode}
           />
         )}
-        {currentStep === 1 && (
-          <ListJob
-            onChangeJob={onChangeJob}
-            onAddJob={onAddJob}
-            onRemoveJob={onRemoveJob}
-            listJob={listJob}
-          />
+        {currentFormStep === 1 && (
+          <Fragment>
+            <div className="mental-model-hint">
+              {translate("schedule.entriesHint")}
+            </div>
+
+            <ListStep
+              onChangeStep={onChangeScheduleStep}
+              onAddStep={onAddScheduleStep}
+              onRemoveStep={onRemoveScheduleStep}
+              listStep={listScheduleStep}
+            />
+          </Fragment>
         )}
 
-        {isJobExisted && (
-          <Alert
-            type="warning"
-            title={
-              <span>
-                {translate("sidebar.campaign")} '
-                <strong>{existedJob?.campaignName}</strong>' and{" "}
-                {translate("sidebar.workflow")} '
-                <strong>{existedJob?.workflowName}</strong>'{" "}
-                {translate("schedule.jobExistedWarningMiddle")} '
-                <strong>{existedJob?.scheduleName}</strong>',{" "}
-                {translate("schedule.jobExistedWarningEnd")}
-              </span>
-            }
-          />
-        )}
-
-        {!isCreateJob && isScheduleRunning && (
+        {!isCreateStep && isScheduleRunning && (
           <Alert
             type="warning"
             title={translate("schedule.stopWorkflowBeforeUpdateSchedule")}

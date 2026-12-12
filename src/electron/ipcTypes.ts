@@ -20,6 +20,7 @@ import type {
   IResource,
   IResourceGroup,
   ISchedule,
+  IPipeline,
   IWorkflow,
   IWorkflowVariable,
   ISorter,
@@ -342,7 +343,6 @@ export type IpcUpdateNodeEndpointGroupPayload = {
 export type IpcGetListSchedulePayload = IpcPagePayload & {
   sortBy?: ISorter;
   scheduleId?: number;
-  workflowId?: number;
 };
 
 export type IpcGetOneSchedulePayload = {
@@ -355,22 +355,45 @@ export type IpcUpdateSchedulePayload = {
   data: ISchedule;
 };
 
+// Pipeline
+export type IpcGetListPipelinePayload = IpcPagePayload & {
+  sortBy?: ISorter;
+  pipelineId?: number;
+  workflowId?: number;
+};
+export type IpcGetOnePipelinePayload = {
+  pipelineId: number;
+};
+export type IpcCreatePipelinePayload = {
+  data: IPipeline;
+};
+export type IpcUpdatePipelinePayload = {
+  data: IPipeline;
+};
+export type IpcDuplicatePipelinePayload = {
+  pipelineId: number;
+};
+export type IpcRunPipelinePayload = {
+  pipelineId: number;
+  campaignId: number;
+  encryptKey?: string;
+};
+export type IpcStopPipelinePayload = {
+  pipelineId: number;
+  campaignId: number;
+};
+export type IpcGetPipelineProgressPayload = {
+  pipelineId: number;
+  campaignId: number;
+};
+
 // Job
-export type IpcUpdateJobPayload = {
+export type IpcUpdateStepPayload = {
   id: number;
   llmProvider?: string;
   prompt?: string;
   agentProfileId?: number | null;
   handoffToNext?: boolean;
-};
-
-export type IpcMarkJobCompletedPayload = {
-  jobId: number;
-};
-
-export type IpcCheckJobExistedPayload = {
-  campaignId?: number;
-  workflowId?: number;
 };
 
 // Extension
