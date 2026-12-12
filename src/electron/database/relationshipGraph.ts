@@ -5,7 +5,7 @@ import {
   AgentTaskModel,
   CampaignModel,
   CampaignProfileModel,
-  JobModel,
+  PipelineStepModel,
   McpServerModel,
   ScheduleModel,
   WalletGroupModel,
@@ -199,14 +199,14 @@ class RelationshipGraphDB {
   }
 
   // Returns [{ scheduleId, jobs: { campaignId, workflowId, agentProfileId }[] }].
-  async getScheduleJobLinks(): Promise<[any[] | null, Error | null]> {
+  async getScheduleStepLinks(): Promise<[any[] | null, Error | null]> {
     try {
-      const jobAlias = findAssociationAlias(ScheduleModel, JobModel);
+      const jobAlias = findAssociationAlias(ScheduleModel, PipelineStepModel);
       const schedules = await ScheduleModel.findAll({
         attributes: ["id"],
         include: [
           {
-            model: JobModel,
+            model: PipelineStepModel,
             as: jobAlias,
             attributes: ["id", "campaignId", "workflowId", "agentProfileId"],
           },
@@ -225,7 +225,7 @@ class RelationshipGraphDB {
       ];
     } catch (err: any) {
       logEveryWhere({
-        message: `getScheduleJobLinks() error: ${err?.message}`,
+        message: `getScheduleStepLinks() error: ${err?.message}`,
       });
       return [null, err];
     }

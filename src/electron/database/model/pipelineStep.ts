@@ -1,9 +1,9 @@
 import { DataTypes, Sequelize } from "sequelize";
-import { JobType } from "@/electron/type";
+import { StepType } from "@/electron/type";
 
 export default (db: Sequelize) =>
   db.define(
-    "Job",
+    "PipelineStep",
     {
       id: {
         type: DataTypes.INTEGER,
@@ -14,7 +14,7 @@ export default (db: Sequelize) =>
       type: {
         type: DataTypes.STRING,
         allowNull: true,
-        defaultValue: JobType.WORKFLOW,
+        defaultValue: StepType.WORKFLOW,
       },
       campaignId: {
         type: DataTypes.INTEGER,
@@ -28,16 +28,16 @@ export default (db: Sequelize) =>
         type: DataTypes.INTEGER,
         allowNull: true,
       },
-      scheduleId: {
+      pipelineId: {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
-      handoffToNext: {
+      isEnabled: {
         type: DataTypes.BOOLEAN,
         allowNull: true,
-        defaultValue: false,
+        defaultValue: true,
       },
-      isRunWithSchedule: {
+      handoffToNext: {
         type: DataTypes.BOOLEAN,
         allowNull: true,
         defaultValue: false,
@@ -53,31 +53,6 @@ export default (db: Sequelize) =>
       order: {
         type: DataTypes.INTEGER,
         allowNull: false,
-      },
-      isCompleted: {
-        type: DataTypes.BOOLEAN,
-        allowNull: true,
-        defaultValue: false,
-      },
-      isRunning: {
-        type: DataTypes.BOOLEAN,
-        allowNull: true,
-        defaultValue: false,
-      },
-      lastRunTime: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-        defaultValue: 0,
-      },
-      lastEndTime: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-        defaultValue: 0,
-      },
-      onlyRunOnce: {
-        type: DataTypes.BOOLEAN,
-        allowNull: true,
-        defaultValue: false,
       },
       prompt: {
         type: DataTypes.TEXT,
@@ -124,14 +99,15 @@ export default (db: Sequelize) =>
         type: DataTypes.STRING,
         allowNull: true,
       },
+      memoryFileKey: {
+        type: DataTypes.STRING,
+        allowNull: true,
+      },
       createAt: { type: DataTypes.INTEGER, allowNull: false },
       updateAt: { type: DataTypes.INTEGER, allowNull: false },
     },
     {
       timestamps: false,
-      indexes: [
-        { fields: ["campaignId", "workflowId"] },
-        { fields: ["isRunning", "isCompleted"] },
-      ],
+      indexes: [{ fields: ["campaignId", "workflowId"] }],
     },
   );

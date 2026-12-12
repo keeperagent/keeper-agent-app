@@ -1,7 +1,7 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { scheduleDB } from "@/electron/database/schedule";
-import { agentJobScheduler } from "@/electron/service/agentJobScheduler";
+import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import { safeStringify } from "@/electron/agentCore/utils";
 import {
   lookupSchedule,
@@ -42,7 +42,7 @@ export const updateAgentScheduleTool = () =>
         return scheduleNotFoundResponse(err!);
       }
 
-      const { listJob, ...scheduleFields } = schedule;
+      const { listStep, ...scheduleFields } = schedule;
       if (newName !== undefined) {
         scheduleFields.name = newName;
       }
@@ -64,7 +64,7 @@ export const updateAgentScheduleTool = () =>
         });
       }
 
-      agentJobScheduler.reschedule(result);
+      scheduleTrigger.reschedule(result);
       return safeStringify({
         message: `Schedule "${result.name}" updated.`,
         scheduleId: result.id,

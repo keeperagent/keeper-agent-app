@@ -21,12 +21,13 @@ import {
   AppLogType,
   ICampaign,
   ICampaignProfile,
-  IJob,
+  IPipelineStep,
   IProfile,
   IStaticProxy,
   IWorkflow,
 } from "@/electron/type";
-import { jobDB } from "@/electron/database/job";
+import { pipelineStepDB } from "@/electron/database/pipelineStep";
+import { appLogDB } from "@/electron/database/appLog";
 import { AppLogModel } from "@/electron/database";
 import { onIpc } from "./helpers";
 import type {
@@ -53,28 +54,35 @@ export const campaignController = () => {
         sortField,
       );
 
-      const listJobQuery: IJob[] = [];
+      const listStepQuery: IPipelineStep[] = [];
       let listCampaign = res?.data || [];
       listCampaign?.forEach((campaign: ICampaign) => {
         campaign?.listWorkflowId?.forEach((workflowId: number) => {
-          listJobQuery.push({
+          listStepQuery.push({
             campaignId: campaign?.id,
             workflowId,
           });
         });
       });
-      const [listJob] = await jobDB.getAllJob(listJobQuery);
+      const [listStep] = await pipelineStepDB.getAllStep(listStepQuery);
+      const stepIds = (listStep || []).map((step) => step.id!);
+      const latestLogByStepId = await appLogDB.getLatestLogsForSteps(stepIds);
 
       listCampaign = listCampaign?.map((campaign) => {
         const listWorkflowWithTime: IWorkflow[] = [];
         campaign?.listWorkflow?.forEach((workflow: IWorkflow) => {
-          const job = _.find(listJob, {
-            campaignId: campaign?.id,
-            workflowId: workflow?.id,
-          });
-          if (job) {
-            workflow.lastRunTime = job?.lastRunTime || 0;
-            workflow.lastEndTime = job?.lastEndTime || 0;
+          const matchingSteps = (listStep || []).filter(
+            (step) =>
+              step.campaignId === campaign?.id &&
+              step.workflowId === workflow?.id,
+          );
+          const latestLog = matchingSteps
+            .map((step) => latestLogByStepId.get(step.id!))
+            .filter((log: any) => Boolean(log))
+            .sort((a, b) => (b?.finishedAt || 0) - (a?.finishedAt || 0))[0];
+          if (latestLog) {
+            workflow.lastRunTime = latestLog.startedAt || 0;
+            workflow.lastEndTime = latestLog.finishedAt || 0;
           }
           listWorkflowWithTime.push(workflow);
         });
@@ -258,7 +266,7 @@ export const campaignController = () => {
       );
 
       await sleep(2000);
-      const deleteJobErr = await jobDB.deleteJob({
+      const deleteStepErr = await pipelineStepDB.deleteStep({
         campaignId: { [Op.in]: listCampaignID },
       });
       await AppLogModel.destroy({
@@ -267,13 +275,13 @@ export const campaignController = () => {
           logType: AppLogType.SCHEDULE,
         },
       });
-      if (deleteJobErr) {
+      if (deleteStepErr) {
         event.reply(MESSAGE.DELETE_CAMPAIGN_RES, {
-          error: deleteJobErr?.message,
+          error: deleteStepErr?.message,
         });
         return;
       }
-      event.reply(MESSAGE.DELETE_JOB_RELATED_TO_CAMPAIGN_RES, {
+      event.reply(MESSAGE.DELETE_STEP_RELATED_TO_CAMPAIGN_RES, {
         data: true,
       });
 

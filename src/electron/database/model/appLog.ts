@@ -38,7 +38,11 @@ export default (db: Sequelize) =>
         type: DataTypes.INTEGER,
         allowNull: true,
       },
-      jobId: {
+      pipelineId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      stepId: {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
@@ -100,8 +104,9 @@ export default (db: Sequelize) =>
       timestamps: false,
       indexes: [
         { fields: ["logType", "scheduleId"] },
+        { fields: ["logType", "pipelineId"] },
         { fields: ["logType", "status"] },
-        { fields: ["logType", "jobId"] },
+        { fields: ["logType", "stepId"] },
         { fields: ["createAt"] },
       ],
     },

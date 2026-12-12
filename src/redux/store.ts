@@ -30,7 +30,7 @@ import nodeEndpointGroupReducer from "./nodeEndpointGroup";
 import folderReducer from "./folder";
 import browserReducer from "./browser";
 import scheduleReducer from "./schedule";
-import jobReducer from "./job";
+import pipelineReducer from "./pipeline";
 import systemLogReducer from "./systemLog";
 import agentReducer from "./agent";
 import mcpServerReducer from "./mcpServer";
@@ -65,7 +65,7 @@ const reducers = combineReducers({
   Folder: folderReducer,
   Browser: browserReducer,
   Schedule: scheduleReducer,
-  Job: jobReducer,
+  Pipeline: pipelineReducer,
   SystemLog: systemLogReducer,
   Agent: agentReducer,
   McpServer: mcpServerReducer,

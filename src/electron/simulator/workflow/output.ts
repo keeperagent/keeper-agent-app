@@ -9,7 +9,6 @@ import {
   WorkflowVariableSourceType,
 } from "@/electron/type";
 import { NODE_TYPE, WALLET_VARIABLE } from "@/electron/constant";
-import { getActualValue } from "@/electron/simulator/util";
 
 const PROFILE_OWNED_VARIABLE_NAMES = new Set<string>(
   Object.values(WALLET_VARIABLE),
@@ -19,6 +18,19 @@ const MAX_LINES_IN_VIEW = 500;
 
 type IProfileValues = { [variableName: string]: string };
 type IProfileEntry = { profileId: string; value: string };
+
+export const getActualValue = (
+  value: string,
+  listVariable: IWorkflowVariable[],
+): string => {
+  let actualValue = value;
+  listVariable?.forEach((variable) => {
+    const variableFormat = `{{${variable?.variable}}}`;
+    actualValue = actualValue.replaceAll(variableFormat, variable?.value || "");
+  });
+
+  return actualValue;
+};
 
 // outputs configured on the End node of a saved workflow (workflow.data is the graph JSON)
 const getOutputConfigsFromWorkflowData = (
@@ -98,10 +110,10 @@ const buildWorkflowOutputs = (
 // lost outputs that the workflow uses: running it would silently give every profile an empty value
 const getLostVariableNamesUsed = (
   workflowData: string | undefined,
-  scheduleId: number,
+  outputScopeId: number,
 ): string[] => {
   return workflowOutputStore
-    .getLostVariableNames(scheduleId)
+    .getLostVariableNames(outputScopeId)
     .filter(
       (variableName: string) =>
         !PROFILE_OWNED_VARIABLE_NAMES.has(variableName) &&
@@ -114,11 +126,11 @@ const getLostVariableNamesUsed = (
 // carried from the previous workflow).
 const applyPreviousOutputs = (
   listVariable: IWorkflowVariable[],
-  scheduleId: number,
+  outputScopeId: number,
   profileId?: number | string,
 ): IWorkflowVariable[] => {
   const listOutputVariable = workflowOutputStore.getVariables(
-    scheduleId,
+    outputScopeId,
     profileId,
   );
   if (listOutputVariable.length === 0) {
@@ -178,8 +190,8 @@ const toOutputViews = (
 const EXPIRE_AFTER_MS = 24 * 60 * 60 * 1000; // unused last outputs are dropped after 24 hours
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
-// what earlier jobs of one schedule run produced
-type IScheduleState = {
+// what earlier jobs of one run produced
+type IRunScopeState = {
   sharedValues: IProfileValues; // one value / all as text
   perProfileValues: { [variableName: string]: IProfileValues };
   lostVariableNames: Set<string>;
@@ -192,34 +204,28 @@ type ILastEntry = {
   lastUsedAt: number;
 };
 
-// All workflow outputs, in memory only. It holds two things with different lifetimes:
-// 1. schedule run (key: scheduleId): outputs the jobs of ONE schedule run pass to the next jobs.
-//    startSchedule() creates it, endSchedule() frees it. A later job wins when two jobs output the
-//    same variable. Manual runs have scheduleId 0 and never create one (no later jobs).
-// 2. last run (key: workflow + campaign): outputs of the most recent run, manual or scheduled,
-//    for "View output". Dropped when nobody produced or viewed them for 24 hours.
 class WorkflowOutputStore {
-  private mapSchedule: Map<number, IScheduleState> = new Map();
+  private mapScope: Map<number, IRunScopeState> = new Map();
   private mapLast: Map<string, ILastEntry> = new Map();
   private sweepTimer: NodeJS.Timeout | null = null;
 
-  startSchedule = (scheduleId: number) => {
-    this.mapSchedule.set(scheduleId, {
+  startScope = (outputScopeId: number) => {
+    this.mapScope.set(outputScopeId, {
       sharedValues: {},
       perProfileValues: {},
       lostVariableNames: new Set(),
     });
   };
 
-  endSchedule = (scheduleId: number) => {
-    this.mapSchedule.delete(scheduleId);
+  endScope = (outputScopeId: number) => {
+    this.mapScope.delete(outputScopeId);
   };
 
   addJobOutputs = (
-    scheduleId: number,
+    outputScopeId: number,
     outputs: IWorkflowOutputs | null | undefined,
   ) => {
-    const state = this.mapSchedule.get(scheduleId);
+    const state = this.mapScope.get(outputScopeId);
     if (!state) {
       return;
     }
@@ -248,25 +254,25 @@ class WorkflowOutputStore {
   };
 
   // a job finished before an app restart: its outputs are gone, but we know their variable names
-  addLostVariableNames = (scheduleId: number, variableNames: string[]) => {
-    const state = this.mapSchedule.get(scheduleId);
+  addLostVariableNames = (outputScopeId: number, variableNames: string[]) => {
+    const state = this.mapScope.get(outputScopeId);
     variableNames.forEach((variableName: string) =>
       state?.lostVariableNames.add(variableName),
     );
   };
 
-  getLostVariableNames = (scheduleId: number): string[] => {
+  getLostVariableNames = (outputScopeId: number): string[] => {
     return Array.from(
-      this.mapSchedule.get(scheduleId)?.lostVariableNames || [],
+      this.mapScope.get(outputScopeId)?.lostVariableNames || [],
     );
   };
 
   // variables for one profile: shared outputs + that profile's own per-profile values
   getVariables = (
-    scheduleId: number,
+    outputScopeId: number,
     profileId?: number | string,
   ): IWorkflowVariable[] => {
-    const state = this.mapSchedule.get(scheduleId);
+    const state = this.mapScope.get(outputScopeId);
     if (!state) {
       return [];
     }
@@ -292,8 +298,8 @@ class WorkflowOutputStore {
   };
 
   // "NAME: value" lines for agent jobs
-  toText = (scheduleId: number): string => {
-    const state = this.mapSchedule.get(scheduleId);
+  toText = (outputScopeId: number): string => {
+    const state = this.mapScope.get(outputScopeId);
     if (!state) {
       return "";
     }

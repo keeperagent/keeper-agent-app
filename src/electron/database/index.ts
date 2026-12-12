@@ -22,7 +22,9 @@ import staticProxyFactory from "./model/staticProxy";
 import staticProxyGroupFactory from "./model/staticProxyGroup";
 import proxyFactory from "./model/proxy";
 import scheduleFactory from "./model/schedule";
-import jobFactory from "./model/job";
+import scheduleStepFactory from "./model/scheduleStep";
+import pipelineFactory from "./model/pipeline";
+import pipelineStepFactory from "./model/pipelineStep";
 import mcpServerFactory from "./model/mcpServer";
 import agentSkillFactory from "./model/agentSkill";
 import settingFactory from "./model/setting";
@@ -60,7 +62,9 @@ export const StaticProxyModel = staticProxyFactory(db);
 export const StaticProxyGroupModel = staticProxyGroupFactory(db);
 export const ProxyModel = proxyFactory(db);
 export const ScheduleModel = scheduleFactory(db);
-export const JobModel = jobFactory(db);
+export const ScheduleStepModel = scheduleStepFactory(db);
+export const PipelineModel = pipelineFactory(db);
+export const PipelineStepModel = pipelineStepFactory(db);
 export const McpServerModel = mcpServerFactory(db);
 export const AgentSkillModel = agentSkillFactory(db);
 export const SettingModel = settingFactory(db);
@@ -295,36 +299,53 @@ WalletModel.belongsTo(WalletGroupModel, {
   onDelete: "CASCADE",
 });
 
-JobModel.belongsTo(ScheduleModel, {
-  foreignKey: { name: "scheduleId", allowNull: true },
+ScheduleStepModel.belongsTo(ScheduleModel, {
+  foreignKey: { name: "scheduleId", allowNull: false },
   as: "schedule",
-  constraints: false,
+  constraints: true,
+  onDelete: "CASCADE",
 });
-ScheduleModel.hasMany(JobModel, {
-  foreignKey: { name: "scheduleId", allowNull: true },
-  constraints: false,
+ScheduleModel.hasMany(ScheduleStepModel, {
+  foreignKey: { name: "scheduleId", allowNull: false },
+  as: "listStep",
+  constraints: true,
+  onDelete: "CASCADE",
 });
-
-// @JobModel
-// declare foreign key Job -> Workflow (nullable: agent jobs have no workflowId)
-JobModel.belongsTo(WorkflowModel, {
-  foreignKey: { name: "workflowId", allowNull: true },
-  as: "workflow",
-  constraints: false,
-});
-JobModel.belongsTo(CampaignModel, {
+ScheduleStepModel.belongsTo(CampaignModel, {
   foreignKey: { name: "campaignId", allowNull: true },
   as: "campaign",
   constraints: false,
 });
 
-// @JobModel -> @AgentProfileModel
-JobModel.belongsTo(AgentProfileModel, {
+// @PipelineStepModel
+// declare foreign key Job -> Workflow (nullable: agent jobs have no workflowId)
+PipelineStepModel.belongsTo(WorkflowModel, {
+  foreignKey: { name: "workflowId", allowNull: true },
+  as: "workflow",
+  constraints: false,
+});
+PipelineStepModel.belongsTo(CampaignModel, {
+  foreignKey: { name: "campaignId", allowNull: true },
+  as: "campaign",
+  constraints: false,
+});
+
+// @PipelineStepModel -> @AgentProfileModel
+PipelineStepModel.belongsTo(AgentProfileModel, {
   foreignKey: { name: "agentProfileId", allowNull: true },
   as: "agentProfile",
   constraints: false,
 });
 
+PipelineStepModel.belongsTo(PipelineModel, {
+  foreignKey: { name: "pipelineId", allowNull: true },
+  as: "pipeline",
+  constraints: false,
+});
+PipelineModel.hasMany(PipelineStepModel, {
+  foreignKey: { name: "pipelineId", allowNull: true },
+  constraints: false,
+});
 // @AgentProfileModel -> @CampaignModel
 AgentProfileModel.belongsTo(CampaignModel, {
   foreignKey: { name: "campaignId", allowNull: true },
@@ -360,6 +381,11 @@ AppLogModel.belongsTo(WorkflowModel, {
 AppLogModel.belongsTo(ScheduleModel, {
   foreignKey: { name: "scheduleId", allowNull: true },
   as: "schedule",
+  constraints: false,
+});
+AppLogModel.belongsTo(PipelineModel, {
+  foreignKey: { name: "pipelineId", allowNull: true },
+  as: "pipeline",
   constraints: false,
 });
 AppLogModel.belongsTo(AgentTaskModel, {

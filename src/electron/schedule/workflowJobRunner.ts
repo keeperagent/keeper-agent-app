@@ -1,58 +1,66 @@
 import {
   AgentScheduleStatus,
   AppLogType,
-  JobType,
-  type IJob,
+  StepType,
+  type IPipelineStep,
   type IAppLog,
 } from "@/electron/type";
 import { workflowManager } from "@/electron/simulator/workflow";
 import type { Workflow } from "@/electron/simulator/workflow/workflow";
-import { jobDB } from "@/electron/database/job";
+import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { appLogDB } from "@/electron/database/appLog";
 import { CampaignProfileModel } from "@/electron/database";
 import { licenseService } from "@/electron/service/licenseService";
 import { logEveryWhere, sleep } from "@/electron/service/util";
 import { getLostVariableNamesUsed } from "@/electron/simulator/workflow/output";
 import { workflowDB } from "@/electron/database/workflow";
-import type { IJobRunContext, IJobRunResult } from "./jobExecutor";
+import type { IStepRunContext, IStepRunResult } from "./stepExecutor";
 
-export interface IRunWorkflowJobOptions {
+export interface IRunWorkflowStepOptions {
+  // 0 for a run not triggered by a schedule (a standalone pipeline run)
   scheduleId: number;
+  // undefined for a plain
+  pipelineId?: number;
+  runId: number;
   scheduleName?: string;
   // reset every campaign profile's round counter before this run (fresh cron fire — not a resume)
   shouldResetRound: boolean;
+  encryptKeyOverride?: string;
   // called once per job that ends in ERROR, so a caller can notify (e.g. Telegram)
-  onError?: (job: IJob, errorMessage: string) => Promise<void>;
+  onError?: (job: IPipelineStep, errorMessage: string) => Promise<void>;
 }
 
 const TIMEOUT_POLL_INTERVAL_MS = 60_000;
 const WAIT_FOR_BROWSER_SLOT_POLL_MS = 30_000;
 const MONITOR_POLL_MS = 1_000;
 
-const createJobLog = (
+const createStepLog = (
   scheduleId: number,
-  job: IJob,
+  pipelineId: number | undefined,
+  job: IPipelineStep,
   status: AgentScheduleStatus,
   errorMessage?: string,
 ) =>
   appLogDB.createAppLog({
     logType: AppLogType.SCHEDULE,
     scheduleId,
-    jobId: job.id,
-    action: JobType.WORKFLOW,
+    pipelineId,
+    stepId: job.id,
+    action: StepType.WORKFLOW,
     status,
     errorMessage,
     startedAt: Date.now(),
     finishedAt: status === AgentScheduleStatus.RUNNING ? undefined : Date.now(),
   });
 
-const markJobFailed = async (
-  job: IJob,
+const markStepFailed = async (
+  job: IPipelineStep,
   scheduleId: number,
+  pipelineId: number | undefined,
   errorMessage: string,
-  onError: IRunWorkflowJobOptions["onError"],
+  onError: IRunWorkflowStepOptions["onError"],
   logEntryId?: number,
-): Promise<IJobRunResult> => {
+): Promise<IStepRunResult> => {
   let log: IAppLog | null;
   if (logEntryId) {
     [log] = await appLogDB.updateAppLog(logEntryId, {
@@ -61,8 +69,9 @@ const markJobFailed = async (
       finishedAt: Date.now(),
     });
   } else {
-    [log] = await createJobLog(
+    [log] = await createStepLog(
       scheduleId,
+      pipelineId,
       job,
       AgentScheduleStatus.ERROR,
       errorMessage,
@@ -75,8 +84,8 @@ const markJobFailed = async (
 };
 
 const startTimeoutEnforcer = (
-  job: IJob,
-  scheduleId: number,
+  job: IPipelineStep,
+  runId: number,
   scheduleName: string | undefined,
   startedAt: number,
   workflow: Workflow,
@@ -93,8 +102,7 @@ const startTimeoutEnforcer = (
     }
     timedOut = true;
     await workflow.stopWorkflow();
-    workflowManager.clearWorkflow(job.workflowId!, job.campaignId!, scheduleId);
-    await jobDB.notifyJobTimeout(job);
+    workflowManager.clearWorkflow(job.workflowId!, job.campaignId!, runId);
     logEveryWhere({
       workflowId: job.workflowId,
       campaignId: job.campaignId,
@@ -108,30 +116,29 @@ const startTimeoutEnforcer = (
   };
 };
 
-export const runWorkflowJob = async (
-  job: IJob,
-  context: IJobRunContext,
-  options: IRunWorkflowJobOptions,
-): Promise<IJobRunResult> => {
-  const { scheduleId, scheduleName, shouldResetRound, onError } = options;
+export const runWorkflowStep = async (
+  job: IPipelineStep,
+  context: IStepRunContext,
+  options: IRunWorkflowStepOptions,
+): Promise<IStepRunResult> => {
+  const {
+    scheduleId,
+    pipelineId,
+    runId,
+    scheduleName,
+    shouldResetRound,
+    encryptKeyOverride,
+    onError,
+  } = options;
 
   if (!job.workflowId || !job.campaignId) {
-    return markJobFailed(
+    return markStepFailed(
       job,
       scheduleId,
+      pipelineId,
       "Missing workflowId or campaignId",
       onError,
     );
-  }
-
-  if (await jobDB.checkJobTimeout(job)) {
-    await jobDB.notifyJobTimeout(job);
-    logEveryWhere({
-      workflowId: job.workflowId,
-      campaignId: job.campaignId,
-      message: `job timeout before start, schedule: ${scheduleName} - jobId: ${job.id}`,
-    });
-    return markJobFailed(job, scheduleId, "Job timeout", onError);
   }
 
   let shouldWaitForBrowserSlot = await workflowManager.shouldWaitBeforeRun(
@@ -151,15 +158,28 @@ export const runWorkflowJob = async (
     );
   }
 
-  const [jobEncryptKey, encryptKeyErr] = await jobDB.getEncryptKey(job.id!);
-  if (encryptKeyErr) {
-    return markJobFailed(job, scheduleId, encryptKeyErr.message, onError);
+  let jobEncryptKey = encryptKeyOverride;
+  if (jobEncryptKey === undefined) {
+    const [stepEncryptKey, encryptKeyErr] = await pipelineStepDB.getEncryptKey(
+      job.id!,
+    );
+    if (encryptKeyErr) {
+      return markStepFailed(
+        job,
+        scheduleId,
+        pipelineId,
+        encryptKeyErr.message,
+        onError,
+      );
+    }
+    jobEncryptKey = stepEncryptKey || "";
   }
 
   if (licenseService.isFreeTier) {
-    return markJobFailed(
+    return markStepFailed(
       job,
       scheduleId,
+      pipelineId,
       "Free tier job limit exceeded",
       onError,
     );
@@ -174,7 +194,7 @@ export const runWorkflowJob = async (
       }
     } catch {
       logEveryWhere({
-        message: `runWorkflowJob: failed to parse toolContextJson for job ${job.id}`,
+        message: `runWorkflowStep: failed to parse toolContextJson for job ${job.id}`,
       });
     }
   }
@@ -183,12 +203,13 @@ export const runWorkflowJob = async (
   const [workflowToRun] = await workflowDB.getOneWorkflow(job.workflowId);
   const lostVariableNames = getLostVariableNamesUsed(
     workflowToRun?.data,
-    scheduleId,
+    runId,
   );
   if (lostVariableNames.length > 0) {
-    return markJobFailed(
+    return markStepFailed(
       job,
       scheduleId,
+      pipelineId,
       `Output ${lostVariableNames.join(", ")} of an earlier job is not available after an app restart`,
       onError,
     );
@@ -197,11 +218,12 @@ export const runWorkflowJob = async (
   const workflow = await workflowManager.getWorkflow(
     job.workflowId,
     job.campaignId,
-    scheduleId,
+    runId,
   );
 
-  const [logEntry] = await createJobLog(
+  const [logEntry] = await createStepLog(
     scheduleId,
+    pipelineId,
     job,
     AgentScheduleStatus.RUNNING,
   );
@@ -223,7 +245,7 @@ export const runWorkflowJob = async (
 
   const timeoutEnforcer = startTimeoutEnforcer(
     job,
-    scheduleId,
+    runId,
     scheduleName,
     logEntry!.startedAt!,
     workflow,
@@ -237,7 +259,14 @@ export const runWorkflowJob = async (
   timeoutEnforcer.stop();
 
   if (timeoutEnforcer.didTimeOut()) {
-    return markJobFailed(job, scheduleId, "Job timeout", onError, logEntry?.id);
+    return markStepFailed(
+      job,
+      scheduleId,
+      pipelineId,
+      "Job timeout",
+      onError,
+      logEntry?.id,
+    );
   }
 
   logEveryWhere({

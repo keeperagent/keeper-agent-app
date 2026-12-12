@@ -4,7 +4,7 @@ import { workflowDB } from "@/electron/database/workflow";
 import { campaignDB } from "@/electron/database/campaign";
 import { MESSAGE } from "@/electron/constant";
 import { exportWorkflow, importWorkflow } from "@/electron/service/workflow";
-import { jobDB } from "@/electron/database/job";
+import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { ICampaign, IWorkflow } from "@/electron/type";
 import { AppLogModel } from "@/electron/database";
 import type {
@@ -159,7 +159,7 @@ export const runWorkflowController = () => {
     MESSAGE.DELETE_WORKFLOW_RES,
     async (event, payload) => {
       const listWorkflowId = payload?.data || [];
-      await jobDB.deleteJob({
+      await pipelineStepDB.deleteStep({
         workflowId: { [Op.in]: listWorkflowId },
       });
       await AppLogModel.destroy({

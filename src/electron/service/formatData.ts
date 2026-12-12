@@ -10,7 +10,9 @@ import {
   IResource,
   IResourceGroup,
   ISchedule,
-  IJob,
+  IScheduleStep,
+  IPipeline,
+  IPipelineStep,
   IWorkflow,
   IAgentTask,
   ISetting,
@@ -271,28 +273,48 @@ const formatAgentProfile = (data: any): IAgentProfile => {
 
 const formatSchedule = (data: any): ISchedule => {
   const formatedData = formatDBResponse(data);
-  const listJob = (formatedData?.Jobs || []).map((job: IJob) => formatJob(job));
+  const listStep = (formatedData?.listStep || []).map(
+    (scheduleStep: IScheduleStep) => formatScheduleStep(scheduleStep),
+  );
 
   const schedule: ISchedule = {
-    ..._.omit(formatedData, ["Jobs"]),
-    listJob,
+    ..._.omit(formatedData, ["listStep"]),
+    listStep,
   };
   return schedule;
 };
 
-const formatJob = (data: any): IJob => {
+const formatScheduleStep = (data: any): IScheduleStep => {
+  const formatedData = formatDBResponse(data);
+  return { ...formatedData };
+};
+
+const formatStep = (data: any): IPipelineStep => {
   let formatedData = formatDBResponse(data);
   const hasEncryptKey = Boolean(formatedData?.encryptKey);
   formatedData = _.omit(formatedData, ["encryptKey"]);
 
-  const job: IJob = {
+  const job: IPipelineStep = {
     ...formatedData,
-    schedule: formatedData?.schedule
-      ? formatSchedule(formatedData.schedule)
+    pipeline: formatedData?.pipeline
+      ? formatPipeline(formatedData.pipeline)
       : null,
     hasEncryptKey,
   };
   return job;
+};
+
+const formatPipeline = (data: any): IPipeline => {
+  const formatedData = formatDBResponse(data);
+  const listStep = (formatedData?.PipelineSteps || []).map(
+    (job: IPipelineStep) => formatStep(job),
+  );
+
+  const pipeline: IPipeline = {
+    ..._.omit(formatedData, ["PipelineSteps"]),
+    listStep,
+  };
+  return pipeline;
 };
 
 const formatAgentTask = (raw: any): IAgentTask => {
@@ -437,7 +459,9 @@ export {
   formatAgentProfile,
   formatWorkflow,
   formatSchedule,
-  formatJob,
+  formatScheduleStep,
+  formatStep,
+  formatPipeline,
   formatAgentTask,
   formatSetting,
 };

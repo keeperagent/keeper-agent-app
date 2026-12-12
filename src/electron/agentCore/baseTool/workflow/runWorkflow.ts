@@ -9,6 +9,7 @@ import { safeStringify } from "@/electron/agentCore/utils";
 import { PlanState, type ToolContext } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
 import { licenseService } from "@/electron/service/licenseService";
+import { runCoordinator } from "@/electron/schedule/runCoordinator";
 
 const schema = z.object({
   campaignId: z.number().describe("Campaign ID"),
@@ -104,6 +105,17 @@ export const runWorkflowTool = (toolContext: ToolContext) =>
         });
       }
 
+      const admission = runCoordinator.canStartWorkflowRun(
+        workflowId,
+        campaignId,
+      );
+      if (!admission.canStart) {
+        return safeStringify({
+          error: admission.reason || "Too many runs in progress right now.",
+          code: RESPONSE_CODE.OBJECT_EXISTED,
+        });
+      }
+
       // Build variable overrides
       let overrideListVariable: IWorkflowVariable[] | undefined;
       if (resolvedVariables && Object.keys(resolvedVariables).length > 0) {
@@ -135,9 +147,13 @@ export const runWorkflowTool = (toolContext: ToolContext) =>
         campaignId,
         0,
       );
+      runCoordinator.reserveWorkflowRun(workflowId, campaignId);
       workflow
         .runWorkflow(resolvedEncryptKey, overrideListVariable)
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() =>
+          runCoordinator.releaseWorkflowRun(workflowId, campaignId),
+        );
 
       return safeStringify({
         message: `Workflow "${targetWorkflow.name}" started on campaign "${campaign.name}"`,

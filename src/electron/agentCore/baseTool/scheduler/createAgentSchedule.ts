@@ -1,20 +1,21 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { scheduleDB } from "@/electron/database/schedule";
+import { pipelineDB } from "@/electron/database/pipeline";
 import { campaignDB } from "@/electron/database/campaign";
-import { agentJobScheduler } from "@/electron/service/agentJobScheduler";
+import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { ToolContext } from "@/electron/agentCore/toolContext";
 import {
-  ScheduleType,
-  JobType,
-  JobConditionType,
+  ScheduleStepTargetType,
+  StepType,
+  StepConditionType,
   ICampaign,
   IWorkflow,
 } from "@/electron/type";
 import { TOOL_KEYS } from "@/electron/constant";
 
-const agentJobSchema = z.object({
+const agentStepSchema = z.object({
   type: z
     .enum(["agent", "workflow"])
     .default("agent")
@@ -47,9 +48,9 @@ const agentJobSchema = z.object({
     ),
   conditionType: z
     .enum([
-      JobConditionType.NONE,
-      JobConditionType.SKIP_IF_PREV_FAILED,
-      JobConditionType.LLM,
+      StepConditionType.NONE,
+      StepConditionType.SKIP_IF_PREV_FAILED,
+      StepConditionType.LLM,
     ])
     .optional()
     .describe(
@@ -100,7 +101,7 @@ const schema = z.object({
     .optional()
     .describe("Optional description or notes for this schedule."),
   jobs: z
-    .array(agentJobSchema)
+    .array(agentStepSchema)
     .min(1)
     .describe(
       "List of jobs to run in sequence. Mix 'agent' and 'workflow' types as needed.",
@@ -116,9 +117,11 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
       "Never ask the user for a cron expression.",
     schema: schema as any,
     func: async ({ name, cronExpr, note, jobs }: z.infer<typeof schema>) => {
-      const listJob: any[] = [];
+      const listStep: any[] = [];
+      let resolvedCampaign: ICampaign | undefined;
 
-      for (const job of jobs) {
+      const sortedJobs = [...jobs].sort((a, b) => a.order - b.order);
+      for (const job of sortedJobs) {
         if (job.type === "workflow") {
           if (!job.campaignName || !job.workflowName) {
             return safeStringify({
@@ -150,6 +153,12 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
               error: `Campaign '${job.campaignName}' not found.`,
             });
           }
+          if (resolvedCampaign && resolvedCampaign.id !== campaign.id) {
+            return safeStringify({
+              error: `Workflow job at order ${job.order} targets campaign '${campaign.name}', but an earlier job in this schedule targets '${resolvedCampaign.name}'. All workflow jobs in one schedule must use the same campaign — create separate schedules instead.`,
+            });
+          }
+          resolvedCampaign = campaign;
 
           const allWorkflows = campaign.listWorkflow || [];
           let workflow: IWorkflow | undefined;
@@ -186,18 +195,17 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
             }
           }
 
-          if (job.conditionType === JobConditionType.LLM) {
+          if (job.conditionType === StepConditionType.LLM) {
             return safeStringify({
               error: `Workflow job at order ${job.order} cannot use conditionType 'llm'. Use 'none' or 'skip_if_prev_failed'.`,
             });
           }
-          listJob.push({
-            type: JobType.WORKFLOW,
+          listStep.push({
+            type: StepType.WORKFLOW,
             order: job.order,
             campaignId: campaign.id,
             workflowId: workflow.id,
-            conditionType: job.conditionType || JobConditionType.NONE,
-            isRunWithSchedule: true,
+            conditionType: job.conditionType || StepConditionType.NONE,
             toolContextJson: job.workflowVariables?.length
               ? JSON.stringify({ workflowVariables: job.workflowVariables })
               : undefined,
@@ -209,42 +217,58 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
             });
           }
           if (
-            job.conditionType === JobConditionType.LLM &&
+            job.conditionType === StepConditionType.LLM &&
             !job.conditionPrompt
           ) {
             return safeStringify({
               error: `Agent job at order ${job.order} has conditionType 'llm' but is missing conditionPrompt.`,
             });
           }
-          listJob.push({
-            type: JobType.AGENT,
+          listStep.push({
+            type: StepType.AGENT,
             order: job.order,
             prompt: job.prompt,
             notifyPlatform: job.notifyPlatform,
             notifyOnlyIfAgentSays: Boolean(job.notifyOnlyIfAgentSays),
             useOutputFromPrev: Boolean(job.useOutputFromPrev),
-            conditionType: job.conditionType || JobConditionType.NONE,
+            conditionType: job.conditionType || StepConditionType.NONE,
             conditionPrompt: job.conditionPrompt,
             maxRetries: job.maxRetries || 0,
             retryDelayMinutes: job.retryDelayMinutes || 5,
-            isRunWithSchedule: true,
             llmProvider: toolContext.llmProvider,
           });
         }
+      }
+
+      const [pipeline, pipelineErr] = await pipelineDB.createPipeline({
+        name,
+        note,
+        listStep,
+      });
+      if (pipelineErr || !pipeline) {
+        return safeStringify({
+          error:
+            pipelineErr?.message || "Failed to create the schedule's pipeline",
+        });
       }
 
       const [schedule, err] = await scheduleDB.createSchedule({
         name,
         cronExpr,
         note,
-        type: ScheduleType.AGENT,
         isActive: true,
         isPaused: false,
         isCompleted: false,
-        alertTelegram: false,
         repeat: "NO_REPEAT",
         startTime: Date.now(),
-        listJob,
+        listStep: [
+          {
+            targetType: ScheduleStepTargetType.PIPELINE,
+            targetId: pipeline.id,
+            campaignId: resolvedCampaign?.id ?? null,
+            isEnabled: true,
+          },
+        ],
       });
 
       if (err || !schedule) {
@@ -253,7 +277,7 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
         });
       }
 
-      agentJobScheduler.register(schedule);
+      scheduleTrigger.register(schedule);
 
       return safeStringify({
         message: `Agent schedule "${name}" created successfully.`,
