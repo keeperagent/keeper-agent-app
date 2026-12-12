@@ -1260,7 +1260,6 @@
   "pipeline.triggeredBackground": "Pipeline triggered — running in background",
   "pipeline.pipeline": "Pipeline",
   "pipeline.name": "Pipeline name",
-  "pipeline.sharedWalletsHint": "Steps share the same wallets — profiles, browsers and variables carry through.",
   "pipeline.create": "Create pipeline",
   "pipeline.update": "Update pipeline",
   "pipeline.stepCount": "Steps",

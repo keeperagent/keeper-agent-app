@@ -20,12 +20,6 @@ const Wrapper = styled.div`
       margin-bottom: 0.5rem;
     }
   }
-
-  .mental-model-hint {
-    font-size: 1.1rem;
-    color: var(--color-text-secondary);
-    margin-bottom: 1rem;
-  }
 `;
 
 export { Wrapper };

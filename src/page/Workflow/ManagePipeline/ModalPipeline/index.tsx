@@ -217,10 +217,6 @@ const ModalPipeline = (props: IProps) => {
           </div>
         </Form>
 
-        <div className="mental-model-hint">
-          {translate("pipeline.sharedWalletsHint")}
-        </div>
-
         <ListStep
           onChangeStep={onChangeStep}
           onAddStep={onAddStep}

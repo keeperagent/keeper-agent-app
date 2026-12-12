@@ -663,7 +663,10 @@ class RunCoordinator {
     const activeRunId = this.activeRunIdByPipelineKey.get(runKey) ?? pipelineId;
     const runningNow = workflowManager
       .getRunningWorkflow()
-      .filter((running) => running.runId === activeRunId);
+      .filter(
+        (running) =>
+          running.runId === activeRunId && running.campaignId === campaignId,
+      );
     await Promise.all(
       runningNow.map(async (running) => {
         const workflow = await workflowManager.getWorkflow(
