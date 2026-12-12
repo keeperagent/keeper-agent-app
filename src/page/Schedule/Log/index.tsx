@@ -24,9 +24,9 @@ import {
   AppLogType,
   ICampaign,
   ISchedule,
+  IPipeline,
   IAppLog,
-  JobType,
-  ScheduleType,
+  StepType,
 } from "@/electron/type";
 import { formatTimeToDate } from "@/service/util";
 import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
@@ -41,6 +41,7 @@ import {
   useDeleteAppLog,
   useGetListAppLog,
   useGetListSchedule,
+  useGetListPipeline,
   useTranslation,
   sendOpenExternalLink,
 } from "@/hook";
@@ -59,6 +60,7 @@ const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
 let searchTimeOut: any = null;
 let searchScheduleTimeOut: any = null;
+let searchPipelineTimeOut: any = null;
 
 const { Option } = Select;
 
@@ -105,25 +107,18 @@ const renderScheduleLogType = (
   const workflowLabel = translate("schedule.typeWorkflow");
   const agentLabel = translate("schedule.typeAgent");
 
-  if (logType === JobType.WORKFLOW) {
+  if (logType === StepType.WORKFLOW) {
     return {
       content: workflowLabel,
       backgroundColor: "var(--background-pink)",
       textColor: "var(--color-pink)",
     };
   }
-  if (logType === ScheduleType.AGENT) {
+  if (logType === StepType.AGENT) {
     return {
       content: agentLabel,
       backgroundColor: "var(--background-blue)",
       textColor: "var(--color-blue)",
-    };
-  }
-  if (logType === ScheduleType.WORKFLOW) {
-    return {
-      content: workflowLabel,
-      backgroundColor: "var(--background-pink)",
-      textColor: "var(--color-pink)",
     };
   }
   return {
@@ -194,17 +189,18 @@ const renderColumns = (
     fixed: "left",
   },
   {
-    title: translate("sidebar.schedule"),
+    title: `${translate("sidebar.schedule")} / ${translate("pipeline.pipeline")}`,
     dataIndex: "schedule",
     width: 300,
     render: (schedule: ISchedule, record: IAppLog) => {
       const typeStyled = renderScheduleLogType(record.action, translate);
+      const name = schedule?.name || record.pipeline?.name;
 
       return (
         <EventCellWrapper>
           <div className="event-left">
-            <Tooltip title={schedule?.name}>
-              <span className="schedule-name">{schedule?.name}</span>
+            <Tooltip title={name}>
+              <span className="schedule-name">{name}</span>
             </Tooltip>
             <div className="event-time">
               {formatTimeToDate(Number(record.createAt))}
@@ -366,6 +362,7 @@ const ManageLog = (props: any) => {
     totalData,
     listAppLog,
     listSchedule,
+    listPipeline,
     pageSize = TABLE_PAGE_OPTION[0],
   } = props;
 
@@ -377,7 +374,8 @@ const ManageLog = (props: any) => {
   const [shouldRefetch, setShouldRefetch] = useState(false);
   const [isModalOpen, setModalOpen] = useState(false);
   const [scheduleId, setScheduleId] = useState<null | number>(null);
-  const [jobTypeFilter, setJobTypeFilter] = useState<string>("all");
+  const [pipelineId, setPipelineId] = useState<null | number>(null);
+  const [jobTypeFilter, setStepTypeFilter] = useState<string>("all");
   const navigate = useNavigate();
   const location = useLocation();
   const { search } = location;
@@ -386,20 +384,26 @@ const ManageLog = (props: any) => {
   const { getListAppLog, loading: getDataLoading } = useGetListAppLog();
   const { getListSchedule, loading: isGetListScheduleLoading } =
     useGetListSchedule();
+  const { getListPipeline, loading: isGetListPipelineLoading } =
+    useGetListPipeline();
   const {
     isSuccess,
     loading: isDeleteLoading,
     deleteAppLog,
   } = useDeleteAppLog();
-  const { scheduleId: scheduleIdQuery } = qs.parse(search, {
-    ignoreQueryPrefix: true,
-  });
+  const { scheduleId: scheduleIdQuery, pipelineId: pipelineIdQuery } = qs.parse(
+    search,
+    { ignoreQueryPrefix: true },
+  );
 
   useEffect(() => {
     if (scheduleIdQuery && !isNaN(Number(scheduleIdQuery?.toString()))) {
       setScheduleId(Number(scheduleIdQuery?.toString()));
     }
-  }, [scheduleIdQuery]);
+    if (pipelineIdQuery && !isNaN(Number(pipelineIdQuery?.toString()))) {
+      setPipelineId(Number(pipelineIdQuery?.toString()));
+    }
+  }, [scheduleIdQuery, pipelineIdQuery]);
 
   const dataSource: any[] = useMemo(() => {
     return listAppLog?.map((log: IAppLog, index: number) => ({
@@ -440,7 +444,7 @@ const ManageLog = (props: any) => {
     deleteAppLog(selectedRowKeys);
   };
 
-  const resolvedJobType = jobTypeFilter === "all" ? undefined : jobTypeFilter;
+  const resolvedStepType = jobTypeFilter === "all" ? undefined : jobTypeFilter;
 
   useEffect(() => {
     clearTimeout(searchTimeOut);
@@ -451,7 +455,8 @@ const ManageLog = (props: any) => {
         searchText,
         logType: AppLogType.SCHEDULE,
         scheduleId: scheduleId || undefined,
-        jobType: resolvedJobType,
+        pipelineId: pipelineId || undefined,
+        jobType: resolvedStepType,
       });
     }, 200);
 
@@ -463,7 +468,8 @@ const ManageLog = (props: any) => {
         searchText,
         logType: AppLogType.SCHEDULE,
         scheduleId: scheduleId || undefined,
-        jobType: resolvedJobType,
+        pipelineId: pipelineId || undefined,
+        jobType: resolvedStepType,
       });
     }, 60000);
 
@@ -471,7 +477,7 @@ const ManageLog = (props: any) => {
       clearTimeout(searchTimeOut);
       clearInterval(getDataIntervalRef.current);
     };
-  }, [searchText, page, pageSize, scheduleId, resolvedJobType]);
+  }, [searchText, page, pageSize, scheduleId, pipelineId, resolvedStepType]);
 
   useEffect(() => {
     if (getDataLoading && shouldRefetch) {
@@ -487,10 +493,19 @@ const ManageLog = (props: any) => {
         searchText,
         logType: AppLogType.SCHEDULE,
         scheduleId: scheduleId || undefined,
-        jobType: resolvedJobType,
+        pipelineId: pipelineId || undefined,
+        jobType: resolvedStepType,
       });
     }
-  }, [page, pageSize, searchText, shouldRefetch, scheduleId, resolvedJobType]);
+  }, [
+    page,
+    pageSize,
+    searchText,
+    shouldRefetch,
+    scheduleId,
+    pipelineId,
+    resolvedStepType,
+  ]);
 
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
@@ -528,6 +543,19 @@ const ManageLog = (props: any) => {
 
   const onChangeSchedule = (scheduleId: number) => {
     setScheduleId(scheduleId);
+  };
+
+  const onSearchPipeline = (text: string) => {
+    if (searchPipelineTimeOut) {
+      clearTimeout(searchPipelineTimeOut);
+    }
+    searchPipelineTimeOut = setTimeout(() => {
+      getListPipeline({ page: 1, pageSize: 1000, searchText: text });
+    }, 200);
+  };
+
+  const onChangePipeline = (pipelineId: number) => {
+    setPipelineId(pipelineId);
   };
 
   return (
@@ -570,19 +598,47 @@ const ManageLog = (props: any) => {
           ))}
         </Select>
 
+        <Select
+          size="large"
+          className="custom-select"
+          style={{
+            marginLeft: "var(--margin-left)",
+            width: "23rem",
+          }}
+          value={pipelineId}
+          onChange={onChangePipeline}
+          loading={isGetListPipelineLoading}
+          showSearch
+          onSearch={onSearchPipeline}
+          filterOption={false}
+          optionLabelProp="label"
+          placeholder={translate("pipeline.searchPipelinePlaceholder")}
+          allowClear={true}
+        >
+          {listPipeline?.map((pipeline: IPipeline) => (
+            <Option
+              key={pipeline?.id}
+              value={pipeline?.id}
+              label={pipeline?.name}
+            >
+              {pipeline?.name || EMPTY_STRING}
+            </Option>
+          ))}
+        </Select>
+
         <Segmented
           style={{ marginLeft: "var(--margin-left)" }}
           options={[
             { label: translate("schedule.filterAll"), value: "all" },
             {
               label: translate("schedule.typeWorkflow"),
-              value: JobType.WORKFLOW,
+              value: StepType.WORKFLOW,
             },
-            { label: translate("schedule.typeAgent"), value: JobType.AGENT },
+            { label: translate("schedule.typeAgent"), value: StepType.AGENT },
           ]}
           value={jobTypeFilter}
           onChange={(value) => {
-            setJobTypeFilter(value);
+            setStepTypeFilter(value);
             onSetPage(1);
           }}
           size="large"
@@ -659,6 +715,7 @@ export default connect(
   (state: RootState) => ({
     listAppLog: state?.AppLog?.listAppLog,
     listSchedule: state?.Schedule?.listSchedule,
+    listPipeline: state?.Pipeline?.listPipeline,
     totalData: state?.AppLog?.totalData,
     pageSize: state?.AppLog?.pageSize,
   }),

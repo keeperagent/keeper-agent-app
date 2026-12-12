@@ -13,6 +13,7 @@ export const appLogController = () => {
         searchText,
         logType,
         scheduleId,
+        pipelineId,
         taskId,
         jobType,
       } = payload || {};
@@ -22,6 +23,7 @@ export const appLogController = () => {
         searchText,
         logType,
         scheduleId,
+        pipelineId,
         taskId,
         jobType,
       });

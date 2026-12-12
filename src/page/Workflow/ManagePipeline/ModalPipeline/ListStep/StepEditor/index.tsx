@@ -7,23 +7,23 @@ import {
   InputNumber,
   Input,
   Segmented,
+  Checkbox,
 } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
-import { useTranslation, useGetListCampaign } from "@/hook";
+import { useTranslation, useGetListWorkflow } from "@/hook";
 import { useGetListAgentProfile } from "@/hook/agentProfile";
 import {
-  ICampaign,
   IAgentProfile,
   IWorkflow,
-  IJob,
+  IPipelineStep,
   LLMProvider,
-  JobType,
-  JobConditionType,
+  StepType,
+  StepConditionType,
 } from "@/electron/type";
 import { TrashBoldIcon } from "@/component/Icon";
 import HandoffToNextToggle from "@/page/Schedule/ManageSchedule/HandoffToNextToggle";
-import JobConditionSelect from "@/page/Schedule/ManageSchedule/JobConditionSelect";
+import StepConditionSelect from "@/page/Schedule/ManageSchedule/StepConditionSelect";
 import { LlmProviderPicker } from "@/component";
 import { PasswordInput } from "@/component/Input";
 import { EMPTY_STRING } from "@/config/constant";
@@ -32,13 +32,13 @@ import { Wrapper, OptionWrapper } from "./style";
 const { Option } = Select;
 
 type IProps = {
-  listCampaign: ICampaign[];
+  listWorkflow: IWorkflow[];
   listAgentProfile: IAgentProfile[];
-  job: IJob;
-  onChangeJob: (job: IJob, index: number) => void;
-  onRemoveJob: (index: number) => void;
+  job: IPipelineStep;
+  onChangeStep: (job: IPipelineStep, index: number) => void;
+  onRemoveStep: (index: number) => void;
   index: number;
-  isLastJob: boolean;
+  isLastStep: boolean;
   isModalOpen: boolean;
 };
 
@@ -47,57 +47,44 @@ const VIEW_MODE = {
   SETTING: "SETTING",
 };
 
-let searchCampaignTimeOut: any = null;
-
-const JobPicker = (props: IProps) => {
+const StepEditor = (props: IProps) => {
   const {
-    listCampaign,
+    listWorkflow,
     listAgentProfile,
     job,
-    onChangeJob,
-    onRemoveJob,
+    onChangeStep,
+    onRemoveStep,
     index,
-    isLastJob,
+    isLastStep,
     isModalOpen,
   } = props;
 
   const [viewMode, setViewMode] = useState(VIEW_MODE.DETAIL);
-  const [campaign, setCampaign] = useState<ICampaign | null>(null);
   const [initialized, setInitialized] = useState(false);
-  const [previousJob, setPreviousJob] = useState<IJob | null>(null);
+  const [previousStep, setPreviousStep] = useState<IPipelineStep | null>(null);
 
   const [form] = Form.useForm();
   const { translate } = useTranslation();
-  const { getListCampaign, loading: getListCampaignLoading } =
-    useGetListCampaign();
   const { getListAgentProfile } = useGetListAgentProfile();
+  const { getListWorkflow } = useGetListWorkflow();
 
   useEffect(() => {
     getListAgentProfile({ page: 1, pageSize: 999 });
+    getListWorkflow({ page: 1, pageSize: 999 });
   }, []);
 
-  const jobType = job.type || JobType.WORKFLOW;
-
-  const onSearchCampaign = (text: string) => {
-    if (searchCampaignTimeOut) {
-      clearTimeout(searchCampaignTimeOut);
-    }
-    searchCampaignTimeOut = setTimeout(() => {
-      getListCampaign({ page: 1, pageSize: 1000, searchText: text });
-    }, 200);
-  };
+  const jobType = job.type || StepType.WORKFLOW;
+  const isEnabled = job.isEnabled !== false;
 
   useEffect(() => {
     if (
-      previousJob?.campaignId !== job?.campaignId ||
-      previousJob?.workflowId !== job?.workflowId ||
-      previousJob?.timeout !== job?.timeout ||
-      previousJob?.hasEncryptKey !== job?.hasEncryptKey ||
-      previousJob?.prompt !== job?.prompt ||
-      previousJob?.agentProfileId !== job?.agentProfileId
+      previousStep?.workflowId !== job?.workflowId ||
+      previousStep?.timeout !== job?.timeout ||
+      previousStep?.hasEncryptKey !== job?.hasEncryptKey ||
+      previousStep?.prompt !== job?.prompt ||
+      previousStep?.agentProfileId !== job?.agentProfileId
     ) {
       form.setFieldsValue({
-        campaignId: job?.campaignId,
         workflowId: job?.workflowId,
         timeout: job?.timeout || 0,
         prompt: job?.prompt || "",
@@ -109,8 +96,8 @@ const JobPicker = (props: IProps) => {
       setInitialized(true);
     }
 
-    setPreviousJob(job);
-  }, [job, previousJob, initialized]);
+    setPreviousStep(job);
+  }, [job, previousStep, initialized]);
 
   useEffect(() => {
     if (!isModalOpen) {
@@ -118,35 +105,26 @@ const JobPicker = (props: IProps) => {
     }
   }, [isModalOpen]);
 
-  useEffect(() => {
-    setCampaign(
-      listCampaign?.find((campaign) => campaign?.id === job?.campaignId) ||
-        null,
-    );
-  }, [listCampaign, job]);
-
-  const onChangeJobType = (type: string) => {
-    if (type === JobType.AGENT) {
-      onChangeJob(
+  const onChangeStepType = (type: string) => {
+    if (type === StepType.AGENT) {
+      onChangeStep(
         {
           ...job,
-          type: JobType.AGENT,
+          type: StepType.AGENT,
           workflowId: null,
-          campaignId: null,
           llmProvider: job.llmProvider || LLMProvider.CLAUDE,
         },
         index,
       );
     } else {
-      // AI conditions only work for agent jobs
       let conditionType = job.conditionType;
-      if (conditionType === JobConditionType.LLM) {
-        conditionType = JobConditionType.NONE;
+      if (conditionType === StepConditionType.LLM) {
+        conditionType = StepConditionType.NONE;
       }
-      onChangeJob(
+      onChangeStep(
         {
           ...job,
-          type: JobType.WORKFLOW,
+          type: StepType.WORKFLOW,
           conditionType,
           prompt: undefined,
           llmProvider: undefined,
@@ -157,44 +135,41 @@ const JobPicker = (props: IProps) => {
     }
   };
 
-  const onChangeCampaign = (campaignId: number) => {
-    onChangeJob({ ...job, campaignId }, index);
-    setCampaign(
-      listCampaign?.find((campaign) => campaign?.id === campaignId) || null,
-    );
-  };
-
   const onChangeWorkflow = (value: number) => {
-    onChangeJob({ ...job, workflowId: value }, index);
+    onChangeStep({ ...job, workflowId: value }, index);
   };
 
   const onChangeEncryptKey = (value: string) => {
-    onChangeJob({ ...job, encryptKey: value }, index);
+    onChangeStep({ ...job, encryptKey: value }, index);
     form.setFieldsValue({ encryptKey: value });
   };
 
   const onChangeTimeout = (value: number | null) => {
-    onChangeJob({ ...job, timeout: value || 0 }, index);
+    onChangeStep({ ...job, timeout: value || 0 }, index);
   };
 
   const onChangePrompt = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    onChangeJob({ ...job, prompt: e.target.value }, index);
+    onChangeStep({ ...job, prompt: e.target.value }, index);
   };
 
   const onChangeProvider = (providerKey: string) => {
-    onChangeJob({ ...job, llmProvider: providerKey }, index);
+    onChangeStep({ ...job, llmProvider: providerKey }, index);
   };
 
   const onChangeAgentProfile = (value: number | undefined) => {
-    onChangeJob({ ...job, agentProfileId: value || null }, index);
+    onChangeStep({ ...job, agentProfileId: value || null }, index);
   };
 
-  const onChangeCondition = (conditionType: JobConditionType) => {
-    onChangeJob({ ...job, conditionType }, index);
+  const onChangeCondition = (conditionType: StepConditionType) => {
+    onChangeStep({ ...job, conditionType }, index);
   };
 
   const onChangeHandoffToNext = (checked: boolean) => {
-    onChangeJob({ ...job, handoffToNext: checked }, index);
+    onChangeStep({ ...job, handoffToNext: checked }, index);
+  };
+
+  const onChangeEnabled = (checked: boolean) => {
+    onChangeStep({ ...job, isEnabled: checked }, index);
   };
 
   const onChangeViewMode = (key: string) => {
@@ -203,17 +178,17 @@ const JobPicker = (props: IProps) => {
 
   const currentProvider = job.llmProvider || LLMProvider.CLAUDE;
 
-  const renderJobFlowSettings = () => {
+  const renderStepFlowSettings = () => {
     return (
       <Fragment>
         {index > 0 && (
-          <JobConditionSelect
+          <StepConditionSelect
             value={job.conditionType}
             onChange={onChangeCondition}
           />
         )}
 
-        {!isLastJob && (
+        {!isLastStep && (
           <HandoffToNextToggle
             checked={Boolean(job.handoffToNext)}
             onChange={onChangeHandoffToNext}
@@ -224,22 +199,30 @@ const JobPicker = (props: IProps) => {
   };
 
   return (
-    <Wrapper>
+    <Wrapper className={isEnabled ? "" : "disabled"}>
+      <Tooltip title={translate("pipeline.enableStep")}>
+        <Checkbox
+          className="enabled-toggle"
+          checked={isEnabled}
+          onChange={(e) => onChangeEnabled(e.target.checked)}
+        />
+      </Tooltip>
+
       <Segmented
         size="small"
         options={[
           {
             label: translate("schedule.typeWorkflow"),
-            value: JobType.WORKFLOW,
+            value: StepType.WORKFLOW,
           },
-          { label: translate("schedule.typeAgent"), value: JobType.AGENT },
+          { label: translate("schedule.typeAgent"), value: StepType.AGENT },
         ]}
         value={jobType}
-        onChange={(jobType) => onChangeJobType(jobType as string)}
-        style={{ marginBottom: "1rem" }}
+        onChange={(jobType) => onChangeStepType(jobType as string)}
+        style={{ marginBottom: "1rem", marginLeft: "2.5rem" }}
       />
 
-      {jobType === JobType.WORKFLOW ? (
+      {jobType === StepType.WORKFLOW ? (
         <Fragment>
           <Tabs
             onChange={onChangeViewMode}
@@ -259,85 +242,48 @@ const JobPicker = (props: IProps) => {
 
           <Form layout="vertical" form={form}>
             {viewMode === VIEW_MODE.DETAIL ? (
-              <Fragment>
-                <Form.Item
-                  label={`${translate("sidebar.campaign")}:`}
-                  name="campaignId"
-                  rules={[
-                    {
-                      required: true,
-                      message: translate("form.requiredField"),
-                    },
-                  ]}
+              <Form.Item
+                label={`${translate("sidebar.workflow")}:`}
+                name="workflowId"
+                rules={[
+                  {
+                    required: true,
+                    message: translate("form.requiredField"),
+                  },
+                ]}
+              >
+                <Select
+                  size="large"
+                  className="custom-select"
+                  placeholder={translate("campaign.selectWorkflow")}
+                  value={job?.workflowId}
+                  onChange={onChangeWorkflow}
+                  optionLabelProp="label"
+                  showSearch
+                  filterOption={(input, option) =>
+                    (option?.label as string)
+                      ?.toLowerCase()
+                      .includes(input.toLowerCase())
+                  }
                 >
-                  <Select
-                    size="large"
-                    className="custom-select"
-                    placeholder={translate("schedule.selectCampaign")}
-                    showSearch
-                    onSearch={onSearchCampaign}
-                    filterOption={false}
-                    value={job?.campaignId}
-                    loading={getListCampaignLoading}
-                    onChange={onChangeCampaign}
-                    optionLabelProp="label"
-                  >
-                    {listCampaign?.map((campaign: ICampaign) => (
-                      <Option
-                        key={campaign?.id}
-                        value={campaign?.id}
-                        label={campaign?.name}
-                      >
-                        <OptionWrapper>
-                          <div className="name">
-                            {campaign?.name || EMPTY_STRING}
-                          </div>
-                          <div className="description">
-                            {campaign?.note || EMPTY_STRING}
-                          </div>
-                        </OptionWrapper>
-                      </Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-
-                <Form.Item
-                  label={`${translate("sidebar.workflow")}:`}
-                  name="workflowId"
-                  rules={[
-                    {
-                      required: true,
-                      message: translate("form.requiredField"),
-                    },
-                  ]}
-                >
-                  <Select
-                    size="large"
-                    className="custom-select"
-                    placeholder={translate("campaign.selectWorkflow")}
-                    value={job?.workflowId}
-                    onChange={onChangeWorkflow}
-                    optionLabelProp="label"
-                  >
-                    {campaign?.listWorkflow?.map((workflow: IWorkflow) => (
-                      <Option
-                        key={workflow?.id}
-                        value={workflow?.id}
-                        label={workflow?.name}
-                      >
-                        <OptionWrapper>
-                          <div className="name">
-                            {workflow?.name || EMPTY_STRING}
-                          </div>
-                          <div className="description">
-                            {workflow?.note || EMPTY_STRING}
-                          </div>
-                        </OptionWrapper>
-                      </Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-              </Fragment>
+                  {listWorkflow?.map((workflow: IWorkflow) => (
+                    <Option
+                      key={workflow?.id}
+                      value={workflow?.id}
+                      label={workflow?.name}
+                    >
+                      <OptionWrapper>
+                        <div className="name">
+                          {workflow?.name || EMPTY_STRING}
+                        </div>
+                        <div className="description">
+                          {workflow?.note || EMPTY_STRING}
+                        </div>
+                      </OptionWrapper>
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
             ) : (
               <Fragment>
                 <Form.Item
@@ -364,13 +310,13 @@ const JobPicker = (props: IProps) => {
                     name="encryptKey"
                     placeholder={translate("wallet.encryptKey")}
                     onChange={onChangeEncryptKey}
-                    extendClass={`encryptKey-${index}`}
+                    extendClass={`pipeline-step-encryptKey-${index}`}
                     initialValue={job?.hasEncryptKey ? "•" : ""}
                     shouldHideValue={true}
                   />
                 </Form.Item>
 
-                {renderJobFlowSettings()}
+                {renderStepFlowSettings()}
               </Fragment>
             )}
           </Form>
@@ -419,14 +365,14 @@ const JobPicker = (props: IProps) => {
             </Form.Item>
           )}
 
-          {renderJobFlowSettings()}
+          {renderStepFlowSettings()}
         </Form>
       )}
 
       <div className="tool">
         {index > 0 ? (
           <Tooltip title={translate("remove")}>
-            <div className="delete" onClick={() => onRemoveJob(index)}>
+            <div className="delete" onClick={() => onRemoveStep(index)}>
               <TrashBoldIcon />
             </div>
           </Tooltip>
@@ -442,9 +388,9 @@ const JobPicker = (props: IProps) => {
 
 export default connect(
   (state: RootState) => ({
-    listCampaign: state?.Campaign?.listCampaign,
+    listWorkflow: state?.Workflow?.listWorkflow,
     listAgentProfile: state?.AgentProfile?.listAgentProfile || [],
-    isModalOpen: state?.Schedule?.isModalOpen,
+    isModalOpen: state?.Pipeline?.isModalOpen,
   }),
   {},
-)(JobPicker);
+)(StepEditor);

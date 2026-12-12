@@ -72,7 +72,7 @@ export class Monitor {
     currentInstance: CurrentInstance,
     workflowId: number,
     campaignId: number,
-    scheduleId: number,
+    runId: number,
   ) {
     this._isRunning = false;
     this._isThreadStarted = {};
@@ -89,7 +89,7 @@ export class Monitor {
     this.workflowKey = currentInstance.getWorkflowKey(
       workflowId,
       campaignId,
-      scheduleId,
+      runId,
     );
     this.mapOpenProfileId = {};
     this.mapNodeSlots = {};

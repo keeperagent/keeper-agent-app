@@ -3,7 +3,7 @@ import { MESSAGE, RESPONSE_CODE } from "@/electron/constant";
 import { preferenceService } from "@/electron/service/preference";
 import { masterPasswordManager } from "@/electron/service/masterPassword";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
-import { agentJobScheduler } from "@/electron/service/agentJobScheduler";
+import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import {
   IpcSetupMasterPasswordPayload,
   IpcVerifyMasterPasswordPayload,
@@ -13,7 +13,7 @@ import { onIpc } from "./helpers";
 
 const onMasterPasswordUnlock = () => {
   telegramBotService.start();
-  agentJobScheduler.onUnlock();
+  scheduleTrigger.onUnlock();
 };
 
 export const masterPasswordController = () => {

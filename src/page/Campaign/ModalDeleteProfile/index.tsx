@@ -44,7 +44,7 @@ const ModalDeleteProfile = (props: IProps) => {
 
   useEffect(() => {
     window?.electron?.on(
-      MESSAGE.DELETE_JOB_RELATED_TO_CAMPAIGN_RES,
+      MESSAGE.DELETE_STEP_RELATED_TO_CAMPAIGN_RES,
       (_event: any, _payload: any) => {
         setDeleteScheduleProgress(100);
       },

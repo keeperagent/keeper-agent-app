@@ -83,7 +83,7 @@ const fetchCoreRawData = () =>
         relationshipGraphDB.getAllAgentSkills(),
         relationshipGraphDB.getCampaignProfileWalletLinks(),
         relationshipGraphDB.getCampaignWorkflowLinks(),
-        relationshipGraphDB.getScheduleJobLinks(),
+        relationshipGraphDB.getScheduleStepLinks(),
       ]);
 
       const firstError =

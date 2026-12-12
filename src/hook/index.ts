@@ -168,11 +168,18 @@ export {
   useGetRunningAgentSchedule,
 } from "./schedule";
 export {
-  useUpdateJob,
-  useDeleteJob,
-  useMarkJobCompleted,
-  useCheckJobExisted,
-} from "./job";
+  useCreatePipeline,
+  useUpdatePipeline,
+  useGetListPipeline,
+  useGetOnePipeline,
+  useDeletePipeline,
+  useDuplicatePipeline,
+  useRunPipelineNow,
+  useStopPipeline,
+  useGetPipelineProgress,
+  useGetRunningPipelineIds,
+} from "./pipeline";
+export { useUpdateStep, useDeleteStep } from "./pipelineStep";
 export { useSaveNodeSecret, useGetNodeSecret } from "./nodeSecret";
 export {
   useGetCacheEncryptKey,

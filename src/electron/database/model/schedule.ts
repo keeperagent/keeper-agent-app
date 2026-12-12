@@ -1,5 +1,4 @@
 import { DataTypes, Sequelize } from "sequelize";
-import { ScheduleType } from "@/electron/type";
 
 export default (db: Sequelize) =>
   db.define(
@@ -30,17 +29,13 @@ export default (db: Sequelize) =>
       },
       startTime: {
         type: DataTypes.INTEGER,
-        allowNull: false,
+        allowNull: true,
       },
       isCompleted: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
       },
       isActive: {
-        type: DataTypes.BOOLEAN,
-        allowNull: false,
-      },
-      alertTelegram: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
       },
@@ -57,11 +52,6 @@ export default (db: Sequelize) =>
       note: {
         type: DataTypes.STRING,
       },
-      type: {
-        type: DataTypes.STRING,
-        allowNull: true,
-        defaultValue: ScheduleType.WORKFLOW,
-      },
       cronExpr: {
         type: DataTypes.STRING,
         allowNull: true,
@@ -70,10 +60,6 @@ export default (db: Sequelize) =>
         type: DataTypes.BOOLEAN,
         allowNull: true,
         defaultValue: false,
-      },
-      memoryFileKey: {
-        type: DataTypes.STRING,
-        allowNull: true,
       },
       lastStartedAt: {
         type: DataTypes.INTEGER,
@@ -85,7 +71,7 @@ export default (db: Sequelize) =>
     {
       timestamps: false,
       indexes: [
-        { fields: ["isActive", "isRunning", "type"] },
+        { fields: ["isActive", "isRunning"] },
         { fields: ["startTime"] },
       ],
     },

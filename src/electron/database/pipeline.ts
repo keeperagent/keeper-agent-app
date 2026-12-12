@@ -1,0 +1,351 @@
+import { Op, Model } from "sequelize";
+import _ from "lodash";
+import {
+  IGetListResponse,
+  IPipeline,
+  IPipelineStep,
+  ISorter,
+} from "@/electron/type";
+import {
+  PipelineModel,
+  PipelineStepModel,
+  WorkflowModel,
+  CampaignModel,
+} from "./index";
+import { SORT_ORDER } from "@/electron/constant";
+import { logEveryWhere } from "@/electron/service/util";
+import { formatPipeline } from "@/electron/service/formatData";
+import { pipelineStepDB } from "./pipelineStep";
+import { appLogDB } from "./appLog";
+
+class PipelineDB {
+  private enrichPipelines = async (
+    listPipeline: IPipeline[],
+  ): Promise<IPipeline[]> => {
+    const allStepIds: number[] = [];
+    for (const pipeline of listPipeline) {
+      for (const job of pipeline?.listStep || []) {
+        if (job.id) {
+          allStepIds.push(job.id);
+        }
+      }
+    }
+    if (allStepIds.length > 0) {
+      const latestLogsMap = await appLogDB.getLatestLogsForSteps(allStepIds);
+      for (const pipeline of listPipeline) {
+        pipeline.listStep = (pipeline?.listStep || []).map(
+          (job: IPipelineStep) => ({
+            ...job,
+            lastLog: job.id ? latestLogsMap.get(job.id) : undefined,
+          }),
+        );
+      }
+    }
+
+    const pipelineIds = listPipeline.map((pipeline) => pipeline.id!);
+    const latestRunMap = await appLogDB.getLatestLogsForPipelines(pipelineIds);
+    for (const pipeline of listPipeline) {
+      const latestRun = pipeline.id ? latestRunMap.get(pipeline.id) : undefined;
+      pipeline.lastRunAt = latestRun?.startedAt;
+    }
+
+    return listPipeline;
+  };
+
+  getListPipeline = async (
+    page: number,
+    pageSize: number,
+    searchText?: string,
+    sortField?: ISorter,
+    workflowId?: number,
+  ): Promise<[IGetListResponse<IPipeline> | null, Error | null]> => {
+    try {
+      const condition: any = searchText
+        ? {
+            [Op.or]: [
+              { name: { [Op.like]: `%${searchText}%` } },
+              { note: { [Op.like]: `%${searchText}%` } },
+            ],
+          }
+        : {};
+
+      if (workflowId) {
+        const matchingSteps = await PipelineStepModel.findAll({
+          where: { workflowId },
+          attributes: ["pipelineId"],
+          raw: true,
+        });
+        const pipelineIds = Array.from(
+          new Set((matchingSteps as any[]).map((step) => step.pipelineId)),
+        );
+        condition.id = { [Op.in]: pipelineIds };
+      }
+
+      const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";
+      const totalDataAwait = PipelineModel.count({ where: condition });
+      let order: any[] = [];
+      if (sortField?.field) {
+        order = [[sortField?.field, sortOrder]];
+        if (sortField?.field !== "updateAt") {
+          order.push(["updateAt", sortOrder]);
+        }
+      }
+      const listDataAwait = PipelineModel.findAll({
+        order,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+        where: condition,
+        include: [
+          {
+            model: PipelineStepModel,
+            required: false,
+            include: [
+              { model: WorkflowModel, required: false, as: "workflow" },
+              { model: CampaignModel, required: false, as: "campaign" },
+            ],
+          },
+        ],
+        raw: false,
+      });
+
+      const [totalData, listData]: any = await Promise.all([
+        totalDataAwait,
+        listDataAwait,
+      ]);
+      const totalPage = Math.ceil(totalData / Number(pageSize));
+      let listPipeline = listData?.map((item: Model<any, any>) =>
+        formatPipeline(item),
+      );
+      listPipeline = await this.enrichPipelines(listPipeline);
+
+      return [
+        { data: listPipeline, totalData, page, pageSize, totalPage },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({ message: `getListPipeline() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
+
+  getOnePipeline = async (
+    id: number,
+  ): Promise<[IPipeline | null, Error | null]> => {
+    try {
+      const data = await PipelineModel.findOne({
+        where: { id },
+        include: [
+          {
+            model: PipelineStepModel,
+            required: false,
+            include: [
+              { model: WorkflowModel, required: false, as: "workflow" },
+              { model: CampaignModel, required: false, as: "campaign" },
+            ],
+          },
+        ],
+        raw: false,
+      });
+
+      if (!data) {
+        return [null, null];
+      }
+
+      const [pipeline] = await this.enrichPipelines([formatPipeline(data)]);
+      return [pipeline, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getOnePipeline() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
+
+  createPipeline = async (
+    pipeline: any,
+  ): Promise<[IPipeline | null, Error | null]> => {
+    try {
+      const { listStep = [], ...pipelineData } = pipeline;
+
+      const createdPipeline: any = await PipelineModel.create(
+        {
+          ...pipelineData,
+          createAt: new Date().getTime(),
+          updateAt: new Date().getTime(),
+        },
+        { raw: false },
+      );
+
+      for (let i = 0; i < listStep.length; i++) {
+        const job = listStep[i];
+        await pipelineStepDB.createStep({
+          ...job,
+          order: i,
+          pipelineId: createdPipeline?.id,
+        });
+      }
+
+      const [pipelineInfo] = await this.getOnePipeline(createdPipeline?.id);
+      return [pipelineInfo, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `createPipeline() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
+
+  updatePipeline = async (
+    pipeline: IPipeline,
+  ): Promise<[IPipeline | null, Error | null]> => {
+    try {
+      const { listStep = [], ...pipelineData } = pipeline;
+      const updatePipelineData = {
+        ...pipelineData,
+        updateAt: new Date().getTime(),
+      };
+
+      await PipelineModel.update(_.omit(updatePipelineData, ["id"]), {
+        where: { id: pipeline?.id },
+      });
+
+      if (listStep?.length > 0) {
+        const [existedPipeline] = await this.getOnePipeline(pipeline?.id!);
+        const listExistedStep = existedPipeline?.listStep || [];
+        const listStepToUpdate: IPipelineStep[] = [];
+        const listStepToDelete: number[] = [];
+        const listNewStep: IPipelineStep[] = [];
+
+        for (let i = 0; i < listStep.length; i++) {
+          const job = listStep[i];
+          if (job?.id) {
+            listStepToUpdate.push({
+              ...job,
+              order: i,
+              pipelineId: pipeline?.id!,
+            });
+          } else {
+            listNewStep.push({ ...job, order: i });
+          }
+        }
+
+        for (let i = 0; i < listExistedStep?.length; i++) {
+          const job = listExistedStep[i];
+          if (!listStepToUpdate.find((item) => item?.id === job?.id)) {
+            listStepToDelete.push(job?.id!);
+          }
+        }
+
+        if (listStepToDelete?.length > 0) {
+          await pipelineStepDB.deleteStep({
+            id: { [Op.in]: listStepToDelete },
+          });
+        }
+        if (listNewStep?.length > 0) {
+          await Promise.all(
+            listNewStep.map((job) =>
+              pipelineStepDB.createStep({
+                ...job,
+                pipelineId: pipeline?.id!,
+              }),
+            ),
+          );
+        }
+        if (listStepToUpdate?.length > 0) {
+          await Promise.all(
+            listStepToUpdate.map((job) => pipelineStepDB.updateStep(job)),
+          );
+        }
+      }
+
+      const [pipelineInfo] = await this.getOnePipeline(pipelineData?.id!);
+      return [pipelineInfo, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `updatePipeline() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
+
+  deletePipeline = async (listId: number[]): Promise<Error | null> => {
+    try {
+      let listPipeline: any[] = await PipelineModel.findAll({
+        where: { id: listId },
+        include: [{ model: PipelineStepModel, required: false }],
+        raw: false,
+      });
+      listPipeline = listPipeline?.map((data: any) => formatPipeline(data));
+      const listStepId: number[] = [];
+      listPipeline?.forEach((pipeline: IPipeline) => {
+        (pipeline?.listStep || []).forEach((job) => {
+          listStepId.push(job?.id!);
+        });
+      });
+
+      await PipelineModel.destroy({ where: { id: listId } });
+
+      const err = await pipelineStepDB.deleteStep({ id: listStepId });
+      if (err) {
+        return err;
+      }
+
+      return null;
+    } catch (err: any) {
+      logEveryWhere({ message: `deletePipeline() error: ${err?.message}` });
+      return err;
+    }
+  };
+
+  duplicatePipeline = async (
+    id: number,
+  ): Promise<[IPipeline | null, Error | null]> => {
+    try {
+      const [existedPipeline] = await this.getOnePipeline(id);
+      if (!existedPipeline) {
+        return [null, new Error("Pipeline not found")];
+      }
+
+      return await this.createPipeline({
+        name: `${existedPipeline.name} (copy)`,
+        note: existedPipeline.note,
+        onStepFailure: existedPipeline.onStepFailure,
+        listStep: (existedPipeline.listStep || []).map((job) =>
+          _.omit(job, [
+            "id",
+            "pipeline",
+            "workflow",
+            "campaign",
+            "lastLog",
+            "hasEncryptKey",
+          ]),
+        ),
+      });
+    } catch (err: any) {
+      logEveryWhere({ message: `duplicatePipeline() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
+
+  setIsRunning = async (
+    pipelineId: number,
+    isRunning: boolean,
+  ): Promise<void> => {
+    try {
+      await PipelineModel.update({ isRunning }, { where: { id: pipelineId } });
+    } catch (err: any) {
+      logEveryWhere({ message: `setIsRunning() error: ${err?.message}` });
+    }
+  };
+
+  setLastStartedAt = async (
+    pipelineId: number,
+    timestamp: number,
+  ): Promise<void> => {
+    try {
+      await PipelineModel.update(
+        { lastStartedAt: timestamp, updateAt: timestamp },
+        { where: { id: pipelineId } },
+      );
+    } catch (err: any) {
+      logEveryWhere({ message: `setLastStartedAt() error: ${err?.message}` });
+    }
+  };
+}
+
+const pipelineDB = new PipelineDB();
+export { pipelineDB };

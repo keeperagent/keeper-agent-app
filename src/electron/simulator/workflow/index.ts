@@ -2,9 +2,6 @@ import AsyncLock from "async-lock";
 import { Workflow } from "./workflow";
 import { currentInstance, CurrentInstance } from "./currentInstance";
 import { IRunningWorkflow } from "@/electron/type";
-import { jobDB } from "@/electron/database/job";
-import { logEveryWhere } from "@/electron/service/util";
-import { sleep } from "@/electron/simulator/util";
 import { campaignDB } from "@/electron/database/campaign";
 
 // WorkflowManager manage multiple Workflows. Each pair [campaign, workflow] is a standalone Workflow
@@ -53,45 +50,6 @@ export class WorkflowManager {
     return isUsingBrowser;
   };
 
-  startJobWhenOpenApp = async () => {
-    const [allJob] = await jobDB.getAllJob([
-      {
-        isRunWithSchedule: false,
-      },
-    ]);
-    if (!allJob || allJob?.length === 0) {
-      return;
-    }
-
-    for (const job of allJob) {
-      if (
-        !job?.workflowId ||
-        !job?.campaignId ||
-        job.isCompleted ||
-        !job.isRunning
-      ) {
-        continue;
-      }
-
-      const workflow = await this.getWorkflow(
-        job?.workflowId,
-        job?.campaignId,
-        job?.scheduleId || 0,
-      );
-      let encryptKey = "";
-      if (job?.hasEncryptKey && job?.id) {
-        const [fetchedEncryptKey] = await jobDB.getEncryptKey(job.id);
-        encryptKey = fetchedEncryptKey || "";
-      }
-      workflow
-        .runWorkflow(encryptKey, undefined, undefined, undefined, {
-          jobId: job?.id,
-        })
-        .catch(() => {});
-      await sleep(5000);
-    }
-  };
-
   getRunningWorkflow = (): IRunningWorkflow[] => {
     const results: IRunningWorkflow[] = [];
     this.mapWorkflow.forEach((workflow) => {
@@ -99,7 +57,7 @@ export class WorkflowManager {
         results.push({
           campaignId: workflow.campaignId,
           workflowId: workflow.workflowId,
-          scheduleId: workflow.scheduleId,
+          runId: workflow.runId,
         });
       }
     });
@@ -114,13 +72,13 @@ export class WorkflowManager {
   getWorkflow = async (
     workflowId: number = 0,
     campaignId: number = 0,
-    scheduleId: number = 0,
+    runId: number = 0,
   ): Promise<Workflow> => {
     return await this.lock.acquire(this.lockKey, () => {
       const key = this.currentInstance.getWorkflowKey(
         workflowId,
         campaignId,
-        scheduleId,
+        runId,
       );
       const workflow = this.mapWorkflow.get(key);
 
@@ -131,7 +89,7 @@ export class WorkflowManager {
       const newWorkflow = new Workflow(
         workflowId,
         campaignId,
-        scheduleId,
+        runId,
         currentInstance,
       );
       this.mapWorkflow.set(key, newWorkflow);
@@ -139,18 +97,12 @@ export class WorkflowManager {
     });
   };
 
-  clearWorkflow = (
-    workflowId: number,
-    campaignId: number,
-    scheduleId: number,
-  ) => {
+  clearWorkflow = (workflowId: number, campaignId: number, runId: number) => {
     this.mapWorkflow.delete(
-      this.currentInstance.getWorkflowKey(workflowId, campaignId, scheduleId),
+      this.currentInstance.getWorkflowKey(workflowId, campaignId, runId),
     );
   };
 }
 
 const workflowManager = new WorkflowManager();
-logEveryWhere({ message: "Start Jobs when app opened" });
-workflowManager.startJobWhenOpenApp();
 export { workflowManager };

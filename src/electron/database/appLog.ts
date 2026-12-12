@@ -6,7 +6,7 @@ import {
   AppLogType,
   AppLogActorType,
   AgentScheduleStatus,
-  JobType,
+  StepType,
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import {
@@ -15,7 +15,8 @@ import {
   CampaignModel,
   WorkflowModel,
   ScheduleModel,
-  JobModel,
+  PipelineModel,
+  PipelineStepModel,
 } from "./index";
 
 class AppLogDB {
@@ -25,6 +26,7 @@ class AppLogDB {
     searchText,
     logType,
     scheduleId,
+    pipelineId,
     taskId,
     jobType,
   }: {
@@ -33,6 +35,7 @@ class AppLogDB {
     searchText?: string;
     logType?: AppLogType;
     scheduleId?: number;
+    pipelineId?: number;
     taskId?: number;
     jobType?: string;
   }): Promise<[IGetListResponse<IAppLog> | null, Error | null]> {
@@ -47,13 +50,16 @@ class AppLogDB {
       if (scheduleId) {
         conditions.push({ scheduleId });
       }
+      if (pipelineId) {
+        conditions.push({ pipelineId });
+      }
       if (taskId) {
         conditions.push({ taskId });
       }
-      if (jobType === JobType.AGENT) {
-        conditions.push({ action: JobType.AGENT });
-      } else if (jobType === JobType.WORKFLOW) {
-        conditions.push({ action: JobType.WORKFLOW });
+      if (jobType === StepType.AGENT) {
+        conditions.push({ action: StepType.AGENT });
+      } else if (jobType === StepType.WORKFLOW) {
+        conditions.push({ action: StepType.WORKFLOW });
       }
       if (searchText) {
         conditions.push({
@@ -81,6 +87,7 @@ class AppLogDB {
             { model: CampaignModel, as: "campaign", required: false },
             { model: WorkflowModel, as: "workflow", required: false },
             { model: ScheduleModel, as: "schedule", required: false },
+            { model: PipelineModel, as: "pipeline", required: false },
           ],
           raw: false,
         }),
@@ -181,15 +188,15 @@ class AppLogDB {
     pageSize: number,
   ): Promise<[IGetListResponse<IAppLog> | null, Error | null]> {
     try {
-      const jobs: any[] = await JobModel.findAll({
+      const steps: any[] = await PipelineStepModel.findAll({
         where: { agentProfileId },
         attributes: ["id"],
         raw: true,
       });
-      const jobIds = jobs.map((job) => job.id);
+      const stepIds = steps.map((step) => step.id);
 
-      const scheduleCondition = jobIds.length
-        ? { logType: AppLogType.SCHEDULE, jobId: { [Op.in]: jobIds } }
+      const scheduleCondition = stepIds.length
+        ? { logType: AppLogType.SCHEDULE, stepId: { [Op.in]: stepIds } }
         : null;
       const taskCondition = {
         logType: AppLogType.TASK,
@@ -249,7 +256,7 @@ class AppLogDB {
     }
   }
 
-  async getLatestJobLogsInRun(
+  async getLatestStepLogsInRun(
     scheduleId: number,
     sinceTimestamp: number,
   ): Promise<[Map<number, IAppLog> | null, Error | null]> {
@@ -264,18 +271,18 @@ class AppLogDB {
         raw: false,
       });
 
-      const latestByJobId = new Map<number, IAppLog>();
+      const latestByStepId = new Map<number, IAppLog>();
       listRow.forEach((row) => {
         const log = row.toJSON() as IAppLog;
-        if (typeof log.jobId === "number") {
-          latestByJobId.set(log.jobId, log);
+        if (typeof log.stepId === "number") {
+          latestByStepId.set(log.stepId, log);
         }
       });
 
-      return [latestByJobId, null];
+      return [latestByStepId, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `getLatestJobLogsInRun() error: ${err?.message}`,
+        message: `getLatestStepLogsInRun() error: ${err?.message}`,
       });
       return [null, err];
     }
@@ -300,16 +307,16 @@ class AppLogDB {
     }
   }
 
-  async getLatestScheduleJobLog(
+  async getLatestScheduleStepLog(
     scheduleId: number,
-    jobId: number,
+    stepId: number,
   ): Promise<IAppLog | null> {
     try {
       const data = await AppLogModel.findOne({
         where: {
           logType: AppLogType.SCHEDULE,
           scheduleId,
-          jobId,
+          stepId,
           status: AgentScheduleStatus.SUCCESS,
         },
         order: [["createAt", "DESC"]],
@@ -321,21 +328,23 @@ class AppLogDB {
       return (data as any).toJSON() as IAppLog;
     } catch (err: any) {
       logEveryWhere({
-        message: `getLatestScheduleJobLog() error: ${err?.message}`,
+        message: `getLatestScheduleStepLog() error: ${err?.message}`,
       });
       return null;
     }
   }
 
-  async getLatestLogsForJobs(jobIds: number[]): Promise<Map<number, IAppLog>> {
+  async getLatestLogsForSteps(
+    stepIds: number[],
+  ): Promise<Map<number, IAppLog>> {
     try {
-      if (!jobIds.length) {
+      if (!stepIds.length) {
         return new Map();
       }
       const rows: any[] = await AppLogModel.findAll({
         where: {
           logType: AppLogType.SCHEDULE,
-          jobId: { [Op.in]: jobIds },
+          stepId: { [Op.in]: stepIds },
         },
         order: [["createAt", "DESC"]],
         raw: false,
@@ -343,14 +352,46 @@ class AppLogDB {
       const result = new Map<number, IAppLog>();
       for (const row of rows) {
         const log = row.toJSON() as IAppLog;
-        if (log.jobId != null && !result.has(log.jobId)) {
-          result.set(log.jobId, log);
+        if (log.stepId != null && !result.has(log.stepId)) {
+          result.set(log.stepId, log);
         }
       }
       return result;
     } catch (err: any) {
       logEveryWhere({
-        message: `getLatestLogsForJobs() error: ${err?.message}`,
+        message: `getLatestLogsForSteps() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  }
+
+  // the most recent step log for each pipeline — "last run" for the Pipeline list, no run table needed
+  async getLatestLogsForPipelines(
+    pipelineIds: number[],
+  ): Promise<Map<number, IAppLog>> {
+    try {
+      if (!pipelineIds.length) {
+        return new Map();
+      }
+      const rows: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          pipelineId: { [Op.in]: pipelineIds },
+        },
+        order: [["startedAt", "DESC"]],
+        raw: false,
+      });
+      const result = new Map<number, IAppLog>();
+      for (const row of rows) {
+        const log = row.toJSON() as IAppLog;
+        if (log.pipelineId != null && !result.has(log.pipelineId)) {
+          result.set(log.pipelineId, log);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestLogsForPipelines() error: ${err?.message}`,
       });
       return new Map();
     }

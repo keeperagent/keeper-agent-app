@@ -42,7 +42,6 @@ import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
 import { LOG_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import { mainWindow } from "@/electron/main";
-import { jobDB } from "@/electron/database/job";
 import { CurrentInstance } from "./currentInstance";
 import { HandoffSession } from "./handoffSession";
 import { IWorkflowData, EdgeConditionType, INode } from "./common";
@@ -78,7 +77,9 @@ export class Workflow {
   workflowId: number;
   private workflow: IWorkflow | null;
   campaignId: number;
-  scheduleId: number;
+  // identity of this run — scopes the workflowManager instance cache + output store.
+  // Equal to scheduleId for a schedule-triggered run; 0 for a manual run.
+  runId: number;
   private campaign: ICampaign | null;
   private encryptKey: string;
   private currentInstance: CurrentInstance;
@@ -93,7 +94,7 @@ export class Workflow {
   constructor(
     workflowId: number,
     campaignId: number,
-    scheduleId: number,
+    runId: number,
     currentInstance: CurrentInstance,
   ) {
     this.executor = getNewExecutor();
@@ -102,7 +103,7 @@ export class Workflow {
       currentInstance,
       workflowId,
       campaignId,
-      scheduleId,
+      runId,
     );
     this.lock = new AsyncLock();
     this.lockKey = `Workflow_${workflowId}_${campaignId}`;
@@ -110,7 +111,7 @@ export class Workflow {
     this.workflow = null;
     this.workflowId = workflowId;
     this.campaignId = campaignId;
-    this.scheduleId = scheduleId;
+    this.runId = runId;
     this.currentInstance = currentInstance;
     this.encryptKey = "";
     this.session = null;
@@ -265,8 +266,6 @@ export class Workflow {
       // clear thread entries WITHOUT closing browsers — browsers now owned by session
       this.executor.threadManager.clearThreadsWithoutClosing();
     }
-
-    await this.stopJob();
   };
 
   stopThread = async (threadID?: string) => {
@@ -315,7 +314,6 @@ export class Workflow {
 
     if (isComplete) {
       await this.stopWorkflow();
-      await this.markJobCompleted();
       mainWindow?.webContents.send(MESSAGE.SCRIPT_RUN_COMPLETED, {
         isRunWithCampaign: Boolean(campaignId),
       });
@@ -1017,111 +1015,7 @@ export class Workflow {
       edges,
     });
 
-    await this.startJob();
     return null;
-  };
-
-  private startJob = async () => {
-    if (!this.campaignId || !this.workflowId) {
-      return;
-    }
-
-    // A run triggered by a schedule always carries the exact job id to update — no need to
-    // (re-)find it by workflowId+campaignId, which could match the wrong row if more than one
-    // schedule points at the same campaign+workflow pair.
-    if (this.jobId) {
-      await jobDB.updateJob({
-        id: this.jobId,
-        isRunning: true,
-        lastRunTime: new Date().getTime(),
-        encryptKey: this.encryptKey,
-      });
-      return;
-    }
-
-    // not tied to a specific job (e.g. a manual run from the workflow editor) — find-or-create
-    // the one-off job row that tracks this workflow+campaign pair
-    const [existedJob] = await jobDB.findOneJob({
-      workflowId: this?.workflowId,
-      campaignId: this?.campaignId,
-      isRunWithSchedule: false,
-    });
-    if (existedJob === null) {
-      await jobDB.createJob({
-        workflowId: this?.workflowId,
-        campaignId: this?.campaignId,
-        isRunWithSchedule: false,
-        onlyRunOnce: true,
-        order: 0,
-        isCompleted: false,
-        isRunning: true,
-        encryptKey: this.encryptKey,
-        lastRunTime: new Date().getTime(),
-      });
-    } else {
-      await jobDB.updateJob({
-        id: existedJob?.id,
-        isRunning: true,
-        lastRunTime: new Date().getTime(),
-        encryptKey: this.encryptKey,
-      });
-    }
-  };
-
-  private stopJob = async () => {
-    if (!this.campaignId || !this.workflowId) {
-      return;
-    }
-
-    if (this.jobId) {
-      await jobDB.updateJob({
-        id: this.jobId,
-        isRunning: false,
-        lastEndTime: new Date().getTime(),
-      });
-      return;
-    }
-
-    const [existedJob] = await jobDB.findOneJob({
-      workflowId: this?.workflowId,
-      campaignId: this?.campaignId,
-      isRunWithSchedule: false,
-    });
-    if (existedJob === null) {
-      return;
-    }
-
-    await jobDB.updateJob({
-      id: existedJob?.id,
-      isRunning: false,
-      encryptKey: "",
-      lastEndTime: new Date().getTime(),
-    });
-  };
-
-  private markJobCompleted = async () => {
-    if (!this.workflowId || !this.campaignId) {
-      return;
-    }
-
-    let jobIdToComplete = this.jobId;
-    if (!jobIdToComplete) {
-      const [existedJob] = await jobDB.findOneJob({
-        workflowId: this?.workflowId,
-        campaignId: this?.campaignId,
-      });
-      if (existedJob === null) {
-        return;
-      }
-      jobIdToComplete = existedJob?.id!;
-    }
-
-    await jobDB.updateJob({
-      id: jobIdToComplete,
-      isCompleted: true,
-      isRunning: false,
-      lastEndTime: new Date().getTime(),
-    });
   };
 
   private getNewFlowProfile = async (
@@ -1159,7 +1053,7 @@ export class Workflow {
               this.workflow,
               this.globalVariables,
             ),
-            this.scheduleId,
+            this.runId,
             profile?.id,
           ),
           loopCounters: {},
@@ -1206,7 +1100,7 @@ export class Workflow {
           this.workflow,
           this.globalVariables,
         ),
-        this.scheduleId,
+        this.runId,
         profile?.id,
       );
 
@@ -1251,7 +1145,7 @@ export class Workflow {
     flowProfile = flowProfile as IFlowProfile;
     const listVariable = applyPreviousOutputs(
       getVariableFromProfile(null, null, this.workflow, this.globalVariables),
-      this.scheduleId,
+      this.runId,
       flowProfile?.profile?.id,
     );
     return {

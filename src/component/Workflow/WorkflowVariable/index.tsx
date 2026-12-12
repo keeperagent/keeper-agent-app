@@ -23,7 +23,7 @@ import {
 import { removeSpecialCharacter } from "@/component/Workflow/Panel/util";
 import { useTranslation } from "@/hook";
 import { useGetListSetting } from "@/hook/setting";
-import { useGetListSchedule } from "@/hook/schedule";
+import { useGetListPipeline } from "@/hook/pipeline";
 import { ListVariableWrapper, PopoverContentWrapper, Wrapper } from "./style";
 import Variable from "./Variable";
 
@@ -64,9 +64,9 @@ const WorkflowVariable = (props: IProps) => {
   const listSetting = useSelector(
     (state: RootState) => settingSelector(state).listSetting,
   );
-  const { getListSchedule } = useGetListSchedule();
-  const listSchedule = useSelector(
-    (state: RootState) => state?.Schedule?.listSchedule || [],
+  const { getListPipeline } = useGetListPipeline();
+  const listPipeline = useSelector(
+    (state: RootState) => state?.Pipeline?.listPipeline || [],
   );
 
   useEffect(() => {
@@ -81,7 +81,7 @@ const WorkflowVariable = (props: IProps) => {
     if (!selectedWorkflow?.id) {
       return;
     }
-    getListSchedule({
+    getListPipeline({
       page: 1,
       pageSize: 999,
       workflowId: selectedWorkflow.id,
@@ -133,7 +133,7 @@ const WorkflowVariable = (props: IProps) => {
     // (handoff-chain, campaign) or locally produced node values, which are
     // written after this and so correctly take precedence below
     const previousOutputs = selectedWorkflow?.id
-      ? getPreviousOutputVariables(listSchedule, selectedWorkflow.id, translate)
+      ? getPreviousOutputVariables(listPipeline, selectedWorkflow.id, translate)
       : [];
     previousOutputs.forEach((variable: IWorkflowVariable) => {
       mapVariable[variable.variable] = variable;
@@ -141,7 +141,7 @@ const WorkflowVariable = (props: IProps) => {
 
     // handoff-chain variables — fourth priority
     const handoffChainWorkflows = selectedWorkflow?.id
-      ? getHandoffChainWorkflows(listSchedule, selectedWorkflow.id)
+      ? getHandoffChainWorkflows(listPipeline, selectedWorkflow.id)
       : [];
     handoffChainWorkflows.forEach((chainWorkflow: IWorkflow) => {
       try {
@@ -242,7 +242,7 @@ const WorkflowVariable = (props: IProps) => {
     translate,
     currentValue,
     listSetting,
-    listSchedule,
+    listPipeline,
     searchText,
   ]);
 

@@ -47,9 +47,9 @@ import {
 import {
   AgentScheduleStatus,
   IAppLog,
-  IJob,
   IRunningWorkflow,
   ISchedule,
+  ScheduleStepTargetType,
 } from "@/electron/type";
 import {
   SettingIcon,
@@ -75,10 +75,9 @@ import {
   formatTimeToDate,
 } from "@/service/util";
 import { TABLE_PAGE_OPTION } from "@/config/constant";
-import { ScheduleType } from "@/electron/type";
 import ModalSchedule from "./ModalSchedule";
-import ScheduleFlow from "./ScheduleFlow";
 import CalendarView from "./CalendarView";
+import StepChain from "./StepChain";
 import {
   Wrapper,
   ExpandIconWrapper,
@@ -126,41 +125,33 @@ const historyColorMap: Record<string, string> = {
   [AgentScheduleStatus.RETRYING]: "var(--color-yellow)",
 };
 
-const deriveScheduleLastRunTime = (listJob: IJob[]): number | null => {
-  const timestamps = listJob
-    .map((job) => job.lastLog?.createAt)
+const deriveScheduleLastRunTime = (recentLogs: IAppLog[]): number | null => {
+  const timestamps = recentLogs
+    .map((log) => log.createAt)
     .filter(Boolean) as number[];
 
   return timestamps.length ? Math.max(...timestamps) : null;
 };
 
 const deriveScheduleLastRunStatus = (
-  listJob: IJob[],
+  recentLogs: IAppLog[],
 ): AgentScheduleStatus | null => {
-  const statuses = listJob
-    .map((job) => job.lastLog?.status as AgentScheduleStatus)
-    .filter(Boolean) as AgentScheduleStatus[];
+  const latest = lodash.maxBy(recentLogs, (log) => log.createAt || 0);
+  return (latest?.status as AgentScheduleStatus) || null;
+};
 
-  if (!statuses.length) {
-    return null;
-  }
-  if (
-    statuses.some(
-      (status) =>
-        status === AgentScheduleStatus.ERROR ||
-        status === AgentScheduleStatus.INTERRUPTED,
-    )
-  ) {
-    return AgentScheduleStatus.ERROR;
-  }
-  if (statuses.some((status) => status === AgentScheduleStatus.RUNNING)) {
-    return AgentScheduleStatus.RUNNING;
-  }
-  if (statuses.every((status) => status === AgentScheduleStatus.SUCCESS)) {
-    return AgentScheduleStatus.SUCCESS;
-  }
-
-  return null;
+const targetTypeBadgeStyle: Record<
+  string,
+  { background: string; color: string }
+> = {
+  [ScheduleStepTargetType.WORKFLOW]: {
+    background: "var(--background-pink)",
+    color: "var(--color-pink)",
+  },
+  [ScheduleStepTargetType.PIPELINE]: {
+    background: "var(--background-blue)",
+    color: "var(--color-blue)",
+  },
 };
 
 const renderColumns = (
@@ -208,33 +199,34 @@ const renderColumns = (
   },
 
   {
-    title: translate("schedule.type"),
-    dataIndex: "type",
-    width: 120,
-    render: (type: string) => {
-      const bgMap: Record<string, string> = {
-        workflow: "var(--background-pink)",
-        agent: "var(--background-blue)",
-      };
-      const colorMap: Record<string, string> = {
-        workflow: "var(--color-pink)",
-        agent: "var(--color-blue)",
-      };
-      const labelMap: Record<string, string> = {
-        workflow: translate("schedule.typeWorkflow"),
-        agent: translate("schedule.typeAgent"),
-      };
-      const scheduleType = type || ScheduleType.WORKFLOW;
+    title: translate("schedule.entries"),
+    dataIndex: "listStep",
+    width: 160,
+    render: (_: any, record: ISchedule) => {
+      const listStep = record.listStep || [];
+      if (!listStep.length) {
+        return null;
+      }
 
       return (
-        <span style={{ display: "inline-flex" }}>
-          <Status
-            content={labelMap[scheduleType]}
-            style={{
-              background: bgMap[scheduleType] || "var(--background-pink)",
-              color: colorMap[scheduleType] || "var(--color-text-secondary)",
-            }}
-          />
+        <span
+          style={{ display: "inline-flex", gap: "0.4rem", flexWrap: "wrap" }}
+        >
+          {listStep.map((scheduleStep, i) => {
+            const targetType =
+              scheduleStep.targetType || ScheduleStepTargetType.WORKFLOW;
+            return (
+              <Status
+                key={scheduleStep.id || i}
+                content={
+                  targetType === ScheduleStepTargetType.PIPELINE
+                    ? translate("pipeline.pipeline")
+                    : translate("schedule.typeWorkflow")
+                }
+                style={targetTypeBadgeStyle[targetType]}
+              />
+            );
+          })}
         </span>
       );
     },
@@ -244,11 +236,7 @@ const renderColumns = (
     dataIndex: "schedule",
     width: 210,
     render: (_: any, record: ISchedule) => {
-      if (record.type === ScheduleType.AGENT) {
-        if (!record.cronExpr) {
-          return null;
-        }
-
+      if (record.cronExpr) {
         let humanReadable = "";
         try {
           humanReadable = cronstrue.toString(record.cronExpr);
@@ -289,10 +277,12 @@ const renderColumns = (
     align: "center",
     render: (_: any, record: ISchedule) => {
       const isWorkflowRunning = Boolean(
-        lodash.find(listRunningWorkflow, { scheduleId: record?.id }),
+        lodash.find(listRunningWorkflow, { runId: record?.id }),
       );
-      const lastRunStatus = deriveScheduleLastRunStatus(record.listJob || []);
-      const lastRunTime = deriveScheduleLastRunTime(record.listJob || []);
+      const lastRunStatus = deriveScheduleLastRunStatus(
+        record.recentLogs || [],
+      );
+      const lastRunTime = deriveScheduleLastRunTime(record.recentLogs || []);
       const lastRunBadgeStatusMap: Record<string, any> = {
         [AgentScheduleStatus.SUCCESS]: "success",
         [AgentScheduleStatus.ERROR]: "error",
@@ -364,20 +354,17 @@ const renderColumns = (
   {
     title: "",
     render: (_: any, record: ISchedule) => {
-      const isAgentSchedule = record.type === ScheduleType.AGENT;
       const isRunning = runningAgentScheduleIds.includes(record?.id!);
 
       return (
         <div className="list-icon">
-          {isAgentSchedule && isRunning && (
+          {isRunning ? (
             <Tooltip title={translate("running")}>
               <span className="icon spin">
                 <SpinIcon />
               </span>
             </Tooltip>
-          )}
-
-          {isAgentSchedule && !isRunning && (
+          ) : (
             <Tooltip title={translate("schedule.runNow")}>
               <span
                 className="icon"
@@ -425,7 +412,6 @@ const ManageSchedule = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [currentStep, setCurrentStep] = useState(0);
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
-  const [typeFilter, setTypeFilter] = useState<string>("all");
   const navigate = useNavigate();
   const intervalRef = useRef<any>(null);
 
@@ -559,28 +545,13 @@ const ManageSchedule = (props: any) => {
   };
 
   const dataSource: any[] = useMemo(() => {
-    const filtered =
-      typeFilter === "all"
-        ? listSchedule
-        : listSchedule?.filter(
-            (s: ISchedule) => (s.type || ScheduleType.WORKFLOW) === typeFilter,
-          );
-    return filtered?.map((schedule: ISchedule, index: number) => ({
+    return listSchedule?.map((schedule: ISchedule, index: number) => ({
       ...schedule,
       index: (page - 1) * pageSize + index + 1,
     }));
-  }, [listSchedule, page, pageSize, typeFilter]);
+  }, [listSchedule, page, pageSize]);
 
-  const calendarSchedules: ISchedule[] = useMemo(() => {
-    if (typeFilter === "all") {
-      return listSchedule || [];
-    }
-
-    return (listSchedule || []).filter(
-      (schedule: ISchedule) =>
-        (schedule.type || ScheduleType.WORKFLOW) === typeFilter,
-    );
-  }, [listSchedule, typeFilter]);
+  const calendarSchedules: ISchedule[] = listSchedule || [];
 
   const onEditSchedule = (scheduleJob: any) => {
     props?.actSetModalOpen(true);
@@ -665,7 +636,7 @@ const ManageSchedule = (props: any) => {
           )}
         </div>
 
-        <ScheduleFlow schedule={schedule} />
+        <StepChain listStep={schedule.listStep || []} />
       </ExpandRowWrapper>
     );
   };
@@ -712,9 +683,9 @@ const ManageSchedule = (props: any) => {
     }
 
     if (checked) {
-      message.info(translate("schedule.appReadyToRunJob"));
+      message.info(translate("schedule.appReadyToRunStep"));
     } else {
-      message.warning(translate("schedule.appStopToRunJob"));
+      message.warning(translate("schedule.appStopToRunStep"));
     }
   };
 
@@ -789,24 +760,6 @@ const ManageSchedule = (props: any) => {
           value={searchText}
           placeholder={translate("button.search")}
           style={{ marginRight: "var(--margin-right)", width: "30rem" }}
-        />
-
-        <Segmented
-          options={[
-            { label: translate("schedule.filterAll"), value: "all" },
-            {
-              label: translate("schedule.typeWorkflow"),
-              value: ScheduleType.WORKFLOW,
-            },
-            {
-              label: translate("schedule.typeAgent"),
-              value: ScheduleType.AGENT,
-            },
-          ]}
-          value={typeFilter}
-          onChange={(filterValue) => setTypeFilter(filterValue as string)}
-          style={{ marginRight: "var(--margin-right)" }}
-          size="large"
         />
 
         <Segmented
@@ -964,8 +917,8 @@ const ManageSchedule = (props: any) => {
       )}
 
       <ModalSchedule
-        setCurrentStep={setCurrentStep}
-        currentStep={currentStep}
+        setCurrentFormStep={setCurrentStep}
+        currentFormStep={currentStep}
       />
     </Wrapper>
   );

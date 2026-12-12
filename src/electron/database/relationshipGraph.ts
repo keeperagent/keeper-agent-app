@@ -1,18 +1,21 @@
-import { Model, ModelStatic } from "sequelize";
+import { Model, ModelStatic, Op } from "sequelize";
 import {
   AgentProfileModel,
   AgentSkillModel,
   AgentTaskModel,
   CampaignModel,
   CampaignProfileModel,
-  JobModel,
+  PipelineModel,
+  PipelineStepModel,
   McpServerModel,
   ScheduleModel,
+  ScheduleStepModel,
   WalletGroupModel,
   WalletModel,
   WorkflowModel,
 } from "./index";
 import { logEveryWhere } from "@/electron/service/util";
+import { ScheduleStepTargetType } from "@/electron/type";
 
 const findAssociationAlias = (
   sourceModel: ModelStatic<Model>,
@@ -198,34 +201,95 @@ class RelationshipGraphDB {
     }
   }
 
-  // Returns [{ scheduleId, jobs: { campaignId, workflowId, agentProfileId }[] }].
-  async getScheduleJobLinks(): Promise<[any[] | null, Error | null]> {
+  async getScheduleStepLinks(): Promise<[any[] | null, Error | null]> {
     try {
-      const jobAlias = findAssociationAlias(ScheduleModel, JobModel);
+      const scheduleStepAlias = findAssociationAlias(
+        ScheduleModel,
+        ScheduleStepModel,
+      );
       const schedules = await ScheduleModel.findAll({
         attributes: ["id"],
         include: [
           {
-            model: JobModel,
-            as: jobAlias,
-            attributes: ["id", "campaignId", "workflowId", "agentProfileId"],
+            model: ScheduleStepModel,
+            as: scheduleStepAlias,
+            attributes: ["targetType", "targetId", "campaignId"],
           },
         ],
       });
+
+      const pipelineIds = new Set<number>();
+      schedules.forEach((schedule: any) => {
+        (schedule[scheduleStepAlias] || []).forEach((scheduleStep: any) => {
+          if (
+            scheduleStep.targetType === ScheduleStepTargetType.PIPELINE &&
+            scheduleStep.targetId
+          ) {
+            pipelineIds.add(scheduleStep.targetId);
+          }
+        });
+      });
+
+      const pipelineStepsByPipelineId = new Map<number, any[]>();
+      if (pipelineIds.size > 0) {
+        const pipelineStepAlias = findAssociationAlias(
+          PipelineModel,
+          PipelineStepModel,
+        );
+        const pipelines = await PipelineModel.findAll({
+          where: { id: { [Op.in]: Array.from(pipelineIds) } },
+          attributes: ["id"],
+          include: [
+            {
+              model: PipelineStepModel,
+              as: pipelineStepAlias,
+              attributes: ["workflowId", "agentProfileId"],
+            },
+          ],
+        });
+        pipelines.forEach((pipeline: any) => {
+          pipelineStepsByPipelineId.set(
+            pipeline.id,
+            pipeline[pipelineStepAlias] || [],
+          );
+        });
+      }
+
       return [
-        schedules.map((schedule: any) => ({
-          scheduleId: schedule.id,
-          jobs: (schedule[jobAlias] || []).map((job: any) => ({
-            campaignId: job.campaignId,
-            workflowId: job.workflowId,
-            agentProfileId: job.agentProfileId,
-          })),
-        })),
+        schedules.map((schedule: any) => {
+          const jobs: any[] = [];
+          (schedule[scheduleStepAlias] || []).forEach((scheduleStep: any) => {
+            if (
+              scheduleStep.targetType === ScheduleStepTargetType.WORKFLOW &&
+              scheduleStep.targetId
+            ) {
+              jobs.push({
+                campaignId: scheduleStep.campaignId,
+                workflowId: scheduleStep.targetId,
+                agentProfileId: null,
+              });
+            } else if (
+              scheduleStep.targetType === ScheduleStepTargetType.PIPELINE &&
+              scheduleStep.targetId
+            ) {
+              const pipelineSteps =
+                pipelineStepsByPipelineId.get(scheduleStep.targetId) || [];
+              pipelineSteps.forEach((pipelineStep: any) => {
+                jobs.push({
+                  campaignId: scheduleStep.campaignId,
+                  workflowId: pipelineStep.workflowId,
+                  agentProfileId: pipelineStep.agentProfileId,
+                });
+              });
+            }
+          });
+          return { scheduleId: schedule.id, jobs };
+        }),
         null,
       ];
     } catch (err: any) {
       logEveryWhere({
-        message: `getScheduleJobLinks() error: ${err?.message}`,
+        message: `getScheduleStepLinks() error: ${err?.message}`,
       });
       return [null, err];
     }

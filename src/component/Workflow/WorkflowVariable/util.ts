@@ -2,11 +2,11 @@ import { Node } from "@xyflow/react";
 import _ from "lodash";
 import {
   ICampaign,
-  IJob,
-  ISchedule,
+  IPipeline,
+  IPipelineStep,
   IWorkflow,
   IWorkflowVariable,
-  JobType,
+  StepType,
   IWorkflowOutputConfig,
   WorkflowVariableSourceType,
   ISetAttributeNodeConfig,
@@ -415,30 +415,30 @@ const getVariablesFromNodes = (
 };
 
 const getHandoffChainWorkflows = (
-  listSchedule: ISchedule[] | null | undefined,
+  listPipeline: IPipeline[] | null | undefined,
   workflowId: number,
 ): IWorkflow[] => {
   const chainWorkflowById: Record<number, IWorkflow> = {};
 
-  (listSchedule || []).forEach((schedule: ISchedule) => {
-    const orderedJobs: IJob[] = _.orderBy(
-      schedule?.listJob || [],
+  (listPipeline || []).forEach((pipeline: IPipeline) => {
+    const orderedSteps: IPipelineStep[] = _.orderBy(
+      pipeline?.listStep || [],
       ["order"],
       ["asc"],
     );
 
-    orderedJobs.forEach((job: IJob, index: number) => {
-      if (job.type === JobType.AGENT || job.workflowId !== workflowId) {
+    orderedSteps.forEach((job: IPipelineStep, index: number) => {
+      if (job.type === StepType.AGENT || job.workflowId !== workflowId) {
         return;
       }
 
       for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
-        const precedingJob = orderedJobs[cursor];
+        const precedingJob = orderedSteps[cursor];
         if (!precedingJob.handoffToNext) {
           break;
         }
         if (
-          precedingJob.type !== JobType.AGENT &&
+          precedingJob.type !== StepType.AGENT &&
           precedingJob.workflowId &&
           precedingJob.workflow
         ) {
@@ -452,28 +452,28 @@ const getHandoffChainWorkflows = (
 };
 
 const getPreviousOutputVariables = (
-  listSchedule: ISchedule[] | null | undefined,
+  listPipeline: IPipeline[] | null | undefined,
   workflowId: number,
   translate: (key: string) => string,
 ): IWorkflowVariable[] => {
   const mapVariable: { [name: string]: IWorkflowVariable } = {};
-  (listSchedule || []).forEach((schedule: ISchedule) => {
-    const orderedJobs: IJob[] = _.orderBy(
-      schedule?.listJob || [],
+  (listPipeline || []).forEach((pipeline: IPipeline) => {
+    const orderedSteps: IPipelineStep[] = _.orderBy(
+      pipeline?.listStep || [],
       ["order"],
       ["asc"],
     );
     const ownIndex = _.findLastIndex(
-      orderedJobs,
-      (job: IJob) =>
-        job.type !== JobType.AGENT && job.workflowId === workflowId,
+      orderedSteps,
+      (job: IPipelineStep) =>
+        job.type !== StepType.AGENT && job.workflowId === workflowId,
     );
     if (ownIndex <= 0) {
       return;
     }
 
-    orderedJobs.slice(0, ownIndex).forEach((job: IJob) => {
-      if (job.type === JobType.AGENT || !job.workflow) {
+    orderedSteps.slice(0, ownIndex).forEach((job: IPipelineStep) => {
+      if (job.type === StepType.AGENT || !job.workflow) {
         return;
       }
 

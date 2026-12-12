@@ -4,7 +4,7 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import { DatesSetArg, EventContentArg, EventInput } from "@fullcalendar/core";
 import { CronExpressionParser } from "cron-parser";
-import { ISchedule, ScheduleType, AgentScheduleStatus } from "@/electron/type";
+import { ISchedule, AgentScheduleStatus } from "@/electron/type";
 import { Tooltip } from "antd";
 import cronstrue from "cronstrue";
 import dayjs from "dayjs";
@@ -82,7 +82,7 @@ const generateCalendarEvents = (
       extendedProps: { schedule, isRunning },
     };
 
-    if (schedule.type === ScheduleType.AGENT && schedule.cronExpr) {
+    if (schedule.cronExpr) {
       try {
         // Detect interval by comparing two consecutive occurrences
         const probeInterval = CronExpressionParser.parse(schedule.cronExpr, {
@@ -144,7 +144,7 @@ const generateCalendarEvents = (
           }
         }
       } catch {}
-    } else if (schedule.type === ScheduleType.WORKFLOW && schedule.startTime) {
+    } else if (schedule.startTime) {
       const templateDate = new Date(schedule.startTime);
       const hours = templateDate.getHours();
       const minutes = templateDate.getMinutes();
@@ -233,7 +233,7 @@ const CalendarView = ({
     };
 
     let cronHuman = "";
-    if (schedule.type === ScheduleType.AGENT && schedule.cronExpr) {
+    if (schedule.cronExpr) {
       try {
         cronHuman = cronstrue.toString(schedule.cronExpr, {
           use24HourTimeFormat: true,

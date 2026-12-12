@@ -8,38 +8,42 @@ import { ToolContext } from "@/electron/agentCore/toolContext";
 import { scheduleDB } from "@/electron/database/schedule";
 import { appLogDB } from "@/electron/database/appLog";
 import { agentProfileDB } from "@/electron/database/agentProfile";
-import { jobDB } from "@/electron/database/job";
+import { pipelineStepDB } from "@/electron/database/pipelineStep";
+import { pipelineDB } from "@/electron/database/pipeline";
 import { preferenceService } from "@/electron/service/preference";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
 import { logEveryWhere } from "@/electron/service/util";
 import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
-import { notifyScheduleFailure } from "./util";
+import { notifyStepFailure } from "./util";
 import {
   LLMProvider,
-  JobType,
-  JobConditionType,
+  StepType,
+  StepConditionType,
   AgentScheduleStatus,
   AppLogType,
-  type ISchedule,
-  type IJob,
+  type IPipelineStep,
   type IAppLog,
 } from "@/electron/type";
 
 const RETRY_POLL_INTERVAL_MS = 30_000;
 
-export const runAgentJob = async (
-  schedule: ISchedule,
-  job: IJob,
+export const runAgentStep = async (
+  scheduleId: number,
+  pipelineId: number | undefined,
+  containerName: string,
+  job: IPipelineStep,
   prevLog: IAppLog | null,
-  previousOutputsText = "", // outputs of earlier workflows of this run (in memory, never logged)
+  previousOutputsText = "",
+  encryptKeyOverride?: string,
 ): Promise<IAppLog> => {
   const shouldSkip = await evaluateCondition(job, prevLog);
   if (shouldSkip) {
     const [log] = await appLogDB.createAppLog({
       logType: AppLogType.SCHEDULE,
-      scheduleId: schedule.id!,
-      jobId: job.id,
-      action: JobType.AGENT,
+      scheduleId,
+      pipelineId,
+      stepId: job.id,
+      action: StepType.AGENT,
       status: AgentScheduleStatus.SKIPPED,
       errorMessage: "Condition evaluated to skip",
       startedAt: Date.now(),
@@ -50,38 +54,41 @@ export const runAgentJob = async (
 
   const [logEntry] = await appLogDB.createAppLog({
     logType: AppLogType.SCHEDULE,
-    scheduleId: schedule.id!,
-    jobId: job.id,
-    action: JobType.AGENT,
+    scheduleId,
+    pipelineId,
+    stepId: job.id,
+    action: StepType.AGENT,
     status: AgentScheduleStatus.RUNNING,
     retryCount: 0,
     startedAt: Date.now(),
   });
 
   return runWithRetry(
-    schedule,
+    containerName,
     job,
     logEntry!,
     prevLog,
     0,
     previousOutputsText,
+    encryptKeyOverride,
   );
 };
 
 const runWithRetry = async (
-  schedule: ISchedule,
-  job: IJob,
+  containerName: string,
+  job: IPipelineStep,
   logEntry: IAppLog,
   prevLog: IAppLog | null,
   attempt: number,
   previousOutputsText = "",
+  encryptKeyOverride?: string,
 ): Promise<IAppLog> => {
   try {
     const result = await invokeAgent(
-      schedule,
       job,
       prevLog,
       previousOutputsText,
+      encryptKeyOverride,
     );
     const [updated] = await appLogDB.updateAppLog(logEntry.id!, {
       status: AgentScheduleStatus.SUCCESS,
@@ -110,29 +117,32 @@ const runWithRetry = async (
       retryCount: attempt,
       finishedAt: Date.now(),
     });
-    await notifyScheduleFailure(schedule, job, err?.message);
+    await notifyStepFailure(containerName, job, err?.message);
     return failed!;
   }
 };
 
 const invokeAgent = async (
-  schedule: ISchedule,
-  job: IJob,
+  job: IPipelineStep,
   prevLog: IAppLog | null,
   previousOutputsText = "",
+  encryptKeyOverride?: string,
 ): Promise<string> => {
-  const memoryFile = schedule.memoryFileKey
-    ? `AGENT_${schedule.memoryFileKey}.md`
-    : `AGENT_SCHEDULED_${schedule.id}.md`;
+  const memoryFile = job.memoryFileKey
+    ? `AGENT_${job.memoryFileKey}.md`
+    : `AGENT_STEP_${job.id}.md`;
 
   const toolContext = new ToolContext();
   toolContext.update({ autoApprove: true });
 
-  if (job.hasEncryptKey) {
+  if (encryptKeyOverride !== undefined) {
+    if (encryptKeyOverride) {
+      toolContext.update({ encryptKey: encryptKeyOverride });
+    }
+  } else if (job.hasEncryptKey) {
     try {
-      const [agentEncryptKey, agentEncryptKeyErr] = await jobDB.getEncryptKey(
-        job.id!,
-      );
+      const [agentEncryptKey, agentEncryptKeyErr] =
+        await pipelineStepDB.getEncryptKey(job.id!);
       if (agentEncryptKeyErr) {
         logEveryWhere({
           message: `agentJobRunner: failed to get encryptKey for job ${job.id}: ${agentEncryptKeyErr?.message}`,
@@ -212,7 +222,7 @@ const invokeAgent = async (
     }
 
     const config = {
-      configurable: { thread_id: `scheduled_${schedule.id}_${job.id}` },
+      configurable: { thread_id: `step_${job.id}` },
     };
     const response = await (agent as any).invoke(
       { messages: [new HumanMessage(prompt)] },
@@ -227,7 +237,10 @@ const invokeAgent = async (
   }
 };
 
-const buildNotifyInstruction = (job: IJob, preference: any): string => {
+const buildNotifyInstruction = (
+  job: IPipelineStep,
+  preference: any,
+): string => {
   if (!job.notifyPlatform) {
     return "";
   }
@@ -247,7 +260,7 @@ const buildNotifyInstruction = (job: IJob, preference: any): string => {
 };
 
 const sendNotificationIfNeeded = async (
-  job: IJob,
+  job: IPipelineStep,
   preference: any,
   result: string,
 ): Promise<string> => {
@@ -288,20 +301,20 @@ const sendNotificationIfNeeded = async (
 };
 
 const evaluateCondition = async (
-  job: IJob,
+  job: IPipelineStep,
   prevLog: IAppLog | null,
 ): Promise<boolean> => {
-  const conditionType = job.conditionType || JobConditionType.NONE;
+  const conditionType = job.conditionType || StepConditionType.NONE;
 
-  if (conditionType === JobConditionType.NONE) {
+  if (conditionType === StepConditionType.NONE) {
     return false;
   }
 
-  if (conditionType === JobConditionType.SKIP_IF_PREV_FAILED) {
+  if (conditionType === StepConditionType.SKIP_IF_PREV_FAILED) {
     return prevLog?.status !== AgentScheduleStatus.SUCCESS;
   }
 
-  if (conditionType === JobConditionType.LLM) {
+  if (conditionType === StepConditionType.LLM) {
     if (!prevLog?.result || !job.conditionPrompt) {
       return false;
     }
@@ -374,41 +387,44 @@ const processRetries = async (): Promise<void> => {
   }
 
   for (const log of retryingLogs) {
-    if (!log.scheduleId || !log.jobId) {
+    if (!log.stepId) {
       continue;
     }
-    const [schedule] = await scheduleDB.getOneSchedule(log.scheduleId);
-    if (!schedule) {
-      continue;
-    }
-    const job = (schedule.listJob || []).find((j) => j.id === log.jobId);
+    const [job] = await pipelineStepDB.getOneStep(log.stepId);
     if (!job) {
       continue;
     }
+    const schedule = log.scheduleId
+      ? (await scheduleDB.getOneSchedule(log.scheduleId))[0]
+      : null;
+    const containerName = schedule?.name || job.pipeline?.name || "";
 
-    const prevLog = await getPrevJobLog(log.scheduleId, log.jobId);
-    await runWithRetry(schedule, job, log, prevLog, log.retryCount || 0);
+    const prevLog = await getPrevStepLog(log.scheduleId || 0, job);
+    await runWithRetry(containerName, job, log, prevLog, log.retryCount || 0);
   }
 };
 
-const getPrevJobLog = async (
+const getPrevStepLog = async (
   scheduleId: number,
-  currentJobId: number,
+  currentStep: IPipelineStep,
 ): Promise<IAppLog | null> => {
   try {
-    const [schedule] = await scheduleDB.getOneSchedule(scheduleId);
-    if (!schedule) {
+    if (!currentStep.pipelineId) {
       return null;
     }
-    const sortedJobs = (schedule.listJob || []).sort(
+    const [pipeline] = await pipelineDB.getOnePipeline(currentStep.pipelineId);
+    if (!pipeline) {
+      return null;
+    }
+    const sortedSteps = (pipeline.listStep || []).sort(
       (a, b) => (a.order || 0) - (b.order || 0),
     );
-    const currentIdx = sortedJobs.findIndex((j) => j.id === currentJobId);
+    const currentIdx = sortedSteps.findIndex((s) => s.id === currentStep.id);
     if (currentIdx <= 0) {
       return null;
     }
-    const prevJobId = sortedJobs[currentIdx - 1].id!;
-    return appLogDB.getLatestScheduleJobLog(scheduleId, prevJobId);
+    const prevStepId = sortedSteps[currentIdx - 1].id!;
+    return appLogDB.getLatestScheduleStepLog(scheduleId, prevStepId);
   } catch {
     return null;
   }
