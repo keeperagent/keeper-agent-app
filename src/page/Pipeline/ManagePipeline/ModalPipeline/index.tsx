@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Form, Input, Row, Col, Button, Alert } from "antd";
 import _ from "lodash";
+import { uid } from "uid";
 import { connect } from "react-redux";
 import { useTranslation, useGetListRunningWorkflow } from "@/hook";
 import { updateItemInList, deleteItemInList } from "@/service/util";
@@ -16,14 +17,19 @@ import {
 import ListStep from "./ListStep";
 import { Wrapper } from "./style";
 
-const defaultPipelineStep: IPipelineStep = {
+export type IPipelineStepDraft = IPipelineStep & { draftId?: string };
+
+const createDefaultPipelineStep = (): IPipelineStepDraft => ({
   timeout: 10,
   workflowId: null,
   order: 0,
   isEnabled: true,
   onStepFailure: PipelineOnStepFailure.STOP,
-};
-const emptyListStep: IPipelineStep[] = [defaultPipelineStep];
+  draftId: uid(15),
+});
+const createEmptyListStep = (): IPipelineStepDraft[] => [
+  createDefaultPipelineStep(),
+];
 
 interface IProps {
   isModalOpen: boolean;
@@ -37,7 +43,7 @@ const ModalPipeline = (props: IProps) => {
   const { isModalOpen, selectedPipeline, listRunningWorkflow } = props;
 
   const [isBtnLoading, setBtnLoading] = useState(false);
-  const [listStep, setListStep] = useState<IPipelineStep[]>([]);
+  const [listStep, setListStep] = useState<IPipelineStepDraft[]>([]);
 
   const { translate } = useTranslation();
   const [form] = Form.useForm();
@@ -70,9 +76,9 @@ const ModalPipeline = (props: IProps) => {
 
   useEffect(() => {
     if (!selectedPipeline) {
-      setListStep(emptyListStep);
+      setListStep(createEmptyListStep());
     } else {
-      setListStep(selectedPipeline?.listStep || emptyListStep);
+      setListStep(selectedPipeline?.listStep || createEmptyListStep());
     }
   }, [isModalOpen, selectedPipeline]);
 
@@ -101,12 +107,12 @@ const ModalPipeline = (props: IProps) => {
 
   const onAddStep = (afterIndex?: number) => {
     if (afterIndex === undefined) {
-      setListStep([...listStep, defaultPipelineStep]);
+      setListStep([...listStep, createDefaultPipelineStep()]);
       return;
     }
 
     const newListStep = [...listStep];
-    newListStep.splice(afterIndex + 1, 0, defaultPipelineStep);
+    newListStep.splice(afterIndex + 1, 0, createDefaultPipelineStep());
     setListStep(newListStep);
   };
 
@@ -132,10 +138,10 @@ const ModalPipeline = (props: IProps) => {
       const data = {
         name,
         note,
-        listStep: listStep?.map((job, index: number) => ({
-          ...job,
-          order: index,
-        })),
+        listStep: listStep?.map((job, index: number) => {
+          const { draftId, ...stepData } = job;
+          return { ...stepData, order: index };
+        }),
       };
 
       if (selectedPipeline) {

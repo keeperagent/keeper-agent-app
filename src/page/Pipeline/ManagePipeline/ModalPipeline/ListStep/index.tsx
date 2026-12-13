@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { IPipelineStep } from "@/electron/type";
+import { IPipelineStepDraft } from "../index";
 import { Wrapper, Connector } from "./style";
 import StepEditor from "./StepEditor";
 
@@ -7,7 +8,7 @@ type IProps = {
   onChangeStep: (job: IPipelineStep, index: number) => void;
   onAddStep: (afterIndex?: number) => void;
   onRemoveStep: (index: number) => void;
-  listStep: IPipelineStep[];
+  listStep: IPipelineStepDraft[];
 };
 
 const ListStep = (props: IProps) => {
@@ -16,7 +17,7 @@ const ListStep = (props: IProps) => {
   return (
     <Wrapper>
       {listStep.map((job, index) => (
-        <Fragment key={`${job?.id}-${index}`}>
+        <Fragment key={job.draftId ?? job.id}>
           <StepEditor
             index={index}
             job={job}
