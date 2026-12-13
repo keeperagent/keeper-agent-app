@@ -2762,7 +2762,6 @@ export type IPipeline = {
   id?: number;
   name?: string;
   note?: string;
-  onStepFailure?: PipelineOnStepFailure;
   isRunning?: boolean;
   lastStartedAt?: number;
   lastRunAt?: number; // max(AppLog.startedAt) for this pipeline, not stored on the row
@@ -2778,6 +2777,7 @@ export type IPipelineStep = {
   pipeline?: IPipeline;
   isEnabled?: boolean;
   order?: number;
+  onStepFailure?: PipelineOnStepFailure; // if this step fails: stop the pipeline, or continue to the next step
   createAt?: number;
   updateAt?: number;
 

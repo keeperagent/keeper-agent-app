@@ -5,6 +5,7 @@ const HomePage = lazy(() => import("@/page/Home"));
 const AgentTaskPage = lazy(() => import("@/page/AgentTask"));
 const AgentPage = lazy(() => import("@/page/Agent"));
 const WorkflowPage = lazy(() => import("@/page/Workflow"));
+const PipelinePage = lazy(() => import("@/page/Pipeline"));
 const WalletPage = lazy(() => import("@/page/Wallet"));
 const ResourcePage = lazy(() => import("@/page/Resource"));
 const ProfilePage = lazy(() => import("@/page/Profile"));
@@ -47,6 +48,11 @@ const routesConfig: IRoute[] = [
     isPrivateRoute: true,
     path: "/dashboard/workflow",
     element: <WorkflowPage />,
+  },
+  {
+    isPrivateRoute: true,
+    path: "/dashboard/pipeline",
+    element: <PipelinePage />,
   },
   {
     isPrivateRoute: true,

@@ -1,4 +1,4 @@
-import { Select, Tooltip, Segmented } from "antd";
+import { Select, Tooltip, Segmented, Form } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useTranslation } from "@/hook";
@@ -9,7 +9,7 @@ import {
   ICampaign,
   ScheduleStepTargetType,
 } from "@/electron/type";
-import { TrashBoldIcon } from "@/component/Icon";
+import { TrashBoldIcon, PlusIcon } from "@/component/Icon";
 import { EMPTY_STRING } from "@/config/constant";
 import { Wrapper, OptionWrapper } from "./style";
 
@@ -21,6 +21,7 @@ type IProps = {
   listCampaign: ICampaign[];
   scheduleStep: IScheduleStep;
   onChangeStep: (scheduleStep: IScheduleStep, index: number) => void;
+  onAddStep: (afterIndex?: number) => void;
   onRemoveStep: (index: number) => void;
   index: number;
   canRemove: boolean;
@@ -33,6 +34,7 @@ const StepEditor = (props: IProps) => {
     listCampaign,
     scheduleStep,
     onChangeStep,
+    onAddStep,
     onRemoveStep,
     index,
     canRemove,
@@ -60,11 +62,17 @@ const StepEditor = (props: IProps) => {
     onChangeStep({ ...scheduleStep, campaignId: value }, index);
   };
 
+  const onChangeEnabled = (checked: boolean) => {
+    onChangeStep({ ...scheduleStep, isEnabled: checked }, index);
+  };
+
   const filterOption = (input: string, option: any) =>
     (option?.label as string)?.toLowerCase().includes(input.toLowerCase());
 
+  const isEnabled = scheduleStep.isEnabled !== false;
+
   return (
-    <Wrapper>
+    <Wrapper className={isEnabled ? "" : "disabled"}>
       <Segmented
         size="small"
         options={[
@@ -82,91 +90,108 @@ const StepEditor = (props: IProps) => {
         style={{ marginBottom: "1rem" }}
       />
 
-      {targetType === ScheduleStepTargetType.PIPELINE ? (
-        <Select
-          size="large"
-          className="custom-select"
-          placeholder={translate("schedule.selectPipeline")}
-          value={scheduleStep.targetId || undefined}
-          onChange={onChangeTarget}
-          optionLabelProp="label"
-          showSearch
-          filterOption={filterOption}
-          style={{ width: "100%", marginBottom: "1rem" }}
-        >
-          {listPipeline?.map((pipeline: IPipeline) => (
-            <Option
-              key={pipeline?.id}
-              value={pipeline?.id}
-              label={pipeline?.name}
+      <Form layout="vertical">
+        {targetType === ScheduleStepTargetType.PIPELINE ? (
+          <Form.Item label={`${translate("pipeline.pipeline")}:`} required>
+            <Select
+              size="large"
+              className="custom-select"
+              placeholder={translate("schedule.selectPipeline")}
+              value={scheduleStep.targetId || undefined}
+              onChange={onChangeTarget}
+              optionLabelProp="label"
+              showSearch
+              filterOption={filterOption}
+              style={{ width: "100%" }}
             >
-              <OptionWrapper>
-                <div className="name">{pipeline?.name || EMPTY_STRING}</div>
-                <div className="description">
-                  {pipeline?.note || EMPTY_STRING}
-                </div>
-              </OptionWrapper>
-            </Option>
-          ))}
-        </Select>
-      ) : (
-        <Select
-          size="large"
-          className="custom-select"
-          placeholder={translate("campaign.selectWorkflow")}
-          value={scheduleStep.targetId || undefined}
-          onChange={onChangeTarget}
-          optionLabelProp="label"
-          showSearch
-          filterOption={filterOption}
-          style={{ width: "100%", marginBottom: "1rem" }}
-        >
-          {listWorkflow?.map((workflow: IWorkflow) => (
-            <Option
-              key={workflow?.id}
-              value={workflow?.id}
-              label={workflow?.name}
+              {listPipeline?.map((pipeline: IPipeline) => (
+                <Option
+                  key={pipeline?.id}
+                  value={pipeline?.id}
+                  label={pipeline?.name}
+                >
+                  <OptionWrapper>
+                    <div className="name">{pipeline?.name || EMPTY_STRING}</div>
+                    <div className="description">
+                      {pipeline?.note || EMPTY_STRING}
+                    </div>
+                  </OptionWrapper>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        ) : (
+          <Form.Item label={`${translate("sidebar.workflow")}:`} required>
+            <Select
+              size="large"
+              className="custom-select"
+              placeholder={translate("campaign.selectWorkflow")}
+              value={scheduleStep.targetId || undefined}
+              onChange={onChangeTarget}
+              optionLabelProp="label"
+              showSearch
+              filterOption={filterOption}
+              style={{ width: "100%" }}
             >
-              <OptionWrapper>
-                <div className="name">{workflow?.name || EMPTY_STRING}</div>
-                <div className="description">
-                  {workflow?.note || EMPTY_STRING}
-                </div>
-              </OptionWrapper>
-            </Option>
-          ))}
-        </Select>
-      )}
+              {listWorkflow?.map((workflow: IWorkflow) => (
+                <Option
+                  key={workflow?.id}
+                  value={workflow?.id}
+                  label={workflow?.name}
+                >
+                  <OptionWrapper>
+                    <div className="name">{workflow?.name || EMPTY_STRING}</div>
+                    <div className="description">
+                      {workflow?.note || EMPTY_STRING}
+                    </div>
+                  </OptionWrapper>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        )}
 
-      <Select
-        size="large"
-        className="custom-select"
-        placeholder={translate("schedule.selectCampaign")}
-        value={scheduleStep.campaignId || undefined}
-        onChange={onChangeCampaign}
-        allowClear={targetType === ScheduleStepTargetType.PIPELINE}
-        optionLabelProp="label"
-        showSearch
-        filterOption={filterOption}
-        style={{ width: "100%" }}
-      >
-        {listCampaign?.map((campaign: ICampaign) => (
-          <Option
-            key={campaign?.id}
-            value={campaign?.id}
-            label={campaign?.name}
+        <Form.Item
+          label={`${translate("sidebar.campaign")}:`}
+          required={targetType === ScheduleStepTargetType.WORKFLOW}
+        >
+          <Select
+            size="large"
+            className="custom-select"
+            placeholder={translate("schedule.selectCampaign")}
+            value={scheduleStep.campaignId || undefined}
+            onChange={onChangeCampaign}
+            allowClear={targetType === ScheduleStepTargetType.PIPELINE}
+            optionLabelProp="label"
+            showSearch
+            filterOption={filterOption}
+            style={{ width: "100%" }}
           >
-            <OptionWrapper>
-              <div className="name">{campaign?.name || EMPTY_STRING}</div>
-              <div className="description">
-                {campaign?.note || EMPTY_STRING}
-              </div>
-            </OptionWrapper>
-          </Option>
-        ))}
-      </Select>
+            {listCampaign?.map((campaign: ICampaign) => (
+              <Option
+                key={campaign?.id}
+                value={campaign?.id}
+                label={campaign?.name}
+              >
+                <OptionWrapper>
+                  <div className="name">{campaign?.name || EMPTY_STRING}</div>
+                  <div className="description">
+                    {campaign?.note || EMPTY_STRING}
+                  </div>
+                </OptionWrapper>
+              </Option>
+            ))}
+          </Select>
+        </Form.Item>
+      </Form>
 
       <div className="tool">
+        <Tooltip title={translate("pipeline.insertStepBelow")}>
+          <div className="insert" onClick={() => onAddStep(index)}>
+            <PlusIcon />
+          </div>
+        </Tooltip>
+
         {canRemove && (
           <Tooltip title={translate("remove")}>
             <div className="delete" onClick={() => onRemoveStep(index)}>
@@ -178,6 +203,25 @@ const StepEditor = (props: IProps) => {
         <div className="order">
           <span>{index + 1}</span>
         </div>
+
+        <Tooltip title={translate("pipeline.enableStep")}>
+          <div
+            className={`enabled-toggle${isEnabled ? " on" : ""}`}
+            onClick={() => onChangeEnabled(!isEnabled)}
+          >
+            {isEnabled && (
+              <svg viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M5 13l4 4L19 7"
+                  stroke="#fff"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+          </div>
+        </Tooltip>
       </div>
     </Wrapper>
   );

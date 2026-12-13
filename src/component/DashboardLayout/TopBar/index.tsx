@@ -59,6 +59,7 @@ const TopBar = (props: IProps) => {
       "/dashboard/profile",
       "/dashboard/campaign",
       "/dashboard/workflow",
+      "/dashboard/pipeline",
       "/dashboard/connections",
       "/dashboard/history",
       "/dashboard/schedule",

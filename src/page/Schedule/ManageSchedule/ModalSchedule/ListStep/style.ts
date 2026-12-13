@@ -7,40 +7,30 @@ const Wrapper = styled.div`
   max-height: 70rem;
   overflow-y: auto;
   padding: 0 0.5rem;
+`;
 
-  .add {
-    display: flex;
-    justify-content: center;
-    align-items: center;
+const Connector = styled.div`
+  width: 2px;
+  height: 1.2rem;
+  margin: 0 auto;
+  background-color: ${({ theme }: { theme: ITheme }) =>
+    theme?.colorTextSecondary};
+  opacity: 0.4;
+  position: relative;
 
-    .icon {
-      border: 1px dashed
-        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 1rem;
-      border-radius: 0.5rem;
-      cursor: pointer;
-
-      &:hover {
-        border: 1px dashed
-          ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-
-        svg {
-          fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-        }
-      }
-
-      svg {
-        height: 1rem;
-        width: 1rem;
-        min-width: 1rem;
-        min-height: 1rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-    }
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 0.35rem solid transparent;
+    border-right: 0.35rem solid transparent;
+    border-top: 0.5rem solid
+      ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 `;
 
-export { Wrapper };
+export { Wrapper, Connector };

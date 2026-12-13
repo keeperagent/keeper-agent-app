@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Form, Input, Row, Button, Alert, Radio } from "antd";
+import { Modal, Form, Input, Row, Col, Button, Alert } from "antd";
 import _ from "lodash";
+import { uid } from "uid";
 import { connect } from "react-redux";
 import { useTranslation, useGetListRunningWorkflow } from "@/hook";
 import { updateItemInList, deleteItemInList } from "@/service/util";
@@ -16,13 +17,19 @@ import {
 import ListStep from "./ListStep";
 import { Wrapper } from "./style";
 
-const defaultPipelineStep: IPipelineStep = {
+export type IPipelineStepDraft = IPipelineStep & { draftId?: string };
+
+const createDefaultPipelineStep = (): IPipelineStepDraft => ({
   timeout: 10,
   workflowId: null,
   order: 0,
   isEnabled: true,
-};
-const emptyListStep: IPipelineStep[] = [defaultPipelineStep];
+  onStepFailure: PipelineOnStepFailure.STOP,
+  draftId: uid(15),
+});
+const createEmptyListStep = (): IPipelineStepDraft[] => [
+  createDefaultPipelineStep(),
+];
 
 interface IProps {
   isModalOpen: boolean;
@@ -36,7 +43,7 @@ const ModalPipeline = (props: IProps) => {
   const { isModalOpen, selectedPipeline, listRunningWorkflow } = props;
 
   const [isBtnLoading, setBtnLoading] = useState(false);
-  const [listStep, setListStep] = useState<IPipelineStep[]>([]);
+  const [listStep, setListStep] = useState<IPipelineStepDraft[]>([]);
 
   const { translate } = useTranslation();
   const [form] = Form.useForm();
@@ -64,16 +71,14 @@ const ModalPipeline = (props: IProps) => {
     form.setFieldsValue({
       name: selectedPipeline?.name || "",
       note: selectedPipeline?.note || "",
-      onStepFailure:
-        selectedPipeline?.onStepFailure || PipelineOnStepFailure.STOP,
     });
   }, [isModalOpen, selectedPipeline, form]);
 
   useEffect(() => {
     if (!selectedPipeline) {
-      setListStep(emptyListStep);
+      setListStep(createEmptyListStep());
     } else {
-      setListStep(selectedPipeline?.listStep || emptyListStep);
+      setListStep(selectedPipeline?.listStep || createEmptyListStep());
     }
   }, [isModalOpen, selectedPipeline]);
 
@@ -100,8 +105,15 @@ const ModalPipeline = (props: IProps) => {
     setListStep(updateItemInList(index, listStep, job));
   };
 
-  const onAddStep = () => {
-    setListStep([...listStep, defaultPipelineStep]);
+  const onAddStep = (afterIndex?: number) => {
+    if (afterIndex === undefined) {
+      setListStep([...listStep, createDefaultPipelineStep()]);
+      return;
+    }
+
+    const newListStep = [...listStep];
+    newListStep.splice(afterIndex + 1, 0, createDefaultPipelineStep());
+    setListStep(newListStep);
   };
 
   const onRemoveStep = (index: number) => {
@@ -120,21 +132,16 @@ const ModalPipeline = (props: IProps) => {
 
   const onSubmitForm = async () => {
     try {
-      const { name, note, onStepFailure } = await form.validateFields([
-        "name",
-        "note",
-        "onStepFailure",
-      ]);
+      const { name, note } = await form.validateFields(["name", "note"]);
       setBtnLoading(true);
 
       const data = {
         name,
         note,
-        onStepFailure,
-        listStep: listStep?.map((job, index: number) => ({
-          ...job,
-          order: index,
-        })),
+        listStep: listStep?.map((job, index: number) => {
+          const { draftId, ...stepData } = job;
+          return { ...stepData, order: index };
+        }),
       };
 
       if (selectedPipeline) {
@@ -155,7 +162,7 @@ const ModalPipeline = (props: IProps) => {
       open={isModalOpen}
       destroyOnHidden={true}
       mask={{ closable: true }}
-      width="50rem"
+      width="85rem"
       style={{ top: "6rem" }}
       onCancel={onCloseModal}
       confirmLoading={isBtnLoading}
@@ -179,57 +186,56 @@ const ModalPipeline = (props: IProps) => {
       }
     >
       <Wrapper>
-        <Form layout="vertical" form={form} className="info-form">
-          <Form.Item
-            label={`${translate("pipeline.name")}:`}
-            name="name"
-            rules={[
-              { required: true, message: translate("form.requiredField") },
-            ]}
-          >
-            <Input
-              className="custom-input"
-              size="large"
-              placeholder={translate("pipeline.name")}
+        <Row gutter={25}>
+          <Col span={10} className="left-column">
+            <Form layout="vertical" form={form}>
+              <Form.Item
+                label={`${translate("pipeline.name")}:`}
+                name="name"
+                rules={[
+                  {
+                    required: true,
+                    message: translate("form.requiredField"),
+                  },
+                ]}
+              >
+                <Input
+                  className="custom-input"
+                  size="large"
+                  placeholder={translate("pipeline.name")}
+                />
+              </Form.Item>
+
+              <Form.Item label={`${translate("describe")}:`} name="note">
+                <Input.TextArea
+                  className="custom-input"
+                  rows={5}
+                  placeholder={translate("enterDescribe")}
+                />
+              </Form.Item>
+            </Form>
+          </Col>
+
+          <Col span={14}>
+            <div className="list-steps-label">
+              {translate("pipeline.listSteps")}
+            </div>
+
+            <ListStep
+              onChangeStep={onChangeStep}
+              onAddStep={onAddStep}
+              onRemoveStep={onRemoveStep}
+              listStep={listStep}
             />
-          </Form.Item>
 
-          <Form.Item label={`${translate("describe")}:`} name="note">
-            <Input.TextArea
-              className="custom-input"
-              rows={2}
-              placeholder={translate("enterDescribe")}
-            />
-          </Form.Item>
-
-          <div className="on-step-failure">
-            <div className="label">{translate("pipeline.onStepFailure")}:</div>
-            <Form.Item name="onStepFailure" noStyle>
-              <Radio.Group>
-                <Radio value={PipelineOnStepFailure.STOP}>
-                  {translate("pipeline.stopPipeline")}
-                </Radio>
-                <Radio value={PipelineOnStepFailure.CONTINUE}>
-                  {translate("pipeline.continueToNextStep")}
-                </Radio>
-              </Radio.Group>
-            </Form.Item>
-          </div>
-        </Form>
-
-        <ListStep
-          onChangeStep={onChangeStep}
-          onAddStep={onAddStep}
-          onRemoveStep={onRemoveStep}
-          listStep={listStep}
-        />
-
-        {!isCreatePipeline && isPipelineRunning && (
-          <Alert
-            type="warning"
-            message={translate("pipeline.stopPipelineBeforeUpdate")}
-          />
-        )}
+            {!isCreatePipeline && isPipelineRunning && (
+              <Alert
+                type="warning"
+                message={translate("pipeline.stopPipelineBeforeUpdate")}
+              />
+            )}
+          </Col>
+        </Row>
       </Wrapper>
     </Modal>
   );

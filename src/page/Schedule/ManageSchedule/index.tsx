@@ -199,7 +199,7 @@ const renderColumns = (
   },
 
   {
-    title: translate("schedule.entries"),
+    title: translate("schedule.steps"),
     dataIndex: "listStep",
     width: 160,
     render: (_: any, record: ISchedule) => {
@@ -410,7 +410,6 @@ const ManageSchedule = (props: any) => {
   const [searchText, onSetSearchText] = useState("");
   const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
-  const [currentStep, setCurrentStep] = useState(0);
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const navigate = useNavigate();
   const intervalRef = useRef<any>(null);
@@ -916,10 +915,7 @@ const ManageSchedule = (props: any) => {
         />
       )}
 
-      <ModalSchedule
-        setCurrentFormStep={setCurrentStep}
-        currentFormStep={currentStep}
-      />
+      <ModalSchedule />
     </Wrapper>
   );
 };

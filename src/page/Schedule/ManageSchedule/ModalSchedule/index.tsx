@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { Modal, Form, Steps, Row, Button, Alert, message } from "antd";
+import { useEffect, useMemo, useState } from "react";
+import { Modal, Form, Row, Col, Button, Alert, message } from "antd";
 import _ from "lodash";
 import dayjs from "dayjs";
 import { useGetListRunningWorkflow, useTranslation } from "@/hook";
@@ -32,19 +32,11 @@ interface IProps {
   actSetModalOpen: (payload: boolean) => void;
   actSaveSelectedSchedule: (payload: ISchedule | null) => void;
   selectedSchedule: ISchedule | null;
-  setCurrentFormStep: (value: number) => void;
-  currentFormStep: number;
   listRunningWorkflow: IRunningWorkflow[];
 }
 
 const ModalSchedule = (props: IProps) => {
-  const {
-    isModalOpen,
-    selectedSchedule,
-    setCurrentFormStep,
-    currentFormStep,
-    listRunningWorkflow,
-  } = props;
+  const { isModalOpen, selectedSchedule, listRunningWorkflow } = props;
 
   const [isBtnLoading, setBtnLoading] = useState(false);
   const [listScheduleStep, setListScheduleStep] = useState<IScheduleStep[]>([]);
@@ -131,7 +123,7 @@ const ModalSchedule = (props: IProps) => {
         (scheduleStep) => !scheduleStep.targetId,
       );
       if (missingTarget) {
-        message.error(translate("schedule.entryMissingTarget"));
+        message.error(translate("schedule.stepMissingTarget"));
         return;
       }
       const missingCampaign = listStep?.find(
@@ -140,7 +132,7 @@ const ModalSchedule = (props: IProps) => {
           !scheduleStep.campaignId,
       );
       if (missingCampaign) {
-        message.error(translate("schedule.entryMissingCampaign"));
+        message.error(translate("schedule.stepMissingCampaign"));
         return;
       }
 
@@ -189,9 +181,19 @@ const ModalSchedule = (props: IProps) => {
       ]);
       setBtnLoading(true);
 
-      const date = new Date();
-      date.setHours(dayjs(pickerTime).hour(), dayjs(pickerTime).minute(), 0, 0);
-      const startTime = date.getTime();
+      let startTime: number;
+      if (repeat === SCHEDULE_REPEAT.NO_REPEAT) {
+        startTime = dayjs(pickerTime).valueOf();
+      } else {
+        const date = new Date();
+        date.setHours(
+          dayjs(pickerTime).hour(),
+          dayjs(pickerTime).minute(),
+          0,
+          0,
+        );
+        startTime = date.getTime();
+      }
       const data = {
         name,
         listStep,
@@ -214,23 +216,6 @@ const ModalSchedule = (props: IProps) => {
   const onCloseModal = () => {
     props?.actSetModalOpen(false);
     props?.actSaveSelectedSchedule(null);
-    setTimeout(() => {
-      setCurrentFormStep(0);
-    }, 100);
-  };
-
-  const goBackFormStep = () => {
-    setCurrentFormStep(currentFormStep - 1);
-  };
-
-  const goNextFormStep = async () => {
-    try {
-      const fieldsToValidate = useCronMode
-        ? ["name", "cronExpr"]
-        : ["name", "repeat", "pickerTime"];
-      await form.validateFields(fieldsToValidate);
-      setCurrentFormStep(currentFormStep + 1);
-    } catch {}
   };
 
   const onChangeScheduleStep = (scheduleStep: IScheduleStep, index: number) => {
@@ -239,8 +224,15 @@ const ModalSchedule = (props: IProps) => {
     );
   };
 
-  const onAddScheduleStep = () => {
-    setListScheduleStep([...listScheduleStep, defaultScheduleStep]);
+  const onAddScheduleStep = (afterIndex?: number) => {
+    if (afterIndex === undefined) {
+      setListScheduleStep([...listScheduleStep, defaultScheduleStep]);
+      return;
+    }
+
+    const newListScheduleStep = [...listScheduleStep];
+    newListScheduleStep.splice(afterIndex + 1, 0, defaultScheduleStep);
+    setListScheduleStep(newListScheduleStep);
   };
 
   const onRemoveScheduleStep = (index: number) => {
@@ -259,10 +251,6 @@ const ModalSchedule = (props: IProps) => {
     return _.isEmpty(selectedSchedule);
   }, [selectedSchedule]);
 
-  const onChangeFormStep = (step: number) => {
-    setCurrentFormStep(step);
-  };
-
   return (
     <Modal
       title={
@@ -273,81 +261,46 @@ const ModalSchedule = (props: IProps) => {
       open={isModalOpen}
       destroyOnHidden={true}
       mask={{ closable: true }}
-      width="50rem"
+      width="85rem"
       style={{ top: "6rem" }}
       onCancel={onCloseModal}
       confirmLoading={isBtnLoading}
       footer={
         <Row justify="end">
-          {currentFormStep === 1 && (
-            <Button
-              onClick={goBackFormStep}
-              style={{ marginRight: "var(--margin-right)" }}
-            >
-              {translate("back")}
-            </Button>
-          )}
-
-          {currentFormStep === 0 && (
-            <Button
-              onClick={goNextFormStep}
-              style={{ marginRight: "var(--margin-right)" }}
-            >
-              {translate("next")}
-            </Button>
-          )}
-
-          {(currentFormStep === 1 || selectedSchedule) && (
-            <Button
-              type="primary"
-              onClick={onSubmitForm}
-              loading={
-                isCreateLoading ||
-                isUpdateLoading ||
-                isGetListRunningWorkflowLoading
-              }
-              disabled={isScheduleRunning && !isCreateStep}
-            >
-              {selectedSchedule
-                ? translate("button.update")
-                : translate("button.createNew")}
-            </Button>
-          )}
+          <Button
+            type="primary"
+            onClick={onSubmitForm}
+            loading={
+              isCreateLoading ||
+              isUpdateLoading ||
+              isGetListRunningWorkflowLoading
+            }
+            disabled={isScheduleRunning && !isCreateStep}
+          >
+            {selectedSchedule
+              ? translate("button.update")
+              : translate("button.createNew")}
+          </Button>
         </Row>
       }
     >
       <Wrapper>
-        <Steps
-          onChange={onChangeFormStep}
-          current={currentFormStep}
-          labelPlacement="vertical"
-          items={[
-            {
-              title: translate("info"),
-            },
-            {
-              title: translate("config"),
-            },
-          ]}
-          size="small"
-          style={{ padding: "0 5rem" }}
-        />
+        <Row gutter={25}>
+          <Col span={10}>
+            <InfoForm
+              form={form}
+              setRepeatPerDay={setRepeatPerDay}
+              repeatPerDay={repeatPerDay}
+              setRepeatMode={setRepeatMode}
+              repeatMode={repeatMode}
+              useCronMode={useCronMode}
+              setUseCronMode={setUseCronMode}
+            />
+          </Col>
 
-        {currentFormStep === 0 && (
-          <InfoForm
-            form={form}
-            setRepeatPerDay={setRepeatPerDay}
-            repeatPerDay={repeatPerDay}
-            setRepeatMode={setRepeatMode}
-            repeatMode={repeatMode}
-            useCronMode={useCronMode}
-            setUseCronMode={setUseCronMode}
-          />
-        )}
-        {currentFormStep === 1 && (
-          <Fragment>
-            <div className="mental-model-hint">
-              {translate("schedule.entriesHint")}
+          <Col span={14}>
+            <div className="list-steps-label">
+              {translate("pipeline.listSteps")}
             </div>
 
             <ListStep
@@ -356,8 +309,8 @@ const ModalSchedule = (props: IProps) => {
               onRemoveStep={onRemoveScheduleStep}
               listStep={listScheduleStep}
             />
-          </Fragment>
-        )}
+          </Col>
+        </Row>
 
         {!isCreateStep && isScheduleRunning && (
           <Alert

@@ -16,6 +16,7 @@ import {
   LookupIcon,
   AgentIcon,
   DistributeIcon,
+  PipelineIcon,
 } from "@/component/Icon";
 import { RootState } from "@/redux/store";
 import logoUrl from "@/asset/logo.ico";
@@ -84,6 +85,12 @@ const SidebarContent = ({ isSidebarOpen, translate }: SidebarContentProps) => (
         label={translate("sidebar.workflow")}
         icon={<ScriptIcon />}
         url="/dashboard/workflow"
+      />
+
+      <MenuItem
+        label={translate("sidebar.pipeline")}
+        icon={<PipelineIcon />}
+        url="/dashboard/pipeline"
       />
 
       <MenuItem

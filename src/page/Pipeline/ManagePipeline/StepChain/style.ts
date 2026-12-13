@@ -64,7 +64,11 @@ const StepCard = styled.div`
   }
 
   .order {
-    background-color: var(--background-success);
+    background-color: color-mix(
+      in srgb,
+      ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 25%,
+      transparent
+    );
     width: 1.8rem;
     height: 1.8rem;
     min-width: 1.8rem;

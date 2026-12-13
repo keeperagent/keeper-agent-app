@@ -1,4 +1,5 @@
 export { default as HomeIcon } from "./HomeIcon";
+export { default as PipelineIcon } from "./Pipeline";
 export { default as DownArrowIcon } from "./DownArrow";
 export { default as UpArrowIcon } from "./UpArrow";
 export { default as ObjectGroupIcon } from "./ObjectGroup";

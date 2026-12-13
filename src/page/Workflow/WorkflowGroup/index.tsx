@@ -285,7 +285,7 @@ const WorkflowGroup = (props: any) => {
           onChange={onSetSearchText}
           value={searchText}
           placeholder={translate("button.search")}
-          style={{ width: "30rem" }}
+          style={{ width: "27rem" }}
         />
 
         <Select
@@ -294,7 +294,7 @@ const WorkflowGroup = (props: any) => {
           allowClear
           size="large"
           options={listSortField}
-          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
+          style={{ marginLeft: "var(--margin-left)", width: "14rem" }}
           value={sortField?.field || null}
           onChange={onChangeSortField}
           loading={getDataLoading}
@@ -308,7 +308,7 @@ const WorkflowGroup = (props: any) => {
           options={listSortOrder}
           style={{
             marginLeft: "var(--margin-left)",
-            width: "15rem",
+            width: "14rem",
             marginRight: "auto",
           }}
           value={sortField?.order || null}

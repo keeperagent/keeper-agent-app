@@ -42,7 +42,11 @@ import {
 } from "@/component/Icon";
 import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
-import { PageWrapper, LinkHoverWrapper, ExpandIconWrapper } from "../style";
+import {
+  PageWrapper,
+  LinkHoverWrapper,
+  ExpandIconWrapper,
+} from "@/page/Workflow/style";
 import { IconWrapper, ExpandRowWrapper } from "./style";
 import ModalPipeline from "./ModalPipeline";
 import ModalRunPipeline from "./ModalRunPipeline";

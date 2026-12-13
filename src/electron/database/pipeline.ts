@@ -303,7 +303,6 @@ class PipelineDB {
       return await this.createPipeline({
         name: `${existedPipeline.name} (copy)`,
         note: existedPipeline.note,
-        onStepFailure: existedPipeline.onStepFailure,
         listStep: (existedPipeline.listStep || []).map((job) =>
           _.omit(job, [
             "id",

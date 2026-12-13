@@ -1,6 +1,7 @@
 import _ from "lodash";
 import {
   AgentScheduleStatus,
+  PipelineOnStepFailure,
   StepConditionType,
   StepType,
   type IAppLog,
@@ -52,9 +53,6 @@ export interface IRunScheduleStepsOption {
   onStepSkipped?: (job: IPipelineStep) => Promise<void>;
   // checked before each step starts — true halts the walk without running it (Stop pipeline)
   shouldCancel?: () => boolean;
-  // true halts the walk after a failed step instead of continuing to the next one
-  // (Pipeline.onStepFailure = STOP). Default false preserves today's schedule behavior.
-  stopOnFailure?: boolean;
   // reported before each step runs, for live progress — not called for cancelled/skipped steps
   onStepStart?: (
     job: IPipelineStep,
@@ -171,7 +169,7 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
       workflowOutputStore.addJobOutputs(option.outputScopeId, result.outputs);
     }
     if (isUnsuccessfulStatus(result.status)) {
-      if (option.stopOnFailure) {
+      if (job.onStepFailure !== PipelineOnStepFailure.CONTINUE) {
         break;
       }
       continue;

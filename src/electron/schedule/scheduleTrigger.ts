@@ -123,9 +123,14 @@ class ScheduleTrigger {
 
     const isDailyWorkflowTrigger =
       !schedule.cronExpr && schedule.repeat !== SCHEDULE_REPEAT.NO_REPEAT;
+    const isOneTimeTrigger =
+      !schedule.cronExpr && schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT;
 
     const task = cron.schedule(cronExpr, () => {
       if (isDailyWorkflowTrigger && !shouldRunToday(schedule.repeat)) {
+        return;
+      }
+      if (isOneTimeTrigger && Date.now() < (schedule.startTime || 0)) {
         return;
       }
       runCoordinator.runSchedule(schedule.id!).catch((err) => {
