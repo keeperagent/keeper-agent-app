@@ -7,7 +7,6 @@ import {
   InputNumber,
   Input,
   Segmented,
-  Checkbox,
 } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -20,10 +19,12 @@ import {
   LLMProvider,
   StepType,
   StepConditionType,
+  PipelineOnStepFailure,
 } from "@/electron/type";
-import { TrashBoldIcon } from "@/component/Icon";
+import { TrashBoldIcon, PlusIcon } from "@/component/Icon";
 import HandoffToNextToggle from "@/page/Schedule/ManageSchedule/HandoffToNextToggle";
 import StepConditionSelect from "@/page/Schedule/ManageSchedule/StepConditionSelect";
+import OnStepFailureSelect from "@/page/Schedule/ManageSchedule/OnStepFailureSelect";
 import { LlmProviderPicker } from "@/component";
 import { PasswordInput } from "@/component/Input";
 import { EMPTY_STRING } from "@/config/constant";
@@ -36,6 +37,7 @@ type IProps = {
   listAgentProfile: IAgentProfile[];
   job: IPipelineStep;
   onChangeStep: (job: IPipelineStep, index: number) => void;
+  onAddStep: (afterIndex?: number) => void;
   onRemoveStep: (index: number) => void;
   index: number;
   isLastStep: boolean;
@@ -53,6 +55,7 @@ const StepEditor = (props: IProps) => {
     listAgentProfile,
     job,
     onChangeStep,
+    onAddStep,
     onRemoveStep,
     index,
     isLastStep,
@@ -168,6 +171,10 @@ const StepEditor = (props: IProps) => {
     onChangeStep({ ...job, handoffToNext: checked }, index);
   };
 
+  const onChangeOnStepFailure = (onStepFailure: PipelineOnStepFailure) => {
+    onChangeStep({ ...job, onStepFailure }, index);
+  };
+
   const onChangeEnabled = (checked: boolean) => {
     onChangeStep({ ...job, isEnabled: checked }, index);
   };
@@ -181,6 +188,11 @@ const StepEditor = (props: IProps) => {
   const renderStepFlowSettings = () => {
     return (
       <Fragment>
+        <OnStepFailureSelect
+          value={job.onStepFailure}
+          onChange={onChangeOnStepFailure}
+        />
+
         {index > 0 && (
           <StepConditionSelect
             value={job.conditionType}
@@ -200,14 +212,6 @@ const StepEditor = (props: IProps) => {
 
   return (
     <Wrapper className={isEnabled ? "" : "disabled"}>
-      <Tooltip title={translate("pipeline.enableStep")}>
-        <Checkbox
-          className="enabled-toggle"
-          checked={isEnabled}
-          onChange={(e) => onChangeEnabled(e.target.checked)}
-        />
-      </Tooltip>
-
       <Segmented
         size="small"
         options={[
@@ -219,7 +223,7 @@ const StepEditor = (props: IProps) => {
         ]}
         value={jobType}
         onChange={(jobType) => onChangeStepType(jobType as string)}
-        style={{ marginBottom: "1rem", marginLeft: "2.5rem" }}
+        style={{ marginBottom: "1rem" }}
       />
 
       {jobType === StepType.WORKFLOW ? (
@@ -370,6 +374,12 @@ const StepEditor = (props: IProps) => {
       )}
 
       <div className="tool">
+        <Tooltip title={translate("pipeline.insertStepBelow")}>
+          <div className="insert" onClick={() => onAddStep(index)}>
+            <PlusIcon />
+          </div>
+        </Tooltip>
+
         {index > 0 ? (
           <Tooltip title={translate("remove")}>
             <div className="delete" onClick={() => onRemoveStep(index)}>
@@ -381,6 +391,25 @@ const StepEditor = (props: IProps) => {
         <div className="order">
           <span>{index + 1}</span>
         </div>
+
+        <Tooltip title={translate("pipeline.enableStep")}>
+          <div
+            className={`enabled-toggle${isEnabled ? " on" : ""}`}
+            onClick={() => onChangeEnabled(!isEnabled)}
+          >
+            {isEnabled && (
+              <svg viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M5 13l4 4L19 7"
+                  stroke="#fff"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+          </div>
+        </Tooltip>
       </div>
     </Wrapper>
   );

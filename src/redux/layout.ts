@@ -16,6 +16,7 @@ interface ILayoutState {
   isReadProfileInstruction: boolean;
   isReadHistoryInstruction: boolean;
   isReadScheduleInstruction: boolean;
+  isReadPipelineInstruction: boolean;
   isShowBalance: boolean;
   isModalAgentOpen: boolean;
 }
@@ -35,6 +36,7 @@ const initialState: ILayoutState = {
   isReadProfileInstruction: false,
   isReadHistoryInstruction: false,
   isReadScheduleInstruction: false,
+  isReadPipelineInstruction: false,
   isShowBalance: false,
   isModalAgentOpen: false,
 };
@@ -45,13 +47,13 @@ export const layoutSlice = createSlice({
   reducers: {
     actSetSidebarOpen: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isSidebarOpen = action.payload;
     },
     actToggleLightMode: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isLightMode = action.payload;
     },
@@ -60,73 +62,79 @@ export const layoutSlice = createSlice({
     },
     actSetModalInstructionOpen: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isModalInstructionOpen = action.payload;
     },
     actSetReadNodeProviderInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadNodeProviderInstruction = action.payload;
     },
     actSetReadCampaignInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadCampaignInstruction = action.payload;
     },
     actSetReadProxyInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadProxyInstruction = action.payload;
     },
     actSetReadResourceInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadResourceInstruction = action.payload;
     },
     actSetReadWorkflowInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadWorkflowInstruction = action.payload;
     },
     actSetReadWalletInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadWalletInstruction = action.payload;
     },
     actSetReadExtensionInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadExtensionInstruction = action.payload;
     },
     actSetReadProfileInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadProfileInstruction = action.payload;
     },
     actSetReadHistoryInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadHistoryInstruction = action.payload;
     },
     actSetReadScheduleInstruction: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isReadScheduleInstruction = action.payload;
     },
+    actSetReadPipelineInstruction: (
+      state: ILayoutState,
+      action: PayloadAction<boolean>,
+    ) => {
+      state.isReadPipelineInstruction = action.payload;
+    },
     actSetShowBalance: (
       state: ILayoutState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.isShowBalance = action?.payload;
     },
@@ -148,6 +156,7 @@ export const {
   actSetReadProfileInstruction,
   actSetReadHistoryInstruction,
   actSetReadScheduleInstruction,
+  actSetReadPipelineInstruction,
   actSetShowBalance,
 } = layoutSlice.actions;
 export const layoutSelector = (state: RootState) => state.Layout;

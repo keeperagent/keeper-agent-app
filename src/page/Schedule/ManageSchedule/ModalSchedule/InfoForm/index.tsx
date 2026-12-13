@@ -6,9 +6,11 @@ import {
   Select,
   FormInstance,
   Switch,
+  Segmented,
   InputNumber,
 } from "antd";
 import { connect } from "react-redux";
+import dayjs, { Dayjs } from "dayjs";
 import cronstrue from "cronstrue";
 import { useTranslation } from "@/hook";
 import { SCHEDULE_REPEAT, SCHEDULE_REPEAT_PER_DAY } from "@/electron/constant";
@@ -29,6 +31,11 @@ interface IProps {
 }
 
 const { Option } = Select;
+
+const TRIGGER_MODE = {
+  REPEAT: "repeat",
+  CRON: "cron",
+};
 
 const InfoForm = (props: IProps) => {
   const {
@@ -66,6 +73,10 @@ const InfoForm = (props: IProps) => {
     setRepeatMode(value);
   };
 
+  const disablePastDate = (current: Dayjs) => {
+    return Boolean(current) && current.isBefore(dayjs().startOf("day"));
+  };
+
   return (
     <Wrapper>
       <Form layout="vertical" form={form}>
@@ -86,12 +97,20 @@ const InfoForm = (props: IProps) => {
           />
         </Form.Item>
 
-        <Form.Item label={`${translate("schedule.triggerMode")}:`}>
-          <Switch
-            checked={useCronMode}
-            onChange={setUseCronMode}
-            checkedChildren={translate("schedule.cronExpr")}
-            unCheckedChildren={translate("schedule.repeatMode")}
+        <Form.Item label={`${translate("schedule.triggerMode")}:`} required>
+          <Segmented
+            options={[
+              {
+                label: translate("schedule.byDate"),
+                value: TRIGGER_MODE.REPEAT,
+              },
+              {
+                label: translate("schedule.cronExpr"),
+                value: TRIGGER_MODE.CRON,
+              },
+            ]}
+            value={useCronMode ? TRIGGER_MODE.CRON : TRIGGER_MODE.REPEAT}
+            onChange={(value) => setUseCronMode(value === TRIGGER_MODE.CRON)}
           />
         </Form.Item>
 
@@ -132,14 +151,26 @@ const InfoForm = (props: IProps) => {
                 { required: true, message: translate("form.requiredField") },
               ]}
             >
-              <DatePicker
-                picker="time"
-                placeholder={translate("schedule.startTimePlaceholder")}
-                className="custom-date-picker"
-                size="large"
-                style={{ width: "100%" }}
-                format="HH:mm"
-              />
+              {repeatMode === SCHEDULE_REPEAT.NO_REPEAT ? (
+                <DatePicker
+                  showTime={{ format: "HH:mm" }}
+                  format="YYYY-MM-DD HH:mm"
+                  disabledDate={disablePastDate}
+                  placeholder={translate("schedule.startDateTimePlaceholder")}
+                  className="custom-date-picker"
+                  size="large"
+                  style={{ width: "100%" }}
+                />
+              ) : (
+                <DatePicker
+                  picker="time"
+                  placeholder={translate("schedule.startTimePlaceholder")}
+                  className="custom-date-picker"
+                  size="large"
+                  style={{ width: "100%" }}
+                  format="HH:mm"
+                />
+              )}
             </Form.Item>
 
             <Form.Item

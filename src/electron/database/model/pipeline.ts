@@ -1,5 +1,4 @@
 import { DataTypes, Sequelize } from "sequelize";
-import { PipelineOnStepFailure } from "@/electron/type";
 
 export default (db: Sequelize) =>
   db.define(
@@ -18,11 +17,6 @@ export default (db: Sequelize) =>
       note: {
         type: DataTypes.STRING,
         allowNull: true,
-      },
-      onStepFailure: {
-        type: DataTypes.STRING,
-        allowNull: false,
-        defaultValue: PipelineOnStepFailure.STOP,
       },
       isRunning: {
         type: DataTypes.BOOLEAN,

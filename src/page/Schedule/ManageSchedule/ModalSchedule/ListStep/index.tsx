@@ -1,26 +1,22 @@
-import { useEffect } from "react";
-import { Tooltip } from "antd";
+import { Fragment, useEffect } from "react";
 import {
   useGetListCampaign,
   useGetListWorkflow,
   useGetListPipeline,
-  useTranslation,
 } from "@/hook";
-import { PlusIcon } from "@/component/Icon";
 import { IScheduleStep } from "@/electron/type";
-import { Wrapper } from "./style";
+import { Wrapper, Connector } from "./style";
 import StepEditor from "./StepEditor";
 
 type IProps = {
   onChangeStep: (scheduleStep: IScheduleStep, index: number) => void;
-  onAddStep: () => void;
+  onAddStep: (afterIndex?: number) => void;
   onRemoveStep: (index: number) => void;
   listStep: IScheduleStep[];
 };
 
 const ListStep = (props: IProps) => {
   const { onChangeStep, onAddStep, onRemoveStep, listStep } = props;
-  const { translate } = useTranslation();
   const { getListCampaign } = useGetListCampaign();
   const { getListWorkflow } = useGetListWorkflow();
   const { getListPipeline } = useGetListPipeline();
@@ -34,23 +30,19 @@ const ListStep = (props: IProps) => {
   return (
     <Wrapper>
       {listStep.map((scheduleStep, index) => (
-        <StepEditor
-          key={`${scheduleStep?.id}-${index}`}
-          index={index}
-          scheduleStep={scheduleStep}
-          canRemove={index > 0}
-          onChangeStep={onChangeStep}
-          onRemoveStep={onRemoveStep}
-        />
-      ))}
+        <Fragment key={`${scheduleStep?.id}-${index}`}>
+          <StepEditor
+            index={index}
+            scheduleStep={scheduleStep}
+            canRemove={index > 0}
+            onChangeStep={onChangeStep}
+            onAddStep={onAddStep}
+            onRemoveStep={onRemoveStep}
+          />
 
-      <div className="add">
-        <Tooltip title={translate("add")}>
-          <div className="icon" onClick={onAddStep}>
-            <PlusIcon />
-          </div>
-        </Tooltip>
-      </div>
+          {index < listStep.length - 1 && <Connector />}
+        </Fragment>
+      ))}
     </Wrapper>
   );
 };

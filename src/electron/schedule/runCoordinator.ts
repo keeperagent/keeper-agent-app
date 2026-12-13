@@ -26,7 +26,6 @@ import {
   StepType,
   AgentScheduleStatus,
   AppLogType,
-  PipelineOnStepFailure,
 } from "@/electron/type";
 
 const toStepRunResult = (log: IAppLog): IStepRunResult => ({
@@ -582,8 +581,6 @@ class RunCoordinator {
         session,
         shouldSkipStep: () => false,
         shouldCancel: () => this.cancelledRunKeys.has(runKey),
-        stopOnFailure:
-          pipeline.onStepFailure !== PipelineOnStepFailure.CONTINUE,
         onStepStart: (job, stepIndex, totalSteps) => {
           this.pipelineProgress.set(runKey, {
             stepIndex,

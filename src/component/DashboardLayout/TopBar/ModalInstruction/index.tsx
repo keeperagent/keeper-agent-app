@@ -16,6 +16,7 @@ import {
   actSetReadExtensionInstruction,
   actSetReadHistoryInstruction,
   actSetReadScheduleInstruction,
+  actSetReadPipelineInstruction,
 } from "@/redux/layout";
 import { useTranslation } from "@/hook";
 import { Wrapper } from "./style";
@@ -29,6 +30,7 @@ import ProxyInstruction from "./ProxyInstruction";
 import ExtensionInstruction from "./ExtensionInstruction";
 import HistoryInstruction from "./HistoryInstruction";
 import ScheduleInstruction from "./ScheduleInstruction";
+import PipelineInstruction from "./PipelineInstruction";
 
 type IProps = {
   isModalInstructionOpen: boolean;
@@ -41,6 +43,7 @@ type IProps = {
   isReadProxyInstruction: boolean;
   isReadExtensionInstruction: boolean;
   isReadHistoryInstruction: boolean;
+  isReadPipelineInstruction: boolean;
   actSetModalInstructionOpen: (payload: boolean) => void;
   actSetReadCampaignInstruction: (payload: boolean) => void;
   actSetReadNodeProviderInstruction: (payload: boolean) => void;
@@ -52,6 +55,7 @@ type IProps = {
   actSetReadExtensionInstruction: (payload: boolean) => void;
   actSetReadHistoryInstruction: (payload: boolean) => void;
   actSetReadScheduleInstruction: (payload: boolean) => void;
+  actSetReadPipelineInstruction: (payload: boolean) => void;
 };
 
 const ModalInstruction = (props: IProps) => {
@@ -66,6 +70,7 @@ const ModalInstruction = (props: IProps) => {
     isReadProxyInstruction,
     isReadExtensionInstruction,
     isReadHistoryInstruction,
+    isReadPipelineInstruction,
   } = props;
   const { pathname, search } = useLocation();
   const { tab } = qs.parse(search, { ignoreQueryPrefix: true });
@@ -107,6 +112,11 @@ const ModalInstruction = (props: IProps) => {
           props?.actSetModalInstructionOpen(true);
         }
         break;
+      case "/dashboard/pipeline":
+        if (!isReadPipelineInstruction) {
+          props?.actSetModalInstructionOpen(true);
+        }
+        break;
 
       case "/dashboard/history":
         if (!isReadHistoryInstruction) {
@@ -130,6 +140,7 @@ const ModalInstruction = (props: IProps) => {
     isReadExtensionInstruction,
     isReadHistoryInstruction,
     isReadHistoryInstruction,
+    isReadPipelineInstruction,
     pathname,
   ]);
 
@@ -161,6 +172,9 @@ const ModalInstruction = (props: IProps) => {
       case "/dashboard/workflow":
         props?.actSetReadWorkflowInstruction(true);
         break;
+      case "/dashboard/pipeline":
+        props?.actSetReadPipelineInstruction(true);
+        break;
       case "/dashboard/history":
         props?.actSetReadHistoryInstruction(true);
         break;
@@ -190,6 +204,8 @@ const ModalInstruction = (props: IProps) => {
         return <ProfileInstruction />;
       case "/dashboard/workflow":
         return <WorkflowInstruction />;
+      case "/dashboard/pipeline":
+        return <PipelineInstruction />;
       case "/dashboard/history":
         return <HistoryInstruction />;
       case "/dashboard/schedule":
@@ -226,6 +242,7 @@ export default connect(
     isReadProxyInstruction: state?.Layout?.isReadProxyInstruction,
     isReadExtensionInstruction: state?.Layout?.isReadExtensionInstruction,
     isReadHistoryInstruction: state?.Layout?.isReadHistoryInstruction,
+    isReadPipelineInstruction: state?.Layout?.isReadPipelineInstruction,
   }),
   {
     actSetModalInstructionOpen,
@@ -239,5 +256,6 @@ export default connect(
     actSetReadExtensionInstruction,
     actSetReadHistoryInstruction,
     actSetReadScheduleInstruction,
+    actSetReadPipelineInstruction,
   },
 )(ModalInstruction);
