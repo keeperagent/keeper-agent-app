@@ -227,3 +227,5 @@ export { useGetWalletTradeReplay } from "./walletTrade";
 export { useGetRelationshipGraph } from "./relationshipGraph";
 export { useCheckModelCapability } from "./useCheckModelCapability";
 export { useTableScrollHeight } from "./useTableScrollHeight";
+export { useIsTruncated } from "./useIsTruncated";
+export { useLastInRowIndices } from "./useLastInRowIndices";

@@ -2,20 +2,20 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const Wrapper = styled.div`
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 25rem 7rem);
+  row-gap: 2rem;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.8rem 0;
 `;
 
+const CardSlot = styled.div``;
+
 const Connector = styled.div`
+  width: 100%;
   height: 2px;
-  width: 4rem;
-  flex-shrink: 0;
-  margin: 0 0.6rem;
+  position: relative;
   background-color: ${({ theme }: { theme: ITheme }) =>
     theme?.colorTextSecondary};
-  position: relative;
 
   &::after {
     position: absolute;
@@ -45,11 +45,76 @@ const Connector = styled.div`
   }
 `;
 
+const NextStepBadge = styled.div`
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+
+  .line {
+    position: relative;
+    height: 2px;
+    width: 4rem;
+    flex-shrink: 0;
+    background-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorTextSecondary};
+
+    &::after {
+      position: absolute;
+      right: -0.1rem;
+      top: 50%;
+      transform: translate(0, -50%);
+      content: "";
+      width: 0;
+      height: 0;
+      border-top: 0.6rem solid transparent;
+      border-bottom: 0.6rem solid transparent;
+      border-left: 0.9rem solid
+        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    }
+
+    &::before {
+      position: absolute;
+      left: -0.1rem;
+      top: 50%;
+      transform: translate(0, -50%);
+      content: "";
+      width: 0.9rem;
+      height: 0.9rem;
+      border-radius: 50%;
+      background-color: ${({ theme }: { theme: ITheme }) =>
+        theme?.colorTextSecondary};
+    }
+  }
+
+  .number {
+    background-color: color-mix(
+      in srgb,
+      ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 25%,
+      transparent
+    );
+    width: 1.8rem;
+    height: 1.8rem;
+    min-width: 1.8rem;
+    border-radius: 3px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 1rem;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+`;
+
 const StepCard = styled.div`
+  background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSurface};
   border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
   border-radius: 0.5rem;
-  padding: 0.8rem 1.2rem;
-  min-width: 15rem;
+  padding: 1.2rem 1.6rem;
+  width: 25rem;
+  height: 13rem;
+  flex-shrink: 0;
+  overflow: hidden;
 
   &.disabled {
     opacity: 0.5;
@@ -61,6 +126,12 @@ const StepCard = styled.div`
     justify-content: space-between;
     gap: 0.8rem;
     margin-bottom: 0.6rem;
+
+    .right-group {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
   }
 
   .order {
@@ -80,23 +151,46 @@ const StepCard = styled.div`
     font-weight: 500;
   }
 
+  .label {
+    font-size: 1rem;
+    margin-top: 0.4rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+
+    &:first-of-type {
+      margin-top: 0;
+    }
+  }
+
   .name {
     font-size: 1.2rem;
     font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 18rem;
+    max-width: 100%;
+
+    &.clickable {
+      cursor: pointer;
+
+      &:hover {
+        color: var(--color-text-hover);
+      }
+    }
   }
 
   .campaign {
-    font-size: 1.1rem;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    font-size: 1.2rem;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 18rem;
+    max-width: 100%;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--color-text-hover);
+    }
   }
 `;
 
-export { Wrapper, Connector, StepCard };
+export { Wrapper, CardSlot, Connector, NextStepBadge, StepCard };

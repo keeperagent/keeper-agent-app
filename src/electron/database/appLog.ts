@@ -345,6 +345,7 @@ class AppLogDB {
         where: {
           logType: AppLogType.SCHEDULE,
           stepId: { [Op.in]: stepIds },
+          pipelineId: { [Op.not]: null },
         },
         order: [["createAt", "DESC"]],
         raw: false,
@@ -360,6 +361,38 @@ class AppLogDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getLatestLogsForSteps() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  }
+
+  async getLatestLogsForScheduleSteps(
+    scheduleStepIds: number[],
+  ): Promise<Map<number, IAppLog>> {
+    try {
+      if (!scheduleStepIds.length) {
+        return new Map();
+      }
+      const rows: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          stepId: { [Op.in]: scheduleStepIds },
+          pipelineId: { [Op.is]: null },
+        },
+        order: [["createAt", "DESC"]],
+        raw: false,
+      });
+      const result = new Map<number, IAppLog>();
+      for (const row of rows) {
+        const log = row.toJSON() as IAppLog;
+        if (log.stepId != null && !result.has(log.stepId)) {
+          result.set(log.stepId, log);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestLogsForScheduleSteps() error: ${err?.message}`,
       });
       return new Map();
     }

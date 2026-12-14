@@ -7,11 +7,19 @@ import {
   Tooltip,
   Popconfirm,
   Select,
+  Segmented,
   Progress,
+  Dropdown,
 } from "antd";
 import { connect } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import { IPipeline, ISorter, IRunningWorkflow } from "@/electron/type";
+import { useLocation, useNavigate, Link } from "react-router-dom";
+import qs from "qs";
+import {
+  IPipeline,
+  ISchedule,
+  ISorter,
+  IRunningWorkflow,
+} from "@/electron/type";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton } from "@/component/Button";
 import { SearchInput, TotalData, AnimatedNumber } from "@/component";
@@ -19,6 +27,7 @@ import { RootState } from "@/redux/store";
 import {
   actSetModalOpen,
   actSaveSelectedPipeline,
+  actSetTableViewMode,
   actSetSortField,
   actSetPageSize,
 } from "@/redux/pipeline";
@@ -27,18 +36,21 @@ import {
   useDuplicatePipeline,
   useGetListPipeline,
   useGetListRunningWorkflow,
+  useGetListAgentProfile,
   useStopPipeline,
   useGetPipelineProgress,
   useTranslation,
 } from "@/hook";
 import {
   EditIcon,
-  CopyBoldIcon,
+  CopyIcon,
   PlayIcon,
   StopIcon,
   EyeOpenIcon,
   DownArrowIcon,
   UpArrowIcon,
+  CollapseLineIcon,
+  ExpandLineIcon,
 } from "@/component/Icon";
 import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
@@ -46,14 +58,20 @@ import {
   PageWrapper,
   LinkHoverWrapper,
   ExpandIconWrapper,
+  OptionWrapper,
 } from "@/page/Workflow/style";
-import { IconWrapper, ExpandRowWrapper } from "./style";
+import { IconWrapper, ExpandRowWrapper, SegmentedIconWrapper } from "./style";
 import ModalPipeline from "./ModalPipeline";
 import ModalRunPipeline from "./ModalRunPipeline";
 import StepChain from "./StepChain";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 let searchTimeOut: any = null;
+
+const TABLE_VIEW_MODE = {
+  EXPAND_ROW: "EXPAND_ROW",
+  COLLAPSE_ROW: "COLLAPSE_ROW",
+};
 
 const renderColumns = (
   onEditPipeline: (pipeline: IPipeline) => void,
@@ -98,11 +116,56 @@ const renderColumns = (
   {
     title: translate("pipeline.stepCount"),
     dataIndex: "listStep",
-    width: 150,
+    width: 100,
     align: "center",
     render: (listStep: any[]) => (
       <AnimatedNumber value={listStep?.length || 0} />
     ),
+  },
+  {
+    title: translate("usedBy"),
+    dataIndex: "listSchedule",
+    width: 180,
+    render: (value: any, record: IPipeline) => {
+      const listSchedule = record?.listSchedule || [];
+      const element = (
+        <span>
+          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
+            <AnimatedNumber value={listSchedule?.length || 0} />
+          </span>{" "}
+          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
+            {translate("schedule")}
+          </span>
+        </span>
+      );
+      if (listSchedule?.length === 0) {
+        return element;
+      }
+
+      const items = listSchedule?.map((schedule: ISchedule, index: number) => ({
+        key: index,
+        label: (
+          <OptionWrapper>
+            <Link to={`/dashboard/schedule?scheduleId=${schedule?.id}`}>
+              <div className="name">
+                {index + 1}. {schedule?.name}
+              </div>
+              <div className="description">
+                {formatTime(Number(schedule?.createAt), locale)}
+              </div>
+            </Link>
+          </OptionWrapper>
+        ),
+      }));
+
+      return (
+        <span>
+          <Dropdown menu={{ items }} placement="bottomLeft">
+            {element}
+          </Dropdown>
+        </span>
+      );
+    },
   },
   {
     title: translate("pipeline.lastRun"),
@@ -112,14 +175,7 @@ const renderColumns = (
       value ? formatTime(Number(value), locale) : EMPTY_STRING,
   },
   {
-    title: translate("updatedAt"),
-    dataIndex: "updateAt",
-    width: 210,
-    render: (value: number) => formatTime(Number(value), locale),
-  },
-  {
     title: "",
-    width: 180,
     render: (text: any, record: IPipeline) => {
       const runningCampaignId = runningCampaignByPipelineId.get(record?.id!);
       const isRunning = runningCampaignId !== undefined;
@@ -151,7 +207,7 @@ const renderColumns = (
 
           <Tooltip title={translate("pipeline.duplicate")}>
             <div className="icon" onClick={() => onDuplicatePipeline(record)}>
-              <CopyBoldIcon />
+              <CopyIcon />
             </div>
           </Tooltip>
 
@@ -171,9 +227,11 @@ const PROGRESS_POLL_MS = 2000;
 const PipelineProgress = ({
   pipeline,
   campaignId,
+  onCurrentStepChange,
 }: {
   pipeline: IPipeline;
   campaignId: number;
+  onCurrentStepChange?: (stepId?: number) => void;
 }) => {
   const { translate } = useTranslation();
   const { getPipelineProgress, progress } = useGetPipelineProgress();
@@ -186,6 +244,11 @@ const PipelineProgress = ({
     );
     return () => clearInterval(interval);
   }, [pipeline.id, campaignId]);
+
+  useEffect(() => {
+    onCurrentStepChange?.(progress?.currentStepId);
+    return () => onCurrentStepChange?.(undefined);
+  }, [progress?.currentStepId]);
 
   if (!progress) {
     return <div>{translate("pipeline.starting")}</div>;
@@ -215,11 +278,57 @@ const PipelineProgress = ({
   );
 };
 
+const ExpandedPipelineRow = ({
+  record,
+  campaignId,
+}: {
+  record: IPipeline;
+  campaignId?: number;
+}) => {
+  const { translate, locale } = useTranslation();
+  const [currentStepId, setCurrentStepId] = useState<number | undefined>();
+
+  return (
+    <ExpandRowWrapper>
+      <div className="date">
+        <div className="item">
+          <div className="label">{`${translate("createAt")}:`}</div>
+          <div className="value">
+            {formatTime(Number(record?.createAt), locale)}
+          </div>
+        </div>
+
+        <div className="item">
+          <div className="label">{`${translate("updateAt")}:`}</div>
+          <div className="value">
+            {formatTime(Number(record?.updateAt), locale)}
+          </div>
+        </div>
+      </div>
+
+      {campaignId !== undefined && (
+        <div style={{ marginBottom: "1rem" }}>
+          <PipelineProgress
+            pipeline={record}
+            campaignId={campaignId}
+            onCurrentStepChange={setCurrentStepId}
+          />
+        </div>
+      )}
+      <StepChain
+        listStep={record.listStep || []}
+        currentStepId={campaignId !== undefined ? currentStepId : undefined}
+      />
+    </ExpandRowWrapper>
+  );
+};
+
 const ManagePipeline = (props: any) => {
   const {
     totalData,
     listPipeline,
     sortField,
+    tableViewMode,
     listRunningWorkflow,
     isModalOpen,
     pageSize = TABLE_PAGE_OPTION[0],
@@ -227,6 +336,10 @@ const ManagePipeline = (props: any) => {
 
   const { translate, locale } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { pipelineId } = qs.parse(location.search, {
+    ignoreQueryPrefix: true,
+  });
   const [page, onSetPage] = useState(1);
   const [searchText, onSetSearchText] = useState("");
   const [isRunModalOpen, setRunModalOpen] = useState(false);
@@ -261,6 +374,7 @@ const ManagePipeline = (props: any) => {
   } = useDeletePipeline();
   const { duplicatePipeline } = useDuplicatePipeline();
   const { getListRunningWorkflow } = useGetListRunningWorkflow();
+  const { getListAgentProfile } = useGetListAgentProfile();
   const { stopPipeline } = useStopPipeline();
 
   useEffect(() => {
@@ -268,6 +382,30 @@ const ManagePipeline = (props: any) => {
     const interval = setInterval(getListRunningWorkflow, 5000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    getListAgentProfile({ page: 1, pageSize: 999 });
+  }, []);
+
+  useEffect(() => {
+    if (!pipelineId) {
+      return;
+    }
+    const pipeline = listPipeline?.find(
+      (item: IPipeline) => item.id === Number(pipelineId),
+    );
+    if (pipeline) {
+      props?.actSaveSelectedPipeline(pipeline);
+      props?.actSetModalOpen(true);
+      navigate(location.pathname, { replace: true });
+    }
+  }, [pipelineId, listPipeline]);
+
+  useEffect(() => {
+    if (!tableViewMode) {
+      props?.actSetTableViewMode(TABLE_VIEW_MODE.EXPAND_ROW);
+    }
+  }, [tableViewMode]);
 
   const runningCampaignByPipelineId = useMemo(() => {
     const map = new Map<number, number>();
@@ -389,6 +527,18 @@ const ManagePipeline = (props: any) => {
     props?.actSetSortField({ order: value } as ISorter);
   };
 
+  const onChangeViewMode = (value: string | number) => {
+    props?.actSetTableViewMode(value?.toString());
+  };
+
+  useEffect(() => {
+    if (tableViewMode === TABLE_VIEW_MODE.COLLAPSE_ROW) {
+      setExpandedRowKeys([]);
+    } else if (tableViewMode === TABLE_VIEW_MODE.EXPAND_ROW) {
+      setExpandedRowKeys(dataSource?.map((data: any) => data?.id!) || []);
+    }
+  }, [tableViewMode, dataSource]);
+
   const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
     return expanded ? (
       <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
@@ -401,19 +551,12 @@ const ManagePipeline = (props: any) => {
     );
   };
 
-  const expandedRowRender = (record: IPipeline) => {
-    const campaignId = runningCampaignByPipelineId.get(record?.id!);
-    return (
-      <ExpandRowWrapper>
-        {campaignId !== undefined && (
-          <div style={{ marginBottom: "1rem" }}>
-            <PipelineProgress pipeline={record} campaignId={campaignId} />
-          </div>
-        )}
-        <StepChain listStep={record.listStep || []} />
-      </ExpandRowWrapper>
-    );
-  };
+  const expandedRowRender = (record: IPipeline) => (
+    <ExpandedPipelineRow
+      record={record}
+      campaignId={runningCampaignByPipelineId.get(record?.id!)}
+    />
+  );
 
   return (
     <PageWrapper>
@@ -423,6 +566,31 @@ const ManagePipeline = (props: any) => {
           value={searchText}
           placeholder={translate("button.search")}
           style={{ width: "27rem" }}
+        />
+
+        <Segmented
+          options={[
+            {
+              value: TABLE_VIEW_MODE.COLLAPSE_ROW,
+              icon: (
+                <SegmentedIconWrapper>
+                  <CollapseLineIcon />
+                </SegmentedIconWrapper>
+              ),
+            },
+            {
+              value: TABLE_VIEW_MODE.EXPAND_ROW,
+              icon: (
+                <SegmentedIconWrapper>
+                  <ExpandLineIcon />
+                </SegmentedIconWrapper>
+              ),
+            },
+          ]}
+          value={tableViewMode}
+          onChange={onChangeViewMode}
+          size="large"
+          style={{ marginLeft: "var(--margin-left)" }}
         />
 
         <Select
@@ -514,7 +682,7 @@ const ManagePipeline = (props: any) => {
           expandedRowKeys,
           onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as number[]),
         }}
-        scroll={{ x: 1400, y: 700 }}
+        scroll={{ x: 1580, y: 700 }}
         loading={getDataLoading}
         onChange={onTableChange}
         size="middle"
@@ -535,6 +703,7 @@ export default connect(
     listPipeline: state?.Pipeline?.listPipeline,
     totalData: state?.Pipeline?.totalData,
     sortField: state?.Pipeline?.sortField,
+    tableViewMode: state?.Pipeline?.tableViewMode,
     pageSize: state?.Pipeline?.pageSize,
     isModalOpen: state?.Pipeline?.isModalOpen,
     listRunningWorkflow: state?.WorkflowRunner?.listRunningWorkflow || [],
@@ -542,6 +711,7 @@ export default connect(
   {
     actSetModalOpen,
     actSaveSelectedPipeline,
+    actSetTableViewMode,
     actSetSortField,
     actSetPageSize,
   },

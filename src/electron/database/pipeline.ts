@@ -17,6 +17,7 @@ import { logEveryWhere } from "@/electron/service/util";
 import { formatPipeline } from "@/electron/service/formatData";
 import { pipelineStepDB } from "./pipelineStep";
 import { appLogDB } from "./appLog";
+import { scheduleDB } from "./schedule";
 
 class PipelineDB {
   private enrichPipelines = async (
@@ -47,6 +48,17 @@ class PipelineDB {
     for (const pipeline of listPipeline) {
       const latestRun = pipeline.id ? latestRunMap.get(pipeline.id) : undefined;
       pipeline.lastRunAt = latestRun?.startedAt;
+    }
+
+    const [listScheduleByPipeline] =
+      await scheduleDB.getListScheduleByPipelineId(pipelineIds);
+    for (const pipeline of listPipeline) {
+      let listUsingSchedule = (listScheduleByPipeline || [])
+        .filter((item) => item.pipelineId === pipeline.id)
+        .map((item) => item.schedule);
+      listUsingSchedule = _.uniqBy(listUsingSchedule, "id");
+      listUsingSchedule = _.sortBy(listUsingSchedule, "createAt");
+      pipeline.listSchedule = listUsingSchedule;
     }
 
     return listPipeline;

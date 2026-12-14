@@ -9,6 +9,7 @@ interface IPipelineState {
   isModalOpen: boolean;
   totalData: number;
   pageSize: number;
+  tableViewMode: string | null;
   sortField: ISorter | {};
   runningPipelineIds: number[];
 }
@@ -19,6 +20,7 @@ const initialState: IPipelineState = {
   isModalOpen: false,
   totalData: 0,
   pageSize: DEFAULT_PAGE_SIZE,
+  tableViewMode: null,
   sortField: {},
   runningPipelineIds: [],
 };
@@ -66,6 +68,13 @@ export const pipelineSlice = createSlice({
       const { payload } = action;
       state.isModalOpen = payload;
     },
+    actSetTableViewMode: (
+      state: IPipelineState,
+      action: PayloadAction<string>,
+    ) => {
+      const { payload } = action;
+      state.tableViewMode = payload;
+    },
     actSetSortField: (
       state: IPipelineState,
       action: PayloadAction<ISorter>,
@@ -91,6 +100,7 @@ export const {
   actSaveUpdatePipeline,
   actSaveSelectedPipeline,
   actSetModalOpen,
+  actSetTableViewMode,
   actSetSortField,
   actSetPageSize,
   actSetRunningPipelineIds,

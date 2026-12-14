@@ -250,6 +250,7 @@ class RunCoordinator {
     const [logEntry] = await appLogDB.createAppLog({
       logType: AppLogType.SCHEDULE,
       scheduleId: schedule.id,
+      stepId: scheduleStep.id,
       workflowId,
       campaignId: scheduleStep.campaignId || undefined,
       action: StepType.WORKFLOW,

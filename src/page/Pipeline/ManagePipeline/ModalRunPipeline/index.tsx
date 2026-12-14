@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Form, Select, Row, Button, Tooltip } from "antd";
+import { Modal, Form, Select, Row, Button } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import {
@@ -10,7 +10,6 @@ import {
   useRunPipelineNow,
 } from "@/hook";
 import { PasswordInput } from "@/component/Input";
-import { QuestionIcon } from "@/component/Icon";
 import { ICampaign, IPipeline } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
 import { Wrapper, OptionWrapper } from "./style";
@@ -90,6 +89,7 @@ const ModalRunPipeline = (props: IProps) => {
           </Button>
         </Row>
       }
+      width="50rem"
     >
       <Wrapper>
         <Form layout="vertical" form={form}>
@@ -135,19 +135,14 @@ const ModalRunPipeline = (props: IProps) => {
             label={`${translate("wallet.encryptKey")}:`}
             name="encryptKey"
           >
-            <div className="encrypt-key-row">
-              <PasswordInput
-                name="encryptKey"
-                placeholder={translate("wallet.encryptKey")}
-                onChange={onChangeEncryptKey}
-                extendClass="run-pipeline-encryptKey"
-                initialValue={hasEncryptKey ? "•" : ""}
-                shouldHideValue={true}
-              />
-              <Tooltip title={translate("workflow.encryptProfile")}>
-                <QuestionIcon />
-              </Tooltip>
-            </div>
+            <PasswordInput
+              name="encryptKey"
+              placeholder={translate("wallet.encryptKey")}
+              onChange={onChangeEncryptKey}
+              extendClass="run-pipeline-encryptKey"
+              initialValue={hasEncryptKey ? "•" : ""}
+              shouldHideValue={true}
+            />
           </Form.Item>
         </Form>
       </Wrapper>

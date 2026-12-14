@@ -8,6 +8,7 @@ import {
 } from "./index";
 import { logEveryWhere } from "@/electron/service/util";
 import { formatScheduleStep } from "@/electron/service/formatData";
+import { appLogDB } from "./appLog";
 
 class ScheduleStepDB {
   enrichSteps = async (
@@ -48,6 +49,12 @@ class ScheduleStepDB {
       (listPipeline as any[]).map((pipeline) => [pipeline.id, pipeline]),
     );
 
+    const scheduleStepIds = listScheduleStep
+      .map((scheduleStep) => scheduleStep.id)
+      .filter((id): id is number => Boolean(id));
+    const latestLogsMap =
+      await appLogDB.getLatestLogsForScheduleSteps(scheduleStepIds);
+
     return listScheduleStep.map((scheduleStep) => ({
       ...scheduleStep,
       targetWorkflow:
@@ -58,6 +65,7 @@ class ScheduleStepDB {
         scheduleStep.targetType === ScheduleStepTargetType.PIPELINE
           ? pipelineById.get(scheduleStep.targetId) || undefined
           : undefined,
+      lastLog: scheduleStep.id ? latestLogsMap.get(scheduleStep.id) : undefined,
     }));
   };
 
