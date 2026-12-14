@@ -27,7 +27,7 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { SCHEDULE_REPEAT, SORT_ORDER } from "@/electron/constant";
 import { DeleteButton } from "@/component/Button";
-import { SearchInput, TotalData, Status } from "@/component";
+import { SearchInput, TotalData, AnimatedNumber } from "@/component";
 import { actSetPageName } from "@/redux/layout";
 import { actSetPageSize } from "@/redux/schedule";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
@@ -49,10 +49,9 @@ import {
   IAppLog,
   IRunningWorkflow,
   ISchedule,
-  ScheduleStepTargetType,
 } from "@/electron/type";
 import {
-  SettingIcon,
+  EditIcon,
   DownArrowIcon,
   UpArrowIcon,
   CollapseLineIcon,
@@ -140,20 +139,6 @@ const deriveScheduleLastRunStatus = (
   return (latest?.status as AgentScheduleStatus) || null;
 };
 
-const targetTypeBadgeStyle: Record<
-  string,
-  { background: string; color: string }
-> = {
-  [ScheduleStepTargetType.WORKFLOW]: {
-    background: "var(--background-pink)",
-    color: "var(--color-pink)",
-  },
-  [ScheduleStepTargetType.PIPELINE]: {
-    background: "var(--background-blue)",
-    color: "var(--color-blue)",
-  },
-};
-
 const renderColumns = (
   onToggleActiveStatus: (scheduleId: number, isPaused: boolean) => void,
   onEditSchedule: (scheduleJob: ISchedule) => void,
@@ -201,35 +186,11 @@ const renderColumns = (
   {
     title: translate("schedule.steps"),
     dataIndex: "listStep",
-    width: 160,
-    render: (_: any, record: ISchedule) => {
-      const listStep = record.listStep || [];
-      if (!listStep.length) {
-        return null;
-      }
-
-      return (
-        <span
-          style={{ display: "inline-flex", gap: "0.4rem", flexWrap: "wrap" }}
-        >
-          {listStep.map((scheduleStep, i) => {
-            const targetType =
-              scheduleStep.targetType || ScheduleStepTargetType.WORKFLOW;
-            return (
-              <Status
-                key={scheduleStep.id || i}
-                content={
-                  targetType === ScheduleStepTargetType.PIPELINE
-                    ? translate("pipeline.pipeline")
-                    : translate("schedule.typeWorkflow")
-                }
-                style={targetTypeBadgeStyle[targetType]}
-              />
-            );
-          })}
-        </span>
-      );
-    },
+    width: 100,
+    align: "center",
+    render: (listStep: any[]) => (
+      <AnimatedNumber value={listStep?.length || 0} />
+    ),
   },
   {
     title: translate("schedule.scheduleColumn"),
@@ -381,9 +342,9 @@ const renderColumns = (
             </div>
           </Tooltip>
 
-          <Tooltip title={translate("schedule.editJobs")}>
+          <Tooltip title={translate("schedule.editSteps")}>
             <span className="icon" onClick={() => onEditSchedule(record)}>
-              <SettingIcon />
+              <EditIcon />
             </span>
           </Tooltip>
         </div>

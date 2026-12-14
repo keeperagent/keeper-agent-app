@@ -2766,6 +2766,7 @@ export type IPipeline = {
   lastStartedAt?: number;
   lastRunAt?: number; // max(AppLog.startedAt) for this pipeline, not stored on the row
   listStep?: IPipelineStep[];
+  listSchedule?: ISchedule[]; // schedules that target this pipeline, not stored on the row
   createAt?: number;
   updateAt?: number;
 };

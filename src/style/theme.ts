@@ -35,7 +35,7 @@ export interface ITheme {
   colorBgUserMessage: string;
   colorBgCard: string;
   colorBorderHover: string;
-  colorBgPage: string;
+  colorBgSurface: string;
 
   colorBgHistoryBody: string;
 }
@@ -77,7 +77,7 @@ const lightTheme: ITheme = {
   colorBgUserMessage: "rgb(242, 242, 242)",
   colorBgCard: "rgb(255, 255, 255)",
   colorBorderHover: "#c0c2c4",
-  colorBgPage: "#f4f5f7",
+  colorBgSurface: "#f8f9fa",
   colorBgHistoryBody: "#ffffff",
 };
 
@@ -118,7 +118,7 @@ const darkTheme: ITheme = {
   colorBgUserMessage: "rgb(45, 45, 45)",
   colorBgCard: "rgb(45, 45, 45)",
   colorBorderHover: "rgba(140, 140, 140, 0.8)",
-  colorBgPage: "rgb(20, 20, 20)",
+  colorBgSurface: "rgb(45, 45, 45)",
   colorBgHistoryBody: "rgba(255, 255, 255, 0.04)",
 };
 

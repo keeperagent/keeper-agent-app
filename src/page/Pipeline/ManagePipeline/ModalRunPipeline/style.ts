@@ -2,12 +2,6 @@ import styled from "styled-components";
 
 const Wrapper = styled.div`
   margin-top: 2rem;
-
-  .encrypt-key-row {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-  }
 `;
 
 const OptionWrapper = styled.div`

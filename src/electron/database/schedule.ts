@@ -6,6 +6,7 @@ import {
   IScheduleStep,
   ISchedule,
   ISorter,
+  ScheduleStepTargetType,
 } from "@/electron/type";
 import { CampaignModel, ScheduleStepModel, ScheduleModel } from "./index";
 import {
@@ -14,7 +15,10 @@ import {
   SORT_ORDER,
 } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
-import { formatSchedule } from "@/electron/service/formatData";
+import {
+  formatSchedule,
+  formatDBResponse,
+} from "@/electron/service/formatData";
 import { toCronExpr } from "@/electron/schedule/util";
 import { scheduleStepDB } from "./scheduleStep";
 import { appLogDB } from "./appLog";
@@ -419,6 +423,39 @@ class ScheduleDB {
       );
     } catch (err: any) {
       logEveryWhere({ message: `setLastStartedAt() error: ${err?.message}` });
+    }
+  };
+
+  getListScheduleByPipelineId = async (
+    listPipelineId: number[],
+  ): Promise<[{ pipelineId: number; schedule: ISchedule }[], Error | null]> => {
+    try {
+      if (!listPipelineId?.length) {
+        return [[], null];
+      }
+
+      const listStepData: any[] = await ScheduleStepModel.findAll({
+        where: {
+          targetType: ScheduleStepTargetType.PIPELINE,
+          targetId: { [Op.in]: listPipelineId },
+        },
+        include: [{ model: ScheduleModel, as: "schedule", required: true }],
+        raw: false,
+      });
+
+      const listResult = listStepData.map((stepData) => {
+        const scheduleStep = formatDBResponse(stepData);
+        return {
+          pipelineId: scheduleStep.targetId,
+          schedule: formatSchedule(scheduleStep.schedule),
+        };
+      });
+      return [listResult, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListScheduleByPipelineId() error: ${err?.message}`,
+      });
+      return [[], err];
     }
   };
 }
