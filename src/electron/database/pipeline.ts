@@ -56,6 +56,7 @@ class PipelineDB {
       let listUsingSchedule = (listScheduleByPipeline || [])
         .filter((item) => item.pipelineId === pipeline.id)
         .map((item) => item.schedule);
+      listUsingSchedule = _.uniqBy(listUsingSchedule, "id");
       listUsingSchedule = _.sortBy(listUsingSchedule, "createAt");
       pipeline.listSchedule = listUsingSchedule;
     }

@@ -397,6 +397,7 @@ const ManagePipeline = (props: any) => {
     if (pipeline) {
       props?.actSaveSelectedPipeline(pipeline);
       props?.actSetModalOpen(true);
+      navigate(location.pathname, { replace: true });
     }
   }, [pipelineId, listPipeline]);
 
