@@ -401,6 +401,41 @@ class AppLogDB {
     }
   }
 
+  // latest pipeline step log per (campaign, pipeline) — key is `${campaignId}:${pipelineId}`
+  async getLatestPipelineLogsByCampaign(
+    listCampaignId: number[],
+    listPipelineId: number[],
+  ): Promise<Map<string, IAppLog>> {
+    try {
+      if (!listCampaignId.length || !listPipelineId.length) {
+        return new Map();
+      }
+      const rows: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          campaignId: { [Op.in]: listCampaignId },
+          pipelineId: { [Op.in]: listPipelineId },
+        },
+        order: [["createAt", "DESC"]],
+        raw: false,
+      });
+      const result = new Map<string, IAppLog>();
+      for (const row of rows) {
+        const log = row.toJSON() as IAppLog;
+        const key = `${log.campaignId}:${log.pipelineId}`;
+        if (!result.has(key)) {
+          result.set(key, log);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestPipelineLogsByCampaign() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  }
+
   async getLatestLogsForScheduleSteps(
     scheduleStepIds: number[],
   ): Promise<Map<number, IAppLog>> {

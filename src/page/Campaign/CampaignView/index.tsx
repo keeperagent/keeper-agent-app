@@ -15,6 +15,7 @@ import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ICampaign,
+  IPipeline,
   IRunningWorkflow,
   IWorkflow,
   ISorter,
@@ -56,6 +57,7 @@ import {
   MixIcon,
   DownArrowIcon,
   UpArrowIcon,
+  PlayIcon,
   ExpandLineIcon,
   CollapseLineIcon,
 } from "@/component/Icon";
@@ -65,6 +67,7 @@ import {
   TABLE_PAGE_OPTION,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
+import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
 import {
   PageWrapper,
   IconHighlightWrapper,
@@ -198,6 +201,11 @@ const ManageCampaign = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const [isModalDeleteProfileOpen, setModalDeleteProfileOpen] = useState(false);
+  const [isRunPipelineModalOpen, setRunPipelineModalOpen] = useState(false);
+  const [pipelineToRun, setPipelineToRun] = useState<IPipeline | null>(null);
+  const [campaignIdToRun, setCampaignIdToRun] = useState<number | undefined>(
+    undefined,
+  );
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -363,6 +371,80 @@ const ManageCampaign = (props: any) => {
     );
   };
 
+  const onViewPipeline = (pipeline: IPipeline) => {
+    navigate(`/dashboard/pipeline?pipelineId=${pipeline?.id}`);
+  };
+
+  const onRunPipeline = (campaign: ICampaign, pipeline: IPipeline) => {
+    setPipelineToRun(pipeline);
+    setCampaignIdToRun(campaign?.id);
+    setRunPipelineModalOpen(true);
+  };
+
+  const renderPipelineRow = (
+    campaign: ICampaign,
+    pipeline: IPipeline,
+    index: number,
+  ) => {
+    const hasDuration =
+      pipeline?.lastRunTime &&
+      pipeline?.lastEndTime &&
+      pipeline?.lastEndTime > pipeline?.lastRunTime;
+
+    return (
+      <div className="value script" key={pipeline?.id}>
+        <Tooltip title={translate("campaign.runPipeline")}>
+          <IconHighlightWrapper
+            style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
+            onClick={() => onRunPipeline(campaign, pipeline)}
+          >
+            <PlayIcon />
+          </IconHighlightWrapper>
+        </Tooltip>
+
+        <OptionWrapper
+          className="detail"
+          onClick={() => onViewPipeline(pipeline)}
+        >
+          <div className="name">
+            {index + 1}. {pipeline?.name}
+          </div>
+          <div className="description">{pipeline?.note || EMPTY_STRING}</div>
+        </OptionWrapper>
+
+        <div className="run-time">
+          <div className="label">{translate("campaign.startTime")}:</div>
+          <div className="value">
+            {pipeline?.lastRunTime
+              ? formatTimeToDate(pipeline?.lastRunTime)
+              : EMPTY_STRING}
+          </div>
+        </div>
+
+        <div className="run-time">
+          <div className="label">{translate("campaign.endTime")}:</div>
+          <div className="value">
+            {pipeline?.lastEndTime
+              ? formatTimeToDate(pipeline?.lastEndTime)
+              : EMPTY_STRING}
+          </div>
+        </div>
+
+        <div className="run-time">
+          <div className="label">{translate("campaign.duration")}:</div>
+          <div className="value">
+            {hasDuration
+              ? formatDurationBetween(
+                  pipeline?.lastRunTime!,
+                  pipeline?.lastEndTime!,
+                )
+              : EMPTY_STRING}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const expandedRowRender = (campaign: ICampaign) => {
     return (
       <ExpandRowWrapper>
@@ -470,6 +552,17 @@ const ManageCampaign = (props: any) => {
                     </div>
                   </div>
                 ),
+              )}
+            </div>
+          )}
+
+          {campaign?.listPipeline && campaign?.listPipeline?.length > 0 && (
+            <div className="item">
+              <div className="label">{translate("campaign.pipeline")}:</div>
+
+              {campaign?.listPipeline?.map(
+                (pipeline: IPipeline, index: number) =>
+                  renderPipelineRow(campaign, pipeline, index),
               )}
             </div>
           )}
@@ -660,6 +753,12 @@ const ManageCampaign = (props: any) => {
         size="middle"
       />
       <ModalCampaign isFromWorkflowView={false} />
+      <ModalRunPipeline
+        isModalOpen={isRunPipelineModalOpen}
+        setModalOpen={setRunPipelineModalOpen}
+        pipeline={pipelineToRun}
+        presetCampaignId={campaignIdToRun}
+      />
       <ModalDeleteProfile
         isModalOpen={isModalDeleteProfileOpen}
         setModalOpen={setModalDeleteProfileOpen}

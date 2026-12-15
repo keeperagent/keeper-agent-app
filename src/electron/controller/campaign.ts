@@ -21,6 +21,7 @@ import {
   AppLogType,
   ICampaign,
   ICampaignProfile,
+  IPipeline,
   IProfile,
   IStaticProxy,
   IWorkflow,
@@ -67,7 +68,30 @@ export const campaignController = () => {
           listWorkflowId,
         );
 
+      const listPipelineId = _.uniq(
+        listCampaign.flatMap(
+          (campaign: ICampaign) => campaign?.listPipelineId || [],
+        ),
+      );
+      const latestPipelineLogByCampaign =
+        await appLogDB.getLatestPipelineLogsByCampaign(
+          listCampaignId,
+          listPipelineId,
+        );
+
       listCampaign = listCampaign?.map((campaign) => {
+        campaign.listPipeline = (campaign?.listPipeline || []).map(
+          (pipeline: IPipeline) => {
+            const latestLog = latestPipelineLogByCampaign.get(
+              `${campaign?.id}:${pipeline?.id}`,
+            );
+            return {
+              ...pipeline,
+              lastRunTime: latestLog?.startedAt || 0,
+              lastEndTime: latestLog?.finishedAt || 0,
+            };
+          },
+        );
         const listWorkflowWithTime: IWorkflow[] = [];
         campaign?.listWorkflow?.forEach((workflow: IWorkflow) => {
           const latestLog = latestLogByCampaignWorkflow.get(

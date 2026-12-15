@@ -4,6 +4,7 @@ import {
   ProfileGroupModel,
   ResourceGroupModel,
   WorkflowModel,
+  PipelineModel,
   CampaignModel,
   StaticProxyGroupModel,
   CampaignProfileModel,
@@ -65,6 +66,7 @@ class CampaignDB {
             required: false,
           },
           { model: WorkflowModel, required: false },
+          { model: PipelineModel, required: false },
           { model: CampaignProfileModel, required: false },
         ],
         raw: false,
@@ -140,6 +142,7 @@ class CampaignDB {
             model: WorkflowModel,
             required: false,
           },
+          { model: PipelineModel, required: false },
           { model: CampaignProfileModel, required: false },
         ],
         raw: false,
@@ -194,6 +197,11 @@ class CampaignDB {
         await campaign.setWorkflows(data?.listWorkflowId);
       }
 
+      if (data?.listPipelineId) {
+        // @ts-ignore
+        await campaign.setPipelines(data?.listPipelineId);
+      }
+
       if (data?.listCampaignProfileId) {
         // @ts-ignore
         await campaign.setCampaignProfiles(data?.listCampaignProfileId);
@@ -229,6 +237,11 @@ class CampaignDB {
       if (campaignObject && data?.listWorkflowId) {
         // @ts-ignore
         await campaignObject.setWorkflows(data?.listWorkflowId);
+      }
+
+      if (campaignObject && data?.listPipelineId) {
+        // @ts-ignore
+        await campaignObject.setPipelines(data?.listPipelineId);
       }
 
       if (campaignObject && data?.listCampaignProfileId) {

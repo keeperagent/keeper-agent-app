@@ -15,6 +15,7 @@ import { connect } from "react-redux";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import qs from "qs";
 import {
+  ICampaign,
   IPipeline,
   ISchedule,
   ISorter,
@@ -52,7 +53,11 @@ import {
   CollapseLineIcon,
   ExpandLineIcon,
 } from "@/component/Icon";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  CAMPAIGN_VIEW_MODE,
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+} from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import {
   PageWrapper,
@@ -281,12 +286,21 @@ const PipelineProgress = ({
 const ExpandedPipelineRow = ({
   record,
   campaignId,
+  onRunOnCampaign,
 }: {
   record: IPipeline;
   campaignId?: number;
+  onRunOnCampaign: (pipeline: IPipeline, campaignId: number) => void;
 }) => {
   const { translate, locale } = useTranslation();
+  const navigate = useNavigate();
   const [currentStepId, setCurrentStepId] = useState<number | undefined>();
+
+  const onViewCampaignProfile = (campaign: ICampaign) => {
+    navigate(
+      `/dashboard/campaign?campaignId=${campaign?.id}&mode=${CAMPAIGN_VIEW_MODE.VIEW_PROFILE}`,
+    );
+  };
 
   return (
     <ExpandRowWrapper>
@@ -305,6 +319,33 @@ const ExpandedPipelineRow = ({
           </div>
         </div>
       </div>
+
+      {(record?.listCampaign || []).length > 0 && (
+        <div className="linked-campaign">
+          <div className="label">{`${translate("pipeline.linkedCampaigns")}:`}</div>
+          {(record?.listCampaign || []).map((campaign: ICampaign) => (
+            <div className="campaign-item" key={campaign?.id}>
+              <Tooltip title={translate("pipeline.runOnCampaign")}>
+                <div
+                  className="icon"
+                  onClick={() => onRunOnCampaign(record, campaign?.id!)}
+                >
+                  <PlayIcon />
+                </div>
+              </Tooltip>
+              <div
+                className="detail"
+                onClick={() => onViewCampaignProfile(campaign)}
+              >
+                <div className="name">{campaign?.name}</div>
+                <div className="description">
+                  {campaign?.note || EMPTY_STRING}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {campaignId !== undefined && (
         <div style={{ marginBottom: "1rem" }}>
@@ -344,6 +385,9 @@ const ManagePipeline = (props: any) => {
   const [searchText, onSetSearchText] = useState("");
   const [isRunModalOpen, setRunModalOpen] = useState(false);
   const [pipelineToRun, setPipelineToRun] = useState<IPipeline | null>(null);
+  const [campaignIdToRun, setCampaignIdToRun] = useState<number | undefined>(
+    undefined,
+  );
   const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [shouldRefetch, setShouldRefetch] = useState(false);
@@ -461,8 +505,9 @@ const ManagePipeline = (props: any) => {
     setShouldRefetch(true);
   };
 
-  const onRunPipeline = (pipeline: IPipeline) => {
+  const onRunPipeline = (pipeline: IPipeline, campaignId?: number) => {
     setPipelineToRun(pipeline);
+    setCampaignIdToRun(campaignId);
     setRunModalOpen(true);
   };
 
@@ -555,6 +600,7 @@ const ManagePipeline = (props: any) => {
     <ExpandedPipelineRow
       record={record}
       campaignId={runningCampaignByPipelineId.get(record?.id!)}
+      onRunOnCampaign={onRunPipeline}
     />
   );
 
@@ -693,6 +739,7 @@ const ManagePipeline = (props: any) => {
         isModalOpen={isRunModalOpen}
         setModalOpen={setRunModalOpen}
         pipeline={pipelineToRun}
+        presetCampaignId={campaignIdToRun}
       />
     </PageWrapper>
   );

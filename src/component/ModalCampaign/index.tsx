@@ -73,6 +73,7 @@ const ModalCampaign = (props: IProps) => {
     form.setFieldsValue({
       name: selectedCampaign?.name || null,
       listWorkflowId: selectedCampaign?.listWorkflowId || [],
+      listPipelineId: selectedCampaign?.listPipelineId || [],
       profileGroupId: selectedCampaign?.profileGroupId || null,
       numberOfThread: selectedCampaign?.numberOfThread || 1,
       numberOfRound: selectedCampaign?.numberOfRound || 1,
@@ -153,6 +154,7 @@ const ModalCampaign = (props: IProps) => {
       const {
         name,
         listWorkflowId,
+        listPipelineId,
         profileGroupId,
         note,
         isSaveProfile,
@@ -168,6 +170,7 @@ const ModalCampaign = (props: IProps) => {
       } = await form.validateFields([
         "name",
         "listWorkflowId",
+        "listPipelineId",
         "profileGroupId",
         "note",
         "numberOfThread",
@@ -186,6 +189,7 @@ const ModalCampaign = (props: IProps) => {
       const data: ICampaign = {
         name,
         listWorkflowId,
+        listPipelineId,
         profileGroupId,
         note,
         numberOfThread,

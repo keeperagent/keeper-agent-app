@@ -92,6 +92,10 @@ const formatCampaign = (data: Model<any, any>): ICampaign => {
       formatedData?.Workflows?.map((workflow: any) =>
         formatWorkflow(workflow),
       ) || [],
+    listPipeline:
+      formatedData?.Pipelines?.map((pipeline: any) =>
+        _.omit(formatDBResponse(pipeline), ["Campaign_Pipeline"]),
+      ) || [],
     listExtension:
       formatedData?.Extensions?.map((extension: any) =>
         formatDBResponse(extension),
@@ -100,6 +104,7 @@ const formatCampaign = (data: Model<any, any>): ICampaign => {
   };
   formatedData = _.omit(formatedData, [
     "Workflows",
+    "Pipelines",
     "Extensions",
     "CampaignProfiles",
   ]);
@@ -110,6 +115,10 @@ const formatCampaign = (data: Model<any, any>): ICampaign => {
     listWorkflowId: _.map(
       campaign?.listWorkflow,
       (workflow: IWorkflow) => workflow?.id!,
+    ),
+    listPipelineId: _.map(
+      campaign?.listPipeline,
+      (pipeline: IPipeline) => pipeline?.id!,
     ),
     listCampaignProfileId: _.map(
       campaign?.listCampaignProfile,
@@ -310,9 +319,14 @@ const formatPipeline = (data: any): IPipeline => {
     (job: IPipelineStep) => formatStep(job),
   );
 
+  const listCampaign = (formatedData?.Campaigns || []).map((campaign: any) =>
+    formatDBResponse(campaign),
+  );
+
   const pipeline: IPipeline = {
-    ..._.omit(formatedData, ["PipelineSteps"]),
+    ..._.omit(formatedData, ["PipelineSteps", "Campaigns"]),
     listStep,
+    listCampaign,
   };
   return pipeline;
 };

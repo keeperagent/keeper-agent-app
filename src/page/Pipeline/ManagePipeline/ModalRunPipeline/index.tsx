@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Modal, Form, Select, Row, Button } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -14,17 +14,24 @@ import { ICampaign, IPipeline } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
 import { Wrapper, OptionWrapper } from "./style";
 
-const { Option } = Select;
+const { Option, OptGroup } = Select;
 
 type IProps = {
   isModalOpen: boolean;
   setModalOpen: (open: boolean) => void;
   pipeline: IPipeline | null;
+  presetCampaignId?: number; // set when opened from a campaign — the campaign is fixed
   listCampaign: ICampaign[];
 };
 
 const ModalRunPipeline = (props: IProps) => {
-  const { isModalOpen, setModalOpen, pipeline, listCampaign } = props;
+  const {
+    isModalOpen,
+    setModalOpen,
+    pipeline,
+    presetCampaignId,
+    listCampaign,
+  } = props;
   const { translate } = useTranslation();
   const [form] = Form.useForm();
   const [campaignId, setCampaignId] = useState<number | undefined>(undefined);
@@ -38,12 +45,47 @@ const ModalRunPipeline = (props: IProps) => {
 
   useEffect(() => {
     if (isModalOpen) {
-      getListCampaign({ page: 1, pageSize: 1000 });
+      const isPresetCampaignLoaded = (listCampaign || []).some(
+        (campaign: ICampaign) => campaign?.id === presetCampaignId,
+      );
+      if (!isPresetCampaignLoaded) {
+        getListCampaign({ page: 1, pageSize: 1000 });
+      }
       setCampaignId(undefined);
       setEncryptKey("");
       form.resetFields();
     }
   }, [isModalOpen]);
+
+  const listLinkedCampaign = useMemo(
+    () =>
+      (listCampaign || []).filter((campaign: ICampaign) =>
+        (campaign?.listPipelineId || []).includes(pipeline?.id!),
+      ),
+    [listCampaign, pipeline?.id],
+  );
+  const listOtherCampaign = useMemo(
+    () =>
+      (listCampaign || []).filter(
+        (campaign: ICampaign) =>
+          !(campaign?.listPipelineId || []).includes(pipeline?.id!),
+      ),
+    [listCampaign, pipeline?.id],
+  );
+
+  useEffect(() => {
+    if (!isModalOpen || form.getFieldValue("campaignId")) {
+      return;
+    }
+    let defaultCampaignId: number | undefined = presetCampaignId;
+    if (!defaultCampaignId && listLinkedCampaign.length === 1) {
+      defaultCampaignId = listLinkedCampaign[0]?.id;
+    }
+    if (defaultCampaignId) {
+      onChangeCampaign(defaultCampaignId);
+      form.setFieldValue("campaignId", defaultCampaignId);
+    }
+  }, [isModalOpen, presetCampaignId, listLinkedCampaign]);
 
   useEffect(() => {
     setEncryptKey(cachedEncryptKey);
@@ -63,6 +105,15 @@ const ModalRunPipeline = (props: IProps) => {
       setCacheEncryptKey(campaignId, value);
     }
   };
+
+  const renderCampaignOption = (campaign: ICampaign) => (
+    <Option key={campaign?.id} value={campaign?.id} label={campaign?.name}>
+      <OptionWrapper>
+        <div className="name">{campaign?.name || EMPTY_STRING}</div>
+        <div className="description">{campaign?.note || EMPTY_STRING}</div>
+      </OptionWrapper>
+    </Option>
+  );
 
   const onCloseModal = () => {
     setModalOpen(false);
@@ -105,6 +156,7 @@ const ModalRunPipeline = (props: IProps) => {
               className="custom-select"
               placeholder={translate("schedule.selectCampaign")}
               value={campaignId}
+              disabled={Boolean(presetCampaignId)}
               onChange={onChangeCampaign}
               optionLabelProp="label"
               showSearch
@@ -114,20 +166,22 @@ const ModalRunPipeline = (props: IProps) => {
                   .includes(input.toLowerCase())
               }
             >
-              {listCampaign?.map((campaign: ICampaign) => (
-                <Option
-                  key={campaign?.id}
-                  value={campaign?.id}
-                  label={campaign?.name}
-                >
-                  <OptionWrapper>
-                    <div className="name">{campaign?.name || EMPTY_STRING}</div>
-                    <div className="description">
-                      {campaign?.note || EMPTY_STRING}
-                    </div>
-                  </OptionWrapper>
-                </Option>
-              ))}
+              {listLinkedCampaign.length > 0 && (
+                <OptGroup label={translate("pipeline.linkedCampaigns")}>
+                  {listLinkedCampaign.map(renderCampaignOption)}
+                </OptGroup>
+              )}
+              {listLinkedCampaign.length > 0 &&
+                listOtherCampaign.length > 0 && (
+                  <OptGroup label={translate("pipeline.otherCampaigns")}>
+                    {listOtherCampaign.map(renderCampaignOption)}
+                  </OptGroup>
+                )}
+              {listLinkedCampaign.length === 0 && (
+                <Fragment>
+                  {listOtherCampaign.map(renderCampaignOption)}
+                </Fragment>
+              )}
             </Select>
           </Form.Item>
 

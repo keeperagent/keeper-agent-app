@@ -3,9 +3,15 @@ import { Form, Input, Select } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
-import { ICampaignProfile, IProfileGroup, IWorkflow } from "@/electron/type";
+import {
+  ICampaignProfile,
+  IPipeline,
+  IProfileGroup,
+  IWorkflow,
+} from "@/electron/type";
 import {
   useGetListWorkflow,
+  useGetListPipeline,
   useGetListProfileGroup,
   useTranslation,
   useGetListCampaignProfile,
@@ -26,6 +32,7 @@ const InfoForm = (props: any) => {
   const { translate } = useTranslation();
   const {
     listWorkflow,
+    listPipeline,
     listProfileGroup,
     isModalOpen,
     profileType,
@@ -36,12 +43,14 @@ const InfoForm = (props: any) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const { getListProfileGroup } = useGetListProfileGroup();
   const { getListWorkflow } = useGetListWorkflow();
+  const { getListPipeline } = useGetListPipeline();
   const { getListCampaignProfile, loading: searchCampaignProfileLoading } =
     useGetListCampaignProfile();
 
   useEffect(() => {
     getListProfileGroup({ page: 1, pageSize: 1000 });
     getListWorkflow({ page: 1, pageSize: 1000 });
+    getListPipeline({ page: 1, pageSize: 1000 });
 
     return () => {
       searchProfileGroupTimeOut = null;
@@ -152,6 +161,40 @@ const InfoForm = (props: any) => {
       </Form.Item>
 
       <Form.Item
+        label={`${translate("campaign.pipeline")}:`}
+        name="listPipelineId"
+      >
+        <Select
+          placeholder={translate("campaign.selectPipeline")}
+          size="large"
+          className="custom-select"
+          mode="multiple"
+          showSearch
+          optionLabelProp="label"
+          filterOption={(input, option) =>
+            String(option?.label || "")
+              .toLowerCase()
+              .includes(input.toLowerCase())
+          }
+        >
+          {listPipeline?.map((pipeline: IPipeline) => (
+            <Option
+              key={pipeline?.id}
+              value={pipeline?.id}
+              label={pipeline?.name}
+            >
+              <OptionWrapper>
+                <div className="name">{pipeline?.name || EMPTY_STRING}</div>
+                <div className="description">
+                  {pipeline?.note || EMPTY_STRING}
+                </div>
+              </OptionWrapper>
+            </Option>
+          ))}
+        </Select>
+      </Form.Item>
+
+      <Form.Item
         label={`${translate("profile.profileGroup")}:`}
         name="profileGroupId"
       >
@@ -241,6 +284,7 @@ export default connect(
   (state: RootState) => ({
     listProfileGroup: state?.ProfileGroup?.listProfileGroup,
     listWorkflow: state?.Workflow?.listWorkflow,
+    listPipeline: state?.Pipeline?.listPipeline,
     listCampaignProfile: state?.CampaignProfile?.listCampaignProfile,
     selectedCampaign: state?.Campaign?.selectedCampaign,
   }),
