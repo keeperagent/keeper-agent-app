@@ -366,6 +366,41 @@ class AppLogDB {
     }
   }
 
+  async getLatestWorkflowLogsByCampaign(
+    listCampaignId: number[],
+    listWorkflowId: number[],
+  ): Promise<Map<string, IAppLog>> {
+    try {
+      if (!listCampaignId.length || !listWorkflowId.length) {
+        return new Map();
+      }
+      const rows: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          action: StepType.WORKFLOW,
+          campaignId: { [Op.in]: listCampaignId },
+          workflowId: { [Op.in]: listWorkflowId },
+        },
+        order: [["createAt", "DESC"]],
+        raw: false,
+      });
+      const result = new Map<string, IAppLog>();
+      for (const row of rows) {
+        const log = row.toJSON() as IAppLog;
+        const key = `${log.campaignId}:${log.workflowId}`;
+        if (!result.has(key)) {
+          result.set(key, log);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestWorkflowLogsByCampaign() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  }
+
   async getLatestLogsForScheduleSteps(
     scheduleStepIds: number[],
   ): Promise<Map<number, IAppLog>> {

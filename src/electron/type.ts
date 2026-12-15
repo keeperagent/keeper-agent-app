@@ -2785,8 +2785,7 @@ export type IPipelineStep = {
   // workflow job
   workflowId?: number | null;
   workflow?: IWorkflow;
-  campaignId?: number | null;
-  campaign?: ICampaign;
+  campaignId?: number | null; // run-time only — supplied when the pipeline runs, never stored on the step
   encryptKey?: string; // input only: plaintext value sent to backend, never returned from backend
   hasEncryptKey?: boolean; // output only: indicates whether an encryptKey is stored in DB
   timeout?: number;

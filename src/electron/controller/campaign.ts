@@ -21,12 +21,10 @@ import {
   AppLogType,
   ICampaign,
   ICampaignProfile,
-  IPipelineStep,
   IProfile,
   IStaticProxy,
   IWorkflow,
 } from "@/electron/type";
-import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { appLogDB } from "@/electron/database/appLog";
 import { AppLogModel } from "@/electron/database";
 import { onIpc } from "./helpers";
@@ -54,32 +52,27 @@ export const campaignController = () => {
         sortField,
       );
 
-      const listStepQuery: IPipelineStep[] = [];
       let listCampaign = res?.data || [];
-      listCampaign?.forEach((campaign: ICampaign) => {
-        campaign?.listWorkflowId?.forEach((workflowId: number) => {
-          listStepQuery.push({
-            campaignId: campaign?.id,
-            workflowId,
-          });
-        });
-      });
-      const [listStep] = await pipelineStepDB.getAllStep(listStepQuery);
-      const stepIds = (listStep || []).map((step) => step.id!);
-      const latestLogByStepId = await appLogDB.getLatestLogsForSteps(stepIds);
+      const listCampaignId = listCampaign.map(
+        (campaign: ICampaign) => campaign?.id!,
+      );
+      const listWorkflowId = _.uniq(
+        listCampaign.flatMap(
+          (campaign: ICampaign) => campaign?.listWorkflowId || [],
+        ),
+      );
+      const latestLogByCampaignWorkflow =
+        await appLogDB.getLatestWorkflowLogsByCampaign(
+          listCampaignId,
+          listWorkflowId,
+        );
 
       listCampaign = listCampaign?.map((campaign) => {
         const listWorkflowWithTime: IWorkflow[] = [];
         campaign?.listWorkflow?.forEach((workflow: IWorkflow) => {
-          const matchingSteps = (listStep || []).filter(
-            (step) =>
-              step.campaignId === campaign?.id &&
-              step.workflowId === workflow?.id,
+          const latestLog = latestLogByCampaignWorkflow.get(
+            `${campaign?.id}:${workflow?.id}`,
           );
-          const latestLog = matchingSteps
-            .map((step) => latestLogByStepId.get(step.id!))
-            .filter((log: any) => Boolean(log))
-            .sort((a, b) => (b?.finishedAt || 0) - (a?.finishedAt || 0))[0];
           if (latestLog) {
             workflow.lastRunTime = latestLog.startedAt || 0;
             workflow.lastEndTime = latestLog.finishedAt || 0;
@@ -266,21 +259,12 @@ export const campaignController = () => {
       );
 
       await sleep(2000);
-      const deleteStepErr = await pipelineStepDB.deleteStep({
-        campaignId: { [Op.in]: listCampaignID },
-      });
       await AppLogModel.destroy({
         where: {
           campaignId: { [Op.in]: listCampaignID },
           logType: AppLogType.SCHEDULE,
         },
       });
-      if (deleteStepErr) {
-        event.reply(MESSAGE.DELETE_CAMPAIGN_RES, {
-          error: deleteStepErr?.message,
-        });
-        return;
-      }
       event.reply(MESSAGE.DELETE_STEP_RELATED_TO_CAMPAIGN_RES, {
         data: true,
       });

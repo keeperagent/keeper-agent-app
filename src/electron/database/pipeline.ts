@@ -10,7 +10,6 @@ import {
   PipelineModel,
   PipelineStepModel,
   WorkflowModel,
-  CampaignModel,
 } from "./index";
 import { SORT_ORDER } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
@@ -113,7 +112,6 @@ class PipelineDB {
             required: false,
             include: [
               { model: WorkflowModel, required: false, as: "workflow" },
-              { model: CampaignModel, required: false, as: "campaign" },
             ],
           },
         ],
@@ -152,7 +150,6 @@ class PipelineDB {
             required: false,
             include: [
               { model: WorkflowModel, required: false, as: "workflow" },
-              { model: CampaignModel, required: false, as: "campaign" },
             ],
           },
         ],
@@ -320,7 +317,6 @@ class PipelineDB {
             "id",
             "pipeline",
             "workflow",
-            "campaign",
             "lastLog",
             "hasEncryptKey",
           ]),

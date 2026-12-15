@@ -324,11 +324,6 @@ PipelineStepModel.belongsTo(WorkflowModel, {
   as: "workflow",
   constraints: false,
 });
-PipelineStepModel.belongsTo(CampaignModel, {
-  foreignKey: { name: "campaignId", allowNull: true },
-  as: "campaign",
-  constraints: false,
-});
 
 // @PipelineStepModel -> @AgentProfileModel
 PipelineStepModel.belongsTo(AgentProfileModel, {
