@@ -15,6 +15,7 @@ import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ICampaign,
+  IPipeline,
   IRunningWorkflow,
   IWorkflow,
   ISorter,
@@ -49,6 +50,7 @@ import {
   useTranslation,
   useUpdateCampaign,
   useGetListRunningWorkflow,
+  useGetRunningPipelineIds,
 } from "@/hook";
 import {
   EditIcon,
@@ -56,6 +58,7 @@ import {
   MixIcon,
   DownArrowIcon,
   UpArrowIcon,
+  PlayIcon,
   ExpandLineIcon,
   CollapseLineIcon,
 } from "@/component/Icon";
@@ -65,6 +68,7 @@ import {
   TABLE_PAGE_OPTION,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
+import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
 import {
   PageWrapper,
   IconHighlightWrapper,
@@ -80,6 +84,10 @@ import { renderListWorkflowTooltip } from "./util";
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
 let searchTimeOut: any = null;
+
+const WATCH_RUN_INTERVAL = 5000;
+const MAX_WATCH_RUN_TICKS = 720;
+const MIN_TICKS_BEFORE_FINISHED = 2;
 
 const TABLE_VIEW_MODE = {
   EXPAND_ROW: "EXPAND_ROW",
@@ -189,15 +197,25 @@ const ManageCampaign = (props: any) => {
     sortField,
     tableViewMode,
     listRunningWorkflow,
+    runningPipelineIds,
     pageSize = TABLE_PAGE_OPTION[0],
   } = props;
   const intervalRef = useRef<any>(null);
+  const watchTickRef = useRef(0);
+  const [watchedPipelineId, setWatchedPipelineId] = useState<number | null>(
+    null,
+  );
 
   const [page, onSetPage] = useState(1);
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const [isModalDeleteProfileOpen, setModalDeleteProfileOpen] = useState(false);
+  const [isRunPipelineModalOpen, setRunPipelineModalOpen] = useState(false);
+  const [pipelineToRun, setPipelineToRun] = useState<IPipeline | null>(null);
+  const [campaignIdToRun, setCampaignIdToRun] = useState<number | undefined>(
+    undefined,
+  );
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -336,6 +354,39 @@ const ManageCampaign = (props: any) => {
     }, 200);
   }, [searchText, page, pageSize, sortField]);
 
+  const listQueryRef = useRef({ page, pageSize, searchText, sortField });
+  listQueryRef.current = { page, pageSize, searchText, sortField };
+  const { getRunningPipelineIds } = useGetRunningPipelineIds();
+
+  useEffect(() => {
+    if (!watchedPipelineId) {
+      return;
+    }
+    watchTickRef.current = 0;
+    const interval = setInterval(() => {
+      watchTickRef.current += 1;
+      if (watchTickRef.current > MAX_WATCH_RUN_TICKS) {
+        setWatchedPipelineId(null);
+        return;
+      }
+      getRunningPipelineIds();
+    }, WATCH_RUN_INTERVAL);
+    return () => clearInterval(interval);
+  }, [watchedPipelineId]);
+
+  // once the watched pipeline is no longer running, reload the list with the current filters to show the finished run
+  useEffect(() => {
+    if (
+      !watchedPipelineId ||
+      watchTickRef.current < MIN_TICKS_BEFORE_FINISHED ||
+      (runningPipelineIds || []).includes(watchedPipelineId)
+    ) {
+      return;
+    }
+    getListCampaign(listQueryRef.current);
+    setWatchedPipelineId(null);
+  }, [runningPipelineIds]);
+
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
@@ -360,6 +411,80 @@ const ManageCampaign = (props: any) => {
   const onViewWorkflow = (campaign: ICampaign, workflowId: number) => {
     navigate(
       `${pathname}?campaignId=${campaign?.id}&workflowId=${workflowId}&mode=${CAMPAIGN_VIEW_MODE.VIEW_WORKFLOW}`,
+    );
+  };
+
+  const onViewPipeline = (pipeline: IPipeline) => {
+    navigate(`/dashboard/pipeline?pipelineId=${pipeline?.id}`);
+  };
+
+  const onRunPipeline = (campaign: ICampaign, pipeline: IPipeline) => {
+    setPipelineToRun(pipeline);
+    setCampaignIdToRun(campaign?.id);
+    setRunPipelineModalOpen(true);
+  };
+
+  const renderPipelineRow = (
+    campaign: ICampaign,
+    pipeline: IPipeline,
+    index: number,
+  ) => {
+    const hasDuration =
+      pipeline?.lastRunTime &&
+      pipeline?.lastEndTime &&
+      pipeline?.lastEndTime > pipeline?.lastRunTime;
+
+    return (
+      <div className="value script" key={pipeline?.id}>
+        <Tooltip title={translate("campaign.runPipeline")}>
+          <IconHighlightWrapper
+            style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
+            onClick={() => onRunPipeline(campaign, pipeline)}
+          >
+            <PlayIcon />
+          </IconHighlightWrapper>
+        </Tooltip>
+
+        <OptionWrapper
+          className="detail"
+          onClick={() => onViewPipeline(pipeline)}
+        >
+          <div className="name">
+            {index + 1}. {pipeline?.name}
+          </div>
+          <div className="description">{pipeline?.note || EMPTY_STRING}</div>
+        </OptionWrapper>
+
+        <div className="run-time">
+          <div className="label">{translate("campaign.startTime")}:</div>
+          <div className="value">
+            {pipeline?.lastRunTime
+              ? formatTimeToDate(pipeline?.lastRunTime)
+              : EMPTY_STRING}
+          </div>
+        </div>
+
+        <div className="run-time">
+          <div className="label">{translate("campaign.endTime")}:</div>
+          <div className="value">
+            {pipeline?.lastEndTime
+              ? formatTimeToDate(pipeline?.lastEndTime)
+              : EMPTY_STRING}
+          </div>
+        </div>
+
+        <div className="run-time">
+          <div className="label">{translate("campaign.duration")}:</div>
+          <div className="value">
+            {hasDuration
+              ? formatDurationBetween(
+                  pipeline?.lastRunTime!,
+                  pipeline?.lastEndTime!,
+                )
+              : EMPTY_STRING}
+          </div>
+        </div>
+      </div>
     );
   };
 
@@ -470,6 +595,17 @@ const ManageCampaign = (props: any) => {
                     </div>
                   </div>
                 ),
+              )}
+            </div>
+          )}
+
+          {campaign?.listPipeline && campaign?.listPipeline?.length > 0 && (
+            <div className="item">
+              <div className="label">{translate("campaign.pipeline")}:</div>
+
+              {campaign?.listPipeline?.map(
+                (pipeline: IPipeline, index: number) =>
+                  renderPipelineRow(campaign, pipeline, index),
               )}
             </div>
           )}
@@ -660,6 +796,13 @@ const ManageCampaign = (props: any) => {
         size="middle"
       />
       <ModalCampaign isFromWorkflowView={false} />
+      <ModalRunPipeline
+        isModalOpen={isRunPipelineModalOpen}
+        setModalOpen={setRunPipelineModalOpen}
+        pipeline={pipelineToRun}
+        presetCampaignId={campaignIdToRun}
+        onRunStarted={setWatchedPipelineId}
+      />
       <ModalDeleteProfile
         isModalOpen={isModalDeleteProfileOpen}
         setModalOpen={setModalDeleteProfileOpen}
@@ -676,6 +819,7 @@ export default connect(
     sortField: state?.Campaign?.sortField,
     tableViewMode: state?.Campaign?.tableViewMode,
     listRunningWorkflow: state?.WorkflowRunner?.listRunningWorkflow,
+    runningPipelineIds: state?.Pipeline?.runningPipelineIds,
     pageSize: state?.Campaign?.pageSize,
   }),
   {

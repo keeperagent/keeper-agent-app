@@ -113,6 +113,27 @@ WorkflowModel.belongsToMany(CampaignModel, {
   onDelete: "CASCADE",
 });
 
+const Campaign_Pipeline = db.define(
+  "Campaign_Pipeline",
+  {
+    campaignId: { type: DataTypes.INTEGER, primaryKey: true },
+    pipelineId: { type: DataTypes.INTEGER, primaryKey: true },
+  },
+  { tableName: "Campaign_Pipelines", timestamps: false },
+);
+CampaignModel.belongsToMany(PipelineModel, {
+  through: Campaign_Pipeline,
+  foreignKey: "campaignId",
+  constraints: true,
+  onDelete: "CASCADE",
+});
+PipelineModel.belongsToMany(CampaignModel, {
+  through: Campaign_Pipeline,
+  foreignKey: "pipelineId",
+  constraints: true,
+  onDelete: "CASCADE",
+});
+
 // junction table for Campaign and CampaignProfile. A campaign can pick some CampaignProfile to run instead of all CampaignProfile
 const Campaign_CampaignProfile = db.define(
   "Campaign_CampaignProfile",
@@ -322,11 +343,6 @@ ScheduleStepModel.belongsTo(CampaignModel, {
 PipelineStepModel.belongsTo(WorkflowModel, {
   foreignKey: { name: "workflowId", allowNull: true },
   as: "workflow",
-  constraints: false,
-});
-PipelineStepModel.belongsTo(CampaignModel, {
-  foreignKey: { name: "campaignId", allowNull: true },
-  as: "campaign",
   constraints: false,
 });
 

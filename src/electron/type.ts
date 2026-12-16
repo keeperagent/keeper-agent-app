@@ -449,11 +449,13 @@ export type ICampaign = {
   name?: string;
   note?: string;
   listWorkflowId?: number[];
+  listPipelineId?: number[];
   profileGroupId?: number;
   listCampaignProfileId?: number[];
   profileType?: string;
   listCampaignProfile?: ICampaignProfile[];
   listWorkflow?: IWorkflow[];
+  listPipeline?: IPipeline[];
   profileGroup?: IProfileGroup;
   totalProfile?: number;
   numberOfThread?: number;
@@ -2765,8 +2767,11 @@ export type IPipeline = {
   isRunning?: boolean;
   lastStartedAt?: number;
   lastRunAt?: number; // max(AppLog.startedAt) for this pipeline, not stored on the row
+  lastRunTime?: number; // start of the latest run on a given campaign — only set on Campaign.listPipeline
+  lastEndTime?: number; // end of the latest run on a given campaign — only set on Campaign.listPipeline
   listStep?: IPipelineStep[];
   listSchedule?: ISchedule[]; // schedules that target this pipeline, not stored on the row
+  listCampaign?: ICampaign[]; // campaigns this pipeline is linked to (id, name, note only), not stored on the row
   createAt?: number;
   updateAt?: number;
 };
@@ -2785,8 +2790,7 @@ export type IPipelineStep = {
   // workflow job
   workflowId?: number | null;
   workflow?: IWorkflow;
-  campaignId?: number | null;
-  campaign?: ICampaign;
+  campaignId?: number | null; // run-time only — supplied when the pipeline runs, never stored on the step
   encryptKey?: string; // input only: plaintext value sent to backend, never returned from backend
   hasEncryptKey?: boolean; // output only: indicates whether an encryptKey is stored in DB
   timeout?: number;
@@ -2825,6 +2829,8 @@ export interface IHandoffSession {
 export interface IRunWorkflowOption {
   jobId?: number; // job that triggered this run — used to mark the right job completed
 }
+
+export const PIPELINE_RUN_ACTION = "pipeline_run";
 
 export enum AppLogType {
   SCHEDULE = "SCHEDULE",

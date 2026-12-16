@@ -1,6 +1,5 @@
 import { pipelineDB } from "@/electron/database/pipeline";
 import { MESSAGE } from "@/electron/constant";
-import { workflowManager } from "@/electron/simulator/workflow";
 import { runCoordinator } from "@/electron/schedule/runCoordinator";
 import type {
   IpcGetListPipelinePayload,
@@ -102,27 +101,7 @@ export const runPipelineController = () => {
       const { data } = payload;
 
       for (const pipelineId of data) {
-        const [pipeline] = await pipelineDB.getOnePipeline(pipelineId);
-        if (!pipeline) {
-          continue;
-        }
-
-        for (const job of pipeline.listStep || []) {
-          if (!job?.workflowId || !job?.campaignId) {
-            continue;
-          }
-          const workflow = await workflowManager.getWorkflow(
-            job.workflowId,
-            job.campaignId,
-            pipelineId,
-          );
-          await workflow.stopWorkflow();
-          workflowManager.clearWorkflow(
-            job.workflowId,
-            job.campaignId,
-            pipelineId,
-          );
-        }
+        await runCoordinator.stopAllRunsOfPipeline(pipelineId);
       }
 
       const err = await pipelineDB.deletePipeline(data);

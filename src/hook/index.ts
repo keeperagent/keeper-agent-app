@@ -172,6 +172,7 @@ export {
   useUpdatePipeline,
   useGetListPipeline,
   useGetOnePipeline,
+  useOpenPipelineById,
   useDeletePipeline,
   useDuplicatePipeline,
   useRunPipelineNow,

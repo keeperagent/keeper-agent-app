@@ -113,8 +113,13 @@ class PipelineDB {
             required: false,
             include: [
               { model: WorkflowModel, required: false, as: "workflow" },
-              { model: CampaignModel, required: false, as: "campaign" },
             ],
+          },
+          {
+            model: CampaignModel,
+            required: false,
+            attributes: ["id", "name", "note"],
+            through: { attributes: [] },
           },
         ],
         raw: false,
@@ -152,8 +157,13 @@ class PipelineDB {
             required: false,
             include: [
               { model: WorkflowModel, required: false, as: "workflow" },
-              { model: CampaignModel, required: false, as: "campaign" },
             ],
+          },
+          {
+            model: CampaignModel,
+            required: false,
+            attributes: ["id", "name", "note"],
+            through: { attributes: [] },
           },
         ],
         raw: false,
@@ -320,7 +330,6 @@ class PipelineDB {
             "id",
             "pipeline",
             "workflow",
-            "campaign",
             "lastLog",
             "hasEncryptKey",
           ]),

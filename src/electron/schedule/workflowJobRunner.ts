@@ -46,6 +46,8 @@ const createStepLog = (
     scheduleId,
     pipelineId,
     stepId: job.id,
+    workflowId: job.workflowId || undefined,
+    campaignId: job.campaignId || undefined,
     action: StepType.WORKFLOW,
     status,
     errorMessage,

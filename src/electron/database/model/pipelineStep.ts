@@ -16,10 +16,6 @@ export default (db: Sequelize) =>
         allowNull: true,
         defaultValue: StepType.WORKFLOW,
       },
-      campaignId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
       workflowId: {
         type: DataTypes.INTEGER,
         allowNull: true,
@@ -113,6 +109,6 @@ export default (db: Sequelize) =>
     },
     {
       timestamps: false,
-      indexes: [{ fields: ["campaignId", "workflowId"] }],
+      indexes: [{ fields: ["workflowId"] }],
     },
   );

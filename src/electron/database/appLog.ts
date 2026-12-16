@@ -7,6 +7,7 @@ import {
   AppLogActorType,
   AgentScheduleStatus,
   StepType,
+  PIPELINE_RUN_ACTION,
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import {
@@ -46,6 +47,14 @@ class AppLogDB {
         conditions.push({ logType });
       } else {
         conditions.push({ logType: AppLogType.MCP });
+      }
+      if (logType === AppLogType.SCHEDULE) {
+        conditions.push({
+          [Op.or]: [
+            { action: { [Op.is]: null } },
+            { action: { [Op.ne]: PIPELINE_RUN_ACTION } },
+          ],
+        });
       }
       if (scheduleId) {
         conditions.push({ scheduleId });
@@ -361,6 +370,78 @@ class AppLogDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getLatestLogsForSteps() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  }
+
+  async getLatestWorkflowLogsByCampaign(
+    listCampaignId: number[],
+    listWorkflowId: number[],
+  ): Promise<Map<string, IAppLog>> {
+    try {
+      if (!listCampaignId.length || !listWorkflowId.length) {
+        return new Map();
+      }
+      const rows: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          action: StepType.WORKFLOW,
+          campaignId: { [Op.in]: listCampaignId },
+          workflowId: { [Op.in]: listWorkflowId },
+        },
+        order: [["createAt", "DESC"]],
+        raw: false,
+      });
+      const result = new Map<string, IAppLog>();
+      for (const row of rows) {
+        const log = row.toJSON() as IAppLog;
+        const key = `${log.campaignId}:${log.workflowId}`;
+        if (!result.has(key)) {
+          result.set(key, log);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestWorkflowLogsByCampaign() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  }
+
+  // latest whole-run log per (campaign, pipeline) — key is `${campaignId}:${pipelineId}`.
+  // One row spans one run, so its startedAt/finishedAt are that run's own window.
+  async getLatestPipelineLogsByCampaign(
+    listCampaignId: number[],
+    listPipelineId: number[],
+  ): Promise<Map<string, IAppLog>> {
+    try {
+      if (!listCampaignId.length || !listPipelineId.length) {
+        return new Map();
+      }
+      const rows: any[] = await AppLogModel.findAll({
+        where: {
+          logType: AppLogType.SCHEDULE,
+          action: PIPELINE_RUN_ACTION,
+          campaignId: { [Op.in]: listCampaignId },
+          pipelineId: { [Op.in]: listPipelineId },
+        },
+        order: [["createAt", "DESC"]],
+        raw: false,
+      });
+      const result = new Map<string, IAppLog>();
+      for (const row of rows) {
+        const log = row.toJSON() as IAppLog;
+        const key = `${log.campaignId}:${log.pipelineId}`;
+        if (!result.has(key)) {
+          result.set(key, log);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestPipelineLogsByCampaign() error: ${err?.message}`,
       });
       return new Map();
     }

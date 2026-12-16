@@ -1,51 +1,11 @@
 import _ from "lodash";
-import { Op } from "sequelize";
-import {
-  PipelineStepModel,
-  WorkflowModel,
-  CampaignModel,
-  PipelineModel,
-} from "./index";
+import { PipelineStepModel, PipelineModel } from "./index";
 import { IPipelineStep } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { encryptionService } from "@/electron/service/encrypt";
 import { formatDBResponse, formatStep } from "@/electron/service/formatData";
 
 class PipelineStepDB {
-  getAllStep = async (
-    listStep: IPipelineStep[],
-  ): Promise<[IPipelineStep[] | null, Error | null]> => {
-    try {
-      if (listStep?.length === 0) {
-        return [[], null];
-      }
-      let listData: any[] = await PipelineStepModel.findAll({
-        where: {
-          [Op.or]: listStep?.map((job) => {
-            if (job?.campaignId && job?.workflowId) {
-              return {
-                campaignId: job?.campaignId,
-                workflowId: job?.workflowId,
-              };
-            }
-
-            return job;
-          }),
-        },
-        include: [
-          { model: WorkflowModel, required: false, as: "workflow" },
-          { model: CampaignModel, required: false, as: "campaign" },
-        ],
-        raw: false,
-      });
-      listData = listData?.map((data: any) => formatStep(data));
-      return [listData || [], null];
-    } catch (err: any) {
-      logEveryWhere({ message: `getAllStep() error: ${err?.message}` });
-      return [null, err];
-    }
-  };
-
   createStep = async (data: any): Promise<[any, Error | null]> => {
     try {
       const createdStep: any = await PipelineStepModel.create(
