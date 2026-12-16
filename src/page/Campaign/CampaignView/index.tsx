@@ -50,6 +50,7 @@ import {
   useTranslation,
   useUpdateCampaign,
   useGetListRunningWorkflow,
+  useGetRunningPipelineIds,
 } from "@/hook";
 import {
   EditIcon,
@@ -83,6 +84,10 @@ import { renderListWorkflowTooltip } from "./util";
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
 let searchTimeOut: any = null;
+
+const WATCH_RUN_INTERVAL = 5000;
+const MAX_WATCH_RUN_TICKS = 720;
+const MIN_TICKS_BEFORE_FINISHED = 2;
 
 const TABLE_VIEW_MODE = {
   EXPAND_ROW: "EXPAND_ROW",
@@ -192,9 +197,14 @@ const ManageCampaign = (props: any) => {
     sortField,
     tableViewMode,
     listRunningWorkflow,
+    runningPipelineIds,
     pageSize = TABLE_PAGE_OPTION[0],
   } = props;
   const intervalRef = useRef<any>(null);
+  const watchTickRef = useRef(0);
+  const [watchedPipelineId, setWatchedPipelineId] = useState<number | null>(
+    null,
+  );
 
   const [page, onSetPage] = useState(1);
   const [searchText, onSetSearchText] = useState("");
@@ -343,6 +353,39 @@ const ManageCampaign = (props: any) => {
       getListCampaign({ page, pageSize, searchText, sortField });
     }, 200);
   }, [searchText, page, pageSize, sortField]);
+
+  const listQueryRef = useRef({ page, pageSize, searchText, sortField });
+  listQueryRef.current = { page, pageSize, searchText, sortField };
+  const { getRunningPipelineIds } = useGetRunningPipelineIds();
+
+  useEffect(() => {
+    if (!watchedPipelineId) {
+      return;
+    }
+    watchTickRef.current = 0;
+    const interval = setInterval(() => {
+      watchTickRef.current += 1;
+      if (watchTickRef.current > MAX_WATCH_RUN_TICKS) {
+        setWatchedPipelineId(null);
+        return;
+      }
+      getRunningPipelineIds();
+    }, WATCH_RUN_INTERVAL);
+    return () => clearInterval(interval);
+  }, [watchedPipelineId]);
+
+  // once the watched pipeline is no longer running, reload the list with the current filters to show the finished run
+  useEffect(() => {
+    if (
+      !watchedPipelineId ||
+      watchTickRef.current < MIN_TICKS_BEFORE_FINISHED ||
+      (runningPipelineIds || []).includes(watchedPipelineId)
+    ) {
+      return;
+    }
+    getListCampaign(listQueryRef.current);
+    setWatchedPipelineId(null);
+  }, [runningPipelineIds]);
 
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
@@ -758,6 +801,7 @@ const ManageCampaign = (props: any) => {
         setModalOpen={setRunPipelineModalOpen}
         pipeline={pipelineToRun}
         presetCampaignId={campaignIdToRun}
+        onRunStarted={setWatchedPipelineId}
       />
       <ModalDeleteProfile
         isModalOpen={isModalDeleteProfileOpen}
@@ -775,6 +819,7 @@ export default connect(
     sortField: state?.Campaign?.sortField,
     tableViewMode: state?.Campaign?.tableViewMode,
     listRunningWorkflow: state?.WorkflowRunner?.listRunningWorkflow,
+    runningPipelineIds: state?.Pipeline?.runningPipelineIds,
     pageSize: state?.Campaign?.pageSize,
   }),
   {

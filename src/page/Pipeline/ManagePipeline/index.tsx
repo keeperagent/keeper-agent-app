@@ -39,6 +39,7 @@ import {
   useGetListRunningWorkflow,
   useGetListAgentProfile,
   useStopPipeline,
+  useOpenPipelineById,
   useGetPipelineProgress,
   useTranslation,
 } from "@/hook";
@@ -420,6 +421,7 @@ const ManagePipeline = (props: any) => {
   const { getListRunningWorkflow } = useGetListRunningWorkflow();
   const { getListAgentProfile } = useGetListAgentProfile();
   const { stopPipeline } = useStopPipeline();
+  const { openPipelineById } = useOpenPipelineById();
 
   useEffect(() => {
     getListRunningWorkflow();
@@ -442,7 +444,11 @@ const ManagePipeline = (props: any) => {
       props?.actSaveSelectedPipeline(pipeline);
       props?.actSetModalOpen(true);
       navigate(location.pathname, { replace: true });
+      return;
     }
+
+    openPipelineById(Number(pipelineId));
+    navigate(location.pathname, { replace: true });
   }, [pipelineId, listPipeline]);
 
   useEffect(() => {

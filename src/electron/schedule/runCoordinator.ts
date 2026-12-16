@@ -26,6 +26,7 @@ import {
   StepType,
   AgentScheduleStatus,
   AppLogType,
+  PIPELINE_RUN_ACTION,
 } from "@/electron/type";
 
 const toStepRunResult = (log: IAppLog): IStepRunResult => ({
@@ -475,10 +476,23 @@ class RunCoordinator {
     pipelineId: number,
     campaignId: number,
   ): Promise<{ canStart: boolean; reason?: string }> => {
+    // a manual run's workflow outputs are scoped by pipelineId, so a second run of the same pipeline
+    // (on any campaign) would read and overwrite the first one's outputs — allow only one at a time
     if (this.runningRunKeys.has(this.pipelineRunKey(pipelineId, campaignId))) {
       return {
         canStart: false,
         reason: "This pipeline is already running on this campaign",
+      };
+    }
+    const pipelineKeyPrefix = `pipeline:${pipelineId}:`; // must match pipelineRunKey
+    const isRunningOnAnotherCampaign = [...this.runningRunKeys].some((runKey) =>
+      runKey.startsWith(pipelineKeyPrefix),
+    );
+    if (isRunningOnAnotherCampaign) {
+      return {
+        canStart: false,
+        reason:
+          "This pipeline is already running on another campaign. Wait for it to finish or stop it first",
       };
     }
 
@@ -572,6 +586,16 @@ class RunCoordinator {
     this.runningRunKeys.add(runKey);
     this.activeRunIdByPipelineKey.set(runKey, runId);
     const session = new HandoffSession();
+
+    const [runLog] = await appLogDB.createAppLog({
+      logType: AppLogType.SCHEDULE,
+      pipelineId,
+      campaignId,
+      action: PIPELINE_RUN_ACTION,
+      status: AgentScheduleStatus.RUNNING,
+      startedAt: runStartedAt,
+    });
+    let runStatus = AgentScheduleStatus.SUCCESS;
     try {
       await pipelineDB.setLastStartedAt(pipelineId, runStartedAt);
       await pipelineDB.setIsRunning(pipelineId, true);
@@ -635,7 +659,19 @@ class RunCoordinator {
           });
         },
       });
+      if (this.cancelledRunKeys.has(runKey)) {
+        runStatus = AgentScheduleStatus.INTERRUPTED;
+      }
+    } catch (err: any) {
+      runStatus = AgentScheduleStatus.ERROR;
+      throw err;
     } finally {
+      if (runLog?.id) {
+        await appLogDB.updateAppLog(runLog.id, {
+          status: runStatus,
+          finishedAt: Date.now(),
+        });
+      }
       try {
         await session.destroy();
       } finally {
@@ -651,9 +687,20 @@ class RunCoordinator {
     }
   };
 
+  stopAllRunsOfPipeline = async (pipelineId: number): Promise<void> => {
+    const keyPrefix = `pipeline:${pipelineId}:`; // must match pipelineRunKey
+    const listCampaignId = [...this.runningRunKeys]
+      .filter((runKey) => runKey.startsWith(keyPrefix))
+      .map((runKey) => Number(runKey.slice(keyPrefix.length)));
+    for (const campaignId of listCampaignId) {
+      await this.stopPipeline(pipelineId, campaignId, true);
+    }
+  };
+
   stopPipeline = async (
     pipelineId: number,
     campaignId: number,
+    shouldClearWorkflow = false,
   ): Promise<void> => {
     const runKey = this.pipelineRunKey(pipelineId, campaignId);
     this.cancelledRunKeys.add(runKey);
@@ -673,6 +720,13 @@ class RunCoordinator {
           activeRunId,
         );
         await workflow.stopWorkflow();
+        if (shouldClearWorkflow) {
+          workflowManager.clearWorkflow(
+            running.workflowId,
+            running.campaignId,
+            activeRunId,
+          );
+        }
       }),
     );
   };

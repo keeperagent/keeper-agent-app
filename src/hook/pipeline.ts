@@ -7,6 +7,8 @@ import {
   actSaveUpdatePipeline,
   actSaveGetListPipeline,
   actSetRunningPipelineIds,
+  actSaveSelectedPipeline,
+  actSetModalOpen,
 } from "@/redux/pipeline";
 import type {
   IpcGetListPipelinePayload,
@@ -79,6 +81,24 @@ const useGetOnePipeline = () => {
   );
   const getOnePipeline = (pipelineId: number) => execute({ pipelineId });
   return { getOnePipeline, loading, isSuccess };
+};
+
+const useOpenPipelineById = () => {
+  const { execute } = useIpcAction(
+    MESSAGE.GET_ONE_PIPELINE,
+    MESSAGE.GET_ONE_PIPELINE_RES,
+    {
+      onSuccess: (payload, dispatch) => {
+        if (!payload?.data) {
+          return;
+        }
+        dispatch(actSaveSelectedPipeline(payload.data));
+        dispatch(actSetModalOpen(true));
+      },
+    },
+  );
+  const openPipelineById = (pipelineId: number) => execute({ pipelineId });
+  return { openPipelineById };
 };
 
 const useDeletePipeline = () => {
@@ -210,6 +230,7 @@ export {
   useUpdatePipeline,
   useGetListPipeline,
   useGetOnePipeline,
+  useOpenPipelineById,
   useDeletePipeline,
   useDuplicatePipeline,
   useRunPipelineNow,

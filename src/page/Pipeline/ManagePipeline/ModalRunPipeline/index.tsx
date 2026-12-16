@@ -21,6 +21,7 @@ type IProps = {
   setModalOpen: (open: boolean) => void;
   pipeline: IPipeline | null;
   presetCampaignId?: number; // set when opened from a campaign — the campaign is fixed
+  onRunStarted?: (pipelineId: number) => void;
   listCampaign: ICampaign[];
 };
 
@@ -30,6 +31,7 @@ const ModalRunPipeline = (props: IProps) => {
     setModalOpen,
     pipeline,
     presetCampaignId,
+    onRunStarted,
     listCampaign,
   } = props;
   const { translate } = useTranslation();
@@ -123,6 +125,7 @@ const ModalRunPipeline = (props: IProps) => {
     try {
       await form.validateFields(["campaignId"]);
       runPipelineNow(pipeline?.id!, campaignId!, encryptKey || undefined);
+      onRunStarted?.(pipeline?.id!);
       onCloseModal();
     } catch {}
   };

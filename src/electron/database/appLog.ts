@@ -7,6 +7,7 @@ import {
   AppLogActorType,
   AgentScheduleStatus,
   StepType,
+  PIPELINE_RUN_ACTION,
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import {
@@ -46,6 +47,14 @@ class AppLogDB {
         conditions.push({ logType });
       } else {
         conditions.push({ logType: AppLogType.MCP });
+      }
+      if (logType === AppLogType.SCHEDULE) {
+        conditions.push({
+          [Op.or]: [
+            { action: { [Op.is]: null } },
+            { action: { [Op.ne]: PIPELINE_RUN_ACTION } },
+          ],
+        });
       }
       if (scheduleId) {
         conditions.push({ scheduleId });
@@ -401,7 +410,8 @@ class AppLogDB {
     }
   }
 
-  // latest pipeline step log per (campaign, pipeline) — key is `${campaignId}:${pipelineId}`
+  // latest whole-run log per (campaign, pipeline) — key is `${campaignId}:${pipelineId}`.
+  // One row spans one run, so its startedAt/finishedAt are that run's own window.
   async getLatestPipelineLogsByCampaign(
     listCampaignId: number[],
     listPipelineId: number[],
@@ -413,6 +423,7 @@ class AppLogDB {
       const rows: any[] = await AppLogModel.findAll({
         where: {
           logType: AppLogType.SCHEDULE,
+          action: PIPELINE_RUN_ACTION,
           campaignId: { [Op.in]: listCampaignId },
           pipelineId: { [Op.in]: listPipelineId },
         },

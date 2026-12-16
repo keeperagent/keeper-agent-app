@@ -2830,6 +2830,8 @@ export interface IRunWorkflowOption {
   jobId?: number; // job that triggered this run — used to mark the right job completed
 }
 
+export const PIPELINE_RUN_ACTION = "pipeline_run";
+
 export enum AppLogType {
   SCHEDULE = "SCHEDULE",
   TASK = "TASK",
