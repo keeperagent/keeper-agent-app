@@ -529,22 +529,19 @@ export class McpToolLoader {
   ): Promise<void> => {
     this.statusCache.set(String(id), { status, lastError, toolsCount });
 
-    await mcpServerDB.updateMcpServer({
-      ...server,
-      id,
+    const [latestServer] = await mcpServerDB.updateMcpServerStatus(id, {
       status,
       lastError,
       toolsCount,
-    } as IMcpServer);
+    });
+    if (!latestServer) {
+      return;
+    }
 
     sendToRenderer(MESSAGE.MCP_SERVER_STATUS_UPDATED, {
       data: {
-        ...server,
-        id,
-        status,
-        lastError,
-        toolsCount,
-        commandOrUrl: this.getMcpServerDisplayLine(server.config),
+        ...latestServer,
+        commandOrUrl: this.getMcpServerDisplayLine(latestServer.config),
       },
     });
   };
