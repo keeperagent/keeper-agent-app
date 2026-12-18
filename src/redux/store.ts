@@ -38,7 +38,7 @@ import agentSkillReducer from "./agentSkill";
 import settingReducer from "./setting";
 import agentProfileReducer from "./agentProfile";
 import agentTaskReducer from "./agentTask";
-import appLogReducer from "./appLog";
+import pipelineExecutionReducer from "./pipelineExecution";
 import walletActivityReducer from "./walletActivity";
 
 const reducers = combineReducers({
@@ -73,7 +73,7 @@ const reducers = combineReducers({
   Setting: settingReducer,
   AgentProfile: agentProfileReducer,
   AgentTask: agentTaskReducer,
-  AppLog: appLogReducer,
+  PipelineExecution: pipelineExecutionReducer,
   WalletActivity: walletActivityReducer,
 });
 
@@ -129,7 +129,6 @@ const persistedReducer = persistReducer(
       "StaticProxy",
       "StaticProxyGroup",
       "AgentProfile",
-      "AppLog",
       "Wallet",
       "Resource",
       "Profile",

@@ -1,4 +1,6 @@
 import type {
+  AgentScheduleStatus,
+  PipelineExecutionTrigger,
   IAgentProfile,
   ISetting,
   IAgentSkill,
@@ -377,6 +379,16 @@ export type IpcRunPipelinePayload = {
   pipelineId: number;
   campaignId: number;
   encryptKey?: string;
+  isRerun?: boolean; // started with Re-run in History
+};
+export type IpcGetListPipelineExecutionPayload = IpcPagePayload & {
+  status?: AgentScheduleStatus;
+  pipelineId?: number;
+  campaignId?: number;
+  scheduleId?: number;
+  triggerType?: PipelineExecutionTrigger;
+  fromTime?: number;
+  toTime?: number;
 };
 export type IpcStopPipelinePayload = {
   pipelineId: number;
@@ -550,8 +562,10 @@ export type IpcSaveAgentProfileMemoryPayload = {
   agentProfileId: number;
   content: string;
 };
-export type IpcGetListAgentProfileLogPayload = IpcPagePayload & {
+export type IpcGetAgentProfileHistoryPayload = {
   agentProfileId: number;
+  pageSize: number;
+  cursor?: number; // createAt of the last item already shown
 };
 export type IpcAgentProfileCreateSessionPayload = {
   agentProfileId: number;

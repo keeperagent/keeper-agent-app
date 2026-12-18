@@ -241,7 +241,8 @@ const CalendarView = ({
       } catch {}
     }
 
-    const lastLog = schedule.recentLogs?.[schedule.recentLogs.length - 1];
+    const lastLog =
+      schedule.recentExecutions?.[schedule.recentExecutions.length - 1];
     const lastStatus = lastLog?.status;
     const nextRunLabel = schedule.nextRunAt
       ? dayjs(schedule.nextRunAt).fromNow()

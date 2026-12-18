@@ -6,7 +6,7 @@ import { MESSAGE } from "@/electron/constant";
 import { exportWorkflow, importWorkflow } from "@/electron/service/workflow";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { ICampaign, IWorkflow } from "@/electron/type";
-import { AppLogModel } from "@/electron/database";
+import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import type {
   IpcGetListWorkflowPayload,
   IpcIdPayload,
@@ -162,10 +162,8 @@ export const runWorkflowController = () => {
       await pipelineStepDB.deleteStep({
         workflowId: { [Op.in]: listWorkflowId },
       });
-      await AppLogModel.destroy({
-        where: {
-          workflowId: { [Op.in]: listWorkflowId },
-        },
+      await pipelineExecutionDB.deleteBy({
+        listDirectWorkflowId: listWorkflowId,
       });
 
       workflowOutputStore.deleteByWorkflow(listWorkflowId);

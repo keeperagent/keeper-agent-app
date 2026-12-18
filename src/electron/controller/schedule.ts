@@ -1,7 +1,6 @@
-import { Op } from "sequelize";
 import { MESSAGE } from "@/electron/constant";
 import { scheduleDB } from "@/electron/database/schedule";
-import { AppLogModel } from "@/electron/database";
+import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import { runCoordinator } from "@/electron/schedule/runCoordinator";
 import type {
@@ -100,9 +99,7 @@ export const runScheduleController = () => {
         scheduleTrigger.unregister(scheduleId);
       }
 
-      await AppLogModel.destroy({
-        where: { scheduleId: { [Op.in]: data } },
-      });
+      await pipelineExecutionDB.deleteBy({ listScheduleId: data });
       const err = await scheduleDB.deleteSchedule(data);
       event.reply(MESSAGE.DELETE_SCHEDULE_RES, {
         error: err?.message,

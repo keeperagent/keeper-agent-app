@@ -47,7 +47,6 @@ export enum AgentScheduleStatus {
   SUCCESS = "success",
   ERROR = "error",
   SKIPPED = "skipped",
-  RETRYING = "retrying",
   INTERRUPTED = "interrupted",
 }
 
@@ -2729,7 +2728,7 @@ export type IScheduleStep = {
   updateAt?: number;
 
   // virtual — not stored in DB, merged at read time
-  lastLog?: IAppLog;
+  lastLog?: IRunSummary;
 };
 
 export type ISchedule = {
@@ -2752,7 +2751,7 @@ export type ISchedule = {
   isPaused?: boolean;
   lastStartedAt?: number;
   nextRunAt?: number; // computed from cronExpr, not stored in DB
-  recentLogs?: IAppLog[]; // last N logs, not stored in DB
+  recentExecutions?: IPipelineExecution[]; // last N executions, not stored in DB
 };
 
 export enum PipelineOnStepFailure {
@@ -2766,9 +2765,10 @@ export type IPipeline = {
   note?: string;
   isRunning?: boolean;
   lastStartedAt?: number;
-  lastRunAt?: number; // max(AppLog.startedAt) for this pipeline, not stored on the row
+  lastRunAt?: number; // latest PipelineExecution.startedAt for this pipeline, not stored on the row
   lastRunTime?: number; // start of the latest run on a given campaign — only set on Campaign.listPipeline
   lastEndTime?: number; // end of the latest run on a given campaign — only set on Campaign.listPipeline
+  lastStatus?: AgentScheduleStatus; // status of that latest run — only set on Campaign.listPipeline
   listStep?: IPipelineStep[];
   listSchedule?: ISchedule[]; // schedules that target this pipeline, not stored on the row
   listCampaign?: ICampaign[]; // campaigns this pipeline is linked to (id, name, note only), not stored on the row
@@ -2803,15 +2803,13 @@ export type IPipelineStep = {
   useOutputFromPrev?: boolean; // If true, the previous job's result is injected as context into this job's prompt
   conditionType?: StepConditionType;
   conditionPrompt?: string;
-  maxRetries?: number;
-  retryDelayMinutes?: number;
   llmProvider?: string; // LLM provider to use when running this job (defaults to CLAUDE)
   memoryFileKey?: string; // Custom filename key for the agent's isolated memory file (AGENT_<memoryFileKey>.md). Defaults to the step's id
   agentProfileId?: number | null; // If set, this agent job runs using the named agent profile config
   handoffToNext?: boolean; // If true, session (FlowProfiles + browsers) is passed to the next job instead of being destroyed
 
   // virtual — not stored in DB, merged at read time
-  lastLog?: IAppLog;
+  lastLog?: IPipelineExecutionStep;
 };
 
 export interface IHandoffSession {
@@ -2830,55 +2828,100 @@ export interface IRunWorkflowOption {
   jobId?: number; // job that triggered this run — used to mark the right job completed
 }
 
-export const PIPELINE_RUN_ACTION = "pipeline_run";
-
-export enum AppLogType {
-  SCHEDULE = "SCHEDULE",
-  TASK = "TASK",
-  MCP = "MCP",
+export enum AgentTaskExecutionStatus {
+  RUNNING = "RUNNING",
+  DONE = "DONE",
+  FAILED = "FAILED",
+  PAUSED = "PAUSED",
+  CANCELLED = "CANCELLED",
+  INTERRUPTED = "INTERRUPTED",
 }
 
-export enum AppLogActorType {
-  USER = "user",
-  AGENT = "agent",
-  MCP = "mcp",
-}
-
-export enum AppLogTaskAction {
-  TASK_CREATED = "task_created",
-  TASK_CLAIMED = "task_claimed",
-  TASK_UPDATED = "task_updated",
-  TASK_COMPLETED = "task_completed",
-  TASK_PAUSED = "task_paused",
-  TASK_CANCELLED = "task_cancelled",
-  TASK_FAILED = "task_failed",
-}
-
-export type IAppLog = {
+export type IAgentTaskExecution = {
   id?: number;
-  logType: AppLogType;
-  status?: string;
-  message?: string;
-  action?: string;
-  campaignId?: number;
-  campaign?: ICampaign;
-  workflowId?: number;
-  workflow?: IWorkflow;
-  scheduleId?: number;
-  schedule?: ISchedule;
-  pipelineId?: number;
-  pipeline?: IPipeline;
-  stepId?: number;
   taskId?: number;
   task?: IAgentTask;
-  actorType?: string;
-  actorId?: number;
-  actorName?: string;
+  agentProfileId?: number | null;
+  attempt?: number;
+  status?: AgentTaskExecutionStatus;
   result?: string;
-  toolCallSequence?: string;
   errorMessage?: string;
-  retryCount?: number;
-  nextRetryAt?: number;
+  toolCalls?: string; // JSON, same shape as toolCallSequence
+  isTruncated?: boolean;
+  startedAt?: number;
+  finishedAt?: number;
+  createAt?: number;
+  updateAt?: number;
+};
+
+export type IAgentHistoryItem = {
+  key: string;
+  kind: "task" | "pipelineStep";
+  createAt: number;
+  taskExecution?: IAgentTaskExecution;
+  step?: IPipelineExecutionStep;
+};
+
+export type IAgentHistoryResponse = {
+  items: IAgentHistoryItem[];
+  nextCursor?: number; // createAt of the last item
+};
+
+export type IRunSummary = {
+  status?: AgentScheduleStatus;
+  startedAt?: number;
+  finishedAt?: number;
+  result?: string;
+  errorMessage?: string;
+};
+
+export enum PipelineExecutionTrigger {
+  SCHEDULE = "schedule", // a schedule fired
+  MANUAL = "manual", // Run Now on the Pipeline page, or the play button on a campaign
+  RERUN = "rerun", // Re-run clicked in History
+}
+
+export type IPipelineExecution = {
+  id?: number;
+  pipelineId?: number | null;
+  pipeline?: IPipeline;
+  workflowId?: number | null;
+  workflow?: IWorkflow;
+  campaignId?: number | null;
+  campaign?: ICampaign;
+  triggerType?: PipelineExecutionTrigger;
+  scheduleId?: number | null;
+  schedule?: ISchedule;
+  scheduleStepId?: number | null;
+  status?: AgentScheduleStatus;
+  skipReason?: string;
+  errorMessage?: string;
+  listStep?: IPipelineExecutionStep[];
+  startedAt?: number;
+  finishedAt?: number;
+  createAt?: number;
+  updateAt?: number;
+};
+
+export type IPipelineExecutionStep = {
+  id?: number;
+  pipelineExecutionId?: number;
+  pipelineExecution?: IPipelineExecution;
+  pipelineStepId?: number | null;
+  pipelineStep?: IPipelineStep;
+  stepType?: StepType;
+  workflowId?: number | null;
+  workflow?: IWorkflow;
+  campaignId?: number | null;
+  status?: AgentScheduleStatus;
+  result?: string;
+  errorMessage?: string;
+  outputs?: string; // JSON of the named outputs this step produced, truncated
+  profileTotal?: number | null;
+  profileSuccess?: number | null;
+  profileFailed?: number | null;
+  toolCalls?: string; // JSON, same shape as toolCallSequence, agent steps only
+  isTruncated?: boolean;
   startedAt?: number;
   finishedAt?: number;
   createAt?: number;

@@ -213,7 +213,7 @@ export {
   useDeleteAgentProfile,
   useGetAgentProfileMemory,
   useSaveAgentProfileMemory,
-  useGetListAgentProfileLog,
+  useGetAgentProfileHistory,
   useGetMainAgentSystemPrompt,
 } from "./agentProfile";
 export {
@@ -222,7 +222,12 @@ export {
   useDeleteMcpToken,
   useInstallToClaudeCode,
 } from "./mcpToken";
-export { useGetListAppLog, useDeleteAppLog, useCreateAppLog } from "./appLog";
+export {
+  useGetListPipelineExecution,
+  useGetOnePipelineExecution,
+  useDeletePipelineExecution,
+  useOnExecutionUpdated,
+} from "./pipelineExecution";
 export { useGetListWalletActivity } from "./walletActivity";
 export { useGetWalletTradeReplay } from "./walletTrade";
 export { useGetRelationshipGraph } from "./relationshipGraph";

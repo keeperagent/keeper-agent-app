@@ -522,7 +522,7 @@ const ManagePipeline = (props: any) => {
   };
 
   const onViewLog = (pipeline: IPipeline) => {
-    navigate(`/dashboard/schedule?mode=LOG&pipelineId=${pipeline.id}`);
+    navigate(`/dashboard/pipeline?mode=HISTORY&pipelineId=${pipeline.id}`);
   };
 
   const onOpenModalPipeline = () => {

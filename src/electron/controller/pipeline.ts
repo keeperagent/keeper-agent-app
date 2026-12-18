@@ -1,6 +1,8 @@
 import { pipelineDB } from "@/electron/database/pipeline";
+import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { MESSAGE } from "@/electron/constant";
 import { runCoordinator } from "@/electron/schedule/runCoordinator";
+import { PipelineExecutionTrigger } from "@/electron/type";
 import type {
   IpcGetListPipelinePayload,
   IpcGetOnePipelinePayload,
@@ -104,6 +106,7 @@ export const runPipelineController = () => {
         await runCoordinator.stopAllRunsOfPipeline(pipelineId);
       }
 
+      await pipelineExecutionDB.deleteBy({ listPipelineId: data });
       const err = await pipelineDB.deletePipeline(data);
       event.reply(MESSAGE.DELETE_PIPELINE_RES, {
         error: err?.message,
@@ -115,11 +118,14 @@ export const runPipelineController = () => {
     MESSAGE.RUN_PIPELINE_NOW,
     MESSAGE.RUN_PIPELINE_NOW_RES,
     async (event, payload) => {
-      const { pipelineId, campaignId, encryptKey } = payload;
+      const { pipelineId, campaignId, encryptKey, isRerun } = payload;
       const outcome = await runCoordinator.runPipeline(
         pipelineId,
         campaignId,
         encryptKey,
+        isRerun
+          ? PipelineExecutionTrigger.RERUN
+          : PipelineExecutionTrigger.MANUAL,
       );
       event.reply(MESSAGE.RUN_PIPELINE_NOW_RES, {
         error: outcome.started

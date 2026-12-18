@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { message } from "antd";
 import { MESSAGE } from "@/electron/constant";
-import { IAgentTask, IAppLog } from "@/electron/type";
+import { IAgentTask, IAgentTaskExecution } from "@/electron/type";
 import {
   actSaveGetListAgentTask,
   actSaveCreateAgentTask,
@@ -149,7 +149,7 @@ const useGetAgentAnalytics = () => {
 };
 
 const useGetAgentTaskLog = () => {
-  const [logs, setLogs] = useState<IAppLog[]>([]);
+  const [logs, setLogs] = useState<IAgentTaskExecution[]>([]);
 
   const { execute, loading } = useIpcAction<IpcGetAgentTaskLogPayload>(
     MESSAGE.GET_AGENT_TASK_LOG,

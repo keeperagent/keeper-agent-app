@@ -46,7 +46,7 @@ import {
 } from "@/hook";
 import {
   AgentScheduleStatus,
-  IAppLog,
+  IPipelineExecution,
   IRunningWorkflow,
   ISchedule,
 } from "@/electron/type";
@@ -84,7 +84,6 @@ import {
   ScheduleNameWrapper,
   ExpandRowWrapper,
 } from "./style";
-import { VIEW_MODE } from "../index";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
@@ -121,21 +120,25 @@ const historyColorMap: Record<string, string> = {
   [AgentScheduleStatus.ERROR]: "var(--color-error)",
   [AgentScheduleStatus.INTERRUPTED]: "var(--color-error)",
   [AgentScheduleStatus.RUNNING]: "var(--color-blue)",
-  [AgentScheduleStatus.RETRYING]: "var(--color-yellow)",
 };
 
-const deriveScheduleLastRunTime = (recentLogs: IAppLog[]): number | null => {
-  const timestamps = recentLogs
-    .map((log) => log.createAt)
+const deriveScheduleLastRunTime = (
+  recentExecutions: IPipelineExecution[],
+): number | null => {
+  const timestamps = recentExecutions
+    .map((execution) => execution.createAt)
     .filter(Boolean) as number[];
 
   return timestamps.length ? Math.max(...timestamps) : null;
 };
 
 const deriveScheduleLastRunStatus = (
-  recentLogs: IAppLog[],
+  recentExecutions: IPipelineExecution[],
 ): AgentScheduleStatus | null => {
-  const latest = lodash.maxBy(recentLogs, (log) => log.createAt || 0);
+  const latest = lodash.maxBy(
+    recentExecutions,
+    (execution) => execution.createAt || 0,
+  );
   return (latest?.status as AgentScheduleStatus) || null;
 };
 
@@ -241,9 +244,11 @@ const renderColumns = (
         lodash.find(listRunningWorkflow, { runId: record?.id }),
       );
       const lastRunStatus = deriveScheduleLastRunStatus(
-        record.recentLogs || [],
+        record.recentExecutions || [],
       );
-      const lastRunTime = deriveScheduleLastRunTime(record.recentLogs || []);
+      const lastRunTime = deriveScheduleLastRunTime(
+        record.recentExecutions || [],
+      );
       const lastRunBadgeStatusMap: Record<string, any> = {
         [AgentScheduleStatus.SUCCESS]: "success",
         [AgentScheduleStatus.ERROR]: "error",
@@ -274,23 +279,25 @@ const renderColumns = (
             </Tooltip>
           )}
 
-          {(record.recentLogs || []).length > 0 && (
+          {(record.recentExecutions || []).length > 0 && (
             <div className="run-history">
-              {(record.recentLogs || []).map((log: IAppLog, i: number) => (
-                <Tooltip
-                  key={i}
-                  title={`${log.status || ""}${log.createAt ? ` · ${formatTime(log.createAt, locale)}` : ""}`}
-                >
-                  <span
-                    className="history-dot"
-                    style={{
-                      backgroundColor:
-                        historyColorMap[log.status || ""] ||
-                        "var(--color-gray)",
-                    }}
-                  />
-                </Tooltip>
-              ))}
+              {(record.recentExecutions || []).map(
+                (log: IPipelineExecution, i: number) => (
+                  <Tooltip
+                    key={i}
+                    title={`${log.status || ""}${log.createAt ? ` · ${formatTime(log.createAt, locale)}` : ""}`}
+                  >
+                    <span
+                      className="history-dot"
+                      style={{
+                        backgroundColor:
+                          historyColorMap[log.status || ""] ||
+                          "var(--color-gray)",
+                      }}
+                    />
+                  </Tooltip>
+                ),
+              )}
             </div>
           )}
         </div>
@@ -519,9 +526,7 @@ const ManageSchedule = (props: any) => {
   };
 
   const onViewLog = (scheduleId: number) => {
-    navigate(
-      `/dashboard/schedule?mode=${VIEW_MODE.LOG}&scheduleId=${scheduleId}`,
-    );
+    navigate(`/dashboard/pipeline?mode=HISTORY&scheduleId=${scheduleId}`);
   };
 
   const expandedRowRender = (schedule: ISchedule) => {

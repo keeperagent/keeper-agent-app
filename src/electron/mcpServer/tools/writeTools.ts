@@ -252,14 +252,6 @@ const registerWriteTools = (server: McpServer, mcpToken: IMcpToken) => {
                 .string()
                 .optional()
                 .describe("Required when conditionType is 'llm'"),
-              maxRetries: z
-                .number()
-                .optional()
-                .describe("Max retry attempts on failure (default 0)"),
-              retryDelayMinutes: z
-                .number()
-                .optional()
-                .describe("Minutes between retries (default 5)"),
               campaignName: z
                 .string()
                 .optional()

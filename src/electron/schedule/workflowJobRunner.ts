@@ -1,27 +1,19 @@
 import {
   AgentScheduleStatus,
-  AppLogType,
   StepType,
   type IPipelineStep,
-  type IAppLog,
 } from "@/electron/type";
 import { workflowManager } from "@/electron/simulator/workflow";
 import type { Workflow } from "@/electron/simulator/workflow/workflow";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
-import { appLogDB } from "@/electron/database/appLog";
+import { executionHistoryService } from "@/electron/service/executionHistoryService";
 import { CampaignProfileModel } from "@/electron/database";
 import { licenseService } from "@/electron/service/licenseService";
 import { logEveryWhere, sleep } from "@/electron/service/util";
-import { getLostVariableNamesUsed } from "@/electron/simulator/workflow/output";
-import { workflowDB } from "@/electron/database/workflow";
 import type { IStepRunContext, IStepRunResult } from "./stepExecutor";
 
 export interface IRunWorkflowStepOptions {
-  // 0 for a run not triggered by a schedule (a standalone pipeline run)
-  scheduleId: number;
-  // undefined for a plain
-  pipelineId?: number;
-  runId: number;
+  executionId: number;
   scheduleName?: string;
   // reset every campaign profile's round counter before this run (fresh cron fire — not a resume)
   shouldResetRound: boolean;
@@ -30,64 +22,48 @@ export interface IRunWorkflowStepOptions {
   onError?: (job: IPipelineStep, errorMessage: string) => Promise<void>;
 }
 
+const WORKFLOW_COMPLETED_RESULT = "Workflow completed";
 const TIMEOUT_POLL_INTERVAL_MS = 60_000;
 const WAIT_FOR_BROWSER_SLOT_POLL_MS = 30_000;
 const MONITOR_POLL_MS = 1_000;
 
-const createStepLog = (
-  scheduleId: number,
-  pipelineId: number | undefined,
-  job: IPipelineStep,
-  status: AgentScheduleStatus,
-  errorMessage?: string,
-) =>
-  appLogDB.createAppLog({
-    logType: AppLogType.SCHEDULE,
-    scheduleId,
-    pipelineId,
-    stepId: job.id,
-    workflowId: job.workflowId || undefined,
-    campaignId: job.campaignId || undefined,
-    action: StepType.WORKFLOW,
-    status,
-    errorMessage,
-    startedAt: Date.now(),
-    finishedAt: status === AgentScheduleStatus.RUNNING ? undefined : Date.now(),
-  });
+const toStepInput = (job: IPipelineStep) => ({
+  pipelineStepId: job.id,
+  stepType: StepType.WORKFLOW,
+  workflowId: job.workflowId || undefined,
+  campaignId: job.campaignId || undefined,
+});
 
 const markStepFailed = async (
   job: IPipelineStep,
-  scheduleId: number,
-  pipelineId: number | undefined,
+  executionId: number,
   errorMessage: string,
   onError: IRunWorkflowStepOptions["onError"],
-  logEntryId?: number,
+  runningStepId?: number,
 ): Promise<IStepRunResult> => {
-  let log: IAppLog | null;
-  if (logEntryId) {
-    [log] = await appLogDB.updateAppLog(logEntryId, {
-      status: AgentScheduleStatus.ERROR,
-      errorMessage,
-      finishedAt: Date.now(),
-    });
+  let step;
+  if (runningStepId) {
+    step = await executionHistoryService.finishStep(
+      executionId,
+      runningStepId,
+      { status: AgentScheduleStatus.ERROR, errorMessage },
+    );
   } else {
-    [log] = await createStepLog(
-      scheduleId,
-      pipelineId,
-      job,
-      AgentScheduleStatus.ERROR,
+    step = await executionHistoryService.failStep(
+      executionId,
+      toStepInput(job),
       errorMessage,
     );
   }
   if (onError) {
     await onError(job, errorMessage);
   }
-  return { status: AgentScheduleStatus.ERROR, log };
+  return { status: AgentScheduleStatus.ERROR, step };
 };
 
 const startTimeoutEnforcer = (
   job: IPipelineStep,
-  runId: number,
+  executionId: number,
   scheduleName: string | undefined,
   startedAt: number,
   workflow: Workflow,
@@ -104,7 +80,11 @@ const startTimeoutEnforcer = (
     }
     timedOut = true;
     await workflow.stopWorkflow();
-    workflowManager.clearWorkflow(job.workflowId!, job.campaignId!, runId);
+    workflowManager.clearWorkflow(
+      job.workflowId!,
+      job.campaignId!,
+      executionId,
+    );
     logEveryWhere({
       workflowId: job.workflowId,
       campaignId: job.campaignId,
@@ -124,9 +104,7 @@ export const runWorkflowStep = async (
   options: IRunWorkflowStepOptions,
 ): Promise<IStepRunResult> => {
   const {
-    scheduleId,
-    pipelineId,
-    runId,
+    executionId,
     scheduleName,
     shouldResetRound,
     encryptKeyOverride,
@@ -136,8 +114,7 @@ export const runWorkflowStep = async (
   if (!job.workflowId || !job.campaignId) {
     return markStepFailed(
       job,
-      scheduleId,
-      pipelineId,
+      executionId,
       "Missing workflowId or campaignId",
       onError,
     );
@@ -166,13 +143,7 @@ export const runWorkflowStep = async (
       job.id!,
     );
     if (encryptKeyErr) {
-      return markStepFailed(
-        job,
-        scheduleId,
-        pipelineId,
-        encryptKeyErr.message,
-        onError,
-      );
+      return markStepFailed(job, executionId, encryptKeyErr.message, onError);
     }
     jobEncryptKey = stepEncryptKey || "";
   }
@@ -180,8 +151,7 @@ export const runWorkflowStep = async (
   if (licenseService.isFreeTier) {
     return markStepFailed(
       job,
-      scheduleId,
-      pipelineId,
+      executionId,
       "Free tier job limit exceeded",
       onError,
     );
@@ -201,33 +171,15 @@ export const runWorkflowStep = async (
     }
   }
 
-  // outputs live in memory only: after an app restart a finished job's outputs are gone
-  const [workflowToRun] = await workflowDB.getOneWorkflow(job.workflowId);
-  const lostVariableNames = getLostVariableNamesUsed(
-    workflowToRun?.data,
-    runId,
-  );
-  if (lostVariableNames.length > 0) {
-    return markStepFailed(
-      job,
-      scheduleId,
-      pipelineId,
-      `Output ${lostVariableNames.join(", ")} of an earlier job is not available after an app restart`,
-      onError,
-    );
-  }
-
   const workflow = await workflowManager.getWorkflow(
     job.workflowId,
     job.campaignId,
-    runId,
+    executionId,
   );
 
-  const [logEntry] = await createStepLog(
-    scheduleId,
-    pipelineId,
-    job,
-    AgentScheduleStatus.RUNNING,
+  const runningStep = await executionHistoryService.startStep(
+    executionId,
+    toStepInput(job),
   );
   logEveryWhere({
     workflowId: job.workflowId,
@@ -235,6 +187,7 @@ export const runWorkflowStep = async (
     message: `job trigger, schedule: ${scheduleName} - jobId: ${job.id}`,
   });
 
+  let runError: Error | null = null;
   const runPromise = workflow
     .runWorkflow(
       jobEncryptKey || "",
@@ -243,13 +196,16 @@ export const runWorkflowStep = async (
       context.handoffToNext,
       { jobId: job.id },
     )
-    .catch(() => null);
+    .catch((err: Error) => {
+      runError = err;
+      return null;
+    });
 
   const timeoutEnforcer = startTimeoutEnforcer(
     job,
-    runId,
+    executionId,
     scheduleName,
-    logEntry!.startedAt!,
+    runningStep?.startedAt || Date.now(),
     workflow,
   );
 
@@ -263,11 +219,19 @@ export const runWorkflowStep = async (
   if (timeoutEnforcer.didTimeOut()) {
     return markStepFailed(
       job,
-      scheduleId,
-      pipelineId,
+      executionId,
       "Job timeout",
       onError,
-      logEntry?.id,
+      runningStep?.id,
+    );
+  }
+  if (runError) {
+    return markStepFailed(
+      job,
+      executionId,
+      (runError as Error).message || "Workflow run failed",
+      onError,
+      runningStep?.id,
     );
   }
 
@@ -276,10 +240,21 @@ export const runWorkflowStep = async (
     campaignId: job.campaignId,
     message: `job done, schedule: ${scheduleName} - jobId: ${job.id}`,
   });
-  const [updated] = await appLogDB.updateAppLog(logEntry!.id!, {
+  const profileCount = workflow.getProfileCount();
+  const step = runningStep?.id
+    ? await executionHistoryService.finishStep(executionId, runningStep.id, {
+        status: AgentScheduleStatus.SUCCESS,
+        result: WORKFLOW_COMPLETED_RESULT,
+        outputs,
+        profileTotal: profileCount.total,
+        profileSuccess: profileCount.success,
+        profileFailed: profileCount.failed,
+      })
+    : null;
+  return {
     status: AgentScheduleStatus.SUCCESS,
-    result: "Workflow completed",
-    finishedAt: Date.now(),
-  });
-  return { status: AgentScheduleStatus.SUCCESS, log: updated!, outputs };
+    step,
+    result: WORKFLOW_COMPLETED_RESULT,
+    outputs,
+  };
 };

@@ -1,14 +1,12 @@
 import { HumanMessage } from "@langchain/core/messages";
 import {
   AgentTaskStatus,
-  AppLogType,
-  AppLogTaskAction,
-  AppLogActorType,
+  AgentTaskExecutionStatus,
   TurnUsage,
 } from "@/electron/type";
 import { agentTaskDB } from "@/electron/database/agentTask";
 import { agentProfileDB } from "@/electron/database/agentProfile";
-import { appLogDB } from "@/electron/database/appLog";
+import { agentTaskExecutionService } from "@/electron/service/agentTaskExecutionService";
 import { logEveryWhere } from "@/electron/service/util";
 import { sendToRenderer } from "@/electron/main";
 import { MESSAGE } from "@/electron/constant";
@@ -30,29 +28,6 @@ type ToolCallEntry = {
   result?: string;
   state: "running" | "done" | "error";
 };
-
-const buildAppLog = (
-  taskId: number,
-  agentId: number,
-  profileName: string,
-  task: { title: string; startedAt?: number | null },
-  completedToolCalls: ToolCallEntry[],
-  extra: Record<string, unknown>,
-) => ({
-  logType: AppLogType.TASK,
-  taskId,
-  actorType: AppLogActorType.AGENT,
-  actorId: agentId,
-  actorName: profileName,
-  message: task.title,
-  toolCallSequence:
-    completedToolCalls.length > 0
-      ? JSON.stringify(completedToolCalls)
-      : undefined,
-  startedAt: task.startedAt || undefined,
-  finishedAt: Date.now(),
-  ...extra,
-});
 
 class AgentTaskExecutor {
   private runningTasks = new Map<number, AbortController>();
@@ -163,6 +138,11 @@ class AgentTaskExecutor {
 
     const runToolCallMap = new Map<string, ToolCallEntry>();
     this.liveToolCalls.set(taskId, []);
+    const executionId = await agentTaskExecutionService.startAttempt(
+      taskId,
+      agentId,
+      (task.retryCount || 0) + 1,
+    );
     const completedToolCalls: ToolCallEntry[] = [];
     let resultText = "";
     let textBuffer = "";
@@ -262,13 +242,11 @@ class AgentTaskExecutor {
           },
           completedAt: Date.now(),
         });
-        await appLogDB.createAppLog(
-          buildAppLog(taskId, agentId, profile.name, task, completedToolCalls, {
-            action: AppLogTaskAction.TASK_COMPLETED,
-            status: AgentTaskStatus.DONE,
-            result: normalizeAgentMessageContent(resultText),
-          }),
-        );
+        await agentTaskExecutionService.finishAttempt(executionId, {
+          status: AgentTaskExecutionStatus.DONE,
+          result: normalizeAgentMessageContent(resultText),
+          toolCalls: completedToolCalls,
+        });
       }
     } catch (err: any) {
       clearTimeout(timeoutId!);
@@ -278,36 +256,28 @@ class AgentTaskExecutor {
           claimedAt: null as any,
           startedAt: null as any,
         });
-        if (completedToolCalls.length > 0) {
-          await appLogDB.createAppLog(
-            buildAppLog(
-              taskId,
-              agentId,
-              profile.name,
-              task,
-              completedToolCalls,
-              {
-                action: AppLogTaskAction.TASK_PAUSED,
-                status: AgentTaskStatus.PAUSED,
-              },
-            ),
-          );
-        }
+        await agentTaskExecutionService.finishAttempt(executionId, {
+          status: AgentTaskExecutionStatus.PAUSED,
+          toolCalls: completedToolCalls,
+        });
       } else if (this.cancelledTasks.has(taskId)) {
         await agentTaskDB.updateAgentTask(taskId, {
           status: AgentTaskStatus.CANCELLED,
           cancelledAt: Date.now(),
         });
-        await appLogDB.createAppLog(
-          buildAppLog(taskId, agentId, profile.name, task, completedToolCalls, {
-            action: AppLogTaskAction.TASK_CANCELLED,
-            status: AgentTaskStatus.CANCELLED,
-          }),
-        );
+        await agentTaskExecutionService.finishAttempt(executionId, {
+          status: AgentTaskExecutionStatus.CANCELLED,
+          toolCalls: completedToolCalls,
+        });
       } else {
         const retryCount = task.retryCount || 0;
         const maxRetries = task.maxRetries || 0;
         if (!isTimedOut && retryCount < maxRetries) {
+          await agentTaskExecutionService.finishAttempt(executionId, {
+            status: AgentTaskExecutionStatus.FAILED,
+            errorMessage: err?.message,
+            toolCalls: completedToolCalls,
+          });
           await agentTaskDB.updateAgentTask(taskId, {
             status: AgentTaskStatus.INIT,
             assignedAgentId: null as any,
@@ -320,20 +290,11 @@ class AgentTaskExecutor {
             ? `Task execution timed out after ${timeoutMinutes} minutes`
             : err?.message;
           await this.failTask(taskId, errorMessage);
-          await appLogDB.createAppLog(
-            buildAppLog(
-              taskId,
-              agentId,
-              profile.name,
-              task,
-              completedToolCalls,
-              {
-                action: AppLogTaskAction.TASK_FAILED,
-                status: AgentTaskStatus.FAILED,
-                errorMessage,
-              },
-            ),
-          );
+          await agentTaskExecutionService.finishAttempt(executionId, {
+            status: AgentTaskExecutionStatus.FAILED,
+            errorMessage,
+            toolCalls: completedToolCalls,
+          });
         }
       }
     } finally {

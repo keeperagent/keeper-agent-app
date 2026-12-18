@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Pagination, Spin, Empty } from "antd";
-import { IAppLog } from "@/electron/type";
-import { useGetListAgentProfileLog } from "@/hook/agentProfile";
+import { Button, Spin, Empty } from "antd";
+import { IAgentHistoryItem } from "@/electron/type";
+import { useGetAgentProfileHistory } from "@/hook/agentProfile";
 import { useTranslation } from "@/hook/useTranslation";
-import { TotalData } from "@/component";
 import HistoryItem from "./HistoryItem";
+import PipelineStepItem from "./PipelineStepItem";
 import { HistoryWrapper } from "./style";
 
 const PAGE_SIZE = 10;
@@ -15,42 +15,43 @@ type Props = {
 
 const HistoryTab = ({ agentProfileId }: Props) => {
   const { translate } = useTranslation();
-  const [page, setPage] = useState(1);
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
-  const { data, loading, getListAgentProfileLog } = useGetListAgentProfileLog();
-  const autoExpandKeyRef = useRef<string | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
+  const {
+    listItem,
+    loading,
+    hasMore,
+    getAgentProfileHistory,
+    loadMoreAgentProfileHistory,
+  } = useGetAgentProfileHistory();
+  const autoExpandAgentRef = useRef<number | null>(null);
 
   useEffect(() => {
-    getListAgentProfileLog(agentProfileId, page, PAGE_SIZE);
-  }, [agentProfileId, page]);
+    getAgentProfileHistory(agentProfileId, PAGE_SIZE);
+  }, [agentProfileId]);
 
+  // open the newest item once per agent
   useEffect(() => {
-    const firstLog = data?.data?.[0];
-    if (!firstLog?.id) {
+    const firstItem = listItem[0];
+    if (!firstItem || autoExpandAgentRef.current === agentProfileId) {
       return;
     }
+    autoExpandAgentRef.current = agentProfileId;
+    setExpandedKeys(new Set([firstItem.key]));
+  }, [listItem, agentProfileId]);
 
-    const key = `${agentProfileId}-${page}`;
-    if (autoExpandKeyRef.current === key) {
-      return;
-    }
-    autoExpandKeyRef.current = key;
-    setExpandedIds(new Set([firstLog.id]));
-  }, [data, agentProfileId, page]);
-
-  const toggleExpand = (logId: number) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(logId)) {
-        next.delete(logId);
+  const toggleExpand = (key: string) => {
+    setExpandedKeys((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) {
+        next.delete(key);
       } else {
-        next.add(logId);
+        next.add(key);
       }
       return next;
     });
   };
 
-  if (loading && !data) {
+  if (loading && listItem.length === 0) {
     return (
       <HistoryWrapper>
         <div className="loading-center">
@@ -60,55 +61,51 @@ const HistoryTab = ({ agentProfileId }: Props) => {
     );
   }
 
-  const logs: IAppLog[] = data?.data || [];
-  const totalData = data?.totalData || 0;
-
   return (
     <HistoryWrapper>
-      {totalData > PAGE_SIZE && (
-        <div className="history-pagination">
-          <TotalData
-            text={`${translate("total")} ${totalData} ${translate("data")}`}
-          />
-
-          <Pagination
-            size="small"
-            current={page}
-            pageSize={PAGE_SIZE}
-            total={totalData}
-            onChange={setPage}
-            showSizeChanger={false}
-          />
-        </div>
-      )}
-
       <div className="history-list">
-        {loading && (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              padding: "1rem",
-            }}
-          >
-            <Spin size="small" />
-          </div>
-        )}
-
-        {!loading && logs.length === 0 && (
+        {!loading && listItem.length === 0 && (
           <div className="empty-center">
             <Empty description={translate("agent.noHistory")} />
           </div>
         )}
 
-        {logs.map((log: IAppLog) => (
-          <HistoryItem
-            key={log.id}
-            log={log}
-            isExpanded={expandedIds.has(log.id!)}
-            onToggle={toggleExpand}
-          />
-        ))}
+        {listItem.map((item: IAgentHistoryItem) => {
+          if (item.kind === "pipelineStep" && item.step) {
+            return (
+              <PipelineStepItem
+                key={item.key}
+                step={item.step}
+                isExpanded={expandedKeys.has(item.key)}
+                onToggle={() => toggleExpand(item.key)}
+              />
+            );
+          }
+          if (item.taskExecution) {
+            return (
+              <HistoryItem
+                key={item.key}
+                execution={item.taskExecution}
+                isExpanded={expandedKeys.has(item.key)}
+                onToggle={() => toggleExpand(item.key)}
+              />
+            );
+          }
+          return null;
+        })}
+
+        {hasMore && (
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <Button
+              loading={loading}
+              onClick={() =>
+                loadMoreAgentProfileHistory(agentProfileId, PAGE_SIZE)
+              }
+            >
+              {translate("agent.loadMore")}
+            </Button>
+          </div>
+        )}
       </div>
     </HistoryWrapper>
   );

@@ -8,11 +8,7 @@ import {
   WorkflowOutputMode,
   WorkflowVariableSourceType,
 } from "@/electron/type";
-import { NODE_TYPE, WALLET_VARIABLE } from "@/electron/constant";
-
-const PROFILE_OWNED_VARIABLE_NAMES = new Set<string>(
-  Object.values(WALLET_VARIABLE),
-);
+import { NODE_TYPE } from "@/electron/constant";
 
 const MAX_LINES_IN_VIEW = 500;
 
@@ -107,20 +103,6 @@ const buildWorkflowOutputs = (
   };
 };
 
-// lost outputs that the workflow uses: running it would silently give every profile an empty value
-const getLostVariableNamesUsed = (
-  workflowData: string | undefined,
-  outputScopeId: number,
-): string[] => {
-  return workflowOutputStore
-    .getLostVariableNames(outputScopeId)
-    .filter(
-      (variableName: string) =>
-        !PROFILE_OWNED_VARIABLE_NAMES.has(variableName) &&
-        (workflowData || "").includes(`{{${variableName}}}`),
-    );
-};
-
 // Put earlier outputs into a profile's variables. They override global + workflow config, but
 // never data that belongs to the profile itself (wallet, resources, campaign columns, values
 // carried from the previous workflow).
@@ -194,7 +176,6 @@ const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 type IRunScopeState = {
   sharedValues: IProfileValues; // one value / all as text
   perProfileValues: { [variableName: string]: IProfileValues };
-  lostVariableNames: Set<string>;
 };
 
 type ILastEntry = {
@@ -213,7 +194,6 @@ class WorkflowOutputStore {
     this.mapScope.set(outputScopeId, {
       sharedValues: {},
       perProfileValues: {},
-      lostVariableNames: new Set(),
     });
   };
 
@@ -236,7 +216,6 @@ class WorkflowOutputStore {
         return;
       }
 
-      state.lostVariableNames.delete(config.name);
       delete state.sharedValues[config.name];
       delete state.perProfileValues[config.name];
       if (config.mode === WorkflowOutputMode.PER_PROFILE) {
@@ -251,20 +230,6 @@ class WorkflowOutputStore {
         state.sharedValues[config.name] = listEntry[listEntry.length - 1].value;
       }
     });
-  };
-
-  // a job finished before an app restart: its outputs are gone, but we know their variable names
-  addLostVariableNames = (outputScopeId: number, variableNames: string[]) => {
-    const state = this.mapScope.get(outputScopeId);
-    variableNames.forEach((variableName: string) =>
-      state?.lostVariableNames.add(variableName),
-    );
-  };
-
-  getLostVariableNames = (outputScopeId: number): string[] => {
-    return Array.from(
-      this.mapScope.get(outputScopeId)?.lostVariableNames || [],
-    );
   };
 
   // variables for one profile: shared outputs + that profile's own per-profile values
@@ -408,7 +373,6 @@ export {
   workflowOutputStore,
   getOutputConfigsFromWorkflowData,
   resolveProfileOutputs,
-  getLostVariableNamesUsed,
   applyPreviousOutputs,
   toOutputViews,
 };

@@ -149,6 +149,21 @@ class McpServerDB {
     }
   }
 
+  async updateMcpServerStatus(
+    id: number,
+    data: { status: string; lastError: string; toolsCount: number },
+  ): Promise<[IMcpServer | null, Error | null]> {
+    try {
+      await McpServerModel.update(data, { where: { id } });
+      return await this.getOneMcpServer(id);
+    } catch (err: any) {
+      logEveryWhere({
+        message: `updateMcpServerStatus() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
   async deleteMcpServer(
     listID: number[],
   ): Promise<[number | null, Error | null]> {

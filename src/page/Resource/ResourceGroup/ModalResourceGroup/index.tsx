@@ -129,7 +129,7 @@ const ModalResourceGroup = (props: any) => {
           labelPlacement="vertical"
           items={[
             {
-              title: translate("resource.groupInfo"),
+              title: translate("info"),
             },
             {
               title: translate("resource.columnConfig"),

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Popover } from "antd";
 import ReactMarkdown from "react-markdown";
 import { useTranslation } from "@/hook";
-import { AgentScheduleStatus, IAppLog } from "@/electron/type";
+import { AgentScheduleStatus, IRunSummary } from "@/electron/type";
 import { DurationIcon } from "@/component/Icon";
 import { formatTimeToDate, formatDurationBetween } from "@/service/util";
 import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
@@ -13,12 +13,11 @@ const lastLogStatusColorMap: Record<string, string> = {
   [AgentScheduleStatus.ERROR]: "var(--color-error)",
   [AgentScheduleStatus.INTERRUPTED]: "var(--color-error)",
   [AgentScheduleStatus.RUNNING]: "var(--color-blue)",
-  [AgentScheduleStatus.RETRYING]: "var(--color-yellow)",
   [AgentScheduleStatus.SKIPPED]: "var(--color-text-secondary)",
 };
 
 type IProps = {
-  lastLog?: IAppLog | null;
+  lastLog?: IRunSummary | null;
 };
 
 const StepRunInfo = ({ lastLog }: IProps) => {

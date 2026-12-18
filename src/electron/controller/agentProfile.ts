@@ -1,12 +1,15 @@
+import _ from "lodash";
 import path from "path";
 import fs from "fs-extra";
 import { MESSAGE } from "@/electron/constant";
-import { Op } from "sequelize";
 import { agentProfileDB } from "@/electron/database/agentProfile";
 import { agentTaskDB } from "@/electron/database/agentTask";
-import { appLogDB } from "@/electron/database/appLog";
-import { AppLogModel } from "@/electron/database";
-import { AppLogActorType } from "@/electron/type";
+import { agentTaskExecutionDB } from "@/electron/database/agentTaskExecution";
+import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
+import {
+  type IAgentHistoryItem,
+  type IAgentHistoryResponse,
+} from "@/electron/type";
 import { sendToRenderer } from "@/electron/main";
 import { getMemoryDir } from "@/electron/service/agentSkill";
 import { MEMORY_TEMPLATE } from "@/electron/agentCore";
@@ -22,7 +25,7 @@ import type {
   IpcDeletePayload,
   IpcGetAgentProfileMemoryPayload,
   IpcSaveAgentProfileMemoryPayload,
-  IpcGetListAgentProfileLogPayload,
+  IpcGetAgentProfileHistoryPayload,
   IpcAgentProfileCreateSessionPayload,
   IpcAgentProfileRunPayload,
   IpcAgentProfileStopPayload,
@@ -129,12 +132,9 @@ export const agentProfileController = () => {
     MESSAGE.DELETE_AGENT_PROFILE_RES,
     async (event, payload) => {
       const listId = payload?.data || [];
-      await AppLogModel.destroy({
-        where: {
-          actorType: AppLogActorType.AGENT,
-          actorId: { [Op.in]: listId },
-        },
-      });
+      for (const agentProfileId of listId) {
+        await agentTaskExecutionDB.deleteByAgentProfileId(agentProfileId);
+      }
       const [unassignedCount] =
         await agentTaskDB.unassignTasksByAgentIds(listId);
       const [res, deleteErr] = await agentProfileDB.deleteAgentProfile(listId);
@@ -196,17 +196,53 @@ export const agentProfileController = () => {
     },
   );
 
-  onIpc<IpcGetListAgentProfileLogPayload>(
-    MESSAGE.GET_LIST_AGENT_PROFILE_LOG,
-    MESSAGE.GET_LIST_AGENT_PROFILE_LOG_RES,
+  onIpc<IpcGetAgentProfileHistoryPayload>(
+    MESSAGE.GET_AGENT_PROFILE_HISTORY,
+    MESSAGE.GET_AGENT_PROFILE_HISTORY_RES,
     async (event, payload) => {
-      const { agentProfileId, page, pageSize } = payload || {};
-      const [res] = await appLogDB.getListAppLogByAgentProfileId(
-        agentProfileId,
-        page,
-        pageSize,
-      );
-      event.reply(MESSAGE.GET_LIST_AGENT_PROFILE_LOG_RES, { data: res });
+      const { agentProfileId, pageSize, cursor } = payload;
+      const [listTaskExecution, listStep] = await Promise.all([
+        agentTaskExecutionDB.getListByAgentProfile(
+          agentProfileId,
+          pageSize,
+          cursor,
+        ),
+        pipelineExecutionDB.getListAgentStepHistory(
+          agentProfileId,
+          pageSize,
+          cursor,
+        ),
+      ]);
+
+      const listItem: IAgentHistoryItem[] = [
+        ...listTaskExecution.map((taskExecution) => ({
+          key: `task-${taskExecution.id}`,
+          kind: "task" as const,
+          createAt: taskExecution.createAt || 0,
+          taskExecution,
+        })),
+        ...listStep.map((step) => ({
+          key: `pipelineStep-${step.id}`,
+          kind: "pipelineStep" as const,
+          createAt: step.createAt || 0,
+          step,
+        })),
+      ];
+      const sortedItem = _.orderBy(listItem, ["createAt"], ["desc"]);
+      const items = sortedItem.slice(0, pageSize);
+
+      const mayHaveMore =
+        sortedItem.length > pageSize ||
+        listTaskExecution.length === pageSize ||
+        listStep.length === pageSize;
+      const response: IAgentHistoryResponse = {
+        items,
+        nextCursor:
+          mayHaveMore && items.length > 0
+            ? items[items.length - 1].createAt
+            : undefined,
+      };
+      event.reply(MESSAGE.GET_AGENT_PROFILE_HISTORY_RES, { data: response });
     },
   );
 

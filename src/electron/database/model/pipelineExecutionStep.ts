@@ -2,7 +2,7 @@ import { DataTypes, Sequelize } from "sequelize";
 
 export default (db: Sequelize) =>
   db.define(
-    "AppLog",
+    "PipelineExecutionStep",
     {
       id: {
         type: DataTypes.INTEGER,
@@ -10,63 +10,31 @@ export default (db: Sequelize) =>
         primaryKey: true,
         allowNull: false,
       },
-      logType: {
+      pipelineExecutionId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      pipelineStepId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      stepType: {
         type: DataTypes.STRING,
         allowNull: false,
       },
-      status: {
-        type: DataTypes.STRING,
-        allowNull: true,
-      },
-      message: {
-        type: DataTypes.TEXT,
-        allowNull: true,
-      },
-      action: {
-        type: DataTypes.STRING,
+      workflowId: {
+        type: DataTypes.INTEGER,
         allowNull: true,
       },
       campaignId: {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
-      workflowId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      scheduleId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      pipelineId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      stepId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      taskId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      actorType: {
+      status: {
         type: DataTypes.STRING,
-        allowNull: true,
-      },
-      actorId: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      actorName: {
-        type: DataTypes.STRING,
-        allowNull: true,
+        allowNull: false,
       },
       result: {
-        type: DataTypes.TEXT,
-        allowNull: true,
-      },
-      toolCallSequence: {
         type: DataTypes.TEXT,
         allowNull: true,
       },
@@ -74,14 +42,30 @@ export default (db: Sequelize) =>
         type: DataTypes.TEXT,
         allowNull: true,
       },
-      retryCount: {
-        type: DataTypes.INTEGER,
-        allowNull: false,
-        defaultValue: 0,
+      outputs: {
+        type: DataTypes.TEXT,
+        allowNull: true,
       },
-      nextRetryAt: {
+      profileTotal: {
         type: DataTypes.INTEGER,
         allowNull: true,
+      },
+      profileSuccess: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      profileFailed: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      toolCalls: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
+      isTruncated: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
       },
       startedAt: {
         type: DataTypes.INTEGER,
@@ -103,11 +87,9 @@ export default (db: Sequelize) =>
     {
       timestamps: false,
       indexes: [
-        { fields: ["logType", "scheduleId"] },
-        { fields: ["logType", "pipelineId"] },
-        { fields: ["logType", "status"] },
-        { fields: ["logType", "stepId"] },
-        { fields: ["createAt"] },
+        { fields: ["pipelineExecutionId"] },
+        { fields: ["pipelineStepId", "createAt"] },
+        { fields: ["workflowId", "campaignId", "createAt"] },
       ],
     },
   );
