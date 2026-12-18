@@ -8,7 +8,7 @@ import {
 } from "./index";
 import { logEveryWhere } from "@/electron/service/util";
 import { formatScheduleStep } from "@/electron/service/formatData";
-import { appLogDB } from "./appLog";
+import { pipelineExecutionDB } from "./pipelineExecution";
 
 class ScheduleStepDB {
   enrichSteps = async (
@@ -53,7 +53,9 @@ class ScheduleStepDB {
       .map((scheduleStep) => scheduleStep.id)
       .filter((id): id is number => Boolean(id));
     const latestLogsMap =
-      await appLogDB.getLatestLogsForScheduleSteps(scheduleStepIds);
+      await pipelineExecutionDB.getLatestExecutionByScheduleStepIds(
+        scheduleStepIds,
+      );
 
     return listScheduleStep.map((scheduleStep) => ({
       ...scheduleStep,

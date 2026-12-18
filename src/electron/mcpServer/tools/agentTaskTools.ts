@@ -1,17 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  AppLogType,
-  AppLogActorType,
-  IMcpToken,
-  AppLogTaskAction,
-} from "@/electron/type";
+import { IMcpToken } from "@/electron/type";
 import {
   listAgentTasksTool,
   getAgentTaskTool,
   createAgentTaskTool,
   updateAgentTaskTool,
 } from "@/electron/agentCore/baseTool/agentTask";
-import { appLogDB } from "@/electron/database/appLog";
 import { showApprovalDialog, ApprovalResult } from "../approvalDialog";
 
 const wrapText = (text: string) => ({
@@ -70,15 +64,6 @@ export const registerAgentTaskWriteTools = (
         formatArgs(args),
       );
       const approved = approval !== ApprovalResult.DENIED;
-      appLogDB.createAppLog({
-        logType: AppLogType.MCP,
-        actorType: AppLogActorType.MCP,
-        actorName: displayName,
-        action: AppLogTaskAction.TASK_CREATED,
-        status: approved ? ApprovalResult.APPROVED : ApprovalResult.DENIED,
-        message: formatArgs(args).substring(0, 500),
-        startedAt: Date.now(),
-      });
       if (!approved) {
         return DENIED_RESPONSE;
       }
@@ -102,15 +87,6 @@ export const registerAgentTaskWriteTools = (
         formatArgs(args),
       );
       const approved = approval !== ApprovalResult.DENIED;
-      appLogDB.createAppLog({
-        logType: AppLogType.MCP,
-        actorType: AppLogActorType.MCP,
-        actorName: displayName,
-        action: AppLogTaskAction.TASK_UPDATED,
-        status: approved ? ApprovalResult.APPROVED : ApprovalResult.DENIED,
-        message: formatArgs(args).substring(0, 500),
-        startedAt: Date.now(),
-      });
       if (!approved) {
         return DENIED_RESPONSE;
       }

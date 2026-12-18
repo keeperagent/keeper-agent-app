@@ -150,7 +150,8 @@ const useRunPipelineNow = () => {
     pipelineId: number,
     campaignId: number,
     encryptKey?: string,
-  ) => execute({ pipelineId, campaignId, encryptKey });
+    isRerun?: boolean,
+  ) => execute({ pipelineId, campaignId, encryptKey, isRerun });
   return { runPipelineNow, loading };
 };
 

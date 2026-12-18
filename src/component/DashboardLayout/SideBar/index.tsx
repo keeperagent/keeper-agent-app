@@ -13,7 +13,6 @@ import {
   RocketIcon,
   PreferencesIcon,
   ClockIcon,
-  LookupIcon,
   AgentIcon,
   DistributeIcon,
   PipelineIcon,
@@ -103,12 +102,6 @@ const SidebarContent = ({ isSidebarOpen, translate }: SidebarContentProps) => (
         label={translate("sidebar.schedule")}
         icon={<ClockIcon />}
         url="/dashboard/schedule"
-      />
-
-      <MenuItem
-        label={translate("sidebar.activityLog")}
-        icon={<LookupIcon />}
-        url="/dashboard/activity-log"
       />
 
       <MenuItem

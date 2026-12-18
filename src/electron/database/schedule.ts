@@ -21,7 +21,7 @@ import {
 } from "@/electron/service/formatData";
 import { toCronExpr } from "@/electron/schedule/util";
 import { scheduleStepDB } from "./scheduleStep";
-import { appLogDB } from "./appLog";
+import { pipelineExecutionDB } from "./pipelineExecution";
 
 const STEP_INCLUDE = [
   {
@@ -113,10 +113,10 @@ class ScheduleDB {
       const scheduleIds = listSchedule.map(
         (schedule: ISchedule) => schedule.id!,
       );
-      const recentLogsMap =
-        await appLogDB.getRecentLogsForSchedules(scheduleIds);
+      const recentExecutionsMap =
+        await pipelineExecutionDB.getRecentExecutionsBySchedule(scheduleIds);
       for (const schedule of listSchedule) {
-        schedule.recentLogs = recentLogsMap.get(schedule.id!) || [];
+        schedule.recentExecutions = recentExecutionsMap.get(schedule.id!) || [];
       }
 
       return [

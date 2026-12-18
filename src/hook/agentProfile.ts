@@ -4,7 +4,8 @@ import { MESSAGE } from "@/electron/constant";
 import {
   IAgentProfile,
   IAgentProfileListItem,
-  IAppLog,
+  IAgentHistoryItem,
+  IAgentHistoryResponse,
   IGetListResponse,
 } from "@/electron/type";
 import {
@@ -23,7 +24,7 @@ import type {
   IpcDeletePayload,
   IpcGetAgentProfileMemoryPayload,
   IpcSaveAgentProfileMemoryPayload,
-  IpcGetListAgentProfileLogPayload,
+  IpcGetAgentProfileHistoryPayload,
 } from "@/electron/ipcTypes";
 import { useIpcAction } from "./useIpcAction";
 import { invalidatePersistedSession } from "./agent";
@@ -196,26 +197,48 @@ const useSaveAgentProfileMemory = () => {
   return { loading, isSuccess, saveAgentProfileMemory };
 };
 
-const useGetListAgentProfileLog = () => {
-  const [data, setData] = useState<IGetListResponse<IAppLog> | null>(null);
+const useGetAgentProfileHistory = () => {
+  const [listItem, setListItem] = useState<IAgentHistoryItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<number | undefined>(undefined);
+  const [isLoadedMore, setLoadedMore] = useState(false);
 
-  const { execute, loading, isSuccess } =
-    useIpcAction<IpcGetListAgentProfileLogPayload>(
-      MESSAGE.GET_LIST_AGENT_PROFILE_LOG,
-      MESSAGE.GET_LIST_AGENT_PROFILE_LOG_RES,
-      {
-        onSuccess: (payload) => setData(payload?.data || null),
+  const { execute, loading } = useIpcAction<IpcGetAgentProfileHistoryPayload>(
+    MESSAGE.GET_AGENT_PROFILE_HISTORY,
+    MESSAGE.GET_AGENT_PROFILE_HISTORY_RES,
+    {
+      onSuccess: (payload: any) => {
+        const response: IAgentHistoryResponse | undefined = payload?.data;
+        const items = response?.items || [];
+        setListItem((previous) =>
+          isLoadedMore ? [...previous, ...items] : items,
+        );
+        setNextCursor(response?.nextCursor);
       },
-    );
+      deps: [isLoadedMore],
+    },
+  );
 
-  const getListAgentProfileLog = (
+  const getAgentProfileHistory = (agentProfileId: number, pageSize: number) => {
+    setLoadedMore(false);
+    setListItem([]);
+    setNextCursor(undefined);
+    execute({ agentProfileId, pageSize });
+  };
+  const loadMoreAgentProfileHistory = (
     agentProfileId: number,
-    page: number,
     pageSize: number,
-    searchText?: string,
-  ) => execute({ agentProfileId, page, pageSize, searchText });
+  ) => {
+    setLoadedMore(true);
+    execute({ agentProfileId, pageSize, cursor: nextCursor });
+  };
 
-  return { loading, isSuccess, data, getListAgentProfileLog };
+  return {
+    loading,
+    listItem,
+    hasMore: nextCursor !== undefined,
+    getAgentProfileHistory,
+    loadMoreAgentProfileHistory,
+  };
 };
 
 const useGetMainAgentSystemPrompt = () => {
@@ -262,7 +285,7 @@ export {
   useDeleteAgentProfile,
   useGetAgentProfileMemory,
   useSaveAgentProfileMemory,
-  useGetListAgentProfileLog,
+  useGetAgentProfileHistory,
   useGetMainAgentSystemPrompt,
   useGetAgentProfileEncryptKey,
 };

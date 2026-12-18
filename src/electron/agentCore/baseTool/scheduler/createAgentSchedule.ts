@@ -62,14 +62,6 @@ const agentStepSchema = z.object({
     .describe(
       "Required when conditionType is 'llm'. Describes when this job should run.",
     ),
-  maxRetries: z
-    .number()
-    .optional()
-    .describe("Max retry attempts on failure. Defaults to 0 (no retry)."),
-  retryDelayMinutes: z
-    .number()
-    .optional()
-    .describe("Minutes to wait between retries. Defaults to 5."),
   // workflow-specific
   campaignName: z
     .string()
@@ -233,8 +225,6 @@ export const createAgentScheduleTool = (toolContext: ToolContext) =>
             useOutputFromPrev: Boolean(job.useOutputFromPrev),
             conditionType: job.conditionType || StepConditionType.NONE,
             conditionPrompt: job.conditionPrompt,
-            maxRetries: job.maxRetries || 0,
-            retryDelayMinutes: job.retryDelayMinutes || 5,
             llmProvider: toolContext.llmProvider,
           });
         }

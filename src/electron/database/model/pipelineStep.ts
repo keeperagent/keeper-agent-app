@@ -86,16 +86,6 @@ export default (db: Sequelize) =>
         type: DataTypes.TEXT,
         allowNull: true,
       },
-      maxRetries: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-        defaultValue: 0,
-      },
-      retryDelayMinutes: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-        defaultValue: 5,
-      },
       llmProvider: {
         type: DataTypes.STRING,
         allowNull: true,

@@ -4,8 +4,8 @@ import {
   PipelineOnStepFailure,
   StepConditionType,
   StepType,
-  type IAppLog,
   type IHandoffSession,
+  type IPipelineExecutionStep,
   type IPipelineStep,
   type IWorkflowOutputs,
 } from "@/electron/type";
@@ -13,17 +13,15 @@ import { workflowOutputStore } from "@/electron/simulator/workflow/output";
 
 export interface IStepRunResult {
   status: AgentScheduleStatus;
-  log?: IAppLog | null;
+  step?: IPipelineExecutionStep | null;
+  result?: string;
   outputs?: IWorkflowOutputs | null;
 }
 
 export interface IStepRunContext {
-  // session to pass to runWorkflow. Set when this job receives a session from the
-  // previous job OR hands its own session to the next job.
   session?: IHandoffSession;
   // true when this job must keep its profiles + browsers alive for the next job
   handoffToNext: boolean;
-  // result of the job that ran right before this one (null for the first job)
   previousResult: IStepRunResult | null;
 }
 
@@ -31,12 +29,6 @@ export interface IRunScheduleStepsOption {
   outputScopeId: number;
   jobs: IPipelineStep[];
   session: IHandoffSession;
-  shouldSkipStep: (job: IPipelineStep) => boolean;
-  // result to report as "previous result" for a job skipped by shouldSkipStep (e.g. the stored
-  // log of a job finished before a restart). Without it, a skipped job leaves no previous result.
-  getResultOfSkippedStep?: (
-    job: IPipelineStep,
-  ) => Promise<IStepRunResult | null>;
   runWorkflowStep: (
     job: IPipelineStep,
     context: IStepRunContext,
@@ -45,10 +37,6 @@ export interface IRunScheduleStepsOption {
     job: IPipelineStep,
     context: IStepRunContext,
   ) => Promise<IStepRunResult>;
-  // names of the outputs of a job that was skipped because it finished before an app restart:
-  // their values are gone (outputs live in memory only)
-  getLostOutputNames?: (job: IPipelineStep) => Promise<string[]>;
-  onStepSucceeded?: (job: IPipelineStep) => Promise<void>;
   // called when a workflow job was not run because its condition said skip
   onStepSkipped?: (job: IPipelineStep) => Promise<void>;
   // checked before each step starts — true halts the walk without running it (Stop pipeline)
@@ -68,8 +56,7 @@ const sortStepsByOrder = (listStep: IPipelineStep[]): IPipelineStep[] => {
 const isUnsuccessfulStatus = (status?: AgentScheduleStatus): boolean => {
   return (
     status === AgentScheduleStatus.ERROR ||
-    status === AgentScheduleStatus.SKIPPED ||
-    status === AgentScheduleStatus.RETRYING
+    status === AgentScheduleStatus.SKIPPED
   );
 };
 
@@ -96,7 +83,7 @@ const runJobs = async (option: IRunScheduleStepsOption) => {
 };
 
 const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
-  const { jobs, session, shouldSkipStep, onStepSucceeded } = option;
+  const { jobs, session } = option;
   const orderedSteps = sortStepsByOrder(jobs);
 
   let previousResult: IStepRunResult | null = null;
@@ -110,24 +97,6 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
     const job = orderedSteps[jobIndex];
     const isLastStep = jobIndex === orderedSteps.length - 1;
     const currentHandoffToNext = !isLastStep && Boolean(job.handoffToNext);
-
-    if (shouldSkipStep(job)) {
-      // nothing ran, so there is no session to receive from this job
-      previousHandoffToNext = false;
-      if (option.getLostOutputNames && job.type === StepType.WORKFLOW) {
-        workflowOutputStore.addLostVariableNames(
-          option.outputScopeId,
-          await option.getLostOutputNames(job),
-        );
-      }
-      if (option.getResultOfSkippedStep) {
-        const resultOfSkippedStep = await option.getResultOfSkippedStep(job);
-        if (resultOfSkippedStep) {
-          previousResult = resultOfSkippedStep;
-        }
-      }
-      continue;
-    }
 
     if (
       job.type === StepType.WORKFLOW &&
@@ -173,9 +142,6 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
         break;
       }
       continue;
-    }
-    if (onStepSucceeded) {
-      await onStepSucceeded(job);
     }
   }
 };

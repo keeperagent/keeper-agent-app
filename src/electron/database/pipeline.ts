@@ -16,7 +16,7 @@ import { SORT_ORDER } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import { formatPipeline } from "@/electron/service/formatData";
 import { pipelineStepDB } from "./pipelineStep";
-import { appLogDB } from "./appLog";
+import { pipelineExecutionDB } from "./pipelineExecution";
 import { scheduleDB } from "./schedule";
 
 class PipelineDB {
@@ -32,7 +32,8 @@ class PipelineDB {
       }
     }
     if (allStepIds.length > 0) {
-      const latestLogsMap = await appLogDB.getLatestLogsForSteps(allStepIds);
+      const latestLogsMap =
+        await pipelineExecutionDB.getLatestStepByPipelineStepIds(allStepIds);
       for (const pipeline of listPipeline) {
         pipeline.listStep = (pipeline?.listStep || []).map(
           (job: IPipelineStep) => ({
@@ -44,7 +45,8 @@ class PipelineDB {
     }
 
     const pipelineIds = listPipeline.map((pipeline) => pipeline.id!);
-    const latestRunMap = await appLogDB.getLatestLogsForPipelines(pipelineIds);
+    const latestRunMap =
+      await pipelineExecutionDB.getLatestExecutionByPipelineIds(pipelineIds);
     for (const pipeline of listPipeline) {
       const latestRun = pipeline.id ? latestRunMap.get(pipeline.id) : undefined;
       pipeline.lastRunAt = latestRun?.startedAt;

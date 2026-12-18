@@ -1,12 +1,9 @@
 import cron from "node-cron";
 import { scheduleDB } from "@/electron/database/schedule";
-import { appLogDB } from "@/electron/database/appLog";
+import { executionHistoryService } from "@/electron/service/executionHistoryService";
+import { agentTaskExecutionService } from "@/electron/service/agentTaskExecutionService";
 import { workflowManager } from "@/electron/simulator/workflow";
 import { logEveryWhere, sleep } from "@/electron/service/util";
-import {
-  startAgentRetryPoller,
-  stopAgentRetryPoller,
-} from "@/electron/schedule/agentJobRunner";
 import {
   startScheduleMaintenance,
   getPreference,
@@ -24,7 +21,8 @@ class ScheduleTrigger {
 
   init = async (): Promise<void> => {
     try {
-      await appLogDB.resetRunningScheduleLogs();
+      await executionHistoryService.recoverOnStartup();
+      await agentTaskExecutionService.recoverOnStartup();
       await startScheduleMaintenance();
 
       const [schedules] = await scheduleDB.getCronDrivenSchedulesToRegister();
@@ -43,9 +41,7 @@ class ScheduleTrigger {
         });
       }
 
-      startAgentRetryPoller();
       this.startManyTimesPerDayPoller();
-      // not awaited — it waits for the app to be unlocked
       runCoordinator.resumeInterruptedSchedules().catch((err: any) => {
         logEveryWhere({
           message: `ScheduleTrigger: resumeInterruptedSchedules error: ${err?.message}`,
@@ -171,7 +167,6 @@ class ScheduleTrigger {
       for (const schedule of schedules) {
         this.register(schedule);
       }
-      startAgentRetryPoller();
       logEveryWhere({
         message: `ScheduleTrigger.onUnlock(): re-registered ${schedules.length} schedule(s)`,
       });
@@ -195,7 +190,6 @@ class ScheduleTrigger {
       task.stop();
     }
     this.tasks.clear();
-    stopAgentRetryPoller();
   };
 }
 

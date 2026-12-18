@@ -32,7 +32,9 @@ import chatHistoryFactory from "./model/chatHistory";
 import nodeSecretFactory from "./model/nodeSecret";
 import agentProfileFactory from "./model/agentProfile";
 import agentTaskFactory from "./model/agentTask";
-import appLogFactory from "./model/appLog";
+import agentTaskExecutionFactory from "./model/agentTaskExecution";
+import pipelineExecutionFactory from "./model/pipelineExecution";
+import pipelineExecutionStepFactory from "./model/pipelineExecutionStep";
 import walletActivityFactory from "./model/walletActivity";
 
 logEveryWhere({ message: `DB_PATH: ${getDbPath()}` });
@@ -72,7 +74,9 @@ export const ChatHistoryModel = chatHistoryFactory(db);
 export const NodeSecretModel = nodeSecretFactory(db);
 export const AgentProfileModel = agentProfileFactory(db);
 export const AgentTaskModel = agentTaskFactory(db);
-export const AppLogModel = appLogFactory(db);
+export const AgentTaskExecutionModel = agentTaskExecutionFactory(db);
+export const PipelineExecutionModel = pipelineExecutionFactory(db);
+export const PipelineExecutionStepModel = pipelineExecutionStepFactory(db);
 export const WalletActivityModel = walletActivityFactory(db);
 
 // @CampaignModel -> @ProfileGroupModel
@@ -383,34 +387,60 @@ AgentTaskModel.belongsTo(AgentProfileModel, {
   constraints: false,
 });
 
-// @AppLogModel
-AppLogModel.belongsTo(CampaignModel, {
-  foreignKey: { name: "campaignId", allowNull: true },
-  as: "campaign",
-  constraints: false,
+// @AgentTaskModel -> @AgentTaskExecutionModel
+AgentTaskModel.hasMany(AgentTaskExecutionModel, {
+  foreignKey: { name: "taskId", allowNull: false },
+  as: "listExecution",
+  onDelete: "CASCADE",
 });
-AppLogModel.belongsTo(WorkflowModel, {
-  foreignKey: { name: "workflowId", allowNull: true },
-  as: "workflow",
-  constraints: false,
+AgentTaskExecutionModel.belongsTo(AgentTaskModel, {
+  foreignKey: { name: "taskId", allowNull: false },
+  as: "task",
+  onDelete: "CASCADE",
 });
-AppLogModel.belongsTo(ScheduleModel, {
-  foreignKey: { name: "scheduleId", allowNull: true },
-  as: "schedule",
-  constraints: false,
+
+// @PipelineExecutionModel -> @PipelineExecutionStepModel
+PipelineExecutionModel.hasMany(PipelineExecutionStepModel, {
+  foreignKey: { name: "pipelineExecutionId", allowNull: false },
+  as: "listStep",
+  onDelete: "CASCADE",
 });
-AppLogModel.belongsTo(PipelineModel, {
+PipelineExecutionStepModel.belongsTo(PipelineExecutionModel, {
+  foreignKey: { name: "pipelineExecutionId", allowNull: false },
+  as: "pipelineExecution",
+  onDelete: "CASCADE",
+});
+PipelineExecutionModel.belongsTo(PipelineModel, {
   foreignKey: { name: "pipelineId", allowNull: true },
   as: "pipeline",
   constraints: false,
 });
-AppLogModel.belongsTo(AgentTaskModel, {
-  foreignKey: { name: "taskId", allowNull: true },
-  as: "task",
+PipelineExecutionModel.belongsTo(WorkflowModel, {
+  foreignKey: { name: "workflowId", allowNull: true },
+  as: "workflow",
+  constraints: false,
+});
+PipelineExecutionModel.belongsTo(CampaignModel, {
+  foreignKey: { name: "campaignId", allowNull: true },
+  as: "campaign",
+  constraints: false,
+});
+PipelineExecutionModel.belongsTo(ScheduleModel, {
+  foreignKey: { name: "scheduleId", allowNull: true },
+  as: "schedule",
+  constraints: false,
+});
+PipelineExecutionStepModel.belongsTo(PipelineStepModel, {
+  foreignKey: { name: "pipelineStepId", allowNull: true },
+  as: "pipelineStep",
+  constraints: false,
+});
+PipelineExecutionStepModel.belongsTo(WorkflowModel, {
+  foreignKey: { name: "workflowId", allowNull: true },
+  as: "workflow",
   constraints: false,
 });
 
-/** Resolves when the database is ready (authenticate, sync, migrations done). Use to gate UI or main process until DB is loaded. */
 export const dbReady: Promise<void> = (async () => {
   try {
     await db.authenticate();

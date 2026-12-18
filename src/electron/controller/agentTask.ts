@@ -1,12 +1,7 @@
-import {
-  AgentTaskStatus,
-  AppLogType,
-  AppLogTaskAction,
-  AppLogActorType,
-} from "@/electron/type";
+import { AgentTaskStatus } from "@/electron/type";
 import { MESSAGE } from "@/electron/constant";
 import { agentTaskDB } from "@/electron/database/agentTask";
-import { appLogDB } from "@/electron/database/appLog";
+import { agentTaskExecutionDB } from "@/electron/database/agentTaskExecution";
 import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
 import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
 import { sendToRenderer } from "@/electron/main";
@@ -67,17 +62,6 @@ export const agentTaskController = () => {
         return;
       }
       event.reply(MESSAGE.CREATE_AGENT_TASK_RES, { data: result });
-      if (result?.id) {
-        appLogDB.createAppLog({
-          logType: AppLogType.TASK,
-          taskId: result.id,
-          actorType: result.creatorType || AppLogActorType.USER,
-          action: AppLogTaskAction.TASK_CREATED,
-          status: AgentTaskStatus.INIT,
-          message: result.title,
-          startedAt: Date.now(),
-        });
-      }
       sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
       setTimeout(() => agentTaskDispatcher.dispatch(), 3000);
     },
@@ -160,17 +144,6 @@ export const agentTaskController = () => {
         });
         return;
       }
-      if (result.id) {
-        appLogDB.createAppLog({
-          logType: AppLogType.TASK,
-          taskId: result.id,
-          actorType: AppLogActorType.USER,
-          action: AppLogTaskAction.TASK_CREATED,
-          status: AgentTaskStatus.PAUSED,
-          message: result.title,
-          startedAt: Date.now(),
-        });
-      }
       event.reply(MESSAGE.RERUN_AGENT_TASK_RES, { data: result });
       sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
     },
@@ -201,13 +174,7 @@ export const agentTaskController = () => {
     MESSAGE.GET_AGENT_TASK_LOG_RES,
     async (event, payload) => {
       const { taskId } = payload || {};
-      const [result] = await appLogDB.getListAppLog({
-        page: 1,
-        pageSize: 100,
-        logType: AppLogType.TASK,
-        taskId,
-      });
-      const logs = result?.data || [];
+      const logs = await agentTaskExecutionDB.getListByTask(taskId);
       event.reply(MESSAGE.GET_AGENT_TASK_LOG_RES, { data: logs });
     },
   );

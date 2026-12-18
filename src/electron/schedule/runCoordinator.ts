@@ -1,46 +1,31 @@
 import { masterPasswordManager } from "@/electron/service/masterPassword";
 import { scheduleDB } from "@/electron/database/schedule";
 import { pipelineDB } from "@/electron/database/pipeline";
-import { appLogDB } from "@/electron/database/appLog";
 import { workflowDB } from "@/electron/database/workflow";
 import { CampaignProfileModel } from "@/electron/database";
 import { licenseService } from "@/electron/service/licenseService";
 import { workflowOutputStore } from "@/electron/simulator/workflow/output";
 import { logEveryWhere, sleep } from "@/electron/service/util";
+import { executionHistoryService } from "@/electron/service/executionHistoryService";
 import { workflowManager } from "@/electron/simulator/workflow";
 import { HandoffSession } from "@/electron/simulator/workflow/handoffSession";
-import { runJobs, type IStepRunResult } from "@/electron/schedule/stepExecutor";
+import { runJobs } from "@/electron/schedule/stepExecutor";
 import { runWorkflowStep } from "@/electron/schedule/workflowJobRunner";
 import { runAgentStep } from "@/electron/schedule/agentJobRunner";
 import { getPreference } from "@/electron/schedule/scheduleMaintenance";
 import { notifyStepFailure } from "@/electron/schedule/util";
 import { SCHEDULE_REPEAT } from "@/electron/constant";
-import type {
-  ISchedule,
-  IScheduleStep,
-  IPipelineStep,
-  IAppLog,
-} from "@/electron/type";
+import type { ISchedule, IScheduleStep, IPipelineStep } from "@/electron/type";
 import {
   ScheduleStepTargetType,
   StepType,
-  AgentScheduleStatus,
-  AppLogType,
-  PIPELINE_RUN_ACTION,
+  PipelineExecutionTrigger,
 } from "@/electron/type";
-
-const toStepRunResult = (log: IAppLog): IStepRunResult => ({
-  status: (log.status as AgentScheduleStatus) || AgentScheduleStatus.ERROR,
-  log,
-});
 
 const MAX_CONCURRENT_RUNS = 2;
 const MAX_OUTPUT_TEXT_FOR_AGENT = 10_000;
 const RESUME_POLL_INTERVAL_MS = 30_000;
 const WAIT_FOR_BROWSER_SLOT_POLL_MS = 30_000;
-
-let runIdSeq = Date.now();
-const mintRunId = (): number => ++runIdSeq;
 
 class RunCoordinator {
   // "schedule:<id>", "workflow:<workflowId>:<campaignId>" for a manual workflow run, or
@@ -159,15 +144,6 @@ class RunCoordinator {
     return { started: true };
   };
 
-  private getPreviousLog = (
-    previousResult: IStepRunResult | null,
-  ): IAppLog | null => {
-    if (!previousResult) {
-      return null;
-    }
-    return previousResult.log || ({ status: previousResult.status } as IAppLog);
-  };
-
   resumeInterruptedSchedules = async (): Promise<void> => {
     const [listSchedule] = await scheduleDB.getRunningSchedulesToResume();
     const listScheduleToResume = (listSchedule || []).filter(
@@ -206,8 +182,19 @@ class RunCoordinator {
     const workflowId = scheduleStep.targetId!;
     const campaignId = scheduleStep.campaignId || 0;
     const runKey = this.workflowRunKey(workflowId, campaignId);
+    const executionInput = {
+      workflowId,
+      campaignId: campaignId || undefined,
+      triggerType: PipelineExecutionTrigger.SCHEDULE,
+      scheduleId: schedule.id,
+      scheduleStepId: scheduleStep.id,
+    };
 
     if (this.runningRunKeys.has(runKey)) {
+      await executionHistoryService.skipExecution(
+        executionInput,
+        "This workflow is already running on this campaign",
+      );
       logEveryWhere({
         message: `RunCoordinator: schedule ${schedule.id} step ${scheduleStep.id} skipped — workflow ${workflowId} already running on campaign ${campaignId}`,
       });
@@ -216,6 +203,10 @@ class RunCoordinator {
 
     const [workflowToRun] = await workflowDB.getOneWorkflow(workflowId);
     if (!workflowToRun) {
+      await executionHistoryService.skipExecution(
+        executionInput,
+        "Workflow not found",
+      );
       logEveryWhere({
         message: `RunCoordinator: schedule ${schedule.id} step ${scheduleStep.id} — workflow ${workflowId} not found`,
       });
@@ -223,6 +214,10 @@ class RunCoordinator {
     }
 
     if (licenseService.isFreeTier) {
+      await executionHistoryService.skipExecution(
+        executionInput,
+        "Free tier job limit exceeded",
+      );
       logEveryWhere({
         message: `RunCoordinator: schedule ${schedule.id} step ${scheduleStep.id} skipped — free tier job limit exceeded`,
       });
@@ -248,45 +243,30 @@ class RunCoordinator {
       message: `RunCoordinator: schedule ${schedule.id} running workflow step ${scheduleStep.id} (workflowId=${workflowId})`,
     });
 
-    const [logEntry] = await appLogDB.createAppLog({
-      logType: AppLogType.SCHEDULE,
-      scheduleId: schedule.id,
-      stepId: scheduleStep.id,
-      workflowId,
-      campaignId: scheduleStep.campaignId || undefined,
-      action: StepType.WORKFLOW,
-      status: AgentScheduleStatus.RUNNING,
-      startedAt: Date.now(),
-    });
-
-    const runId = mintRunId();
+    const execution =
+      await executionHistoryService.startExecution(executionInput);
+    const executionId = execution?.id || 0;
     this.runningRunKeys.add(runKey);
-    const workflow = await workflowManager.getWorkflow(
-      workflowId,
-      campaignId,
-      runId,
-    );
+    let errorMessage: string | undefined;
     try {
+      const workflow = await workflowManager.getWorkflow(
+        workflowId,
+        campaignId,
+        executionId,
+      );
       await workflow.runWorkflow("");
-      if (logEntry?.id) {
-        await appLogDB.updateAppLog(logEntry.id, {
-          status: AgentScheduleStatus.SUCCESS,
-          finishedAt: Date.now(),
-        });
-      }
     } catch (err: any) {
-      if (logEntry?.id) {
-        await appLogDB.updateAppLog(logEntry.id, {
-          status: AgentScheduleStatus.ERROR,
-          errorMessage: err?.message || "Workflow run failed",
-          finishedAt: Date.now(),
-        });
-      }
+      errorMessage = err?.message || "Workflow run failed";
       logEveryWhere({
         message: `RunCoordinator: schedule ${schedule.id} workflow step ${scheduleStep.id} failed: ${err?.message}`,
       });
     } finally {
-      workflowManager.clearWorkflow(workflowId, campaignId, runId);
+      if (executionId) {
+        await executionHistoryService.finishExecution(executionId, {
+          errorMessage,
+        });
+      }
+      workflowManager.clearWorkflow(workflowId, campaignId, executionId);
       this.runningRunKeys.delete(runKey);
     }
   };
@@ -297,16 +277,15 @@ class RunCoordinator {
     isResume = false,
   ): Promise<void> => {
     const runKey = this.scheduleRunKey(scheduleId);
+    const scheduleExecutionInput = {
+      triggerType: PipelineExecutionTrigger.SCHEDULE,
+      scheduleId,
+    };
     if (this.runningRunKeys.has(runKey)) {
-      await appLogDB.createAppLog({
-        logType: AppLogType.SCHEDULE,
-        scheduleId,
-        status: AgentScheduleStatus.SKIPPED,
-        action: "SCHEDULE_RUN",
-        errorMessage: "Skipped: previous run of this schedule is still running",
-        startedAt: Date.now(),
-        finishedAt: Date.now(),
-      });
+      await executionHistoryService.skipExecution(
+        scheduleExecutionInput,
+        "Previous run of this schedule is still running",
+      );
       logEveryWhere({
         message: `RunCoordinator: schedule ${scheduleId} skipped — previous run still running`,
       });
@@ -334,6 +313,10 @@ class RunCoordinator {
 
     const needsUnlock = this.scheduleNeedsUnlock(schedule.listStep || []);
     if (needsUnlock && !masterPasswordManager.isMasterPasswordSet()) {
+      await executionHistoryService.skipExecution(
+        scheduleExecutionInput,
+        "App is locked",
+      );
       logEveryWhere({
         message: `RunCoordinator: schedule ${scheduleId} skipped — app is locked`,
       });
@@ -364,15 +347,10 @@ class RunCoordinator {
     }
 
     if (this.runningRunKeys.size >= MAX_CONCURRENT_RUNS) {
-      await appLogDB.createAppLog({
-        logType: AppLogType.SCHEDULE,
-        scheduleId,
-        status: AgentScheduleStatus.SKIPPED,
-        action: "SCHEDULE_RUN",
-        errorMessage: `Skipped: concurrency limit (${MAX_CONCURRENT_RUNS}) reached`,
-        startedAt: Date.now(),
-        finishedAt: Date.now(),
-      });
+      await executionHistoryService.skipExecution(
+        scheduleExecutionInput,
+        `Concurrency limit (${MAX_CONCURRENT_RUNS}) reached`,
+      );
       logEveryWhere({
         message: `RunCoordinator: schedule ${scheduleId} skipped — concurrency limit reached`,
       });
@@ -401,7 +379,6 @@ class RunCoordinator {
     });
 
     this.runningRunKeys.add(runKey);
-    const outputScopeId = scheduleId;
     try {
       if (!isResume) {
         await scheduleDB.setLastStartedAt(scheduleId, runStartedAt);
@@ -428,8 +405,7 @@ class RunCoordinator {
               {
                 scheduleId,
                 scheduleName: schedule.name,
-                outputScopeId,
-                runId: mintRunId(),
+                scheduleStepId: scheduleStep.id,
               },
             );
           } else if (
@@ -525,19 +501,20 @@ class RunCoordinator {
     pipelineId: number,
     campaignId: number,
     encryptKey?: string,
+    triggerType: PipelineExecutionTrigger = PipelineExecutionTrigger.MANUAL,
   ): Promise<{ started: boolean; reason?: string }> => {
     const decision = await this.canStartPipelineRun(pipelineId, campaignId);
     if (!decision.canStart) {
       return { started: false, reason: decision.reason };
     }
 
-    this.executePipeline(pipelineId, campaignId, encryptKey).catch(
-      (err: any) => {
-        logEveryWhere({
-          message: `RunCoordinator: runPipeline(${pipelineId}) error: ${err?.message}`,
-        });
-      },
-    );
+    this.executePipeline(pipelineId, campaignId, encryptKey, {
+      triggerType,
+    }).catch((err: any) => {
+      logEveryWhere({
+        message: `RunCoordinator: runPipeline(${pipelineId}) error: ${err?.message}`,
+      });
+    });
     return { started: true };
   };
 
@@ -546,16 +523,29 @@ class RunCoordinator {
     campaignId: number,
     encryptKey?: string,
     overrides?: {
+      triggerType?: PipelineExecutionTrigger;
       scheduleId?: number;
       scheduleName?: string;
-      outputScopeId?: number;
-      runId?: number;
+      scheduleStepId?: number;
     },
   ): Promise<void> => {
     const runKey = this.pipelineRunKey(pipelineId, campaignId);
+    const executionInput = {
+      pipelineId,
+      campaignId: campaignId || undefined,
+      triggerType: overrides?.scheduleId
+        ? PipelineExecutionTrigger.SCHEDULE
+        : overrides?.triggerType || PipelineExecutionTrigger.MANUAL,
+      scheduleId: overrides?.scheduleId,
+      scheduleStepId: overrides?.scheduleStepId,
+    };
 
     const [pipeline] = await pipelineDB.getOnePipeline(pipelineId);
     if (!pipeline) {
+      await executionHistoryService.skipExecution(
+        executionInput,
+        "Pipeline not found",
+      );
       logEveryWhere({
         message: `RunCoordinator: pipeline ${pipelineId} not found`,
       });
@@ -567,6 +557,10 @@ class RunCoordinator {
       .map((job) => ({ ...job, campaignId })); // steps carry no campaignId of their own — supplied at run time
 
     if (jobs.length === 0) {
+      await executionHistoryService.skipExecution(
+        executionInput,
+        "Pipeline has no enabled steps",
+      );
       logEveryWhere({
         message: `RunCoordinator: pipeline ${pipelineId} has no enabled steps — nothing to execute`,
       });
@@ -577,34 +571,32 @@ class RunCoordinator {
       message: `RunCoordinator: pipeline ${pipelineId} executing ${jobs.length} step(s) on campaign ${campaignId}`,
     });
 
-    const scheduleId = overrides?.scheduleId || 0;
     const runName = overrides?.scheduleName || pipeline.name || "";
-    const outputScopeId = overrides?.outputScopeId ?? pipelineId;
-    const runId = overrides?.runId ?? pipelineId;
 
     const runStartedAt = Date.now();
     this.runningRunKeys.add(runKey);
-    this.activeRunIdByPipelineKey.set(runKey, runId);
+    // a Stop pressed while nothing ran must not cancel this run
+    this.cancelledRunKeys.delete(runKey);
     const session = new HandoffSession();
 
-    const [runLog] = await appLogDB.createAppLog({
-      logType: AppLogType.SCHEDULE,
-      pipelineId,
-      campaignId,
-      action: PIPELINE_RUN_ACTION,
-      status: AgentScheduleStatus.RUNNING,
-      startedAt: runStartedAt,
-    });
-    let runStatus = AgentScheduleStatus.SUCCESS;
+    let executionId = 0;
+    let errorMessage: string | undefined;
     try {
+      const execution =
+        await executionHistoryService.startExecution(executionInput);
+      if (!execution?.id) {
+        throw new Error("Failed to record the pipeline execution");
+      }
+      executionId = execution.id;
+      this.activeRunIdByPipelineKey.set(runKey, executionId);
+
       await pipelineDB.setLastStartedAt(pipelineId, runStartedAt);
       await pipelineDB.setIsRunning(pipelineId, true);
 
       await runJobs({
-        outputScopeId,
+        outputScopeId: executionId,
         jobs,
         session,
-        shouldSkipStep: () => false,
         shouldCancel: () => this.cancelledRunKeys.has(runKey),
         onStepStart: (job, stepIndex, totalSteps) => {
           this.pipelineProgress.set(runKey, {
@@ -618,58 +610,51 @@ class RunCoordinator {
             message: `RunCoordinator: running job ${job.id} (type=${job.type}) for pipeline ${pipelineId}`,
           });
           return runWorkflowStep(job, context, {
-            scheduleId,
-            pipelineId,
-            runId,
+            executionId,
             scheduleName: runName,
             shouldResetRound: false,
             encryptKeyOverride: encryptKey,
-            onError: (failedStep, errorMessage) =>
-              notifyStepFailure(runName, failedStep, errorMessage),
+            onError: (failedStep, failureMessage) =>
+              notifyStepFailure(runName, failedStep, failureMessage),
           });
         },
         runAgentStep: async (job, context) => {
           logEveryWhere({
             message: `RunCoordinator: running job ${job.id} (type=${job.type}) for pipeline ${pipelineId}`,
           });
-          const log = await runAgentStep(
-            scheduleId,
-            pipelineId,
+          return runAgentStep(
+            executionId,
             runName,
             job,
-            this.getPreviousLog(context.previousResult),
+            context.previousResult,
             workflowOutputStore
-              .toText(outputScopeId)
+              .toText(executionId)
               .slice(0, MAX_OUTPUT_TEXT_FOR_AGENT),
             encryptKey,
           );
-          return toStepRunResult(log);
         },
         onStepSkipped: async (job) => {
-          await appLogDB.createAppLog({
-            logType: AppLogType.SCHEDULE,
-            scheduleId: overrides?.scheduleId || undefined,
-            pipelineId,
-            stepId: job.id,
-            action: StepType.WORKFLOW,
-            status: AgentScheduleStatus.SKIPPED,
-            errorMessage: "Condition evaluated to skip",
-            startedAt: Date.now(),
-            finishedAt: Date.now(),
-          });
+          await executionHistoryService.skipStep(
+            executionId,
+            {
+              pipelineStepId: job.id,
+              stepType: StepType.WORKFLOW,
+              workflowId: job.workflowId || undefined,
+              campaignId: campaignId || undefined,
+            },
+            "Condition evaluated to skip",
+          );
         },
       });
-      if (this.cancelledRunKeys.has(runKey)) {
-        runStatus = AgentScheduleStatus.INTERRUPTED;
-      }
     } catch (err: any) {
-      runStatus = AgentScheduleStatus.ERROR;
+      errorMessage = err?.message || "Pipeline run failed";
       throw err;
     } finally {
-      if (runLog?.id) {
-        await appLogDB.updateAppLog(runLog.id, {
-          status: runStatus,
-          finishedAt: Date.now(),
+      const isCancelled = this.cancelledRunKeys.has(runKey);
+      if (executionId) {
+        await executionHistoryService.finishExecution(executionId, {
+          isCancelled,
+          errorMessage,
         });
       }
       try {
@@ -705,7 +690,10 @@ class RunCoordinator {
     const runKey = this.pipelineRunKey(pipelineId, campaignId);
     this.cancelledRunKeys.add(runKey);
 
-    const activeRunId = this.activeRunIdByPipelineKey.get(runKey) ?? pipelineId;
+    const activeRunId = this.activeRunIdByPipelineKey.get(runKey);
+    if (!activeRunId) {
+      return;
+    }
     const runningNow = workflowManager
       .getRunningWorkflow()
       .filter(

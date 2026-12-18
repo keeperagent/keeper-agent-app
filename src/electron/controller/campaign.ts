@@ -1,5 +1,4 @@
 import _ from "lodash";
-import { Op } from "sequelize";
 import { uid } from "uid/secure";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { campaignDB } from "@/electron/database/campaign";
@@ -18,7 +17,6 @@ import {
 } from "@/electron/service/campaignProfileCleanup";
 import { MESSAGE, PROFILE_TYPE } from "@/electron/constant";
 import {
-  AppLogType,
   ICampaign,
   ICampaignProfile,
   IPipeline,
@@ -26,8 +24,7 @@ import {
   IStaticProxy,
   IWorkflow,
 } from "@/electron/type";
-import { appLogDB } from "@/electron/database/appLog";
-import { AppLogModel } from "@/electron/database";
+import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { onIpc } from "./helpers";
 import type {
   IpcCreateCampaignPayload,
@@ -62,8 +59,8 @@ export const campaignController = () => {
           (campaign: ICampaign) => campaign?.listWorkflowId || [],
         ),
       );
-      const latestLogByCampaignWorkflow =
-        await appLogDB.getLatestWorkflowLogsByCampaign(
+      const latestRunByCampaignWorkflow =
+        await pipelineExecutionDB.getLatestWorkflowRunByCampaign(
           listCampaignId,
           listWorkflowId,
         );
@@ -73,8 +70,8 @@ export const campaignController = () => {
           (campaign: ICampaign) => campaign?.listPipelineId || [],
         ),
       );
-      const latestPipelineLogByCampaign =
-        await appLogDB.getLatestPipelineLogsByCampaign(
+      const latestExecutionByCampaign =
+        await pipelineExecutionDB.getLatestExecutionByCampaign(
           listCampaignId,
           listPipelineId,
         );
@@ -82,24 +79,25 @@ export const campaignController = () => {
       listCampaign = listCampaign?.map((campaign) => {
         campaign.listPipeline = (campaign?.listPipeline || []).map(
           (pipeline: IPipeline) => {
-            const latestLog = latestPipelineLogByCampaign.get(
+            const latestExecution = latestExecutionByCampaign.get(
               `${campaign?.id}:${pipeline?.id}`,
             );
             return {
               ...pipeline,
-              lastRunTime: latestLog?.startedAt || 0,
-              lastEndTime: latestLog?.finishedAt || 0,
+              lastRunTime: latestExecution?.startedAt || 0,
+              lastEndTime: latestExecution?.finishedAt || 0,
+              lastStatus: latestExecution?.status,
             };
           },
         );
         const listWorkflowWithTime: IWorkflow[] = [];
         campaign?.listWorkflow?.forEach((workflow: IWorkflow) => {
-          const latestLog = latestLogByCampaignWorkflow.get(
+          const latestRun = latestRunByCampaignWorkflow.get(
             `${campaign?.id}:${workflow?.id}`,
           );
-          if (latestLog) {
-            workflow.lastRunTime = latestLog.startedAt || 0;
-            workflow.lastEndTime = latestLog.finishedAt || 0;
+          if (latestRun) {
+            workflow.lastRunTime = latestRun.startedAt || 0;
+            workflow.lastEndTime = latestRun.finishedAt || 0;
           }
           listWorkflowWithTime.push(workflow);
         });
@@ -283,12 +281,7 @@ export const campaignController = () => {
       );
 
       await sleep(2000);
-      await AppLogModel.destroy({
-        where: {
-          campaignId: { [Op.in]: listCampaignID },
-          logType: AppLogType.SCHEDULE,
-        },
-      });
+      await pipelineExecutionDB.deleteBy({ listCampaignId: listCampaignID });
       event.reply(MESSAGE.DELETE_STEP_RELATED_TO_CAMPAIGN_RES, {
         data: true,
       });

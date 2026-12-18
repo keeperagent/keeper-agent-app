@@ -14,7 +14,6 @@ const CampaignPage = lazy(() => import("@/page/Campaign"));
 const SettingPage = lazy(() => import("@/page/Setting"));
 const LoginPage = lazy(() => import("@/page/Login"));
 const LogoutPage = lazy(() => import("@/page/LogoutPage"));
-const ActivityLogPage = lazy(() => import("@/page/ActivityLog"));
 const SchedulePage = lazy(() => import("@/page/Schedule"));
 const MasterPasswordPage = lazy(() => import("@/page/MasterPassword"));
 
@@ -78,11 +77,6 @@ const routesConfig: IRoute[] = [
     isPrivateRoute: true,
     path: "/dashboard/setting",
     element: <SettingPage />,
-  },
-  {
-    isPrivateRoute: true,
-    path: "/dashboard/activity-log",
-    element: <ActivityLogPage />,
   },
   {
     isPrivateRoute: false,

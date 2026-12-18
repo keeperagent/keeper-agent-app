@@ -3,7 +3,7 @@ import { Collapse, Empty, Spin } from "antd";
 import { IAgentTask, AgentTaskStatus } from "@/electron/type";
 import { useTranslation } from "@/hook/useTranslation";
 import { useGetAgentTaskLog, useGetLiveToolCalls } from "@/hook/agentTask";
-import { parseToolCallSequence } from "@/hook/agent";
+import StoredToolCalls from "@/component/StoredToolCalls";
 import ToolCallGroup from "@/component/AgentChatView/ToolCallCard";
 import type { ToolCallState } from "@/component/AgentChatView/util";
 import { ToolCallStateStatus } from "@/component/AgentChatView/util";
@@ -76,7 +76,7 @@ export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
     }
   }, [liveToolCalls]);
 
-  const logsWithTools = logs.filter((log) => Boolean(log.toolCallSequence));
+  const logsWithTools = logs.filter((log) => Boolean(log.toolCalls));
 
   if (
     !isLive &&
@@ -134,27 +134,13 @@ export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
     }
 
     if (logsWithTools.length === 1) {
-      return (
-        <ToolCallGroup
-          toolCalls={parseToolCallSequence(logsWithTools[0].toolCallSequence)}
-          isActive={false}
-          alwaysExpanded={true}
-          staticTodos={true}
-        />
-      );
+      return <StoredToolCalls toolCalls={logsWithTools[0].toolCalls} />;
     }
 
     const runItems = logsWithTools.map((log, index) => ({
       key: String(log.id),
-      label: `Run ${index + 1} · ${formatTimeToDate(Number(log.createAt))}`,
-      children: (
-        <ToolCallGroup
-          toolCalls={parseToolCallSequence(log.toolCallSequence)}
-          isActive={false}
-          alwaysExpanded={true}
-          staticTodos={true}
-        />
-      ),
+      label: `${translate("agentTask.attempt")} ${log.attempt || index + 1} · ${formatTimeToDate(Number(log.createAt))}`,
+      children: <StoredToolCalls toolCalls={log.toolCalls} />,
     }));
 
     return (

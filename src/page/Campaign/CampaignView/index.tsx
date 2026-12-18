@@ -1,4 +1,11 @@
-import { useEffect, useState, useMemo, useRef, ComponentType } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  ComponentType,
+} from "react";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import _ from "lodash";
 import {
@@ -14,6 +21,7 @@ import {
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  AgentScheduleStatus,
   ICampaign,
   IPipeline,
   IRunningWorkflow,
@@ -50,7 +58,7 @@ import {
   useTranslation,
   useUpdateCampaign,
   useGetListRunningWorkflow,
-  useGetRunningPipelineIds,
+  useOnExecutionUpdated,
 } from "@/hook";
 import {
   EditIcon,
@@ -61,6 +69,7 @@ import {
   PlayIcon,
   ExpandLineIcon,
   CollapseLineIcon,
+  LookupIcon,
 } from "@/component/Icon";
 import {
   EMPTY_STRING,
@@ -84,10 +93,6 @@ import { renderListWorkflowTooltip } from "./util";
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
 let searchTimeOut: any = null;
-
-const WATCH_RUN_INTERVAL = 5000;
-const MAX_WATCH_RUN_TICKS = 720;
-const MIN_TICKS_BEFORE_FINISHED = 2;
 
 const TABLE_VIEW_MODE = {
   EXPAND_ROW: "EXPAND_ROW",
@@ -197,14 +202,9 @@ const ManageCampaign = (props: any) => {
     sortField,
     tableViewMode,
     listRunningWorkflow,
-    runningPipelineIds,
     pageSize = TABLE_PAGE_OPTION[0],
   } = props;
   const intervalRef = useRef<any>(null);
-  const watchTickRef = useRef(0);
-  const [watchedPipelineId, setWatchedPipelineId] = useState<number | null>(
-    null,
-  );
 
   const [page, onSetPage] = useState(1);
   const [searchText, onSetSearchText] = useState("");
@@ -356,36 +356,12 @@ const ManageCampaign = (props: any) => {
 
   const listQueryRef = useRef({ page, pageSize, searchText, sortField });
   listQueryRef.current = { page, pageSize, searchText, sortField };
-  const { getRunningPipelineIds } = useGetRunningPipelineIds();
 
-  useEffect(() => {
-    if (!watchedPipelineId) {
-      return;
-    }
-    watchTickRef.current = 0;
-    const interval = setInterval(() => {
-      watchTickRef.current += 1;
-      if (watchTickRef.current > MAX_WATCH_RUN_TICKS) {
-        setWatchedPipelineId(null);
-        return;
-      }
-      getRunningPipelineIds();
-    }, WATCH_RUN_INTERVAL);
-    return () => clearInterval(interval);
-  }, [watchedPipelineId]);
-
-  // once the watched pipeline is no longer running, reload the list with the current filters to show the finished run
-  useEffect(() => {
-    if (
-      !watchedPipelineId ||
-      watchTickRef.current < MIN_TICKS_BEFORE_FINISHED ||
-      (runningPipelineIds || []).includes(watchedPipelineId)
-    ) {
-      return;
-    }
+  // a run started, progressed or finished: reload the list with the current filters
+  const onExecutionUpdated = useCallback(() => {
     getListCampaign(listQueryRef.current);
-    setWatchedPipelineId(null);
-  }, [runningPipelineIds]);
+  }, []);
+  useOnExecutionUpdated(onExecutionUpdated);
 
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
@@ -450,6 +426,9 @@ const ManageCampaign = (props: any) => {
           onClick={() => onViewPipeline(pipeline)}
         >
           <div className="name">
+            {pipeline?.lastStatus === AgentScheduleStatus.RUNNING && (
+              <Badge status="processing" style={{ marginRight: "0.6rem" }} />
+            )}
             {index + 1}. {pipeline?.name}
           </div>
           <div className="description">{pipeline?.note || EMPTY_STRING}</div>
@@ -484,6 +463,19 @@ const ManageCampaign = (props: any) => {
               : EMPTY_STRING}
           </div>
         </div>
+
+        <Tooltip title={translate("pipelineHistory.viewHistory")}>
+          <IconHighlightWrapper
+            style={{ marginLeft: "0.7rem", marginTop: "0.3rem" }}
+            onClick={() =>
+              navigate(
+                `/dashboard/pipeline?mode=HISTORY&pipelineId=${pipeline?.id}&campaignId=${campaign?.id}`,
+              )
+            }
+          >
+            <LookupIcon />
+          </IconHighlightWrapper>
+        </Tooltip>
       </div>
     );
   };
@@ -801,7 +793,6 @@ const ManageCampaign = (props: any) => {
         setModalOpen={setRunPipelineModalOpen}
         pipeline={pipelineToRun}
         presetCampaignId={campaignIdToRun}
-        onRunStarted={setWatchedPipelineId}
       />
       <ModalDeleteProfile
         isModalOpen={isModalDeleteProfileOpen}
@@ -819,7 +810,6 @@ export default connect(
     sortField: state?.Campaign?.sortField,
     tableViewMode: state?.Campaign?.tableViewMode,
     listRunningWorkflow: state?.WorkflowRunner?.listRunningWorkflow,
-    runningPipelineIds: state?.Pipeline?.runningPipelineIds,
     pageSize: state?.Campaign?.pageSize,
   }),
   {

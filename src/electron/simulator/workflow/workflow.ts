@@ -78,7 +78,7 @@ export class Workflow {
   private workflow: IWorkflow | null;
   campaignId: number;
   // identity of this run — scopes the workflowManager instance cache + output store.
-  // Equal to scheduleId for a schedule-triggered run; 0 for a manual run.
+  // The PipelineExecution id for a pipeline step or a schedule that runs the workflow; 0 for a manual run.
   runId: number;
   private campaign: ICampaign | null;
   private encryptKey: string;
@@ -90,6 +90,8 @@ export class Workflow {
   private jobId: number;
   // what each profile of the current run produced: profileId -> { variable: value }
   private mapProfileOutput: Map<string, { [variableName: string]: string }>;
+  // how each profile of the current run ended (last outcome wins), kept after the run for the history
+  private mapProfileOutcome: Map<string, "success" | "failed">;
 
   constructor(
     workflowId: number,
@@ -119,7 +121,21 @@ export class Workflow {
     this.globalVariables = [];
     this.jobId = 0;
     this.mapProfileOutput = new Map();
+    this.mapProfileOutcome = new Map();
   }
+
+  getProfileCount = (): { total: number; success: number; failed: number } => {
+    let success = 0;
+    let failed = 0;
+    this.mapProfileOutcome.forEach((outcome) => {
+      if (outcome === "success") {
+        success++;
+      } else {
+        failed++;
+      }
+    });
+    return { total: success + failed, success, failed };
+  };
 
   runWorkflow = async (
     encryptKey: string,
@@ -148,6 +164,7 @@ export class Workflow {
 
     this.jobId = runOption?.jobId || 0;
     this.mapProfileOutput.clear(); // instances are cached, so drop the result of the last run
+    this.mapProfileOutcome.clear();
     await this.stopWorkflow(true); // reset state of last run
     const err = await this.prepareBeforeRun(encryptKey);
     if (err) {
@@ -776,6 +793,9 @@ export class Workflow {
 
     if (hasError) {
       if (config?.onError === NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE) {
+        if (profile?.id) {
+          this.mapProfileOutcome.set(profile.id.toString(), "failed");
+        }
         logEveryWhere({
           campaignId: this.campaignId,
           workflowId: this.workflowId,
@@ -814,6 +834,9 @@ export class Workflow {
     } else if (
       config?.onSuccess === NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE
     ) {
+      if (profile?.id) {
+        this.mapProfileOutcome.set(profile.id.toString(), "success");
+      }
       logEveryWhere({
         campaignId: this.campaignId,
         workflowId: this.workflowId,
