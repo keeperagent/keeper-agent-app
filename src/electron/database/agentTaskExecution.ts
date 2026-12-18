@@ -76,7 +76,10 @@ class AgentTaskExecutionDB {
       const listRow: any[] = await AgentTaskExecutionModel.findAll({
         where,
         include: [{ model: AgentTaskModel, as: "task", required: false }],
-        order: [["createAt", "DESC"]],
+        order: [
+          ["createAt", "DESC"],
+          ["id", "DESC"],
+        ],
         limit,
         raw: false,
       });
@@ -111,8 +114,17 @@ class AgentTaskExecutionDB {
 
   deleteOlderThan = async (timestamp: number): Promise<void> => {
     try {
+      // running or paused attempts can still finish, never delete them
       await AgentTaskExecutionModel.destroy({
-        where: { createAt: { [Op.lt]: timestamp } },
+        where: {
+          createAt: { [Op.lt]: timestamp },
+          status: {
+            [Op.notIn]: [
+              AgentTaskExecutionStatus.RUNNING,
+              AgentTaskExecutionStatus.PAUSED,
+            ],
+          },
+        },
       });
     } catch (err: any) {
       logEveryWhere({

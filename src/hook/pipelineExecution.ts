@@ -50,18 +50,25 @@ const useDeletePipelineExecution = () => {
   return { deletePipelineExecution, loading, isSuccess };
 };
 
-const useOnExecutionUpdated = (onUpdated: (executionId?: number) => void) => {
+const useOnExecutionUpdated = (
+  onUpdated: (listExecutionId: number[]) => void,
+) => {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let lastExecutionId: number | undefined;
+    const pendingExecutionIds = new Set<number>();
     const handler = (_event: any, payload: any) => {
-      lastExecutionId = payload?.data?.executionId;
+      const executionId = payload?.data?.executionId;
+      if (executionId) {
+        pendingExecutionIds.add(executionId);
+      }
       if (timer) {
         return;
       }
       timer = setTimeout(() => {
         timer = null;
-        onUpdated(lastExecutionId);
+        const listExecutionId = Array.from(pendingExecutionIds);
+        pendingExecutionIds.clear();
+        onUpdated(listExecutionId);
       }, 500);
     };
     const unsubscribe = window?.electron?.on(

@@ -589,7 +589,10 @@ class PipelineExecutionDB {
             include: EXECUTION_INCLUDE,
           },
         ],
-        order: [["createAt", "DESC"]],
+        order: [
+          ["createAt", "DESC"],
+          ["id", "DESC"],
+        ],
         limit,
         raw: false,
       });
@@ -622,8 +625,12 @@ class PipelineExecutionDB {
 
   deleteOlderThan = async (minTimestamp: number): Promise<boolean> => {
     try {
+      // a running execution is still being written, never delete it
       const listRow: any[] = await PipelineExecutionModel.findAll({
-        where: { createAt: { [Op.lt]: minTimestamp } },
+        where: {
+          createAt: { [Op.lt]: minTimestamp },
+          status: { [Op.ne]: AgentScheduleStatus.RUNNING },
+        },
         attributes: ["id"],
         raw: true,
       });
@@ -633,6 +640,22 @@ class PipelineExecutionDB {
       logEveryWhere({ message: `deleteOlderThan() error: ${err?.message}` });
       return false;
     }
+  };
+
+  // manual delete from History: skips executions that are still running
+  deleteFinishedByIds = async (listId: number[]): Promise<number> => {
+    if (listId.length === 0) {
+      return 0;
+    }
+    const listRow: any[] = await PipelineExecutionModel.findAll({
+      where: {
+        id: { [Op.in]: listId },
+        status: { [Op.ne]: AgentScheduleStatus.RUNNING },
+      },
+      attributes: ["id"],
+      raw: true,
+    });
+    return this.deleteByIds(listRow.map((row) => row.id));
   };
 
   deleteByIds = async (listId: number[]): Promise<number> => {

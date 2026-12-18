@@ -46,7 +46,9 @@ export const pipelineExecutionController = () => {
     MESSAGE.DELETE_PIPELINE_EXECUTION,
     MESSAGE.DELETE_PIPELINE_EXECUTION_RES,
     async (event, payload) => {
-      const count = await pipelineExecutionDB.deleteByIds(payload?.data || []);
+      const count = await pipelineExecutionDB.deleteFinishedByIds(
+        payload?.data || [],
+      );
       event.reply(MESSAGE.DELETE_PIPELINE_EXECUTION_RES, { data: count });
     },
   );

@@ -242,9 +242,9 @@ const History = (props: IProps) => {
   }, [fetchList]);
 
   const onExecutionUpdated = useCallback(
-    (executionId?: number) => {
+    (listExecutionId: number[]) => {
       fetchList();
-      if (detailId && executionId === detailId) {
+      if (detailId && listExecutionId.includes(detailId)) {
         getOnePipelineExecution(detailId);
       }
     },
@@ -344,7 +344,7 @@ const History = (props: IProps) => {
         },
       },
       {
-        title: EMPTY_STRING,
+        title: "",
         dataIndex: "actions",
         width: 230,
         render: (_: any, record: IPipelineExecution) => (
