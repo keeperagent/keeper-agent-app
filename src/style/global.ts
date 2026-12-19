@@ -8,6 +8,21 @@ type IProps = {
 };
 
 const GlobalStyle = createGlobalStyle`
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(reveal-overlay),
+  ::view-transition-new(reveal-overlay) {
+    animation: none;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
   html,
   body {
     padding: 0;
