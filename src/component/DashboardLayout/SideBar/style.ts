@@ -7,7 +7,7 @@ const SidebarWrapper = styled.div`
   left: 0;
   background-color: ${({ theme }: { theme: ITheme }) => theme.colorBgPrimary};
   height: 100vh;
-  width: 24rem;
+  width: 21rem;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;

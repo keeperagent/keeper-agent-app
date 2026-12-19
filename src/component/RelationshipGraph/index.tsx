@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Empty, Spin } from "antd";
+import { Empty, Form, Spin } from "antd";
 import { connect } from "react-redux";
 import { Graph } from "@cosmos.gl/graph";
 import { RootState } from "@/redux/store";
@@ -20,26 +20,35 @@ import {
   IClusterAssignment,
   ILayoutNode,
   buildClusterAssignment,
-  buildLayout,
   neighborIdsOf,
 } from "./utils/layout";
-import { displayLabel } from "./utils/graphNode";
+import { buildHubIdByMemberId, computeGraphLayout } from "./utils/forceLayout";
+import { displayLabel, nodeMatchesSearch } from "./utils/graphNode";
 import { syncLabelPositions } from "./utils/labelPlacement";
 import { buildGraphBuffers } from "./utils/graphBuffers";
-import {
-  restoreDefaultSimulationDecay,
-  runWarmupSimulation,
-} from "./utils/simulationWarmup";
-import { startSettleLoop } from "./utils/settleLoop";
 import { useAgentTaskPulse } from "./hooks/useAgentTaskPulse";
 import { useGraphHighlight } from "./hooks/useGraphHighlight";
+import { useGraphSearch } from "./hooks/useGraphSearch";
+import {
+  prefersReducedMotion,
+  useIntroAnimation,
+} from "./hooks/useIntroAnimation";
+import {
+  IIntroModel,
+  buildIntroModel,
+  writeIntroFrame,
+} from "./utils/introAnimation";
 
 type IProps = { isLightMode: boolean };
 
 const ENCRYPT_KEY_CACHE_ID = 0;
-
-const USER_CAMERA_RECENCY_MS = 1500;
-const MAX_INITIAL_SETTLE_WAIT_MS = 5000;
+const MAX_ZOOM_POINT_SCALE = 3;
+const MEMBER_LABEL_ZOOM_RATIO = 3;
+const FOCUSED_LINK_ALPHA = 2;
+const LABEL_HALO_LIGHT =
+  "0 0 2px #ffffff, 0 0 3px #ffffff, 0 0 4px rgba(255, 255, 255, 0.9)";
+const LABEL_HALO_DARK =
+  "0 0 2px #121212, 0 0 3px #121212, 0 0 4px rgba(18, 18, 18, 0.9)";
 
 const activeMapFromPredicate = (
   predicate: (category: ICategoryConfig) => boolean,
@@ -68,6 +77,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const [isGraphSettled, setIsGraphSettled] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [isZoomedInEnough, setIsZoomedInEnough] = useState(false);
   const [activeCategories, setActiveCategories] = useState<
     Record<string, boolean>
   >(() => activeMapFromPredicate(() => true));
@@ -80,26 +90,30 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const clusterAssignmentRef = useRef<IClusterAssignment | null>(null);
   const categoryIndicesRef = useRef<Record<string, number[]>>({});
   const baseColorsRef = useRef<Float32Array | null>(null);
-  const settleIntervalIdRef = useRef<ReturnType<typeof setInterval> | null>(
-    null,
-  );
-  const settleRevealTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const baseZoomLevelRef = useRef<number | null>(null);
+  const pointSizeScaleRef = useRef(1);
+  const pointSizesRef = useRef<Float32Array | null>(null);
+  const hasPlayedIntroRef = useRef(false);
+  const finalPositionsRef = useRef<Float32Array | null>(null);
+  const hubIdByMemberIdRef = useRef<Record<string, string>>({});
+  const linkPairsRef = useRef<Float32Array | null>(null);
+  const linkColorsAtRestRef = useRef<Float32Array | null>(null);
 
-  const lastUserCameraInteractionAtRef = useRef(0);
-  const isUserRecentlyInControlOfCamera = () =>
-    Date.now() - lastUserCameraInteractionAtRef.current <
-    USER_CAMERA_RECENCY_MS;
-  const userHasTakenCameraControlRef = useRef(false);
+  const { isIntroPlaying, playIntro, finishIntro, stopIntro } =
+    useIntroAnimation({
+      graphRef,
+      containerRef: canvasContainerRef,
+    });
 
   const latestRef = useRef({
     setSelectedNodeId,
     selectedNodeId,
     setHoveredNodeId,
+    focusNodeId: hoveredNodeId || selectedNodeId,
   });
   latestRef.current.setSelectedNodeId = setSelectedNodeId;
   latestRef.current.selectedNodeId = selectedNodeId;
+  latestRef.current.focusNodeId = hoveredNodeId || selectedNodeId;
   latestRef.current.setHoveredNodeId = setHoveredNodeId;
 
   useEffect(() => {
@@ -125,6 +139,11 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const nodes = relationshipGraph?.nodes || [];
   const edges = relationshipGraph?.edges || [];
 
+  const memberIdSet = useMemo(
+    () => new Set(Object.keys(buildHubIdByMemberId(nodes, edges))),
+    [nodes, edges],
+  );
+
   const nodesById = useMemo(() => {
     const lookup: Record<string, IGraphNode> = {};
     nodes.forEach((node) => {
@@ -143,21 +162,63 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     }));
   };
 
-  const onIsolateCategory = (type: string) =>
+  const placeLabelsWhenReady = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(syncLabels);
+    });
+  };
+
+  const replayIntro = (categoryTypes?: string[]) => {
+    const graph = graphRef.current;
+    const finalPositions = finalPositionsRef.current;
+    if (!graph || !finalPositions || prefersReducedMotion()) {
+      return;
+    }
+    let animatedIndices: Set<number> | undefined;
+    if (categoryTypes) {
+      animatedIndices = new Set(
+        categoryTypes.flatMap(
+          (categoryType) => categoryIndicesRef.current[categoryType] || [],
+        ),
+      );
+      if (animatedIndices.size === 0) {
+        return;
+      }
+    }
+    const introModel = buildIntroModel(
+      layoutNodesRef.current,
+      finalPositions,
+      hubIdByMemberIdRef.current,
+      animatedIndices,
+    );
+    const startPositions = new Float32Array(finalPositions.length);
+    writeIntroFrame(introModel, 0, startPositions);
+    graph.setPointPositions(startPositions, true);
+    graph.render(undefined, 0);
+    playIntro(introModel, placeLabelsWhenReady);
+  };
+
+  const { onSearchEnter } = useGraphSearch({
+    graphRef,
+    layoutNodesRef,
+    baseZoomLevelRef,
+    searchText,
+    activeCategories,
+    isLightMode,
+    finishIntro,
+    onSelectNode: setSelectedNodeId,
+  });
+
+  const onIsolateCategory = (type: string) => {
     setActiveCategories(
       activeMapFromPredicate((category) => category.type === type),
     );
+    replayIntro(type === "WALLET_GROUP" ? [type, "WALLET"] : [type]);
+  };
 
-  const onShowAllCategories = () =>
+  const onShowAllCategories = () => {
     setActiveCategories(activeMapFromPredicate(() => true));
-
-  const markUserTookCameraControl = () => {
-    lastUserCameraInteractionAtRef.current = Date.now();
-    userHasTakenCameraControlRef.current = true;
-    if (settleIntervalIdRef.current) {
-      clearInterval(settleIntervalIdRef.current);
-      settleIntervalIdRef.current = null;
-    }
+    replayIntro();
   };
 
   const runCameraAction = (action: (graph: Graph) => void) => {
@@ -165,7 +226,6 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
     if (!graph) {
       return;
     }
-    markUserTookCameraControl();
     action(graph);
   };
 
@@ -189,6 +249,66 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
 
   const onFitView = () => runCameraAction((graph) => graph.fitView(500, 0.08));
 
+  const buildFocusedLinkColors = (focusNodeId: string | null): Float32Array => {
+    const linkColorsAtRest = linkColorsAtRestRef.current;
+    const linkPairs = linkPairsRef.current;
+    if (!linkColorsAtRest || !linkPairs) {
+      return new Float32Array(0);
+    }
+    const focusPointIndex = layoutNodesRef.current.findIndex(
+      (node) => node.id === focusNodeId,
+    );
+    if (focusPointIndex === -1) {
+      return linkColorsAtRest;
+    }
+
+    const focusedLinkColors = new Float32Array(linkColorsAtRest);
+    for (let linkIndex = 0; linkIndex < linkPairs.length / 2; linkIndex += 1) {
+      if (
+        linkPairs[linkIndex * 2] === focusPointIndex ||
+        linkPairs[linkIndex * 2 + 1] === focusPointIndex
+      ) {
+        focusedLinkColors[linkIndex * 4 + 3] = FOCUSED_LINK_ALPHA;
+      }
+    }
+
+    return focusedLinkColors;
+  };
+
+  const syncPointSizeScale = () => {
+    const graph = graphRef.current;
+    const baseZoomLevel = baseZoomLevelRef.current;
+    if (!graph || !baseZoomLevel) {
+      return;
+    }
+
+    const zoomRatio = Math.max(1, graph.getZoomLevel() / baseZoomLevel);
+    const pointSizeScale = Math.min(MAX_ZOOM_POINT_SCALE, Math.sqrt(zoomRatio));
+    if (Math.abs(pointSizeScale - pointSizeScaleRef.current) < 0.01) {
+      return;
+    }
+
+    pointSizeScaleRef.current = pointSizeScale;
+    graph.setConfigPartial({ pointSizeScale });
+  };
+
+  const syncMemberLabelVisibility = () => {
+    const graph = graphRef.current;
+    const baseZoomLevel = baseZoomLevelRef.current;
+    if (!graph || !baseZoomLevel) {
+      return;
+    }
+    setIsZoomedInEnough(
+      graph.getZoomLevel() / baseZoomLevel >= MEMBER_LABEL_ZOOM_RATIO,
+    );
+  };
+
+  const onGraphZoom = () => {
+    syncPointSizeScale();
+    syncMemberLabelVisibility();
+    syncLabels();
+  };
+
   const syncLabels = () => {
     const graph = graphRef.current;
     if (!graph) {
@@ -199,6 +319,8 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
       layoutNodesRef.current,
       labelElementRefs.current,
       latestRef.current.selectedNodeId,
+      pointSizesRef.current,
+      pointSizeScaleRef.current,
     );
   };
 
@@ -209,26 +331,21 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
 
     const graph = new Graph(canvasContainerRef.current, {
       backgroundColor: "transparent",
-      pointDefaultSize: 14,
+      enableSimulation: false,
+      rescalePositions: false,
       enableDrag: true,
       enableZoom: true,
       renderHoveredPointRing: true,
-      scalePointsOnZoom: true,
+      scalePointsOnZoom: false,
       fitViewOnInit: false,
       fitViewPadding: 0.08,
+      transitionDuration: 0,
       curvedLinks: true,
       linkColorInterpolateFromEndpoints: true,
       linkDefaultColor: isLightMode ? "#999999" : "#383838",
-      linkOpacity: 0.85,
+      linkOpacity: 1,
       linkGreyoutOpacity: isLightMode ? 0.7 : 0.3,
       pointGreyoutOpacity: 0.08,
-      simulationFriction: 0.9,
-      simulationGravity: 0.05,
-      simulationRepulsion: 1.4,
-      simulationCollision: 0.8,
-      simulationCollisionPadding: 7,
-      simulationCluster: 0.8,
-      simulationLinkSpring: 0.5,
       onPointClick: (index) => {
         const node = layoutNodesRef.current[index];
         if (node) {
@@ -247,46 +364,9 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
       onPointMouseOut: () => {
         latestRef.current.setHoveredNodeId(null);
       },
-      onSimulationTick: syncLabels,
-      onZoom: (_event, userDriven) => {
-        if (userDriven) {
-          lastUserCameraInteractionAtRef.current = Date.now();
-          userHasTakenCameraControlRef.current = true;
-          if (settleIntervalIdRef.current) {
-            clearInterval(settleIntervalIdRef.current);
-            settleIntervalIdRef.current = null;
-          }
-        }
-        syncLabels();
-      },
-      onDrag: () => {
-        lastUserCameraInteractionAtRef.current = Date.now();
-        userHasTakenCameraControlRef.current = true;
-        if (settleIntervalIdRef.current) {
-          clearInterval(settleIntervalIdRef.current);
-          settleIntervalIdRef.current = null;
-        }
-        syncLabels();
-      },
-      onSimulationEnd: () => {
-        if (settleRevealTimeoutRef.current) {
-          clearTimeout(settleRevealTimeoutRef.current);
-          settleRevealTimeoutRef.current = null;
-        }
-        restoreDefaultSimulationDecay(graphRef.current);
-        if (!userHasTakenCameraControlRef.current) {
-          graphRef.current?.fitView(0, 0.08);
-        }
-        if (settleIntervalIdRef.current) {
-          clearInterval(settleIntervalIdRef.current);
-          settleIntervalIdRef.current = null;
-        }
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            setIsGraphSettled(true);
-          });
-        });
-      },
+      onZoom: onGraphZoom,
+      onDrag: syncLabels,
+      onDragEnd: syncLabels,
     });
     graphRef.current = graph;
 
@@ -306,106 +386,147 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
       return;
     }
     setIsGraphSettled(false);
-    if (settleRevealTimeoutRef.current) {
-      clearTimeout(settleRevealTimeoutRef.current);
-      settleRevealTimeoutRef.current = null;
-    }
     if (nodes.length === 0) {
       graph.setPointPositions(new Float32Array(0));
       graph.setPointColors(new Float32Array(0));
       graph.setPointSizes(new Float32Array(0));
-      graph.setPointClusters([]);
-      graph.setClusterPositions([]);
       graph.setLinks(new Float32Array(0));
       graph.setLinkColors(new Float32Array(0));
-      graph.render();
+      graph.render(undefined, 0);
       layoutNodesRef.current = [];
       clusterAssignmentRef.current = null;
       categoryIndicesRef.current = {};
       baseColorsRef.current = null;
+      linkPairsRef.current = null;
+      finalPositionsRef.current = null;
+      linkColorsAtRestRef.current = null;
       return;
     }
 
-    const MIN_ASPECT_STRETCH_X = 2.2;
-    const containerAspectRatio = Math.max(
-      MIN_ASPECT_STRETCH_X,
-      canvasContainerRef.current && canvasContainerRef.current.clientHeight > 0
-        ? canvasContainerRef.current.clientWidth /
-            canvasContainerRef.current.clientHeight
-        : DEFAULT_ASPECT_STRETCH_X,
-    );
-
-    const clusterAssignment = buildClusterAssignment(
-      nodes,
-      edges,
-      containerAspectRatio,
-    );
-    const layoutNodes = buildLayout(nodes, edges, clusterAssignment);
-    layoutNodesRef.current = layoutNodes;
-    clusterAssignmentRef.current = clusterAssignment;
-
-    const buffers = buildGraphBuffers(
-      layoutNodes,
-      edges,
-      clusterAssignment,
-      isLightMode,
-    );
-    categoryIndicesRef.current = buffers.categoryIndices;
-    baseColorsRef.current = buffers.colors;
-
-    graph.setPointPositions(buffers.positions);
-    graph.setPointColors(buffers.colors);
-    graph.setPointSizes(buffers.sizes);
-    graph.setPointClusters(buffers.clusters);
-    graph.setClusterPositions(buffers.clusterPositions);
-    graph.setLinks(buffers.linkPairs);
-    graph.setLinkColors(buffers.linkColors);
-    graph.render();
-    graph.trackPointPositionsByIndices(layoutNodes.map((_, index) => index));
-    syncLabels();
-
-    lastUserCameraInteractionAtRef.current = 0;
-    userHasTakenCameraControlRef.current = false;
-
-    runWarmupSimulation(graph);
-
-    graph.fitView(0, 0.1);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        setIsGraphSettled(true);
-      });
-    });
-
-    settleRevealTimeoutRef.current = setTimeout(() => {
-      settleRevealTimeoutRef.current = null;
-      restoreDefaultSimulationDecay(graphRef.current);
-      if (!userHasTakenCameraControlRef.current) {
-        graphRef.current?.fitView(0, 0.1);
+    let isCancelled = false;
+    const loadGraphData = () => {
+      if (isCancelled || graphRef.current !== graph) {
+        return;
       }
-      setIsGraphSettled(true);
-    }, MAX_INITIAL_SETTLE_WAIT_MS);
 
-    settleIntervalIdRef.current = startSettleLoop({
-      graphRef,
-      layoutNodes,
-      clusterAssignment,
-      sizes: buffers.sizes,
-      isUserRecentlyInControlOfCamera,
-    });
+      const container = canvasContainerRef.current;
+      const aspectRatio =
+        container && container.clientHeight > 0
+          ? container.clientWidth / container.clientHeight
+          : DEFAULT_ASPECT_STRETCH_X;
+
+      const initialClusterAssignment = buildClusterAssignment(
+        nodes,
+        edges,
+        aspectRatio,
+      );
+      const {
+        layoutNodes,
+        clusterAssignment,
+        memberIdSet: layoutMemberIdSet,
+      } = computeGraphLayout(
+        nodes,
+        edges,
+        initialClusterAssignment,
+        aspectRatio,
+      );
+      layoutNodesRef.current = layoutNodes;
+      clusterAssignmentRef.current = clusterAssignment;
+
+      const buffers = buildGraphBuffers(
+        layoutNodes,
+        edges,
+        clusterAssignment,
+        layoutMemberIdSet,
+        isLightMode,
+      );
+      categoryIndicesRef.current = buffers.categoryIndices;
+      baseColorsRef.current = buffers.colors;
+      pointSizesRef.current = buffers.sizes;
+
+      linkPairsRef.current = buffers.linkPairs;
+      linkColorsAtRestRef.current = buffers.linkColorsAtRest;
+
+      graph.setPointPositions(buffers.positions, true);
+      graph.setPointColors(buffers.colors);
+      graph.setPointSizes(buffers.sizes);
+      graph.setLinks(buffers.linkPairs);
+      graph.setLinkColors(
+        buildFocusedLinkColors(latestRef.current.focusNodeId),
+      );
+      graph.trackPointPositionsByIndices(layoutNodes.map((_, index) => index));
+      finalPositionsRef.current = buffers.positions;
+      hubIdByMemberIdRef.current = buildHubIdByMemberId(nodes, edges);
+
+      const shouldPlayIntro =
+        !hasPlayedIntroRef.current && !prefersReducedMotion();
+      hasPlayedIntroRef.current = true;
+      let introModel: IIntroModel | null = null;
+      if (shouldPlayIntro) {
+        introModel = buildIntroModel(
+          layoutNodes,
+          buffers.positions,
+          hubIdByMemberIdRef.current,
+        );
+        const startPositions = new Float32Array(buffers.positions.length);
+        writeIntroFrame(introModel, 0, startPositions);
+        graph.setPointPositions(startPositions, true);
+        graph.render(undefined, 0);
+        graph.fitViewByPointPositions(Array.from(buffers.positions), 0, 0.08);
+      } else {
+        graph.render(undefined, 0);
+        graph.fitView(0, 0.08);
+      }
+
+      // let the fitted camera land, then reveal the graph (and start the intro)
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (isCancelled) {
+            return;
+          }
+          baseZoomLevelRef.current = graph.getZoomLevel();
+          setIsZoomedInEnough(false);
+          pointSizeScaleRef.current = 1;
+          graph.setConfigPartial({ pointSizeScale: 1 });
+          setIsGraphSettled(true);
+          if (introModel) {
+            playIntro(introModel, placeLabelsWhenReady);
+          } else {
+            syncLabels();
+          }
+        });
+      });
+    };
+    graph.ready.then(loadGraphData);
 
     return () => {
-      if (settleIntervalIdRef.current) {
-        clearInterval(settleIntervalIdRef.current);
-        settleIntervalIdRef.current = null;
-      }
-      if (settleRevealTimeoutRef.current) {
-        clearTimeout(settleRevealTimeoutRef.current);
-        settleRevealTimeoutRef.current = null;
-      }
+      isCancelled = true;
+      stopIntro();
     };
   }, [nodes, edges, isLightMode]);
 
   useAgentTaskPulse({ graphRef, baseColorsRef, layoutNodesRef });
+
+  useEffect(() => {
+    syncLabels();
+  }, [
+    hoveredNodeId,
+    selectedNodeId,
+    searchText,
+    activeCategories,
+    isZoomedInEnough,
+  ]);
+
+  useEffect(() => {
+    const graph = graphRef.current;
+    if (!graph || !linkColorsAtRestRef.current) {
+      return;
+    }
+    graph.setLinkColors(
+      buildFocusedLinkColors(hoveredNodeId || selectedNodeId),
+    );
+    graph.render(undefined, 0);
+  }, [hoveredNodeId, selectedNodeId]);
 
   useGraphHighlight({
     graphRef,
@@ -427,10 +548,15 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const labelNodes = nodes.filter((node) => {
     const categoryOn = activeCategories[node.type];
     const matchesSearch =
-      !normalizedSearch ||
-      displayLabel(node).toLowerCase().includes(normalizedSearch);
+      !normalizedSearch || nodeMatchesSearch(node, normalizedSearch);
     const inFocus = !focusIds || focusIds.has(node.id);
-    return categoryOn && matchesSearch && inFocus;
+    const isMemberLabelWanted =
+      !memberIdSet.has(node.id) ||
+      node.id === hoveredNodeId ||
+      node.id === selectedNodeId ||
+      isZoomedInEnough ||
+      Boolean(normalizedSearch);
+    return categoryOn && matchesSearch && inFocus && isMemberLabelWanted;
   });
 
   return (
@@ -442,22 +568,33 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
           </div>
         </div>
         <div className="header-search">
-          <PasswordInput
-            name="relationshipGraphEncryptKey"
-            placeholder={translate("wallet.encryptKey")}
-            width="16rem"
-            extendClass="relationship-graph"
-            onChange={onChangeEncryptKey}
-            initialValue={encryptKeyInputValue}
-            shouldHideValue
-          />
+          <Form>
+            <PasswordInput
+              name="relationshipGraphEncryptKey"
+              placeholder={translate("wallet.encryptKey")}
+              width="16rem"
+              extendClass="relationship-graph"
+              onChange={onChangeEncryptKey}
+              initialValue={encryptKeyInputValue}
+              shouldHideValue
+            />
+          </Form>
 
-          <SearchInput
-            value={searchText}
-            onChange={setSearchText}
-            placeholder={translate("button.search")}
-            style={{ width: "25rem" }}
-          />
+          <div
+            style={{ display: "contents" }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                onSearchEnter();
+              }
+            }}
+          >
+            <SearchInput
+              value={searchText}
+              onChange={setSearchText}
+              placeholder={translate("button.search")}
+              style={{ width: "25rem" }}
+            />
+          </div>
         </div>
       </div>
 
@@ -518,6 +655,8 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
               inset: 0,
               pointerEvents: "none",
               overflow: "hidden",
+              opacity: isIntroPlaying ? 0 : 1,
+              transition: "opacity 400ms ease",
             }}
           >
             {labelNodes.map((node) => (
@@ -528,12 +667,13 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
                 }}
                 style={{
                   position: "absolute",
-                  left: 10,
-                  top: -6,
+                  left: 0,
+                  top: 0,
                   display: "none",
                   fontSize: "1.1rem",
                   whiteSpace: "nowrap",
                   color: isLightMode ? "#555555" : "#c8c8c8",
+                  textShadow: isLightMode ? LABEL_HALO_LIGHT : LABEL_HALO_DARK,
                   pointerEvents: "auto",
                   cursor: "pointer",
                 }}

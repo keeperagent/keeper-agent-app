@@ -78,27 +78,57 @@ export const hslToHex = (
 
 export const SUB_CLUSTER_HUE_STEP = 137.508;
 
-const CLUSTER_EDGE_FADE_MIN_SATURATION_SCALE = 0.55;
-const CLUSTER_EDGE_FADE_LIGHTNESS_LIFT = 0.22;
+const CLUSTER_EDGE_FADE_DARK = {
+  minSaturationScale: 0.55,
+  lightnessLift: 0.22,
+};
+const CLUSTER_EDGE_FADE_LIGHT = {
+  minSaturationScale: 0.85,
+  lightnessLift: 0.08,
+};
 
 export const fadeTowardClusterEdge = (
   hex: string,
   distanceRatio: number,
+  isLightMode: boolean,
 ): string => {
   const clamped = Math.min(1, Math.max(0, distanceRatio));
   if (clamped === 0) {
     return hex;
   }
 
+  let fade = CLUSTER_EDGE_FADE_DARK;
+  if (isLightMode) {
+    fade = CLUSTER_EDGE_FADE_LIGHT;
+  }
   const [hue, saturation, lightness] = hexToHsl(hex);
   const fadedSaturation =
-    saturation * (1 - clamped * (1 - CLUSTER_EDGE_FADE_MIN_SATURATION_SCALE));
+    saturation * (1 - clamped * (1 - fade.minSaturationScale));
   const fadedLightness = Math.min(
     0.92,
-    lightness + clamped * CLUSTER_EDGE_FADE_LIGHTNESS_LIFT,
+    lightness + clamped * fade.lightnessLift,
   );
 
   return hslToHex(hue, fadedSaturation, fadedLightness);
+};
+
+const LIGHT_MODE_MAX_LIGHTNESS = 0.45;
+const LIGHT_MODE_MIN_SATURATION = 0.6;
+
+const subClusterHex = (
+  hue: number,
+  saturation: number,
+  lightness: number,
+  isLightMode: boolean,
+): string => {
+  if (!isLightMode) {
+    return hslToHex(hue, saturation, lightness);
+  }
+  return hslToHex(
+    hue,
+    Math.max(saturation, LIGHT_MODE_MIN_SATURATION),
+    Math.min(lightness, LIGHT_MODE_MAX_LIGHTNESS),
+  );
 };
 
 export const categoryColor = (
@@ -129,7 +159,12 @@ export const legendSwatchBackground = (
   }
   const [hue, saturation, lightness] = hexToHsl(base);
   const stops = [0, 1, 2].map((subIndex) =>
-    hslToHex(hue + subIndex * SUB_CLUSTER_HUE_STEP, saturation, lightness),
+    subClusterHex(
+      hue + subIndex * SUB_CLUSTER_HUE_STEP,
+      saturation,
+      lightness,
+      isLightMode,
+    ),
   );
   return `linear-gradient(135deg, ${stops.join(", ")})`;
 };
@@ -147,7 +182,7 @@ export const clusterColor = (
     categoryColor(subClusterMeta.type, isLightMode),
   );
   const hue = baseHue + subClusterMeta.subIndex * SUB_CLUSTER_HUE_STEP;
-  return hslToHex(hue, saturation, lightness);
+  return subClusterHex(hue, saturation, lightness, isLightMode);
 };
 
 export const nodeDisplayColor = (
