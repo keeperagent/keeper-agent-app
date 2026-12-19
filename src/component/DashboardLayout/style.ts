@@ -1,7 +1,7 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
-export const sidebarWidth = "24rem";
+export const sidebarWidth = "21rem";
 export const collapsedSidebarWidth = "7rem";
 
 const LayoutWrapper = styled.div`

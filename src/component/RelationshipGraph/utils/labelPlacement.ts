@@ -19,11 +19,15 @@ const forEachTouchedCell = (rect: IRect, visit: (key: string) => void) => {
   }
 };
 
+const LABEL_POINT_GAP = 4;
+
 export const syncLabelPositions = (
   graph: Graph,
   layoutNodes: ILayoutNode[],
   labelElementRefs: Record<string, HTMLDivElement | null>,
   selectedNodeId: string | null,
+  pointSizes: Float32Array | null,
+  pointSizeScale: number,
 ) => {
   const positionsByIndex = graph.getTrackedPointPositionsMap({
     nonBlocking: true,
@@ -33,6 +37,7 @@ export const syncLabelPositions = (
     node: ILayoutNode;
     screenX: number;
     screenY: number;
+    pointRadius: number;
   }[] = [];
   layoutNodes.forEach((node, index) => {
     const labelElement = labelElementRefs[node.id];
@@ -49,7 +54,8 @@ export const syncLabelPositions = (
       labelElement.style.display = "none";
       return;
     }
-    candidates.push({ node, screenX, screenY });
+    const pointRadius = ((pointSizes?.[index] || 0) * pointSizeScale) / 2;
+    candidates.push({ node, screenX, screenY, pointRadius });
   });
 
   candidates.sort((nodeA, nodeB) => {
@@ -64,7 +70,7 @@ export const syncLabelPositions = (
 
   const placedRectsByCell = new Map<string, IRect[]>();
 
-  candidates.forEach(({ node, screenX, screenY }) => {
+  candidates.forEach(({ node, screenX, screenY, pointRadius }) => {
     const labelElement = labelElementRefs[node.id];
     if (!labelElement) {
       return;
@@ -73,7 +79,8 @@ export const syncLabelPositions = (
     const labelText = displayLabel(node);
     const estimatedWidth = labelText.length * 6.6 + 14;
     const estimatedHeight = 18;
-    const left = screenX + 10;
+    const labelOffsetX = pointRadius + LABEL_POINT_GAP;
+    const left = screenX + labelOffsetX;
     const top = screenY - 6;
     const rect: IRect = {
       left,
@@ -118,6 +125,6 @@ export const syncLabelPositions = (
       }
     });
     labelElement.style.display = "";
-    labelElement.style.transform = `translate(${screenX}px, ${screenY}px)`;
+    labelElement.style.transform = `translate(${left}px, ${top}px)`;
   });
 };

@@ -232,9 +232,11 @@ const TooltipWrapper = styled.div`
 
   .item {
     display: flex;
+    align-items: center;
     margin-top: 0.5rem;
 
     .circle {
+      flex-shrink: 0;
       border-radius: 50%;
       width: 1.3rem;
       height: 1.3rem;

@@ -16,5 +16,12 @@ export const displayLabel = (node: IGraphNode): string => {
   return node.label;
 };
 
+export const nodeMatchesSearch = (
+  node: IGraphNode,
+  normalizedQuery: string,
+): boolean =>
+  displayLabel(node).toLowerCase().includes(normalizedQuery) ||
+  node.label.toLowerCase().includes(normalizedQuery);
+
 export const entityIdFromNodeId = (nodeId: string, nodeType: string): string =>
   nodeId.slice(nodeType.length + 1);

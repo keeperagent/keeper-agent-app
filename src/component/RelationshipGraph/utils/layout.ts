@@ -25,7 +25,7 @@ const CLUSTER_PADDING = 40;
 export const DEFAULT_ASPECT_STRETCH_X = 1.6;
 
 const HUB_GAP = 40;
-export const HUB_FOOTPRINT_RADIUS = 20;
+const HUB_FOOTPRINT_RADIUS = 20;
 
 const leafClusterRadius = (count: number): number =>
   Math.max(
@@ -280,86 +280,6 @@ export const buildClusterAssignment = (
     freeFloatSeedRadius,
     aspectStretchX,
   };
-};
-
-const pushOutsideCircles = (
-  x: number,
-  y: number,
-  circles: { x: number; y: number; radius: number }[],
-): [number, number] => {
-  let px = x;
-  let py = y;
-
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const blocking = circles.find((circle) => {
-      const dx = px - circle.x;
-      const dy = py - circle.y;
-      return dx * dx + dy * dy < circle.radius * circle.radius;
-    });
-    if (!blocking) {
-      break;
-    }
-    const dx = px - blocking.x;
-    const dy = py - blocking.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const angle =
-      distance > 0 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
-    px = blocking.x + Math.cos(angle) * (blocking.radius + 20);
-    py = blocking.y + Math.sin(angle) * (blocking.radius + 20);
-  }
-
-  return [px, py];
-};
-
-export const buildLayout = (
-  nodes: IGraphNode[],
-  edges: IGraphEdge[],
-  clusterAssignment: IClusterAssignment,
-): ILayoutNode[] => {
-  const degreeByNodeId: Record<string, number> = {};
-  edges.forEach((edge) => {
-    degreeByNodeId[edge.source] = (degreeByNodeId[edge.source] || 0) + 1;
-    degreeByNodeId[edge.target] = (degreeByNodeId[edge.target] || 0) + 1;
-  });
-
-  const occupiedCircles = Object.keys(clusterAssignment.radiusByIndex).map(
-    (key) => {
-      const index = Number(key);
-      const [x, y] = clusterAssignment.centerByIndex[index] || [0, 0];
-      return { x, y, radius: clusterAssignment.radiusByIndex[index] };
-    },
-  );
-
-  return nodes.map((node) => {
-    const clusterIndex = clusterAssignment.indexByNodeId[node.id];
-    const [centerX, centerY] = (clusterIndex !== undefined &&
-      clusterAssignment.centerByIndex[clusterIndex]) || [0, 0];
-    const clusterRadius =
-      clusterIndex !== undefined
-        ? clusterAssignment.radiusByIndex[clusterIndex]
-        : undefined;
-    const seedJitterRadius =
-      clusterRadius !== undefined
-        ? clusterRadius * 0.7
-        : clusterAssignment.freeFloatSeedRadius;
-    const jitterAngle = Math.random() * Math.PI * 2;
-    const jitterDistance = Math.random() * seedJitterRadius;
-    const jitterAspectStretchX =
-      clusterIndex === undefined ? clusterAssignment.aspectStretchX : 1;
-    let x =
-      centerX + Math.cos(jitterAngle) * jitterDistance * jitterAspectStretchX;
-    let y = centerY + Math.sin(jitterAngle) * jitterDistance;
-    if (clusterIndex === undefined) {
-      [x, y] = pushOutsideCircles(x, y, occupiedCircles);
-    }
-
-    return {
-      ...node,
-      x,
-      y,
-      degree: degreeByNodeId[node.id] || 0,
-    };
-  });
 };
 
 export const neighborIdsOf = (

@@ -2,7 +2,7 @@ import { MutableRefObject, useEffect } from "react";
 import { Graph } from "@cosmos.gl/graph";
 import { IGraphEdge, IGraphNode } from "@/electron/type";
 import { CATEGORY_LIST } from "../constant";
-import { displayLabel } from "../utils/graphNode";
+import { nodeMatchesSearch } from "../utils/graphNode";
 import { expandFocusIds, ILayoutNode } from "../utils/layout";
 
 type IParams = {
@@ -16,9 +16,6 @@ type IParams = {
   edges: IGraphEdge[];
 };
 
-// Drives the graph's highlighted-points/links config from the current
-// search text, category filters, and hover/selection focus — anything not
-// matching all three gets greyed out instead of hidden.
 export const useGraphHighlight = ({
   graphRef,
   layoutNodesRef,
@@ -58,8 +55,7 @@ export const useGraphHighlight = ({
     layoutNodesRef.current.forEach((node) => {
       const categoryOn = activeCategories[node.type];
       const matchesSearch =
-        !hasSearch ||
-        displayLabel(node).toLowerCase().includes(normalizedSearch);
+        !hasSearch || nodeMatchesSearch(node, normalizedSearch);
       const inFocus = !focusIds || focusIds.has(node.id);
       if (categoryOn && matchesSearch && inFocus) {
         visibleNodeIds.add(node.id);
