@@ -17,6 +17,7 @@ import {
   waitTextAppear,
   getActualValue,
 } from "@/electron/simulator/util";
+import { unlockIfAlreadySetUp } from "./existingWallet";
 import {
   IMPORT_WALLET_TYPE,
   RABBY_ADD_NETWORK_TYPE,
@@ -38,9 +39,24 @@ export class RabbyWallet {
     const { importType } = config;
     const password = getActualValue(config?.password || "", listVariable);
 
+    const isAlreadySetUp = await unlockIfAlreadySetUp(
+      browser,
+      {
+        walletName: "Rabby",
+        url: `chrome-extension://${config?.extensionID}/popup.html#/unlock`,
+        passwordSelector: "#password",
+        unlockButtonSelector: "xpath=//span[contains(text(), 'Unlock')]",
+      },
+      password,
+    );
+    if (isAlreadySetUp) {
+      return flowProfile;
+    }
+
+    const tempPage = await browser?.newPage();
+
     // import wallet using "Seed Phrase"
     if (importType === IMPORT_WALLET_TYPE.IMPORT_BY_SEED_PHRASE) {
-      const tempPage = await browser?.newPage();
       await tempPage?.goto(
         `chrome-extension://${config?.extensionID}/index.html#/no-address`,
         { timeout: DEFAULT_TIMEOUT },
@@ -129,53 +145,54 @@ export class RabbyWallet {
       await inputSeedPhrasePage?.close();
     } else {
       // import Rabby Wallet using "Private key"
-      await page?.goto(
+      await tempPage?.goto(
         `chrome-extension://${config?.extensionID}/index.html#/no-address`,
         { timeout: DEFAULT_TIMEOUT },
       );
 
       // reload page to make sure all element is loaded
-      await page?.reload();
+      await tempPage?.reload();
       await sleep(200);
 
       // click "Import Private Key"
-      await page
+      await tempPage
         ?.locator("xpath=//div[contains(text(), 'Import Private Key')]")
         .click({ timeout: 5000 });
 
       // type password
-      await page?.locator("#password").fill(password);
+      await tempPage?.locator("#password").fill(password);
 
       // type confirm pasword
       await sleep(100);
-      await page?.locator("#confirmPassword").fill(password);
+      await tempPage?.locator("#confirmPassword").fill(password);
 
       // click "Next" button
       await sleep(100);
-      await page
+      await tempPage
         ?.locator("xpath=//span[contains(text(), 'Next')]")
         .click({ timeout: 5000 });
 
       const privateKey = getActualValue(config?.privateKey || "", listVariable);
       // type "Private Key"
-      await page
+      await tempPage
         ?.locator("#key")
         .pressSequentially(privateKey, { delay: 50, timeout: DEFAULT_TIMEOUT });
 
       // click "Confirm" button
       await sleep(100);
-      await page
+      await tempPage
         ?.locator("xpath=//span[contains(text(), 'Confirm')]")
         .click({ timeout: 5000 });
       await sleep(100);
 
       // go to dashboard to view recently added wallet
-      await page?.goto(
+      await tempPage?.goto(
         `chrome-extension://${config?.extensionID}/popup.html#/dashboard`,
         { timeout: config?.timeout! * 1000 || DEFAULT_TIMEOUT },
       );
     }
 
+    await tempPage?.close();
     return flowProfile;
   };
 

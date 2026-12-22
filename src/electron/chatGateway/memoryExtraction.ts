@@ -1,3 +1,4 @@
+import { MAIN_AGENT_MEMORY_FILE } from "@/electron/agentCore/memoryFile";
 import {
   AIMessage,
   HumanMessage,
@@ -14,7 +15,7 @@ import { getMemoryDir } from "@/electron/service/agentSkill";
 import { LLMProvider } from "@/electron/type";
 import { ChatRole } from "./types";
 
-const MEMORY_FILE = "AGENT.md";
+const MEMORY_FILE = MAIN_AGENT_MEMORY_FILE;
 const MEMORY_COMPACTION_LINE_THRESHOLD = 200;
 const MAX_MEMORY_BACKUP_COUNT = 3;
 

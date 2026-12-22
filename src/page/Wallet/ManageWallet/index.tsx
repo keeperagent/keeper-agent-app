@@ -52,7 +52,7 @@ import {
   EMPTY_STRING,
   TABLE_PAGE_OPTION,
   DEFAULT_COLOR_PICKER,
-  PRESET_COLORS,
+  COLORS,
 } from "@/config/constant";
 import ModalCreateWallet from "./ModalCreateWallet";
 import ModalImportWallet from "./ModalImportWallet";
@@ -103,7 +103,7 @@ const renderColumns = (
         trigger="hover"
         disabledAlpha
         value={color || DEFAULT_COLOR_PICKER}
-        presets={[{ label: translate("presetColors"), colors: PRESET_COLORS }]}
+        presets={[{ label: translate("presetColors"), colors: COLORS }]}
         onChangeComplete={(value) => onUpdateColor(record, value.toHexString())}
       />
     ),

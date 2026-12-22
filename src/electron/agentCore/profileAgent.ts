@@ -1,3 +1,4 @@
+import { getAgentMemoryFile } from "./memoryFile";
 import type { SubAgent } from "deepagents";
 import { agentSkillDB } from "@/electron/database/agentSkill";
 import { LLMProvider } from "@/electron/type";
@@ -37,7 +38,7 @@ export const createAgentFromProfile = async (
     createBackgroundLLM(provider),
   ]);
 
-  const memoryFile = `AGENT_PROFILE_${profile.id}.md`;
+  const memoryFile = getAgentMemoryFile(profile);
   const MEMORY_VIRTUAL_PATH = `/memories/${memoryFile}`;
 
   const toolContext = providedToolContext || new ToolContext();

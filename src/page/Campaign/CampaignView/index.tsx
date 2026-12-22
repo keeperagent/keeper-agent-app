@@ -76,7 +76,7 @@ import {
   CAMPAIGN_VIEW_MODE,
   TABLE_PAGE_OPTION,
   DEFAULT_COLOR_PICKER,
-  PRESET_COLORS,
+  COLORS,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
@@ -127,7 +127,7 @@ const renderColumns = (
         trigger="hover"
         disabledAlpha
         value={color || DEFAULT_COLOR_PICKER}
-        presets={[{ label: translate("presetColors"), colors: PRESET_COLORS }]}
+        presets={[{ label: translate("presetColors"), colors: COLORS }]}
         onChangeComplete={(value) => onUpdateColor(record, value.toHexString())}
       />
     ),

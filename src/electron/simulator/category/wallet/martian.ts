@@ -17,6 +17,7 @@ import {
   waitAndClickText,
   getActualValue,
 } from "@/electron/simulator/util";
+import { unlockIfAlreadySetUp } from "./existingWallet";
 
 export class MartianWallet {
   importWallet = async (
@@ -32,6 +33,20 @@ export class MartianWallet {
 
     const seedPhrase = getActualValue(config?.seedPhrase || "", listVariable);
     const password = getActualValue(config?.password || "", listVariable);
+
+    const isAlreadySetUp = await unlockIfAlreadySetUp(
+      browser,
+      {
+        walletName: "Martian",
+        url: `chrome-extension://${config?.extensionID}/index.html`,
+        passwordSelector: "input[type='password']",
+        unlockButtonSelector: "xpath=//button[contains(text(), 'Unlock')]",
+      },
+      password,
+    );
+    if (isAlreadySetUp) {
+      return flowProfile;
+    }
 
     const tempPage = await browser?.newPage();
     await tempPage?.goto(
@@ -120,6 +135,7 @@ export class MartianWallet {
       .click({ timeout: DEFAULT_TIMEOUT });
     await sleep(300);
 
+    await tempPage?.close();
     return flowProfile;
   };
 

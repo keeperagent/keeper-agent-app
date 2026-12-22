@@ -31,7 +31,7 @@ import {
   CAMPAIGN_VIEW_MODE,
   DEFAULT_COLOR_PICKER,
   TABLE_PAGE_OPTION,
-  PRESET_COLORS,
+  COLORS,
 } from "@/config/constant";
 import {
   DownArrowIcon,
@@ -194,9 +194,7 @@ const renderColumns = (
               trigger="hover"
               disabledAlpha
               value={record?.color || DEFAULT_COLOR_PICKER}
-              presets={[
-                { label: translate("presetColors"), colors: PRESET_COLORS },
-              ]}
+              presets={[{ label: translate("presetColors"), colors: COLORS }]}
               onChangeComplete={(value) =>
                 onUpdateColor(record, value.toHexString())
               }

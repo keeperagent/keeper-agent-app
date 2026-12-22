@@ -1,4 +1,4 @@
-import { Modal } from "antd";
+import { Button, Modal } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useTranslation, useUpdateWorkflow } from "@/hook";
@@ -9,6 +9,7 @@ import {
 } from "@/redux/workflowRunner";
 import { IWorkflowData } from "@/types/interface";
 import { IWorkflow } from "@/electron/type";
+import { takePendingNavigation } from "@/component/BeforeRouteChangeBlocker/pendingNavigation";
 
 type IProps = {
   selectedWorkflow: IWorkflow | null;
@@ -39,9 +40,16 @@ const ModalSaveWorkflowBeforeQuit = (props: IProps) => {
       data: JSON.stringify(workflowData),
     });
     props?.actSetAlertBeforeQuit(false);
+    takePendingNavigation()?.();
+  };
+
+  const onDiscard = () => {
+    props?.actSetAlertBeforeQuit(false);
+    takePendingNavigation()?.();
   };
 
   const onCancel = () => {
+    takePendingNavigation();
     props?.actSetAlertBeforeQuit(false);
   };
 
@@ -49,12 +57,16 @@ const ModalSaveWorkflowBeforeQuit = (props: IProps) => {
     <Modal
       title={translate("workflow.dataIsNotSaved")}
       mask={{ closable: false }}
-      onOk={onSaveFlow}
       onCancel={onCancel}
       open={alertBeforeQuit}
-      cancelText={translate("no")}
-      okText={translate("yes")}
-      closeIcon={null}
+      footer={[
+        <Button key="no" onClick={onDiscard}>
+          {translate("no")}
+        </Button>,
+        <Button key="yes" type="primary" onClick={onSaveFlow}>
+          {translate("yes")}
+        </Button>,
+      ]}
     >
       {translate("workflow.saveBeforeQuitDescription")}
     </Modal>

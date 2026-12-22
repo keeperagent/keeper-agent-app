@@ -2285,6 +2285,7 @@ export type ISwitchWindowNodeConfig = {
   alertTelegramWhenError?: boolean; // alert telegram when error occurs
 
   windowType?: WINDOW_TYPE; // window type to switch window
+  expectedExtensionID?: string; // internal: only accept popups of this extension
 };
 
 // NEW_TAB @workflowType
@@ -3179,6 +3180,7 @@ export type IAgentProfile = {
   allowedSubAgentIds?: number[];
   isAgentInteractionEnabled?: boolean;
   isMainAgent?: boolean;
+  isWorkflowAgent?: boolean;
   isActive?: boolean;
   maxConcurrentTasks?: number;
   // Execution context

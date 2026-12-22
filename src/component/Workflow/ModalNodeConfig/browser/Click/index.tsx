@@ -8,7 +8,10 @@ import { TagOption, Code } from "@/component";
 import { SAMPLE_XPATH } from "@/config/constant";
 import { MinusCircleIcon, SquarePlusIcon } from "@/component/Icon";
 import { Wrapper, HelpWrapper } from "./style";
-import { TAB, TAB_NAME_EN } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB,
+  TAB_NAME_EN,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
 import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";

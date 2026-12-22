@@ -97,7 +97,7 @@ const UpdateProfile = (props: Props) => {
 
       const listColumn = getCampaignAdditionalColumn(selectedCampaign);
       const columnInfo: any =
-        _.find(listColumn, { index: columnVariable }) || {};
+        _.find(listColumn, { dataIndex: columnVariable }) || {};
 
       onSaveNodeConfig({
         name,
