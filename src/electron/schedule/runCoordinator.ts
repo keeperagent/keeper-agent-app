@@ -11,7 +11,11 @@ import { workflowManager } from "@/electron/simulator/workflow";
 import { HandoffSession } from "@/electron/simulator/workflow/handoffSession";
 import { runJobs } from "@/electron/schedule/stepExecutor";
 import { runWorkflowStep } from "@/electron/schedule/workflowJobRunner";
-import { runAgentStep } from "@/electron/schedule/agentJobRunner";
+import {
+  runAgentStep,
+  scheduledAgentRunKey,
+} from "@/electron/schedule/agentJobRunner";
+import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { getPreference } from "@/electron/schedule/scheduleMaintenance";
 import { notifyStepFailure } from "@/electron/schedule/util";
 import { SCHEDULE_REPEAT } from "@/electron/constant";
@@ -20,6 +24,7 @@ import {
   ScheduleStepTargetType,
   StepType,
   PipelineExecutionTrigger,
+  AgentStopReason,
 } from "@/electron/type";
 
 const MAX_CONCURRENT_RUNS = 2;
@@ -28,12 +33,9 @@ const RESUME_POLL_INTERVAL_MS = 30_000;
 const WAIT_FOR_BROWSER_SLOT_POLL_MS = 30_000;
 
 class RunCoordinator {
-  // "schedule:<id>", "workflow:<workflowId>:<campaignId>" for a manual workflow run, or
-  // "pipeline:<pipelineId>:<campaignId>" for a manual pipeline run
   private runningRunKeys = new Set<string>();
   // runKeys an explicit Stop request has asked to halt
   private cancelledRunKeys = new Set<string>();
-  // live progress for a running pipeline, keyed by its runKey
   private pipelineProgress = new Map<
     string,
     { stepIndex: number; totalSteps: number; currentStepId?: number }
@@ -694,6 +696,10 @@ class RunCoordinator {
     if (!activeRunId) {
       return;
     }
+    agentSupervisor.stopByKey(
+      scheduledAgentRunKey(activeRunId),
+      AgentStopReason.USER,
+    );
     const runningNow = workflowManager
       .getRunningWorkflow()
       .filter(

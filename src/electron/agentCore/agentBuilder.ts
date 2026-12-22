@@ -16,6 +16,7 @@ import fs from "fs-extra";
 import { getWorkspaceDir, getMemoryDir } from "@/electron/service/agentSkill";
 import { LLMProvider, IAgentProfile } from "@/electron/type";
 import { EVM_CHAIN_ID, CHAIN_KEY_ALIASES } from "@/electron/constant";
+import { MAIN_AGENT_MEMORY_FILE } from "./memoryFile";
 import {
   getSolanaTokenBalanceTool,
   getEvmTokenBalanceTool,
@@ -58,7 +59,7 @@ import {
 import { BASE_TOOL_KEYS } from "./baseTool/registry";
 import { ToolContext } from "./toolContext";
 
-export const DEFAULT_MEMORY_FILE = "AGENT.md";
+export const DEFAULT_MEMORY_FILE = MAIN_AGENT_MEMORY_FILE;
 export const MEMORY_TEMPLATE =
   "# Agent Memory\n\n" +
   "## User Profile\n\n" +

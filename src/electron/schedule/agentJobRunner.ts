@@ -10,6 +10,7 @@ import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { preferenceService } from "@/electron/service/preference";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
 import { logEveryWhere } from "@/electron/service/util";
+import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import {
   executionHistoryService,
   type IToolCallEntry,
@@ -22,6 +23,7 @@ import {
   StepType,
   StepConditionType,
   AgentScheduleStatus,
+  AgentRunType,
   type IPipelineStep,
 } from "@/electron/type";
 
@@ -35,6 +37,9 @@ const toStepInput = (job: IPipelineStep) => ({
   stepType: StepType.AGENT,
   campaignId: job.campaignId || undefined,
 });
+
+export const scheduledAgentRunKey = (executionId: number) =>
+  `${AgentRunType.SCHEDULED_AGENT}:${executionId}`;
 
 export const runAgentStep = async (
   executionId: number,
@@ -59,13 +64,22 @@ export const runAgentStep = async (
     toStepInput(job),
   );
 
+  let runSignal: AbortSignal | null = null;
   try {
-    const run = await invokeAgent(
-      job,
-      previousResult,
-      previousOutputsText,
-      encryptKeyOverride,
-    );
+    const run = await agentSupervisor.start({
+      type: AgentRunType.SCHEDULED_AGENT,
+      key: scheduledAgentRunKey(executionId),
+      execute: (runContext) => {
+        runSignal = runContext.signal;
+        return invokeAgent(
+          job,
+          previousResult,
+          previousOutputsText,
+          encryptKeyOverride,
+          runContext.signal,
+        );
+      },
+    });
     const step = runningStep?.id
       ? await executionHistoryService.finishStep(executionId, runningStep.id, {
           status: AgentScheduleStatus.SUCCESS,
@@ -75,6 +89,19 @@ export const runAgentStep = async (
       : null;
     return { status: AgentScheduleStatus.SUCCESS, step, result: run.result };
   } catch (err: any) {
+    if ((runSignal as AbortSignal | null)?.aborted) {
+      const step = runningStep?.id
+        ? await executionHistoryService.finishStep(
+            executionId,
+            runningStep.id,
+            {
+              status: AgentScheduleStatus.INTERRUPTED,
+              errorMessage: "Stopped by the user",
+            },
+          )
+        : null;
+      return { status: AgentScheduleStatus.INTERRUPTED, step };
+    }
     const step = runningStep?.id
       ? await executionHistoryService.finishStep(executionId, runningStep.id, {
           status: AgentScheduleStatus.ERROR,
@@ -113,6 +140,7 @@ const invokeAgent = async (
   previousResultOfStep: IStepRunResult | null,
   previousOutputsText = "",
   encryptKeyOverride?: string,
+  signal?: AbortSignal,
 ): Promise<IAgentRun> => {
   const memoryFile = job.memoryFileKey
     ? `AGENT_${job.memoryFileKey}.md`
@@ -212,6 +240,7 @@ const invokeAgent = async (
 
     const config = {
       configurable: { thread_id: `step_${job.id}` },
+      signal,
     };
     const response = await (agent as any).invoke(
       { messages: [new HumanMessage(prompt)] },

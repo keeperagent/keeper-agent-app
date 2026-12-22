@@ -423,7 +423,9 @@ export class Workflow {
         // flow profile is between nodes — determine next node to run
         const threadError = this.monitor.mapThreadError[threadID];
 
-        if (threadError?.message === MESSAGE_LOOP_DONE) {
+        // LOOP: success edge = one more round, error edge = all rounds done
+        const isLoopDone = threadError?.message === MESSAGE_LOOP_DONE;
+        if (isLoopDone) {
           this.monitor.clearThreadError(threadID);
         }
 
@@ -434,7 +436,7 @@ export class Workflow {
 
         const hasError = Boolean(this.monitor.mapThreadError[threadID]);
         const targetNodeID = currentNodeId
-          ? getNextNodeId(currentNodeId, edges, hasError)
+          ? getNextNodeId(currentNodeId, edges, hasError || isLoopDone)
           : getNextNodeId(startNodeId, edges, false);
 
         // no next node — end of flow
@@ -636,22 +638,36 @@ export class Workflow {
         }
 
         const threadError = this.monitor.mapThreadError[threadID];
-        const hasError =
-          Boolean(threadError) && threadError?.message !== MESSAGE_LOOP_DONE;
+        const isLoopDone = threadError?.message === MESSAGE_LOOP_DONE;
         const outgoingEdges = edges.filter(
           (edge) => edge.source === flowProfile?.nodeID,
         );
         const hasTypedEdges = outgoingEdges.some((edge) => edge.conditionType);
         let targetEdgeID: string | null = null;
         if (hasTypedEdges) {
-          const conditionType = hasError
+          const conditionType = threadError
             ? EdgeConditionType.ON_ERROR
             : EdgeConditionType.ON_SUCCESS;
           targetEdgeID =
             outgoingEdges.find((edge) => edge.conditionType === conditionType)
               ?.id || null;
-        } else {
+        } else if (!isLoopDone) {
           targetEdgeID = outgoingEdges[0]?.id || null;
+        }
+
+        // all rounds done and no edge for it: the flow ends here
+        if (isLoopDone && !targetEdgeID) {
+          this.monitor.clearThreadError(threadID);
+          flowProfile = {
+            ...flowProfile,
+            config: {
+              ...flowProfile?.config,
+              onSuccess: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
+              onError: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
+            } as INodeConfig,
+          };
+          await this.updateProfileWhenCompleted(flowProfile, threadID);
+          continue;
         }
 
         currentTime = new Date().getTime();

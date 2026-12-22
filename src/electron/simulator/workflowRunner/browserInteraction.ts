@@ -59,6 +59,7 @@ export class BrowserInteraction {
       await page?.goto(url, {
         timeout: (config?.timeout || 0) * 1000 || DEFAULT_TIMEOUT,
       });
+      await page?.bringToFront();
 
       return flowProfile;
     };
@@ -90,29 +91,33 @@ export class BrowserInteraction {
           config?.cssSelector || "",
           listVariable,
         );
+        const locator = page.locator(cssSelector);
 
         if (config?.shouldClearInput) {
-          await page?.locator(cssSelector).waitFor({ timeout });
-          await page?.locator(cssSelector).selectText();
+          await locator.waitFor({ timeout });
+          await locator.selectText();
           await page?.keyboard.press("Backspace");
         }
-        await page
-          ?.locator(cssSelector)
-          .pressSequentially(content, { delay: config?.speed * 1000, timeout });
+        await locator.pressSequentially(content, {
+          delay: config?.speed * 1000,
+          timeout,
+        });
       } else if (config?.selectorType === SELECTOR_TYPE.XPATH_SELECTOR) {
         const xPathSelector = getActualValue(
           config?.xPathSelector || "",
           listVariable,
         );
+        const locator = page.locator(`xpath=${xPathSelector}`);
 
         if (config?.shouldClearInput) {
-          await page?.locator(`xpath=${xPathSelector}`).waitFor({ timeout });
-          await page?.locator(`xpath=${xPathSelector}`).selectText();
+          await locator.waitFor({ timeout });
+          await locator.selectText();
           await page?.keyboard.press("Backspace");
         }
-        await page
-          ?.locator(`xpath=${xPathSelector}`)
-          .pressSequentially(content, { delay: config?.speed * 1000, timeout });
+        await locator.pressSequentially(content, {
+          delay: config?.speed * 1000,
+          timeout,
+        });
       }
 
       return flowProfile;
@@ -147,41 +152,45 @@ export class BrowserInteraction {
           listVariable,
         );
 
-        if (config?.listShadowRoot) {
-          await page?.evaluate(
-            ({ config, cssSelector }) => {
-              const listShadowRoot = config?.listShadowRoot || [];
+        const listShadowRoot = (config?.listShadowRoot || []).filter(
+          (shadowRootName) => Boolean(shadowRootName),
+        );
+        if (listShadowRoot.length > 0) {
+          await page?.waitForFunction(
+            ({ listShadowRoot, cssSelector }) => {
               let shadowRootElement;
 
               for (const shadowRootName of listShadowRoot) {
-                if (shadowRootName) {
-                  const currenShadowRoot =
-                    document.querySelector(shadowRootName)?.shadowRoot;
-
-                  if (currenShadowRoot) {
-                    shadowRootElement = currenShadowRoot;
-                  }
+                const currenShadowRoot =
+                  document.querySelector(shadowRootName)?.shadowRoot;
+                if (currenShadowRoot) {
+                  shadowRootElement = currenShadowRoot;
                 }
               }
 
               const element = shadowRootElement?.querySelector(cssSelector);
-              if (element) {
-                /* @ts-ignore */
-                element?.click();
+              if (!element) {
+                return false;
               }
+
+              (element as HTMLElement).click();
+              return true;
             },
-            { config, cssSelector },
+            { listShadowRoot, cssSelector },
+            { timeout, polling: 500 },
           );
         } else {
           // can't waiting element inside shadowRoot
-          await page?.locator(cssSelector).click({ timeout });
+          const locator = page.locator(cssSelector);
+          await locator.click({ timeout });
         }
       } else if (config?.selectorType === SELECTOR_TYPE.XPATH_SELECTOR) {
         const xPathSelector = getActualValue(
           config?.xPathSelector || "",
           listVariable,
         );
-        await page?.locator(`xpath=${xPathSelector}`).click({ timeout });
+        const locator = page.locator(`xpath=${xPathSelector}`);
+        await locator.click({ timeout });
       }
 
       return flowProfile;
@@ -223,7 +232,7 @@ export class BrowserInteraction {
       const err = await solveCaptcha(
         page,
         method,
-        config?.twoCaptchaAPIKey!,
+        getActualValue(config?.twoCaptchaAPIKey || "", listVariable),
         timeout,
       );
       if (err) {
@@ -411,6 +420,7 @@ export class BrowserInteraction {
       await newPage?.goto((config as IOpenNewTabNodeConfig).url, {
         timeout: config?.timeout! * 1000 || DEFAULT_TIMEOUT,
       });
+      await newPage?.bringToFront();
 
       newPage && listPage?.push(newPage);
       const newPageIndex = listPage?.findIndex((page) => page === newPage);
@@ -506,14 +516,16 @@ export class BrowserInteraction {
             config?.cssSelector || "",
             listVariable,
           );
-          await page?.locator(cssSelector).waitFor({ timeout });
+          const locator = page.locator(cssSelector);
+          await locator.waitFor({ timeout });
           isElementExist = true;
         } else if (config?.selectorType === SELECTOR_TYPE.XPATH_SELECTOR) {
           const xPathSelector = getActualValue(
             config?.xPathSelector || "",
             listVariable,
           );
-          await page?.locator(`xpath=${xPathSelector}`).waitFor({ timeout });
+          const locator = page.locator(`xpath=${xPathSelector}`);
+          await locator.waitFor({ timeout });
           isElementExist = true;
         }
       } catch {}

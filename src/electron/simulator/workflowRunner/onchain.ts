@@ -1422,12 +1422,16 @@ export class OnChainWorkflow {
       const timeout =
         ((flowProfile?.config as IEVMWriteContractNodeConfig)?.timeout || 0) *
         1000;
+      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const listInput = (config?.listInput || []).map((input: string) =>
+        getActualValue(input, listVariable),
+      );
       const [txHash, err] = await this.evmProvider.writeToContract(
-        config?.privateKey || "",
+        privateKey,
         contractAddress,
         JSON.parse(config?.contractAbi || "[]"),
         config?.method || "",
-        config?.listInput || [],
+        listInput,
         listNodeProvider,
         transactionConfig,
         timeout,

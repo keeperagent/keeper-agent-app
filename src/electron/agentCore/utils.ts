@@ -287,7 +287,6 @@ export type AgentStreamCallbacks = {
     usageMeta: any,
     isTopLevel: boolean,
   ) => void;
-  onProgress?: () => void;
 };
 
 export const consumeAgentStream = async (
@@ -301,7 +300,6 @@ export const consumeAgentStream = async (
       abortErr.name = "AbortError";
       throw abortErr;
     }
-    callbacks.onProgress?.();
 
     const isTopLevel = !String(
       evt.metadata?.langgraph_checkpoint_ns || "",

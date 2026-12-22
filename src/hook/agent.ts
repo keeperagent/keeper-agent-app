@@ -38,10 +38,34 @@ type AgentToolStep = {
 };
 
 type AgentMessage = {
+  id?: number;
   role: ChatRole;
   content: string;
   timestamp?: number;
   toolCalls?: ToolCallState[];
+};
+
+const HISTORY_PAGE_SIZE = 20;
+type HistoryCursor = { timestamp: number; id: number };
+
+const mapHistoryRow = (row: any): AgentMessage => {
+  const toolCalls = parseToolCallSequence(row.toolCallSequence);
+  return {
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    timestamp: row.timestamp,
+    toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+  };
+};
+
+const getHistoryCursor = (rows: any[]): HistoryCursor | null => {
+  const oldestRow = rows[0];
+  if (!oldestRow?.id || !oldestRow?.timestamp) {
+    return null;
+  }
+
+  return { timestamp: Number(oldestRow.timestamp), id: Number(oldestRow.id) };
 };
 
 const isErrorResult = (result: unknown): boolean => {
@@ -122,6 +146,12 @@ const useDashboardAgent = (profileId: number | null = null) => {
     persistedSession?.sessionId ?? null,
   );
   const [conversation, setConversation] = useState<AgentMessage[]>([]);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  // true once the first history page has arrived
+  const [hasLoadedHistory, setHasLoadedHistory] = useState(false);
+  const historyCursorRef = useRef<HistoryCursor | null>(null);
+  const historyRequestsRef = useRef<Map<string, "newest" | "older">>(new Map());
   const [steps, setSteps] = useState<AgentToolStep[]>([]);
   const [output, setOutput] = useState<string>("");
   const [loading, setLoading] = useState(false);
@@ -207,39 +237,81 @@ const useDashboardAgent = (profileId: number | null = null) => {
     }
   }, []);
 
-  // Load conversation history from SQLite on first mount only.
-  // This replaces the old redux-persist rehydration.
   useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
     const handleLoad = (_event: any, payload: any) => {
-      const { data } = payload || {};
-      if (Array.isArray(data) && data.length > 0) {
-        const messages: AgentMessage[] = data.map((row: any) => {
-          const toolCalls = parseToolCallSequence(row.toolCallSequence);
-          return {
-            role: row.role,
-            content: row.content,
-            timestamp: row.timestamp,
-            toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-          };
-        });
-        setConversation(messages);
+      const { data, hasMore, requestId } = payload || {};
+      const requestKind = historyRequestsRef.current.get(requestId);
+      if (!requestKind) {
+        return;
       }
-      unsubscribe?.();
+      historyRequestsRef.current.delete(requestId);
+
+      const rows = Array.isArray(data) ? data : [];
+      const pageMessages = rows.map(mapHistoryRow);
+      const cursor = getHistoryCursor(rows);
+      if (cursor) {
+        historyCursorRef.current = cursor;
+      }
+      setHasOlderMessages(
+        Boolean(hasMore) && Boolean(historyCursorRef.current),
+      );
+
+      if (requestKind === "newest") {
+        if (pageMessages.length > 0) {
+          setConversation(pageMessages);
+        }
+        setHasLoadedHistory(true);
+        return;
+      }
+      setConversation((previous) => [...pageMessages, ...previous]);
+      setIsLoadingOlder(false);
     };
 
-    unsubscribe = window?.electron?.on(
+    const unsubscribe = window?.electron?.on(
       MESSAGE.CHAT_HISTORY_LOAD_RES,
       handleLoad,
     );
+
+    const requestId = crypto.randomUUID();
+    historyRequestsRef.current.set(requestId, "newest");
     window?.electron?.send(MESSAGE.CHAT_HISTORY_LOAD, {
       agentProfileId: profileIdRef.current,
+      limit: HISTORY_PAGE_SIZE,
+      requestId,
     });
 
     return () => {
       unsubscribe?.();
+      historyRequestsRef.current.clear();
     };
   }, []);
+
+  const loadOlderMessages = useCallback(() => {
+    if (
+      isLoadingOlder ||
+      !hasOlderMessages ||
+      !historyCursorRef.current ||
+      historyRequestsRef.current.size > 0
+    ) {
+      return;
+    }
+    setIsLoadingOlder(true);
+    const requestId = crypto.randomUUID();
+    historyRequestsRef.current.set(requestId, "older");
+    window?.electron?.send(MESSAGE.CHAT_HISTORY_LOAD, {
+      agentProfileId: profileIdRef.current,
+      limit: HISTORY_PAGE_SIZE,
+      before: historyCursorRef.current,
+      requestId,
+    });
+  }, [isLoadingOlder, hasOlderMessages]);
+
+  const resetHistoryPaging = () => {
+    historyRequestsRef.current.clear();
+    historyCursorRef.current = null;
+    setHasOlderMessages(false);
+    setIsLoadingOlder(false);
+  };
 
   useEffect(() => {
     const handleCreateSession = (_event: any, payload: any) => {
@@ -479,8 +551,9 @@ const useDashboardAgent = (profileId: number | null = null) => {
         setError(errMessage);
         return;
       }
-      setAgentReady(false); // Backend will send DASHBOARD_AGENT_READY after re-init
+      setAgentReady(false);
       setConversation([]);
+      resetHistoryPaging();
       setSteps([]);
       setOutput("");
       setError(null);
@@ -888,6 +961,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
       return;
     }
     setConversation([]);
+    resetHistoryPaging();
     setSteps([]);
     setOutput("");
     setError(null);
@@ -900,11 +974,9 @@ const useDashboardAgent = (profileId: number | null = null) => {
     setToolCallStates([]);
     toolCallMapRef.current.clear();
     expectingEncryptKeyRef.current = false;
-    // Clear SQLite history so the next session starts fresh
     window?.electron?.send(MESSAGE.CHAT_HISTORY_CLEAR, {
       agentProfileId: profileIdRef.current,
     });
-    // Reset the agent's LangGraph thread on the backend
     window?.electron?.send(MESSAGE.DASHBOARD_AGENT_RESET_SESSION, {
       sessionId: sessionIdRef.current,
     });
@@ -936,6 +1008,10 @@ const useDashboardAgent = (profileId: number | null = null) => {
   return {
     sessionId,
     conversation,
+    hasOlderMessages,
+    isLoadingOlder,
+    hasLoadedHistory,
+    loadOlderMessages,
     steps,
     output,
     loading,

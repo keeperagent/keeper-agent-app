@@ -18,7 +18,6 @@ import {
   PipelineIcon,
 } from "@/component/Icon";
 import { RootState } from "@/redux/store";
-import { selectIsAgentBusy } from "@/redux/agentSupervisor";
 import Mascot from "@/component/Mascot";
 import { actSetSidebarOpen } from "@/redux/layout";
 import { useTranslation } from "@/hook";
@@ -198,7 +197,7 @@ const Sidebar = (props: IProps) => {
 export default connect(
   (state: RootState) => ({
     isSidebarOpen: state.Layout?.isSidebarOpen,
-    isAgentBusy: selectIsAgentBusy(state),
+    isAgentBusy: state.AgentSupervisor?.isAgentBusy,
   }),
   {
     actSetSidebarOpen,

@@ -3,7 +3,8 @@ import { onIpc } from "./helpers";
 import { MESSAGE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import { agentChatBridge } from "@/electron/chatGateway/bridge";
-import { agentProfileChatBridge } from "@/electron/chatGateway/agentProfileBridge";
+import { workflowAgentBridge } from "@/electron/chatGateway/workflowAgentBridge";
+import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { LLMProvider } from "@/electron/type";
 import type { IAttachedFileContext } from "@/electron/agentCore";
 import type {
@@ -110,7 +111,7 @@ export const recreateAllAgents = () => {
 
 export const cleanupAllAgentSessions = async () => {
   await agentChatBridge.cleanupAll();
-  await agentProfileChatBridge.cleanupAll();
+  await workflowAgentBridge.cleanupAll();
 };
 
 export const agentController = () => {
@@ -224,6 +225,16 @@ export const agentController = () => {
           sessionId,
         });
       }
+    },
+  );
+
+  onIpc(
+    MESSAGE.GET_AGENT_SUPERVISOR_STATE,
+    MESSAGE.GET_AGENT_SUPERVISOR_STATE_RES,
+    async (event) => {
+      event.reply(MESSAGE.GET_AGENT_SUPERVISOR_STATE_RES, {
+        data: agentSupervisor.getState(),
+      });
     },
   );
 

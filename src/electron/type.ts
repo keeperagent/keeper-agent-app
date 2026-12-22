@@ -3137,6 +3137,26 @@ export enum AgentTaskSource {
   PUBLIC = "PUBLIC",
 }
 
+export enum AgentRunType {
+  AGENT_CHAT = "AGENT_CHAT",
+  PLATFORM_CHAT = "PLATFORM_CHAT",
+  WORKFLOW_AGENT = "WORKFLOW_AGENT",
+  AGENT_TASK = "AGENT_TASK",
+  SCHEDULED_AGENT = "SCHEDULED_AGENT",
+}
+
+export enum AgentRunStatus {
+  RUNNING = "RUNNING",
+  WAITING_FOR_USER = "WAITING_FOR_USER",
+}
+
+export enum AgentStopReason {
+  USER = "USER",
+  TIMEOUT = "TIMEOUT",
+  PAUSE = "PAUSE",
+  SHUTDOWN = "SHUTDOWN",
+}
+
 export type IAgentTask = {
   id?: number;
   title: string;

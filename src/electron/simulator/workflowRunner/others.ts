@@ -568,7 +568,7 @@ export class OtherWorkflow {
           const listColumn = getResourceColumn(resourceGroup);
           for (const column of listColumn) {
             const columnValue = (foundResource as any)[column?.dataIndex!];
-            newListVariable.push({
+            updateVariable(newListVariable, {
               variable: column?.variable!,
               value: columnValue,
             });

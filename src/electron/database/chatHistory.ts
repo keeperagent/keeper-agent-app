@@ -9,6 +9,9 @@ import {
 import { ChatHistoryModel } from "./index";
 
 const RECENT_MESSAGES_LIMIT = 40;
+
+export const getWorkflowAgentChatId = (workflowId: number): string =>
+  `workflow:${workflowId}`;
 const COMPACTION_KEEP_COUNT = 20;
 
 class ChatHistoryDB {
@@ -36,6 +39,7 @@ class ChatHistoryDB {
     platformId: ChatPlatform,
     platformChatId: string,
     agentProfileId?: number | null,
+    before?: { timestamp: number; id: number } | null,
   ): Promise<[IChatMessage[], Error | null]> {
     try {
       const where: Record<string, any> = {
@@ -46,9 +50,18 @@ class ChatHistoryDB {
       if (agentProfileId != null) {
         where.agentProfileId = agentProfileId;
       }
+      if (before) {
+        where[Op.or as any] = [
+          { timestamp: { [Op.lt]: before.timestamp } },
+          { timestamp: before.timestamp, id: { [Op.lt]: before.id } },
+        ];
+      }
       const rows = await ChatHistoryModel.findAll({
         where,
-        order: [["timestamp", "DESC"]],
+        order: [
+          ["timestamp", "DESC"],
+          ["id", "DESC"],
+        ],
         limit,
         raw: true,
       });
