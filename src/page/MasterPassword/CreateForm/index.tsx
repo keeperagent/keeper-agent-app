@@ -8,6 +8,8 @@ type CreateFormProps = {
   onSubmit: () => void;
   loading: boolean;
   errorMessage: string | null;
+  onSignOutClick: () => void;
+  onPasswordChange?: () => void;
 };
 
 const CreateForm = ({
@@ -15,6 +17,8 @@ const CreateForm = ({
   onSubmit,
   loading,
   errorMessage,
+  onSignOutClick,
+  onPasswordChange,
 }: CreateFormProps) => {
   const { translate } = useTranslation();
 
@@ -23,10 +27,10 @@ const CreateForm = ({
   ) => {
     event?.preventDefault();
     event?.stopPropagation();
-    const el = document.querySelector<HTMLInputElement>(
-      ".input-password-confirm-password input",
+    const confirmInput = document.querySelector<HTMLInputElement>(
+      ".password-field-confirm-password input",
     );
-    el?.focus();
+    confirmInput?.focus();
   };
 
   const onPressEnterConfirmPassword = (
@@ -47,6 +51,7 @@ const CreateForm = ({
           >
             <PasswordInput
               name="masterPassword"
+              onChange={onPasswordChange}
               extendClass="master-password"
               onPressEnter={focusConfirmPassword}
             />
@@ -62,6 +67,7 @@ const CreateForm = ({
           >
             <PasswordInput
               name="confirmPassword"
+              onChange={onPasswordChange}
               extendClass="confirm-password"
               onPressEnter={onPressEnterConfirmPassword}
             />
@@ -96,6 +102,12 @@ const CreateForm = ({
           />
         </Col>
       </Row>
+
+      <div className="footer">
+        <div className="footer-link" onClick={onSignOutClick}>
+          {translate("masterPassword.backToLogin")}
+        </div>
+      </div>
 
       {!loading && errorMessage && (
         <Row style={{ marginTop: "2rem", width: "100%" }}>

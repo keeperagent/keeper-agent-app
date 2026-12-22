@@ -59,6 +59,10 @@ const AgentView = (props: any) => {
   const {
     sessionId,
     conversation,
+    hasOlderMessages,
+    isLoadingOlder,
+    hasLoadedHistory,
+    loadOlderMessages,
     loading,
     creatingSession,
     agentReady,
@@ -102,29 +106,17 @@ const AgentView = (props: any) => {
           msg?.content || "",
           isUserMessage,
         );
-        const msgWithRaw = msg as typeof msg & {
-          raw?: {
-            additional_kwargs?: { timestamp?: number };
-            timestamp?: number;
-          };
-        };
-        const timestampValue =
-          msgWithRaw?.raw?.additional_kwargs?.timestamp ||
-          msgWithRaw?.raw?.timestamp;
-        const timestamp = isNaN(Number(timestampValue))
-          ? new Date()
-          : new Date(Number(timestampValue));
-
         const msgWithToolCalls = msg as typeof msg & {
           toolCalls?: ToolCallState[];
         };
 
         return {
+          key: String(msg?.id || `${msg?.role}-${msg?.timestamp}`),
           role: msg?.role || "assistant",
           label: deriveLabel(msg?.role, translate),
           content,
           className: deriveClassName(msg?.role),
-          timestamp,
+          timestamp: msg?.timestamp ? new Date(msg.timestamp) : undefined,
           toolCalls: msgWithToolCalls?.toolCalls,
         };
       });
@@ -143,6 +135,7 @@ const AgentView = (props: any) => {
         : undefined;
 
       mapped.push({
+        key: "streaming",
         role: "assistant",
         label: translate("agent.messageLabelKeeper"),
         content,
@@ -157,6 +150,8 @@ const AgentView = (props: any) => {
 
     if (mapped.length === 0) {
       mapped.push({
+        key: "placeholder",
+        isPlaceholder: true,
         role: "assistant",
         label: translate("agent.messageLabelKeeper"),
         content: translate("agent.placeholderMessage"),
@@ -168,6 +163,7 @@ const AgentView = (props: any) => {
 
     if (planReview) {
       mapped.push({
+        key: "plan-review",
         role: "plan-review",
         label: "",
         content: "",
@@ -267,7 +263,7 @@ const AgentView = (props: any) => {
         value={selectedAgentProfileId || null}
         onChange={onSelectProfile}
         options={agentProfileOptions}
-        style={{ width: 260, marginRight: 8 }}
+        style={{ width: 260 }}
         className="custom-select"
         showSearch
         onSearch={onSearchProfile}
@@ -308,6 +304,12 @@ const AgentView = (props: any) => {
       }
       showPreparingStatus={creatingSession || (!!sessionId && !agentReady)}
       canReset={conversation.length > 0}
+      hasOlderMessages={hasOlderMessages}
+      isLoadingOlder={isLoadingOlder}
+      onLoadOlder={loadOlderMessages}
+      showConversationStart={
+        hasLoadedHistory && !hasOlderMessages && conversation.length > 0
+      }
       onSend={onSend}
       onStop={stopAgent}
       onReset={resetSession}

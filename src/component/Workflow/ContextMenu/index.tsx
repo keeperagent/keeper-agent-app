@@ -18,6 +18,7 @@ import {
   GrowthIcon,
   VerticalIcon,
   HorizontalIcon,
+  SparkleIcon,
 } from "@/component/Icon";
 import {
   actSetModalOpen,
@@ -40,6 +41,7 @@ interface ContextMenuProps {
   toggleMenu: (payload: boolean) => any;
   onStartStopNode: (payload: boolean) => any;
   onDuplicateNode: () => void;
+  onAskAgent: () => void;
   selectedNodeID: string | null;
   selectedEdgeID: string | null;
   actSetModalOpen: (payload: boolean) => any;
@@ -65,6 +67,7 @@ const ContextMenu = (props: ContextMenuProps) => {
     onStartStopNode,
     selectedEdgeID,
     onDuplicateNode,
+    onAskAgent,
     nodes,
     selectedWorkflowType,
     onLayout,
@@ -120,6 +123,17 @@ const ContextMenu = (props: ContextMenuProps) => {
         direction="right"
         onClose={() => toggleMenu(false)}
       >
+        {selectedNodeID !== null && selectedEdgeID === null && (
+          <MenuItem onClick={onAskAgent}>
+            <MenuItemWrapper>
+              <div className="icon agent">
+                <SparkleIcon color="currentColor" />
+              </div>
+              <div className="label">{translate("workflowAgent.askAgent")}</div>
+            </MenuItemWrapper>
+          </MenuItem>
+        )}
+
         {selectedEdgeID === null && (
           <MenuItem onClick={onRun}>
             <MenuItemWrapper>
@@ -146,7 +160,7 @@ const ContextMenu = (props: ContextMenuProps) => {
           <MenuItem onClick={onOpenModalQueueData}>
             <MenuItemWrapper>
               <div className="icon">
-                <EyeOpenIcon color="var(--color-text-secondary)" />
+                <EyeOpenIcon color="currentColor" />
               </div>
               <div className="label">{translate("workflow.viewQueue")}</div>
             </MenuItemWrapper>
@@ -157,7 +171,7 @@ const ContextMenu = (props: ContextMenuProps) => {
           <MenuItem>
             <MenuItemWrapper>
               <div className="icon">
-                <BroomIcon color="var(--color-text-secondary)" />
+                <BroomIcon color="currentColor" />
               </div>
               <div className="label">{translate("workflow.clearQueue")}</div>
             </MenuItemWrapper>
@@ -167,7 +181,7 @@ const ContextMenu = (props: ContextMenuProps) => {
         <MenuItem onClick={() => onLayout(LayoutDirection.HORIZONTAL)}>
           <MenuItemWrapper>
             <div className="icon">
-              <HorizontalIcon color="var(--color-text-secondary)" />
+              <HorizontalIcon color="currentColor" />
             </div>
             <div className="label">
               {translate("workflow.autoLayoutHorizontal")}
@@ -178,7 +192,7 @@ const ContextMenu = (props: ContextMenuProps) => {
         <MenuItem onClick={() => onLayout(LayoutDirection.VERTICAL)}>
           <MenuItemWrapper>
             <div className="icon">
-              <VerticalIcon color="var(--color-text-secondary)" />
+              <VerticalIcon color="currentColor" />
             </div>
             <div className="label">
               {translate("workflow.autoLayoutVertical")}
@@ -190,7 +204,7 @@ const ContextMenu = (props: ContextMenuProps) => {
           <MenuItem onClick={onDuplicateNode}>
             <MenuItemWrapper>
               <div className="icon">
-                <CopyBoldIcon color="var(--color-text-secondary)" />
+                <CopyBoldIcon color="currentColor" />
               </div>
               <div className="label">{translate("workflow.duplicate")}</div>
             </MenuItemWrapper>
@@ -201,7 +215,7 @@ const ContextMenu = (props: ContextMenuProps) => {
           <MenuItem onClick={onOpenModalNodeConfig}>
             <MenuItemWrapper>
               <div className="icon">
-                <GearIcon color="var(--color-text-secondary)" />
+                <GearIcon color="currentColor" />
               </div>
               <div className="label">{translate("workflow.config")}</div>
             </MenuItemWrapper>
@@ -212,7 +226,7 @@ const ContextMenu = (props: ContextMenuProps) => {
           <MenuItem onClick={onOpenModalInstruction}>
             <MenuItemWrapper>
               <div className="icon">
-                <BookBoldIcon color="var(--color-text-secondary)" />
+                <BookBoldIcon color="currentColor" />
               </div>
               <div className="label">{translate("guide")}</div>
             </MenuItemWrapper>
@@ -224,7 +238,7 @@ const ContextMenu = (props: ContextMenuProps) => {
             <MenuItem onClick={onOpenModalViewContractSniperResult}>
               <MenuItemWrapper>
                 <div className="icon">
-                  <CameraIcon color="var(--color-text-secondary)" />
+                  <CameraIcon color="currentColor" />
                 </div>
                 <div className="label">
                   {translate("workflow.viewContractEvent")}
@@ -238,7 +252,7 @@ const ContextMenu = (props: ContextMenuProps) => {
             <MenuItem onClick={onOpenModalWorkflowOutput}>
               <MenuItemWrapper>
                 <div className="icon">
-                  <PaperIcon color="var(--color-text-secondary)" />
+                  <PaperIcon color="currentColor" />
                 </div>
                 <div className="label">{translate("workflow.viewOutput")}</div>
               </MenuItemWrapper>
@@ -250,7 +264,7 @@ const ContextMenu = (props: ContextMenuProps) => {
             <MenuItem onClick={onOpenModalPriceChecking}>
               <MenuItemWrapper>
                 <div className="icon">
-                  <PaperIcon color="var(--color-text-secondary)" />
+                  <PaperIcon color="currentColor" />
                 </div>
                 <div className="label">
                   {translate("workflow.viewTokenPrice")}
@@ -264,7 +278,7 @@ const ContextMenu = (props: ContextMenuProps) => {
             <MenuItem onClick={onOpenModalMarketcapChecking}>
               <MenuItemWrapper>
                 <div className="icon">
-                  <GrowthIcon color="var(--color-text-secondary)" />
+                  <GrowthIcon color="currentColor" />
                 </div>
                 <div className="label">
                   {translate("workflow.viewMarketcap")}

@@ -11,6 +11,7 @@ import { ChatRole } from "@/electron/chatGateway/types";
 import { actSaveSelectedAgentProfile } from "@/redux/agent";
 import { sanitizeForDisplay } from "@/component/AgentChatView/util";
 import { formatMessengerTime } from "@/service/util";
+import ChatListSkeleton from "./ChatListSkeleton";
 import { Wrapper } from "./style";
 
 const PAGE_SIZE = 30;
@@ -28,6 +29,8 @@ const AgentChatList = (props: any) => {
   const [items, setItems] = useState<IAgentProfileListItem[]>([]);
   const [page, setPage] = useState(1);
   const [totalData, setTotalData] = useState(0);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const wasLoadingRef = useRef(false);
   const requestModeRef = useRef<"replace" | "append">("replace");
 
   useEffect(() => {
@@ -50,6 +53,7 @@ const AgentChatList = (props: any) => {
     if (!data) {
       return;
     }
+    setHasLoaded(true);
     setTotalData(data.totalData);
     if (requestModeRef.current === "append") {
       setItems((previous) => [...previous, ...data.data]);
@@ -59,6 +63,13 @@ const AgentChatList = (props: any) => {
       setPage(Math.max(1, Math.ceil(data.data.length / PAGE_SIZE)));
     }
   }, [data]);
+
+  useEffect(() => {
+    if (wasLoadingRef.current && !loading) {
+      setHasLoaded(true);
+    }
+    wasLoadingRef.current = loading;
+  }, [loading]);
 
   useEffect(() => {
     if (fetchedAgentProfile) {
@@ -92,6 +103,8 @@ const AgentChatList = (props: any) => {
 
   return (
     <Wrapper onScroll={onScroll}>
+      {!hasLoaded && <ChatListSkeleton />}
+
       {items.map((profile) => {
         const lastMessage = profile.lastMessage;
         const isUserMessage =

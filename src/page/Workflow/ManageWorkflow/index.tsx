@@ -12,18 +12,14 @@ import {
   Popconfirm,
   Select,
   Dropdown,
+  ColorPicker,
 } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { connect } from "react-redux";
 import { ICampaign, IWorkflow, IWorkflowGroup, ISorter } from "@/electron/type";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton, UploadButton } from "@/component/Button";
-import {
-  SearchInput,
-  TotalData,
-  ColorPicker,
-  AnimatedNumber,
-} from "@/component";
+import { SearchInput, TotalData, AnimatedNumber } from "@/component";
 import { RootState } from "@/redux/store";
 import {
   actSaveSelectedWorkflow,
@@ -46,7 +42,12 @@ import {
   DownArrowIcon,
   UpArrowIcon,
 } from "@/component/Icon";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  DEFAULT_COLOR_PICKER,
+  PRESET_COLORS,
+} from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import {
   PageWrapper,
@@ -86,8 +87,12 @@ const renderColumns = (
     align: "center",
     render: (color: string, record: IWorkflow) => (
       <ColorPicker
-        color={color}
-        setColor={(color: string) => onUpdateColor(record, color)}
+        size="small"
+        trigger="hover"
+        disabledAlpha
+        value={color || DEFAULT_COLOR_PICKER}
+        presets={[{ label: translate("presetColors"), colors: PRESET_COLORS }]}
+        onChangeComplete={(value) => onUpdateColor(record, value.toHexString())}
       />
     ),
   },

@@ -276,6 +276,7 @@ const formatAgentProfile = (data: any): IAgentProfile => {
           )
         : formatedData?.profileIds || [],
     isMainAgent: Boolean(formatedData?.isMainAgent),
+    isWorkflowAgent: Boolean(formatedData?.isWorkflowAgent),
     hasEncryptKey,
   };
 };

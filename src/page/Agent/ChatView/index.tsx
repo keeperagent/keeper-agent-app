@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, Fragment } from "react";
+import { useEffect, useRef, useState } from "react";
 import { connect } from "react-redux";
 import { useSearchParams } from "react-router-dom";
+import PanelSplitter from "@/component/PanelSplitter";
 import { RootState } from "@/redux/store";
 import {
   useTranslation,
@@ -12,6 +13,7 @@ import { actSetPageName } from "@/redux/layout";
 import {
   AGENT_LAYOUT_MODE,
   actSetSplitPercent,
+  actSetChatListWidth,
   actSaveSelectedAgentProfile,
 } from "@/redux/agent";
 import { PageWrapper } from "./style";
@@ -21,6 +23,29 @@ import AgentChatList from "./AgentChatList";
 import ContextBar from "./ContextBar";
 
 const DEFAULT_SPLIT_PERCENT = 50;
+const MIN_SPLIT_PERCENT = 20;
+const MAX_SPLIT_PERCENT = 80;
+
+const getChartPercent = (sizes: number[]): number => {
+  const total = (sizes[0] || 0) + (sizes[1] || 0);
+  if (!total) {
+    return DEFAULT_SPLIT_PERCENT;
+  }
+  const percent = ((sizes[0] || 0) / total) * 100;
+  return Math.min(MAX_SPLIT_PERCENT, Math.max(MIN_SPLIT_PERCENT, percent));
+};
+
+const DEFAULT_CHAT_LIST_WIDTH = 280;
+const MIN_CHAT_LIST_WIDTH = 220;
+const MAX_CHAT_LIST_WIDTH = 480;
+
+const clampChatListWidth = (width: number): number =>
+  Math.min(MAX_CHAT_LIST_WIDTH, Math.max(MIN_CHAT_LIST_WIDTH, width));
+
+const toPanelSizes = (chartPercent: number): string[] => [
+  `${chartPercent}%`,
+  `${100 - chartPercent}%`,
+];
 
 const ChatView = (props: any) => {
   const {
@@ -28,20 +53,21 @@ const ChatView = (props: any) => {
     layoutMode,
     splitPercent,
     actSetSplitPercent,
+    actSetChatListWidth,
+    chatListWidth,
     selectedAgentProfile,
     listAgentProfile,
     setEncryptKey,
     encryptKey,
   } = props;
 
-  const [isDragging, setIsDragging] = useState(false);
-  const mainRef = useRef<HTMLDivElement | null>(null);
-  const chartRef = useRef<HTMLDivElement | null>(null);
-  const agentRef = useRef<HTMLDivElement | null>(null);
-  const liveSplitRef = useRef(splitPercent || DEFAULT_SPLIT_PERCENT);
-  const rafIdRef = useRef<number | null>(null);
-  const isResizingRef = useRef(false);
-  const pointerIdRef = useRef<number | null>(null);
+  const [listPanelSizes, setListPanelSizes] = useState<(number | string)[]>([
+    chatListWidth || DEFAULT_CHAT_LIST_WIDTH,
+  ]);
+
+  const [panelSizes, setPanelSizes] = useState<(number | string)[]>(
+    toPanelSizes(splitPercent || DEFAULT_SPLIT_PERCENT),
+  );
 
   const { translate } = useTranslation();
   const { getListAgentProfile, loading: isProfileSearchLoading } =
@@ -121,155 +147,104 @@ const ChatView = (props: any) => {
     }, 200);
   };
 
-  const applySplit = (percent: number) => {
-    const clamped = Math.min(80, Math.max(20, percent));
-    const chart = chartRef.current;
-    const agent = agentRef.current;
-    if (chart && agent) {
-      chart.style.flexBasis = `${clamped}%`;
-      agent.style.flexBasis = `${100 - clamped}%`;
-    }
-    return clamped;
-  };
-
   useEffect(() => {
-    liveSplitRef.current = splitPercent;
-    applySplit(splitPercent);
+    setPanelSizes(toPanelSizes(splitPercent || DEFAULT_SPLIT_PERCENT));
   }, [splitPercent]);
 
-  useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => {
-      if (!isResizingRef.current) return;
-      if (
-        pointerIdRef.current !== null &&
-        event.pointerId !== pointerIdRef.current
-      )
-        return;
-
-      const rect = mainRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      const offsetX = event.clientX - rect.left;
-      const percent = (offsetX / rect.width) * 100;
-      liveSplitRef.current = Math.min(80, Math.max(20, percent));
-
-      if (rafIdRef.current === null) {
-        rafIdRef.current = window.requestAnimationFrame(() => {
-          applySplit(liveSplitRef.current);
-          rafIdRef.current = null;
-        });
-      }
-    };
-
-    const endResize = () => {
-      if (pointerIdRef.current !== null && mainRef.current) {
-        try {
-          mainRef.current.releasePointerCapture(pointerIdRef.current);
-        } catch {
-          // ignore if capture wasn't set
-        }
-      }
-      pointerIdRef.current = null;
-
-      if (!isResizingRef.current) return;
-      isResizingRef.current = false;
-      setIsDragging(false);
-      document.body.style.userSelect = "";
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-      const final = liveSplitRef.current;
-      applySplit(final);
-      actSetSplitPercent?.(final);
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", endResize);
-    window.addEventListener("pointercancel", endResize);
-
-    return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", endResize);
-      window.removeEventListener("pointercancel", endResize);
-      document.body.style.userSelect = "";
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-    };
-  }, []);
-
-  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    pointerIdRef.current = event.pointerId;
-    try {
-      (event.target as HTMLElement)?.setPointerCapture?.(event.pointerId);
-    } catch {}
-    isResizingRef.current = true;
-    setIsDragging(true);
-    document.body.style.userSelect = "none";
+  const onResizeEnd = (sizes: number[]) => {
+    const chartPercent = getChartPercent(sizes);
+    setPanelSizes(toPanelSizes(chartPercent));
+    actSetSplitPercent?.(chartPercent);
   };
 
-  const resetSplit = () => actSetSplitPercent?.(DEFAULT_SPLIT_PERCENT);
+  useEffect(() => {
+    setListPanelSizes([chatListWidth || DEFAULT_CHAT_LIST_WIDTH]);
+  }, [chatListWidth]);
+
+  const onListResizeEnd = (sizes: number[]) => {
+    const width = clampChatListWidth(sizes[0] || DEFAULT_CHAT_LIST_WIDTH);
+    setListPanelSizes([width]);
+    actSetChatListWidth?.(width);
+  };
+
+  const onResetChatListWidth = () => {
+    setListPanelSizes([DEFAULT_CHAT_LIST_WIDTH]);
+    actSetChatListWidth?.(DEFAULT_CHAT_LIST_WIDTH);
+  };
+
+  const onResetSplit = () => {
+    setPanelSizes(toPanelSizes(DEFAULT_SPLIT_PERCENT));
+    actSetSplitPercent?.(DEFAULT_SPLIT_PERCENT);
+  };
 
   const isChatOnly = layoutMode === AGENT_LAYOUT_MODE.CHAT_OPTIMIZE;
+
+  const renderChatPanel = () => (
+    <div className="right-wrapper">
+      {Boolean(selectedAgentProfile?.id) && (
+        <ContextBar setEncryptKey={setEncryptKey} encryptKey={encryptKey} />
+      )}
+
+      <div className="agent-view-wrapper" style={{ marginTop: "0.8rem" }}>
+        {Boolean(selectedAgentProfile?.id) && (
+          <AgentView
+            key={String(selectedAgentProfile?.id)}
+            encryptKey={encryptKey}
+            onSearchProfile={onSearchProfile}
+            isProfileSearchLoading={isProfileSearchLoading}
+          />
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <PageWrapper>
       <title>{translate("sidebar.askAgent")}</title>
 
-      <div
-        className={`main ${isDragging ? "dragging" : ""} ${isChatOnly ? "only-chat" : ""}`}
-        ref={mainRef}
-      >
-        {!isChatOnly && (
-          <Fragment>
-            <div
-              className="left-wrapper"
-              ref={chartRef}
-              style={{ flexBasis: `${splitPercent}%` }}
-            >
-              <div className="chart-wrapper">
-                <TokenChart />
-              </div>
-            </div>
-
-            <div
-              className="resizer"
-              onPointerDown={startDrag}
-              onDoubleClick={resetSplit}
-            />
-          </Fragment>
-        )}
-
-        {isChatOnly && <AgentChatList />}
-
-        <div
-          className="right-wrapper"
-          ref={agentRef}
-          style={
-            isChatOnly
-              ? { flexBasis: "100%" }
-              : { flexBasis: `${100 - splitPercent}%` }
-          }
+      {isChatOnly ? (
+        <PanelSplitter
+          hasBorderLine
+          className="main-splitter"
+          onResize={setListPanelSizes}
+          onResizeEnd={onListResizeEnd}
+          onDraggerDoubleClick={onResetChatListWidth}
         >
-          {Boolean(selectedAgentProfile?.id) && (
-            <ContextBar setEncryptKey={setEncryptKey} encryptKey={encryptKey} />
-          )}
+          <PanelSplitter.Panel
+            size={listPanelSizes[0]}
+            min={MIN_CHAT_LIST_WIDTH}
+            max={MAX_CHAT_LIST_WIDTH}
+          >
+            <AgentChatList />
+          </PanelSplitter.Panel>
 
-          <div className="agent-view-wrapper" style={{ marginTop: "0.8rem" }}>
-            {Boolean(selectedAgentProfile?.id) && (
-              <AgentView
-                key={String(selectedAgentProfile?.id)}
-                encryptKey={encryptKey}
-                onSearchProfile={onSearchProfile}
-                isProfileSearchLoading={isProfileSearchLoading}
-              />
-            )}
-          </div>
-        </div>
-      </div>
+          <PanelSplitter.Panel className="chat-panel">
+            {renderChatPanel()}
+          </PanelSplitter.Panel>
+        </PanelSplitter>
+      ) : (
+        <PanelSplitter
+          className="main-splitter"
+          onResize={setPanelSizes}
+          onResizeEnd={onResizeEnd}
+          onDraggerDoubleClick={onResetSplit}
+        >
+          <PanelSplitter.Panel
+            className="chart-panel"
+            size={panelSizes[0]}
+            min={`${MIN_SPLIT_PERCENT}%`}
+            max={`${MAX_SPLIT_PERCENT}%`}
+          >
+            <div className="chart-wrapper">
+              <TokenChart />
+            </div>
+          </PanelSplitter.Panel>
+
+          <PanelSplitter.Panel className="chat-panel" size={panelSizes[1]}>
+            {renderChatPanel()}
+          </PanelSplitter.Panel>
+        </PanelSplitter>
+      )}
     </PageWrapper>
   );
 };
@@ -278,8 +253,14 @@ export default connect(
   (state: RootState) => ({
     layoutMode: state?.Agent?.layoutMode,
     splitPercent: state?.Agent?.splitPercent,
+    chatListWidth: state?.Agent?.chatListWidth,
     selectedAgentProfile: state?.Agent?.selectedAgentProfile || null,
     listAgentProfile: state?.AgentProfile?.listAgentProfile || [],
   }),
-  { actSetPageName, actSetSplitPercent, actSaveSelectedAgentProfile },
+  {
+    actSetPageName,
+    actSetSplitPercent,
+    actSetChatListWidth,
+    actSaveSelectedAgentProfile,
+  },
 )(ChatView);

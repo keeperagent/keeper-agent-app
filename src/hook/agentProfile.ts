@@ -241,6 +241,21 @@ const useGetAgentProfileHistory = () => {
   };
 };
 
+const useGetWorkflowAgentSystemPrompt = () => {
+  const [systemPrompt, setSystemPrompt] = useState<string | null>(null);
+
+  const { execute: fetchSystemPrompt, loading } = useIpcAction(
+    MESSAGE.GET_WORKFLOW_AGENT_SYSTEM_PROMPT,
+    MESSAGE.GET_WORKFLOW_AGENT_SYSTEM_PROMPT_RES,
+    {
+      onSuccess: (payload: any) =>
+        setSystemPrompt(payload?.data?.systemPrompt || ""),
+    },
+  );
+
+  return { systemPrompt, loading, fetchSystemPrompt };
+};
+
 const useGetMainAgentSystemPrompt = () => {
   const [systemPrompt, setSystemPrompt] = useState<string | null>(null);
 
@@ -287,5 +302,6 @@ export {
   useSaveAgentProfileMemory,
   useGetAgentProfileHistory,
   useGetMainAgentSystemPrompt,
+  useGetWorkflowAgentSystemPrompt,
   useGetAgentProfileEncryptKey,
 };

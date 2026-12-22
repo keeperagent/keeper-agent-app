@@ -1,6 +1,6 @@
 import styled from "styled-components";
 
-export const SystemPromptWrapper = styled.div`
+export const PromptEditorWrapper = styled.div`
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -16,7 +16,7 @@ export const SystemPromptWrapper = styled.div`
     flex-shrink: 0;
   }
 
-  .prompt-readonly-note {
+  .prompt-note {
     font-size: 1.2rem;
     color: var(--color-text-secondary);
     flex-shrink: 0;

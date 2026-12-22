@@ -7,6 +7,7 @@ import {
   Tooltip,
   Popconfirm,
   Segmented,
+  ColorPicker,
 } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -20,7 +21,7 @@ import {
   CollapseLineIcon,
 } from "@/component/Icon";
 import { SearchInput, PasswordInput } from "@/component/Input";
-import { WalletAddress, SecretText, TotalData, ColorPicker } from "@/component";
+import { WalletAddress, SecretText, TotalData } from "@/component";
 import { actSaveSelectedWallet, actSetTableViewMode } from "@/redux/wallet";
 import { actSetPageSize } from "@/redux/wallet";
 import { DeleteButton, UploadButton } from "@/component/Button";
@@ -47,7 +48,12 @@ import {
   actSaveSelectedWalletGroup,
   actSetModalDependencyOpen,
 } from "@/redux/walletGroup";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  DEFAULT_COLOR_PICKER,
+  PRESET_COLORS,
+} from "@/config/constant";
 import ModalCreateWallet from "./ModalCreateWallet";
 import ModalImportWallet from "./ModalImportWallet";
 import ModalUpdateWallet from "./ModalUpdateWallet";
@@ -93,8 +99,12 @@ const renderColumns = (
     align: "center",
     render: (color: string, record: IWallet) => (
       <ColorPicker
-        color={color}
-        setColor={(color: string) => onUpdateColor(record, color)}
+        size="small"
+        trigger="hover"
+        disabledAlpha
+        value={color || DEFAULT_COLOR_PICKER}
+        presets={[{ label: translate("presetColors"), colors: PRESET_COLORS }]}
+        onChangeComplete={(value) => onUpdateColor(record, value.toHexString())}
       />
     ),
     sorter: true,

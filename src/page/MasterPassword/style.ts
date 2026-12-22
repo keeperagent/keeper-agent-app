@@ -20,6 +20,17 @@ const MasterPasswordPageWrapper = styled.div`
     align-items: center;
     position: relative;
 
+    .form-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 1;
+    }
+
+    .form-mascot {
+      margin-bottom: 1rem;
+    }
+
     .background-1 {
       position: absolute;
       width: 0.001px;
@@ -55,7 +66,9 @@ const MasterPasswordPageWrapper = styled.div`
 
 const MasterPasswordFormWrapper = styled.div`
   padding: var(--padding);
-  padding-bottom: 5rem;
+  padding-left: 3rem;
+  padding-right: 3rem;
+  padding-bottom: 3rem;
   box-shadow: var(--box-shadow);
   width: 43rem;
   z-index: 1;
@@ -71,12 +84,12 @@ const MasterPasswordFormWrapper = styled.div`
 
   .heading {
     margin-bottom: 1rem;
-    margin-top: 2rem;
+    margin-top: 1rem;
     display: flex;
     justify-content: center;
     align-items: center;
     font-weight: 600;
-    font-size: 2.5rem;
+    font-size: 1.9rem;
     color: white;
   }
 
@@ -98,6 +111,26 @@ const MasterPasswordFormWrapper = styled.div`
 
   .form {
     width: 100%;
+  }
+
+  .footer {
+    margin-top: var(--margin-top);
+    margin-bottom: 1rem;
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+
+    .footer-link {
+      cursor: pointer;
+      transition: all 0.2s ease-in-out;
+      color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
+      font-size: 1.2rem;
+      font-weight: 500;
+
+      &:hover {
+        color: ${({ theme }: { theme: ITheme }) => theme.colorPrimaryLight};
+      }
+    }
   }
 
   .password-field {

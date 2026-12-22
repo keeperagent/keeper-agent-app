@@ -16,11 +16,19 @@ import {
 import { darkTheme } from "@/style/theme";
 import ShooptingStarBg from "@/component/ShootingStarBg";
 import backgroundImg from "@/asset/dot-bg-1.png";
-import { MasterPasswordPageWrapper, MasterPasswordFormWrapper } from "./style";
 import LoadingFallback from "@/route/LoadingFallback";
+import Mascot, { UNLOCK_SECONDS } from "@/component/Mascot";
 import UnlockForm from "./UnlockForm";
 import ResetForm from "./ResetForm";
 import CreateForm from "./CreateForm";
+import { MasterPasswordPageWrapper, MasterPasswordFormWrapper } from "./style";
+
+// TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+// Mirrors the flag in route/RequireAuth.tsx — lets this page stay reachable
+// (to set/unlock the master password, which encrypted settings need) even
+// though the bypass means there's no real `token` in Redux.
+const TEMP_SKIP_AUTH_FOR_TESTING = true;
+const MASCOT_SIZE = 170;
 
 enum UnlockView {
   Unlock = "unlock",
@@ -29,12 +37,25 @@ enum UnlockView {
 
 const MasterPasswordPage = (props: any) => {
   const { token, user, isMasterKeyUnlocked, isAuthPending } = props;
-  const email = user?.email;
+  // TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+  // Bypass means there's no real logged-in `user`, so fall back to a fixed
+  // email for the master-password salt.
+  const email =
+    user?.email ||
+    (TEMP_SKIP_AUTH_FOR_TESTING ? "trancongtr1071997@gmail.com" : undefined);
   const [createForm] = Form.useForm();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [unlockView, setUnlockView] = useState<UnlockView>(UnlockView.Unlock);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const unlockTimerRef = useRef(0);
+  const [mascotShakeKey, setMascotShakeKey] = useState(0);
+
   const { translate } = useTranslation();
   const navigate = useNavigate();
+
+  const flinchMascot = () => {
+    setMascotShakeKey((count) => count + 1);
+  };
 
   const { isChecking, isSetupMode } = useCheckMasterPasswordExists();
   const {
@@ -73,6 +94,10 @@ const MasterPasswordPage = (props: any) => {
   };
 
   useEffect(() => {
+    if (TEMP_SKIP_AUTH_FOR_TESTING) {
+      return;
+    }
+
     if (isAuthPending) {
       return;
     }
@@ -88,31 +113,59 @@ const MasterPasswordPage = (props: any) => {
     }
   }, [isMasterKeyUnlocked]);
 
-  useEffect(() => {
-    if (setupSuccess || verifySuccess) {
-      props.actSetMasterKeyUnlocked(true);
-      navigateAfterUnlock();
-    }
-  }, [setupSuccess, verifySuccess]);
+  const unlockAndNavigate = () => {
+    props.actSetMasterKeyUnlocked(true);
+    navigateAfterUnlock();
+  };
 
   useEffect(() => {
-    if (resetSuccess) {
-      props.actSetMasterKeyUnlocked(true);
-      navigateAfterUnlock();
+    if (!setupSuccess && !verifySuccess && !resetSuccess) {
+      return;
     }
-  }, [resetSuccess]);
+
+    setIsUnlocking(true);
+    unlockTimerRef.current = window.setTimeout(
+      unlockAndNavigate,
+      UNLOCK_SECONDS * 1000,
+    );
+  }, [setupSuccess, verifySuccess, resetSuccess]);
 
   useEffect(() => {
-    if (setupError) setErrorMessage(setupError);
+    return () => {
+      window.clearTimeout(unlockTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (setupError) {
+      setErrorMessage(setupError);
+      flinchMascot();
+    }
   }, [setupError]);
 
   useEffect(() => {
-    if (verifyError) setErrorMessage(verifyError);
+    if (verifyError) {
+      setErrorMessage(verifyError);
+      flinchMascot();
+    }
   }, [verifyError]);
 
   useEffect(() => {
-    if (resetError) setErrorMessage(resetError);
+    if (resetError) {
+      setErrorMessage(resetError);
+      flinchMascot();
+    }
   }, [resetError]);
+
+  const clearErrorMessage = () => {
+    if (errorMessage) {
+      setErrorMessage(null);
+    }
+  };
+
+  const onSignOut = () => {
+    navigate("/logout");
+  };
 
   const onSubmitCreateForm = async () => {
     try {
@@ -121,6 +174,7 @@ const MasterPasswordPage = (props: any) => {
       errorMessage && setErrorMessage(null);
 
       if (!password) {
+        flinchMascot();
         createForm.setFields([
           {
             name: "masterPassword",
@@ -133,6 +187,7 @@ const MasterPasswordPage = (props: any) => {
       if (isSetupMode) {
         const confirmPassword = values?.confirmPassword;
         if (!confirmPassword) {
+          flinchMascot();
           createForm.setFields([
             {
               name: "confirmPassword",
@@ -142,6 +197,7 @@ const MasterPasswordPage = (props: any) => {
           return;
         }
         if (password !== confirmPassword) {
+          flinchMascot();
           createForm.setFields([
             {
               name: "confirmPassword",
@@ -190,56 +246,70 @@ const MasterPasswordPage = (props: any) => {
           <ShooptingStarBg shouldAnimate={false} />
 
           <div className="main">
-            {showUnlockForm && (
-              <UnlockForm
-                form={createForm}
-                onSubmit={onSubmitCreateForm}
-                loading={isBtnLoading}
-                errorMessage={errorMessage}
-                onResetClick={() => setUnlockView(UnlockView.Change)}
-              />
-            )}
+            <div className="form-column">
+              <div className="form-mascot">
+                <Mascot
+                  size={MASCOT_SIZE}
+                  shakeKey={mascotShakeKey}
+                  isDissolving={isUnlocking}
+                />
+              </div>
 
-            {!showUnlockForm && (
-              <MasterPasswordFormWrapper>
-                <div className="heading">
-                  <span>
-                    {isSetupMode
-                      ? translate("masterPassword.setupHeading")
-                      : showChangeForm
-                        ? translate("masterPassword.changeHeading")
-                        : translate("masterPassword.unlockHeading")}
-                  </span>
-                </div>
+              {showUnlockForm && (
+                <UnlockForm
+                  form={createForm}
+                  onSubmit={onSubmitCreateForm}
+                  loading={isBtnLoading || isUnlocking}
+                  errorMessage={errorMessage}
+                  onResetClick={() => setUnlockView(UnlockView.Change)}
+                  onPasswordChange={clearErrorMessage}
+                  onSignOutClick={onSignOut}
+                />
+              )}
 
-                <div className="form">
-                  <Row justify="center">
-                    <Col span={24}>
-                      {isSetupMode && (
-                        <CreateForm
-                          form={createForm}
-                          onSubmit={onSubmitCreateForm}
-                          loading={isBtnLoading}
-                          errorMessage={errorMessage}
-                        />
-                      )}
+              {!showUnlockForm && (
+                <MasterPasswordFormWrapper>
+                  <div className="heading">
+                    <span>
+                      {isSetupMode
+                        ? translate("masterPassword.setupHeading")
+                        : showChangeForm
+                          ? translate("masterPassword.changeHeading")
+                          : translate("masterPassword.unlockHeading")}
+                    </span>
+                  </div>
 
-                      {showChangeForm && (
-                        <ResetForm
-                          onSubmit={onSubmitChangeForm}
-                          loading={isBtnLoading}
-                          errorMessage={errorMessage}
-                          onBack={() => {
-                            setErrorMessage(null);
-                            setUnlockView(UnlockView.Unlock);
-                          }}
-                        />
-                      )}
-                    </Col>
-                  </Row>
-                </div>
-              </MasterPasswordFormWrapper>
-            )}
+                  <div className="form">
+                    <Row justify="center">
+                      <Col span={24}>
+                        {isSetupMode && (
+                          <CreateForm
+                            form={createForm}
+                            onSubmit={onSubmitCreateForm}
+                            loading={isBtnLoading || isUnlocking}
+                            errorMessage={errorMessage}
+                            onSignOutClick={onSignOut}
+                            onPasswordChange={clearErrorMessage}
+                          />
+                        )}
+
+                        {showChangeForm && (
+                          <ResetForm
+                            onSubmit={onSubmitChangeForm}
+                            loading={isBtnLoading || isUnlocking}
+                            errorMessage={errorMessage}
+                            onBack={() => {
+                              setErrorMessage(null);
+                              setUnlockView(UnlockView.Unlock);
+                            }}
+                          />
+                        )}
+                      </Col>
+                    </Row>
+                  </div>
+                </MasterPasswordFormWrapper>
+              )}
+            </div>
 
             <div className="background-1" />
             <div className="background-2" />

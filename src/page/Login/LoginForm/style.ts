@@ -1,9 +1,22 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
+const LoginColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 1;
+
+  .login-mascot {
+    margin-bottom: 1rem;
+  }
+`;
+
 const LoginFormWrapper = styled.div`
   padding: var(--padding);
-  padding-bottom: 5rem;
+  padding-left: 3rem;
+  padding-right: 3rem;
+  padding-bottom: 3rem;
   box-shadow: var(--box-shadow);
   width: 43rem;
   z-index: 1;
@@ -25,12 +38,12 @@ const LoginFormWrapper = styled.div`
 
   .heading {
     margin-bottom: 2rem;
-    margin-top: 2rem;
+    margin-top: 1rem;
     display: flex;
     justify-content: center;
     align-items: center;
     font-weight: 600;
-    font-size: 2.5rem;
+    font-size: 1.9rem;
     color: white;
   }
 
@@ -63,9 +76,9 @@ const LoginFormWrapper = styled.div`
       .label {
         display: flex;
         justify-content: center;
-        color: white;
-        margin: 1rem 0;
-        font-size: 1.5rem;
+        color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
+        margin: 1.6rem 0;
+        font-size: 1.3rem;
         position: relative;
 
         &::after,
@@ -106,6 +119,7 @@ const LoginFormWrapper = styled.div`
 
   .footer {
     margin-top: var(--margin-top);
+    margin-bottom: 1rem;
     font-size: 1.4rem;
     display: flex;
     justify-content: space-between;
@@ -132,4 +146,4 @@ const LoginFormWrapper = styled.div`
   }
 `;
 
-export { LoginFormWrapper };
+export { LoginFormWrapper, LoginColumn };

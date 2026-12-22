@@ -10,6 +10,7 @@ export { default as UploadIcon } from "./Upload";
 export { default as CloseIcon } from "./Close";
 export { default as WalletIcon } from "./Wallet";
 export { default as EditIcon } from "./Edit";
+export { default as SparkleIcon } from "./Sparkle";
 export { default as CopyIcon } from "./Copy";
 export { default as QRCodeIcon } from "./QRCode";
 export { default as EyeOpenIcon } from "./EyeOpen";
@@ -103,7 +104,6 @@ export { default as HorizontalIcon } from "./Horizontal";
 export { default as VerticalIcon } from "./Vertical";
 export { default as MiningIcon } from "./Mining";
 export { default as ImageIcon } from "./Image";
-export { default as PaperPlaneIcon } from "./PaperPlane";
 export { default as OpenFolderIcon } from "./OpenFolder";
 export { default as ChartIcon } from "./Chart";
 export { default as PaperClipIcon } from "./PaperClip";
@@ -114,6 +114,7 @@ export { default as DistributeIcon } from "./Distribute";
 export { default as SpeakIcon } from "./Speak";
 export { default as SaveIcon } from "./Save";
 export { default as ArrowRightIcon } from "./ArrowRight";
+export { default as ArrowUpIcon } from "./ArrowUp";
 
 export interface IIconProps {
   color?: string;

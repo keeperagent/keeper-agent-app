@@ -5,6 +5,7 @@ import qs from "qs";
 import { RootState } from "@/redux/store";
 import { IUndoRedo, actSetAlertBeforeQuit } from "@/redux/workflowRunner";
 import { WORKFLOW_PATHNAME, CAMPAIGN_PATHNAME } from "@/config/constant";
+import { setPendingNavigation } from "./pendingNavigation";
 
 interface IProps {
   isSaved: boolean;
@@ -41,6 +42,7 @@ const BeforeRouteChangeBlocker = (props: IProps) => {
       return;
     }
 
+    setPendingNavigation(onClick);
     props?.actSetAlertBeforeQuit(true);
   }, [pathname, workflowId, onClick]);
 

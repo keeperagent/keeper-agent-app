@@ -29,10 +29,7 @@ import { buildGraphBuffers } from "./utils/graphBuffers";
 import { useAgentTaskPulse } from "./hooks/useAgentTaskPulse";
 import { useGraphHighlight } from "./hooks/useGraphHighlight";
 import { useGraphSearch } from "./hooks/useGraphSearch";
-import {
-  prefersReducedMotion,
-  useIntroAnimation,
-} from "./hooks/useIntroAnimation";
+import { useIntroAnimation } from "./hooks/useIntroAnimation";
 import {
   IIntroModel,
   buildIntroModel,
@@ -171,7 +168,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
   const replayIntro = (categoryTypes?: string[]) => {
     const graph = graphRef.current;
     const finalPositions = finalPositionsRef.current;
-    if (!graph || !finalPositions || prefersReducedMotion()) {
+    if (!graph || !finalPositions) {
       return;
     }
     let animatedIndices: Set<number> | undefined;
@@ -458,8 +455,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
       finalPositionsRef.current = buffers.positions;
       hubIdByMemberIdRef.current = buildHubIdByMemberId(nodes, edges);
 
-      const shouldPlayIntro =
-        !hasPlayedIntroRef.current && !prefersReducedMotion();
+      const shouldPlayIntro = !hasPlayedIntroRef.current;
       hasPlayedIntroRef.current = true;
       let introModel: IIntroModel | null = null;
       if (shouldPlayIntro) {

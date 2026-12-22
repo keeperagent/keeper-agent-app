@@ -39,6 +39,7 @@ const AgentProfileCard = (props: Props) => {
       ) || null
     : null;
 
+  const isWorkflowAgent = Boolean(profile.isWorkflowAgent);
   const allowedToolCount = profile.allowedBaseTools?.length || 0;
   const allowedSkillCount = profile.allowedSkillIds?.length || 0;
   const taskCount = profile.taskCount || 0;
@@ -75,6 +76,12 @@ const AgentProfileCard = (props: Props) => {
           </span>
         )}
 
+        {isWorkflowAgent && (
+          <span className="item-main-badge">
+            {translate("agent.workflowAgentBadge")}
+          </span>
+        )}
+
         <Status
           content={
             profile.isActive ? translate("active") : translate("inActive")
@@ -90,7 +97,7 @@ const AgentProfileCard = (props: Props) => {
         tabIndex={0}
         onClick={() => onEdit(profile)}
       >
-        {providerLabel && (
+        {provider && (
           <div className="item-center-row">
             <ProviderBadge>
               {providerIcon && <img src={providerIcon} alt={providerLabel} />}
@@ -130,14 +137,16 @@ const AgentProfileCard = (props: Props) => {
               </span>
             </div>
 
-            <div className="item-stat">
-              <span className="item-label">
-                {translate("sidebar.campaign")}
-              </span>
-              <span className="item-value">
-                {profile.campaign?.name || EMPTY_STRING}
-              </span>
-            </div>
+            {!isWorkflowAgent && (
+              <div className="item-stat">
+                <span className="item-label">
+                  {translate("sidebar.campaign")}
+                </span>
+                <span className="item-value">
+                  {profile.campaign?.name || EMPTY_STRING}
+                </span>
+              </div>
+            )}
 
             {taskCount > 0 && (
               <div className="item-stat">
@@ -162,7 +171,7 @@ const AgentProfileCard = (props: Props) => {
         </span>
 
         <div className="item-actions">
-          {!profile.isMainAgent && (
+          {!profile.isMainAgent && !isWorkflowAgent && (
             <Fragment>
               <div className="item-icon-group">
                 <Popconfirm
@@ -196,7 +205,7 @@ const AgentProfileCard = (props: Props) => {
             {translate("agent.openChat")}
           </div>
 
-          {onChat && (
+          {onChat && !isWorkflowAgent && (
             <div
               className="btn-chat btn-chat-primary"
               onClick={(e) => {

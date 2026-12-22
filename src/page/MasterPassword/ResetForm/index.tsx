@@ -1,4 +1,4 @@
-import { Form, Row, Col, Alert, Button } from "antd";
+import { Form, Row, Col, Alert } from "antd";
 import { useTranslation } from "@/hook";
 import { PasswordInput } from "@/component/Input";
 import { PrimaryButton } from "@/component/Button";
@@ -65,10 +65,10 @@ const ResetForm = ({
   ) => {
     event?.preventDefault();
     event?.stopPropagation();
-    const el = document.querySelector<HTMLInputElement>(
-      ".input-password-confirm-new-password input",
+    const confirmInput = document.querySelector<HTMLInputElement>(
+      ".password-field-confirm-new-password input",
     );
-    el?.focus();
+    confirmInput?.focus();
   };
 
   const onPressEnterConfirmPassword = (
@@ -137,17 +137,11 @@ const ResetForm = ({
         </Col>
       </Row>
 
-      <Row
-        justify="end"
-        style={{
-          marginTop: "1.5rem",
-          width: "100%",
-        }}
-      >
-        <Button type="link" onClick={onBack} style={{ padding: 0 }}>
+      <div className="footer">
+        <div className="footer-link" onClick={onBack}>
           {translate("masterPassword.backToUnlock")}
-        </Button>
-      </Row>
+        </div>
+      </div>
 
       {!loading && errorMessage && (
         <Row style={{ marginTop: "2rem", width: "100%" }}>

@@ -7,6 +7,7 @@ import { IAgentProfile, ICampaign } from "@/electron/type";
 import { useTranslation } from "@/hook/useTranslation";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { listChainConfig } from "@/page/Agent/config";
+import BuiltInPromptTab from "./BuiltInPromptTab";
 import HistoryTab from "./HistoryTab";
 import MemoryTab from "./MemoryTab";
 import SystemPromptTab from "./SystemPromptTab";
@@ -16,6 +17,7 @@ const TAB = {
   HISTORY: "HISTORY",
   MEMORY: "MEMORY",
   SYSTEM_PROMPT: "SYSTEM_PROMPT",
+  BUILT_IN_PROMPT: "BUILT_IN_PROMPT",
 };
 
 type Props = {
@@ -36,8 +38,37 @@ const AgentProfileDetail = (props: Props) => {
   } = props;
   const { translate } = useTranslation();
 
+  const isMainAgent = Boolean(selectedAgentProfile?.isMainAgent);
+  const isWorkflowAgent = Boolean(selectedAgentProfile?.isWorkflowAgent);
   const [activeTab, setActiveTab] = useState(TAB.HISTORY);
-  const effectiveTab = activeTab;
+  let effectiveTab = activeTab;
+  if (isWorkflowAgent && activeTab === TAB.HISTORY) {
+    effectiveTab = TAB.MEMORY;
+  }
+
+  const getTabItems = () => {
+    const memoryTab = { key: TAB.MEMORY, label: translate("agent.memory") };
+    if (isWorkflowAgent) {
+      return [
+        memoryTab,
+        { key: TAB.BUILT_IN_PROMPT, label: translate("agent.systemPrompt") },
+        {
+          key: TAB.SYSTEM_PROMPT,
+          label: translate("agent.customInstructions"),
+        },
+      ];
+    }
+
+    return [
+      { key: TAB.HISTORY, label: translate("agent.history") },
+      memoryTab,
+      {
+        key: isMainAgent ? TAB.BUILT_IN_PROMPT : TAB.SYSTEM_PROMPT,
+        label: translate("agent.systemPrompt"),
+      },
+    ];
+  };
+  const tabItems = getTabItems();
 
   const provider = LLM_PROVIDERS.find(
     (item) => item.key === selectedAgentProfile?.llmProvider,
@@ -106,7 +137,7 @@ const AgentProfileDetail = (props: Props) => {
             )}
           </div>
 
-          {onOpenChat && selectedAgentProfile && (
+          {onOpenChat && selectedAgentProfile && !isWorkflowAgent && (
             <Button
               type="primary"
               size="large"
@@ -159,14 +190,7 @@ const AgentProfileDetail = (props: Props) => {
           size="small"
           activeKey={effectiveTab}
           onChange={setActiveTab}
-          items={[
-            { key: TAB.HISTORY, label: translate("agent.history") },
-            { key: TAB.MEMORY, label: translate("agent.memory") },
-            {
-              key: TAB.SYSTEM_PROMPT,
-              label: translate("agent.systemPrompt"),
-            },
-          ]}
+          items={tabItems}
           className="chat-tabs"
         />
       </div>
@@ -182,6 +206,10 @@ const AgentProfileDetail = (props: Props) => {
 
         {effectiveTab === TAB.SYSTEM_PROMPT && selectedAgentProfile && (
           <SystemPromptTab profile={selectedAgentProfile} />
+        )}
+
+        {effectiveTab === TAB.BUILT_IN_PROMPT && (
+          <BuiltInPromptTab isWorkflowAgent={isWorkflowAgent} />
         )}
       </div>
     </Wrapper>

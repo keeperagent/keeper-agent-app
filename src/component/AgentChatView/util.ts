@@ -67,9 +67,14 @@ export type ToolCallState = {
   state: ToolCallStateStatus;
   startedAt?: number;
   endedAt?: number;
+  // what the agent wrote just before calling this tool (Workflow Agent):
+  // shown as a grey line in the tool group, not in the reply
+  preamble?: string;
 };
 
 export type DisplayMessage = {
+  key?: string;
+  isPlaceholder?: boolean;
   role: string;
   label: string;
   content: string;

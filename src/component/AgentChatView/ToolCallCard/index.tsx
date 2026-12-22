@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { TOOL_KEYS } from "@/electron/constant";
+import AnimatedDuration from "./AnimatedDuration";
+import { useElapsedMs } from "./useElapsedMs";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -9,6 +11,8 @@ import { type ToolCallState, ToolCallStateStatus } from "../util";
 import {
   parseWebSearchResultItems,
   getGroupSummary,
+  getGroupDurationMs,
+  mergeConsecutiveToolCalls,
   tryParseChart,
   HIDDEN_TOOL_NAMES,
 } from "./util";
@@ -60,7 +64,23 @@ const ToolCallGroup = ({
     }
   }, [anyRunning, isActive, hasChart, alwaysExpanded]);
 
-  const summaryText = getGroupSummary(toolCalls);
+  const summaryText = getGroupSummary(toolCalls, false);
+  const startedTimes = toolCalls
+    .map((toolCall) => toolCall.startedAt)
+    .filter((startedAt): startedAt is number => typeof startedAt === "number");
+  const groupStartedAt =
+    startedTimes.length > 0 ? Math.min(...startedTimes) : null;
+  const isCounting = anyRunning || Boolean(isActive);
+  const elapsedMs = useElapsedMs(groupStartedAt, isCounting);
+  const lastLiveMsRef = useRef(0);
+  if (isCounting) {
+    lastLiveMsRef.current = elapsedMs;
+  }
+  const finalMs = Math.max(
+    lastLiveMsRef.current,
+    getGroupDurationMs(toolCalls) || 0,
+  );
+  const headerMs = isCounting ? elapsedMs : finalMs;
 
   const hasWebSearch = toolCalls.some(
     (toolCall) =>
@@ -103,6 +123,14 @@ const ToolCallGroup = ({
     [toolCalls, hasWebSearch, latestWriteTodosRunId],
   );
 
+  const displayedToolCalls = useMemo(
+    () => mergeConsecutiveToolCalls(toolCalls),
+    [toolCalls],
+  );
+  const visibleRunIds = new Set(
+    visibleToolCalls.map((toolCall) => toolCall.runId),
+  );
+
   const handleToggle = () => {
     if (alwaysExpanded) {
       return;
@@ -114,7 +142,15 @@ const ToolCallGroup = ({
     <Wrapper expanded={expanded}>
       <div className="group-header" onClick={handleToggle}>
         <div className="group-summary">
-          <span className="summary-text">{summaryText}</span>
+          <span className="summary-text">
+            {summaryText}
+            {groupStartedAt && (isCounting || headerMs > 0) && (
+              <span className="elapsed">
+                {" · "}
+                <AnimatedDuration ms={headerMs} wholeSeconds={isCounting} />
+              </span>
+            )}
+          </span>
 
           {!alwaysExpanded && (
             <div className="icon-wrapper">
@@ -127,15 +163,28 @@ const ToolCallGroup = ({
       <div className="group-content">
         <div className="group-content-inner">
           <div className="group-body">
-            {visibleToolCalls.map((toolCall) => (
-              <ToolCallRow
-                key={toolCall.runId}
-                toolCall={toolCall}
-                extractWebStateMap={extractWebStateMap}
-                isGroupActive={isActive || anyRunning}
-                staticTodos={staticTodos}
-              />
-            ))}
+            {displayedToolCalls.map((toolCall) => {
+              const isVisible = visibleRunIds.has(toolCall.runId);
+              if (!isVisible && !toolCall.preamble) {
+                return null;
+              }
+
+              return (
+                <Fragment key={toolCall.runId}>
+                  {toolCall.preamble && (
+                    <div className="tool-preamble">{toolCall.preamble}</div>
+                  )}
+                  {isVisible && (
+                    <ToolCallRow
+                      toolCall={toolCall}
+                      extractWebStateMap={extractWebStateMap}
+                      isGroupActive={isActive || anyRunning}
+                      staticTodos={staticTodos}
+                    />
+                  )}
+                </Fragment>
+              );
+            })}
           </div>
 
           {!anyRunning && isActive && (

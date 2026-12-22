@@ -17,6 +17,7 @@ import {
   Popconfirm,
   Select,
   Form,
+  ColorPicker,
 } from "antd";
 import qs from "qs";
 import _ from "lodash";
@@ -30,6 +31,7 @@ import {
   CAMPAIGN_VIEW_MODE,
   DEFAULT_COLOR_PICKER,
   TABLE_PAGE_OPTION,
+  PRESET_COLORS,
 } from "@/config/constant";
 import {
   DownArrowIcon,
@@ -57,7 +59,6 @@ import {
   TotalData,
   SecretText,
   Status,
-  ColorPicker,
   AnimatedNumber,
 } from "@/component";
 import {
@@ -189,8 +190,16 @@ const renderColumns = (
             </div>
 
             <ColorPicker
-              color={record?.color || DEFAULT_COLOR_PICKER}
-              setColor={(color: string) => onUpdateColor(record, color)}
+              size="small"
+              trigger="hover"
+              disabledAlpha
+              value={record?.color || DEFAULT_COLOR_PICKER}
+              presets={[
+                { label: translate("presetColors"), colors: PRESET_COLORS },
+              ]}
+              onChangeComplete={(value) =>
+                onUpdateColor(record, value.toHexString())
+              }
             />
           </div>
         </ProfileNameWrapper>

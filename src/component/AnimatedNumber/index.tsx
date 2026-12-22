@@ -3,9 +3,13 @@ import NumberFlow from "@number-flow/react";
 
 type IProps = {
   value: number;
+  // Intl number format; default: digit grouping (1,234)
+  format?: Intl.NumberFormatOptions;
 };
 
-const AnimatedNumber = ({ value }: IProps) => {
+const DEFAULT_FORMAT: Intl.NumberFormatOptions = { useGrouping: true };
+
+const AnimatedNumber = ({ value, format }: IProps) => {
   const [displayValue, setDisplayValue] = useState(0);
 
   useEffect(() => {
@@ -15,7 +19,7 @@ const AnimatedNumber = ({ value }: IProps) => {
   return (
     <NumberFlow
       value={displayValue}
-      format={{ useGrouping: true }}
+      format={format || DEFAULT_FORMAT}
       continuous
       transformTiming={{ duration: 600, easing: "ease-out" }}
       spinTiming={{ duration: 600, easing: "ease-out" }}

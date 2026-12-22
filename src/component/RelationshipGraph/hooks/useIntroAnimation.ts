@@ -11,9 +11,6 @@ type IParams = {
   containerRef: MutableRefObject<HTMLDivElement | null>;
 };
 
-export const prefersReducedMotion = (): boolean =>
-  Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-
 export const useIntroAnimation = ({ graphRef, containerRef }: IParams) => {
   const [isIntroPlaying, setIsIntroPlaying] = useState(false);
   const animationFrameIdRef = useRef(0);

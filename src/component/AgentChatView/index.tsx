@@ -1,25 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { guard } from "@keeperagent/crypto-key-guard";
 import { MESSAGE, TOOL_KEYS } from "@/electron/constant";
 import { type TurnUsage } from "@/electron/type";
-import { Alert, message } from "antd";
-import copy from "copy-to-clipboard";
-import {
-  useTranslation,
-  useSaveClipboardImage,
-  sendOpenExternalLink,
-} from "@/hook";
-import { formatMessengerTime } from "@/service/util";
-import { CopyIcon, CheckIcon, PaperPlaneIcon } from "@/component/Icon";
+import { Alert } from "antd";
+import { DownArrowIcon } from "@/component/Icon";
+import { useTranslation, useSaveClipboardImage } from "@/hook";
 import { ChatRole } from "@/electron/chatGateway/types";
 import {
   AgentChatViewWrapper,
   DropOverlay,
-  LoadingDotsWrapper,
-  PaperPlaneAnimation,
-  ExecutingToolBadge,
   ComposerStatus,
   SecretWarning,
   ComposerMeta,
@@ -32,73 +21,13 @@ import {
   fileToAttached,
 } from "./util";
 import { parseWebSearchResultItems, normalizeUrl } from "./ToolCallCard/util";
-import ToolCallGroup from "./ToolCallCard";
 import { ToolCallStateStatus } from "./util";
 import ChatComposer from "./ChatComposer";
 import PlanReview from "./PlanReview";
+import ChatMessage, { LoadingDots, isUserMessage } from "./ChatMessage";
 
-const LoadingDots = () => (
-  <LoadingDotsWrapper>
-    <span></span>
-    <span></span>
-    <span></span>
-  </LoadingDotsWrapper>
-);
-
-const CopyButton = ({
-  content,
-  index,
-  copiedIndex,
-  onCopy,
-}: {
-  content: string;
-  index: number;
-  copiedIndex: number | null;
-  onCopy: (content: string, index: number) => void;
-}) => (
-  <div
-    className={`${copiedIndex === index ? "copied" : ""} copy-icon`}
-    onClick={() => onCopy(content, index)}
-  >
-    {copiedIndex === index ? <CheckIcon /> : <CopyIcon />}
-  </div>
-);
-
-const markdownComponents = {
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-    <a
-      href={href}
-      onClick={(e) => {
-        e.preventDefault();
-        sendOpenExternalLink(href);
-      }}
-    >
-      {children}
-    </a>
-  ),
-};
-
-const MessageBody = ({
-  content,
-  isUser,
-}: {
-  content: string;
-  isUser: boolean;
-}) => {
-  if (isUser) {
-    return <Fragment>{content}</Fragment>;
-  }
-  return (
-    <div className="markdown-content">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={markdownComponents}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
-  );
-};
+import { useChatScroll } from "./useChatScroll";
+import { createDateSeparatorTracker } from "./dateSeparator";
 
 type Props = {
   messages: DisplayMessage[];
@@ -119,6 +48,12 @@ type Props = {
   onSetLayoutMode?: (mode: string) => void;
   emptyState?: React.ReactNode;
   extraActions?: React.ReactNode;
+  // history paging: older messages exist, one page is loading, load the next
+  hasOlderMessages?: boolean;
+  isLoadingOlder?: boolean;
+  onLoadOlder?: () => void;
+  // the whole history is shown: mark the start of the conversation
+  showConversationStart?: boolean;
 };
 
 const AgentChatView = ({
@@ -140,6 +75,10 @@ const AgentChatView = ({
   onSetLayoutMode,
   emptyState,
   extraActions,
+  hasOlderMessages,
+  isLoadingOlder,
+  onLoadOlder,
+  showConversationStart,
 }: Props) => {
   const { translate } = useTranslation();
   const { saveClipboardImage } = useSaveClipboardImage();
@@ -149,19 +88,10 @@ const AgentChatView = ({
   const tempFilesToDeleteRef = useRef<string[]>([]);
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   const [isDragOverAgent, setIsDragOverAgent] = useState(false);
-  const [copiedMessageIndex, setCopiedMessageIndex] = useState<number | null>(
-    null,
-  );
   const [secretWarning, setSecretWarning] = useState(false);
   const secretWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  const [showPaperPlane, setShowPaperPlane] = useState(false);
-  const [paperPlanePosition, setPaperPlanePosition] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
-  const sendButtonRef = useRef<HTMLButtonElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const conversationEndRef = useRef<HTMLDivElement | null>(null);
   const planReviewRef = useRef<HTMLDivElement | null>(null);
@@ -170,15 +100,25 @@ const AgentChatView = ({
   const prevLoadingRef = useRef(false);
   const conversationClearedRef = useRef(false);
   const isInitialMountRef = useRef(true);
-
-  const onCopyMessage = (content: string, index: number) => {
-    copy(content);
-    message.success(translate("copied"));
-    setCopiedMessageIndex(index);
-    setTimeout(() => {
-      setCopiedMessageIndex(null);
-    }, 1500);
-  };
+  const firstMessage = messages[0];
+  const {
+    scrollerRef,
+    onScroll: onConversationScroll,
+    isAtBottom,
+    isAtBottomRef,
+    hasNewBelow,
+    setHasNewBelow,
+    markAtBottom,
+    consumePrepend,
+  } = useChatScroll({
+    firstKey: firstMessage ? firstMessage.key || `${firstMessage.role}-0` : "",
+    listVersion: messages,
+    hasOlderMessages,
+    isLoadingOlder,
+    onLoadOlder,
+    // not while the first scroll to the bottom is still settling
+    isPrefetchReady: () => !isInitialMountRef.current,
+  });
 
   const deleteTempFile = (filePath: string) => {
     if (typeof window !== "undefined" && window?.electron) {
@@ -371,8 +311,23 @@ const AgentChatView = ({
     attachedFilesRef.current = attachedFiles;
   }, [attachedFiles]);
 
+  const onJumpToLatest = () => {
+    markAtBottom();
+    conversationEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
+  };
+
   useEffect(() => {
     const currentLen = messages.length;
+
+    // older history was prepended: the view stays put, nothing to follow
+    if (consumePrepend()) {
+      prevMessagesLenRef.current = currentLen;
+      prevLoadingRef.current = loading;
+      return;
+    }
 
     if (isInitialMountRef.current) {
       if (currentLen > 0) {
@@ -392,6 +347,26 @@ const AgentChatView = ({
     }
 
     const justFinished = prevLoadingRef.current && !loading;
+    const isNewMessage = currentLen > prevMessagesLenRef.current;
+    const isOwnMessage =
+      isNewMessage && isUserMessage(messages[currentLen - 1]?.role || "");
+
+    // the reader is scrolled up: don't pull them down
+    if (
+      !isAtBottomRef.current &&
+      !isOwnMessage &&
+      !conversationClearedRef.current
+    ) {
+      if (isNewMessage || justFinished) {
+        setHasNewBelow(true);
+      }
+      prevMessagesLenRef.current = currentLen;
+      prevLoadingRef.current = loading;
+      return;
+    }
+    if (isOwnMessage && !isAtBottomRef.current) {
+      markAtBottom();
+    }
 
     if (currentLen > prevMessagesLenRef.current) {
       if (conversationClearedRef.current) {
@@ -423,6 +398,9 @@ const AgentChatView = ({
     const handleChartReady = () => {
       if (isInitialMountRef.current) {
         conversationEndRef.current?.scrollIntoView({ block: "end" });
+        return;
+      }
+      if (!isAtBottomRef.current) {
         return;
       }
       conversationEndRef.current?.scrollIntoView({
@@ -486,22 +464,46 @@ const AgentChatView = ({
       }, 6000);
     }
 
-    if (sendButtonRef.current) {
-      const rect = sendButtonRef.current.getBoundingClientRect();
-      setPaperPlanePosition({
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      });
-      setShowPaperPlane(true);
-      setTimeout(() => {
-        setShowPaperPlane(false);
-        setPaperPlanePosition(null);
-      }, 2000);
-    }
-
     onSend(trimmed, attachedFiles);
     setDraftMessage("");
     clearAttachedFiles();
+  };
+
+  const renderMessages = () => {
+    const getDateSeparator = createDateSeparatorTracker(translate);
+    return messages.map((msg, index) => {
+      const messageKey = msg.key || `${msg.role}-${index}`;
+      const dateSeparator = getDateSeparator(msg);
+
+      if (msg.planReview) {
+        return (
+          <div
+            key={messageKey}
+            className="message"
+            ref={planReviewRef}
+            data-message-key={messageKey}
+          >
+            <PlanReview
+              plan={msg.planReview.plan}
+              onApprove={() => onApprovePlan?.(true)}
+              onReject={() => onApprovePlan?.(false)}
+            />
+          </div>
+        );
+      }
+
+      return (
+        <Fragment key={messageKey}>
+          {dateSeparator}
+          <ChatMessage
+            message={msg}
+            messageKey={messageKey}
+            isTimeOnly
+            extractWebStateMap={globalExtractWebStateMap}
+          />
+        </Fragment>
+      );
+    });
   };
 
   const hasPlanReview = messages.some((msg) => !!msg.planReview);
@@ -545,113 +547,42 @@ const AgentChatView = ({
         />
       )}
 
-      <div className="conversation">
-        {showEmptyState ? (
-          emptyState
-        ) : (
-          <Fragment>
-            {messages.map((msg, index) => {
-              if (msg.planReview) {
-                return (
-                  <div
-                    key={`plan-review-${index}`}
-                    className="message"
-                    ref={planReviewRef}
-                  >
-                    <PlanReview
-                      plan={msg.planReview.plan}
-                      onApprove={() => onApprovePlan?.(true)}
-                      onReject={() => onApprovePlan?.(false)}
-                    />
-                  </div>
-                );
-              }
-
-              const isUser = msg.role === ChatRole.HUMAN || msg.role === "user";
-              const timestamp = msg.timestamp
-                ? formatMessengerTime(msg.timestamp.getTime())
-                : "";
-
-              return (
-                <div key={`${msg.role}-${index}`} className={msg.className}>
-                  <div className="message-content">
-                    {isUser ? (
-                      <Fragment>
-                        <div className="message-bubble-wrapper">
-                          <div className="bubble">
-                            <MessageBody content={msg.content} isUser={true} />
-                            {msg.isLoading && <LoadingDots />}
-                          </div>
-                          {(timestamp || !msg.isLoading) && (
-                            <div className="message-footer">
-                              {timestamp && (
-                                <div className="timestamp">{timestamp}</div>
-                              )}
-                              {!msg.isLoading && (
-                                <CopyButton
-                                  content={msg.content}
-                                  index={index}
-                                  copiedIndex={copiedMessageIndex}
-                                  onCopy={onCopyMessage}
-                                />
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </Fragment>
-                    ) : (
-                      <Fragment>
-                        <div className="message-bubble-wrapper">
-                          <div className="bubble">
-                            {msg.toolCalls && msg.toolCalls.length > 0 ? (
-                              <ToolCallGroup
-                                toolCalls={msg.toolCalls}
-                                isActive={
-                                  Boolean(msg.isLoading) ||
-                                  Boolean(msg.executingToolText) ||
-                                  Boolean(msg.isAgentProcessing)
-                                }
-                                extractWebStateMap={globalExtractWebStateMap}
-                              />
-                            ) : msg.isLoading && !msg.content ? (
-                              <ExecutingToolBadge>
-                                <span className="spinner" />
-                                {msg.executingToolText ||
-                                  translate("agent.thinking")}
-                              </ExecutingToolBadge>
-                            ) : null}
-
-                            {msg.content && (
-                              <MessageBody
-                                content={msg.content}
-                                isUser={false}
-                              />
-                            )}
-                          </div>
-                          {(timestamp || !msg.isLoading) && (
-                            <div className="message-footer">
-                              {timestamp && (
-                                <div className="timestamp">{timestamp}</div>
-                              )}
-                              {!msg.isLoading && (
-                                <CopyButton
-                                  content={msg.content}
-                                  index={index}
-                                  copiedIndex={copiedMessageIndex}
-                                  onCopy={onCopyMessage}
-                                />
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </Fragment>
-                    )}
-                  </div>
+      <div className="conversation-area">
+        <div
+          className="conversation"
+          ref={scrollerRef}
+          onScroll={onConversationScroll}
+        >
+          {showEmptyState ? (
+            emptyState
+          ) : (
+            <Fragment>
+              {showConversationStart && (
+                <div className="conversation-start">
+                  {translate("agent.chat.beginningOfConversation")}
                 </div>
-              );
-            })}
-            <div ref={conversationEndRef} />
-          </Fragment>
+              )}
+              {renderMessages()}
+              <div ref={conversationEndRef} />
+            </Fragment>
+          )}
+        </div>
+
+        {isLoadingOlder && (
+          <div className="older-loading">
+            <LoadingDots />
+          </div>
+        )}
+
+        {!isAtBottom && !showEmptyState && (
+          <div
+            className="jump-to-latest"
+            onClick={onJumpToLatest}
+            title={translate("agent.chat.jumpToLatest")}
+          >
+            <DownArrowIcon width={14} height={14} />
+            {hasNewBelow && <span className="new-dot" />}
+          </div>
         )}
       </div>
 
@@ -702,19 +633,9 @@ const AgentChatView = ({
           showLayoutOption={showLayoutOption}
           layoutMode={layoutMode}
           onSetLayoutMode={onSetLayoutMode}
-          sendButtonRef={sendButtonRef}
           messageHistory={userMessageHistory}
           extraActions={extraActions}
         />
-
-        {showPaperPlane && paperPlanePosition && (
-          <PaperPlaneAnimation
-            left={`${paperPlanePosition.x}px`}
-            top={`${paperPlanePosition.y}px`}
-          >
-            <PaperPlaneIcon width={24} height={24} color="#1890ff" />
-          </PaperPlaneAnimation>
-        )}
       </div>
     </AgentChatViewWrapper>
   );

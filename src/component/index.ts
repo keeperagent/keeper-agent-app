@@ -15,7 +15,6 @@ export { default as HoverLink } from "./HoverLink";
 export { default as ModalCampaign } from "./ModalCampaign";
 export { default as RedirectPage } from "./RedirectPage";
 export { default as ShootingStarBg } from "./ShootingStarBg";
-export { default as ColorPicker } from "./ColorPicker";
 export { default as BeforeRouteChangeBlocker } from "./BeforeRouteChangeBlocker";
 export { default as TrimText } from "./TrimText";
 export { default as ErrorBoundary } from "./ErrorBoundary";

@@ -126,14 +126,29 @@ const SidebarWrapper = styled.div`
   }
 
   .menu {
+    position: relative;
     height: 100%;
     margin: 0;
     margin-top: 1.2rem;
     overflow: visible;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 0 1.7rem;
     padding-bottom: 2rem;
     list-style: none;
+  }
+
+  .menu-indicator,
+  .menu-ghost {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 0;
+    opacity: 0;
+    border-radius: 1rem;
+    background: ${({ theme }: { theme: ITheme }) => theme.menuBgActive};
+    pointer-events: none;
+    z-index: 0;
   }
 
   &.close {
@@ -242,15 +257,20 @@ interface MenuItemProps {
 
 const MenuItemWrapper = styled.li`
   position: relative;
+  z-index: 1;
   list-style: none;
   width: 100%;
   margin-bottom: ${({ isSidebarOpen }: MenuItemProps) =>
     isSidebarOpen ? "0.4rem" : "0.6rem"};
-  transition: all 0.3s ease-in-out;
+  transition: margin-bottom 0.3s ease-in-out;
 
   &.active {
     .menu-item {
-      background: ${({ theme }: { theme: ITheme }) => theme.menuBgActive};
+      background: transparent;
+
+      &:hover .menu-item__icon {
+        animation: none;
+      }
 
       &:hover {
         .menu-item__label {

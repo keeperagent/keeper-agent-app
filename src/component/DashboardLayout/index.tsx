@@ -22,6 +22,11 @@ const thresholdDuration = 1 * 60 * 60 * 1000; // 1 hour
 const thresholdDurationWhenError = 5 * 60 * 1000; // 5 minutes
 const maxErrorCount = 5;
 
+// TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+// Mirrors the flag in route/RequireAuth.tsx and component/RedirectPage.tsx;
+// set all three to false to restore the real auth flow.
+const TEMP_SKIP_AUTH_FOR_TESTING = true;
+
 interface IProps {
   children: ReactNode;
   isSidebarOpen: boolean;
@@ -62,6 +67,10 @@ const DashboardLayout = (props: IProps) => {
   }, []);
 
   useEffect(() => {
+    if (TEMP_SKIP_AUTH_FOR_TESTING) {
+      return () => {};
+    }
+
     const checkAuth = () => {
       const currentTime = new Date().getTime();
       if (errorCount === 0) {

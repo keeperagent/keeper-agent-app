@@ -2,7 +2,7 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const PanelWrapper = styled.div`
-  width: 23rem;
+  width: 26rem;
   background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBgPrimary};
   display: flex;
   flex-direction: column;

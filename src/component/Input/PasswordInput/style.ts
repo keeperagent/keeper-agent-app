@@ -7,6 +7,10 @@ const PasswordInputWrapper = styled(Form.Item)`
     margin-bottom: 0 !important;
   }
 
+  .ant-form-item-control && {
+    margin-bottom: 0;
+  }
+
   .password-field {
     --c-text: #5a5a64;
     --c-text-light: #a1a1b6;

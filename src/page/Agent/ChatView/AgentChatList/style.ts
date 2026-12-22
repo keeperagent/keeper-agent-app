@@ -2,13 +2,10 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const Wrapper = styled.div`
-  width: 28rem;
-  flex: 0 0 28rem;
+  width: 100%;
   min-width: 0;
   height: 100%;
   overflow-y: auto;
-  border-right: 1px solid
-    ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
 
   .agent-item {
     display: flex;

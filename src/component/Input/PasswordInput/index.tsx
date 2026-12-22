@@ -12,7 +12,7 @@ import { useTranslation } from "@/hook";
 const ShowPasswordIcon = () => {
   return (
     <HiddenPasswordIconWrapper>
-      <button>
+      <button type="button" tabIndex={-1}>
         <svg viewBox="0 0 21 21">
           <circle className="eye" cx="10.5" cy="10.5" r="2.25"></circle>
           <path
@@ -40,7 +40,7 @@ const ShowPasswordIcon = () => {
 const HiddenPasswordIcon = () => {
   return (
     <HiddenPasswordIconWrapper>
-      <button>
+      <button type="button" tabIndex={-1}>
         <svg viewBox="0 0 21 21">
           <circle className="eye" cx="10.5" cy="10.5" r="2.25"></circle>
           <path
@@ -90,6 +90,7 @@ const PasswordInput = (props: IProps) => {
   } = props;
   const [currentValue, setCurrentValue] = useState<string>("");
   const { translate } = useTranslation();
+  const form = Form.useFormInstance();
   const { timeline } = gsap;
 
   useEffect(() => {
@@ -187,6 +188,9 @@ const PasswordInput = (props: IProps) => {
   const onInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     onChange && onChange(event?.target?.value);
     setCurrentValue(event?.target?.value);
+    if (name && form?.getFieldError(name)?.length > 0) {
+      form.setFields([{ name, errors: [] }]);
+    }
   };
 
   return (
