@@ -73,6 +73,24 @@ class WorkflowGroupDB {
     }
   }
 
+  async getWorkflowGroupNames(): Promise<
+    [{ id: number; name: string }[], Error | null]
+  > {
+    try {
+      const listData: any = await WorkflowGroupModel.findAll({
+        attributes: ["id", "name"],
+        order: [["updateAt", "DESC"]],
+        raw: true,
+      });
+      return [listData, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getWorkflowGroupNames() error: ${err?.message}`,
+      });
+      return [[], err];
+    }
+  }
+
   async getOneWorkflowGroup(
     id: number,
   ): Promise<[IWorkflowGroup | null, Error | null]> {

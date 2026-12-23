@@ -4,31 +4,14 @@ import {
   type WorkflowBuildState,
 } from "./buildSteps/buildState";
 
-export const BUILDER_TOOLS = {
-  ASK_USER: "ask_user",
-  SUBMIT_PLAN: "submit_plan",
-  VALIDATE_GRAPH: "validate_graph",
-  VALIDATE_PATCH: "validate_patch",
-  PROPOSE_GRAPH: "propose_graph",
-  PROPOSE_PATCH: "propose_patch",
-  READ_FILE: "read_file", // built into deepagents, only used to read skills in /skills/
-  BROWSER_SESSION_START: "browser_session_start",
-  BROWSER_OBSERVE: "browser_observe",
-  BROWSER_ACT: "browser_act",
-  BROWSER_GOTO: "browser_goto",
-  BROWSER_PICK_ELEMENT: "browser_pick_element",
-  BROWSER_WALLET_POPUP: "browser_wallet_popup",
-  BROWSER_SESSION_END: "browser_session_end",
-};
-
 // usable only while the agent's browser is open (browser_session_start to browser_session_end)
 export const BROWSER_SESSION_TOOLS = new Set<string>([
-  BUILDER_TOOLS.BROWSER_OBSERVE,
-  BUILDER_TOOLS.BROWSER_ACT,
-  BUILDER_TOOLS.BROWSER_GOTO,
-  BUILDER_TOOLS.BROWSER_PICK_ELEMENT,
-  BUILDER_TOOLS.BROWSER_WALLET_POPUP,
-  BUILDER_TOOLS.BROWSER_SESSION_END,
+  TOOL_KEYS.BROWSER_OBSERVE,
+  TOOL_KEYS.BROWSER_ACT,
+  TOOL_KEYS.BROWSER_GOTO,
+  TOOL_KEYS.BROWSER_PICK_ELEMENT,
+  TOOL_KEYS.BROWSER_WALLET_POPUP,
+  TOOL_KEYS.BROWSER_SESSION_END,
 ]);
 
 export const READ_TOOL_NAMES = new Set<string>([
@@ -39,7 +22,7 @@ export const READ_TOOL_NAMES = new Set<string>([
   TOOL_KEYS.LIST_WALLET_EXTENSIONS,
   TOOL_KEYS.LIST_AVAILABLE_VARIABLES,
   TOOL_KEYS.LIST_NODE_ENDPOINT_GROUPS,
-  BUILDER_TOOLS.READ_FILE,
+  TOOL_KEYS.READ_FILE, // built into deepagents, only used to read skills in /skills/
 ]);
 
 const CATALOG_TOOL_NAMES = [
@@ -80,24 +63,24 @@ export const listAllowedTools = (state: WorkflowBuildState): Set<string> => {
   CATALOG_TOOL_NAMES.forEach((name) => allowed.add(name));
   // questions come before the first plan
   if (!state.askedUser && state.planSubmissions === 0) {
-    allowed.add(BUILDER_TOOLS.ASK_USER);
+    allowed.add(TOOL_KEYS.ASK_USER);
   }
   if (!state.planApproved) {
-    allowed.add(BUILDER_TOOLS.SUBMIT_PLAN);
+    allowed.add(TOOL_KEYS.SUBMIT_PLAN);
   }
   if (state.isCanvasEmpty) {
     if (state.planApproved) {
-      allowed.add(BUILDER_TOOLS.VALIDATE_GRAPH);
-      allowed.add(BUILDER_TOOLS.BROWSER_SESSION_START);
+      allowed.add(TOOL_KEYS.VALIDATE_GRAPH);
+      allowed.add(TOOL_KEYS.BROWSER_SESSION_START);
     }
     if (state.lastValidated?.ok && state.lastValidated.graph) {
-      allowed.add(BUILDER_TOOLS.PROPOSE_GRAPH);
+      allowed.add(TOOL_KEYS.PROPOSE_GRAPH);
     }
   } else {
-    allowed.add(BUILDER_TOOLS.VALIDATE_PATCH);
-    allowed.add(BUILDER_TOOLS.BROWSER_SESSION_START);
+    allowed.add(TOOL_KEYS.VALIDATE_PATCH);
+    allowed.add(TOOL_KEYS.BROWSER_SESSION_START);
     if (state.lastValidated?.ok && state.lastValidated.operations) {
-      allowed.add(BUILDER_TOOLS.PROPOSE_PATCH);
+      allowed.add(TOOL_KEYS.PROPOSE_PATCH);
     }
   }
   return allowed;
@@ -124,27 +107,27 @@ const explainBlocked = (
   }
 
   switch (toolName) {
-    case BUILDER_TOOLS.ASK_USER:
+    case TOOL_KEYS.ASK_USER:
       return state.askedUser
         ? "ask_user can be used once per turn."
         : "ask_user is only for clarifying before the plan.";
 
-    case BUILDER_TOOLS.SUBMIT_PLAN:
+    case TOOL_KEYS.SUBMIT_PLAN:
       return "The plan is already approved: build and validate it.";
 
-    case BUILDER_TOOLS.VALIDATE_GRAPH:
+    case TOOL_KEYS.VALIDATE_GRAPH:
       return state.isCanvasEmpty
         ? "Call submit_plan and wait for the user's approval before validate_graph."
         : "The canvas already has steps: use validate_patch.";
 
-    case BUILDER_TOOLS.VALIDATE_PATCH:
+    case TOOL_KEYS.VALIDATE_PATCH:
       return "The canvas is empty: use validate_graph.";
 
-    case BUILDER_TOOLS.PROPOSE_GRAPH:
-    case BUILDER_TOOLS.PROPOSE_PATCH:
+    case TOOL_KEYS.PROPOSE_GRAPH:
+    case TOOL_KEYS.PROPOSE_PATCH:
       return "Validate first; propose only a result that passed validation.";
 
-    case BUILDER_TOOLS.BROWSER_SESSION_START:
+    case TOOL_KEYS.BROWSER_SESSION_START:
       return "Open the browser only after the plan is approved.";
 
     default:
@@ -166,7 +149,7 @@ export const checkToolCall = (
   ) {
     return `Tool call limit (${MAX_TOOL_CALLS}) reached. Stop and tell the user what you have so far.`;
   }
-  if (toolName === BUILDER_TOOLS.READ_FILE) {
+  if (toolName === TOOL_KEYS.READ_FILE) {
     const filePath = String(
       (args as any)?.file_path || (args as any)?.path || "",
     );

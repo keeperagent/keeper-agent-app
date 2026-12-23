@@ -2,15 +2,13 @@ import { useEffect, useState } from "react";
 import { MESSAGE } from "@/electron/constant";
 import { useIpcAction } from "@/hook/useIpcAction";
 
-type WorkflowOrGroup = { id?: number; name: string };
+type WorkflowOrGroup = { id: number; name: string };
 export type DropdownOption = { label: string; value: number };
 
 const toDropdownOptions = (items: WorkflowOrGroup[]): DropdownOption[] =>
-  items
-    .filter((item) => item.id)
-    .map((item) => ({ label: item.name, value: item.id as number }));
+  items.map((item) => ({ label: item.name, value: item.id }));
 
-export const useReferenceWorkflows = (reload: unknown = null) => {
+export const useReferenceWorkflows = (isOpen: boolean) => {
   const [workflowOptions, setWorkflowOptions] = useState<DropdownOption[]>([]);
   const [groupOptions, setGroupOptions] = useState<DropdownOption[]>([]);
 
@@ -26,8 +24,10 @@ export const useReferenceWorkflows = (reload: unknown = null) => {
   );
 
   useEffect(() => {
-    getReferenceWorkflows();
-  }, [reload]);
+    if (isOpen) {
+      getReferenceWorkflows();
+    }
+  }, [isOpen]);
 
   return { workflowOptions, groupOptions };
 };

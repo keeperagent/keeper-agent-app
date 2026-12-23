@@ -78,6 +78,10 @@ class WorkflowDB {
   async getListWorkflowById(
     listID: number[],
   ): Promise<[IWorkflow[], Error | null]> {
+    if (listID?.length === 0) {
+      return [[], null];
+    }
+
     try {
       let listData: any = await WorkflowModel.findAll({
         where: { id: { [Op.in]: listID } },
@@ -90,6 +94,22 @@ class WorkflowDB {
       logEveryWhere({
         message: `getListWorkflowById() error: ${err?.message}`,
       });
+      return [[], err];
+    }
+  }
+
+  async getWorkflowNames(): Promise<
+    [{ id: number; name: string }[], Error | null]
+  > {
+    try {
+      const listData: any = await WorkflowModel.findAll({
+        attributes: ["id", "name"],
+        order: [["updateAt", "DESC"]],
+        raw: true,
+      });
+      return [listData, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getWorkflowNames() error: ${err?.message}` });
       return [[], err];
     }
   }
