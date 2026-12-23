@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { Popconfirm } from "antd";
-import { IAgentProfile } from "@/electron/type";
+import { IAgentProfile, LLMProvider } from "@/electron/type";
 import { TrashIcon } from "@/component/Icon";
 import { trimText, formatTime } from "@/service/util";
 import { useTranslation } from "@/hook/useTranslation";
@@ -25,7 +25,7 @@ const AgentProfileCard = (props: Props) => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const provider = LLM_PROVIDERS.find(
-    (item) => item.key === profile?.llmProvider,
+    (item) => item.key === (profile?.llmProvider || LLMProvider.CLAUDE),
   );
   const providerLabel = provider?.label || EMPTY_STRING;
   const providerIcon = provider?.icon || EMPTY_STRING;

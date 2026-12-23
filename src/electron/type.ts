@@ -3232,3 +3232,43 @@ export type TurnUsage = {
   cacheCreation: number;
   cacheHitPercent: number;
 } | null;
+
+export enum ToolCallStateStatus {
+  RUNNING = "running",
+  DONE = "done",
+  ERROR = "error",
+}
+
+export type ToolCallState = {
+  runId: string;
+  toolName: string;
+  input: Record<string, unknown>;
+  result?: string;
+  state: ToolCallStateStatus;
+  startedAt?: number;
+  endedAt?: number;
+  // what the agent wrote just before calling this tool (Workflow Agent)
+  preamble?: string;
+};
+
+// what the Workflow Agent does in the recording browser
+export enum BrowserEventType {
+  SESSION_STARTED = "SESSION_STARTED",
+  SESSION_ENDED = "SESSION_ENDED",
+  OBSERVE = "OBSERVE",
+  PICK = "PICK",
+  STEP = "STEP",
+}
+
+export type BrowserEvent =
+  | { type: BrowserEventType.SESSION_STARTED; url: string }
+  | { type: BrowserEventType.SESSION_ENDED }
+  | { type: BrowserEventType.OBSERVE; url: string }
+  | { type: BrowserEventType.PICK; hint: string }
+  | {
+      type: BrowserEventType.STEP;
+      intent: string;
+      ok: boolean;
+      message?: string;
+      skipped?: boolean;
+    };

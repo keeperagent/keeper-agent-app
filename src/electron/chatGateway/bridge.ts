@@ -34,6 +34,9 @@ import {
   isErrorResult,
   extractUsageFromMeta,
   consumeAgentStream,
+  mergeTurnUsage,
+  normalizeLlmErrorMessage,
+  truncateToolResult,
 } from "@/electron/agentCore/utils";
 import { logEveryWhere } from "@/electron/service/util";
 import { chatHistoryDB } from "@/electron/database/chatHistory";
@@ -52,37 +55,6 @@ import type { IChatAdapter, IPlatformMessage } from "./types";
 
 const COMPACTION_THRESHOLD = 40_000;
 const MIN_MESSAGES_FOR_COMPACTION = 10;
-
-const truncateToolResultForIpc = (
-  result: string,
-  maxTotal: number = 10000,
-): string => {
-  try {
-    const parsed = JSON.parse(result);
-    const truncateValue = (value: any): any => {
-      if (typeof value === "string" && value.length > 2000) {
-        return value.slice(0, 2000) + "...[truncated]";
-      }
-      if (Array.isArray(value)) {
-        return value.map(truncateValue);
-      }
-      if (value && typeof value === "object") {
-        const truncated: Record<string, any> = {};
-        for (const key of Object.keys(value)) {
-          truncated[key] = truncateValue(value[key]);
-        }
-        return truncated;
-      }
-      return value;
-    };
-    const serialized = JSON.stringify(truncateValue(parsed));
-    return serialized.length > maxTotal
-      ? serialized.slice(0, maxTotal)
-      : serialized;
-  } catch {
-    return result.slice(0, maxTotal);
-  }
-};
 
 export type AgentSession = {
   checkpointer: MemorySaver;
@@ -103,25 +75,32 @@ export type AgentSession = {
   expectingEncryptKey: boolean;
 };
 
-const normalizeLlmErrorMessage = (raw: string): string => {
-  try {
-    const parsed = JSON.parse(raw) as {
-      error?: { type?: string; message?: string };
-    };
-    const type = parsed?.error?.type;
-    const message = parsed?.error?.message || parsed?.error?.type;
-    if (type === "overloaded_error" || message === "Overloaded") {
-      return "The AI service is temporarily overloaded. Please try again in a moment.";
-    }
-    if (
-      type === "rate_limit_error" ||
-      (message && String(message).toLowerCase().includes("rate limit"))
-    ) {
-      return "Rate limit exceeded. Please wait a moment and try again.";
-    }
-    if (message && typeof message === "string") return message;
-  } catch {}
-  return raw;
+const createSession = (
+  options: Pick<AgentSession, "provider" | "platformId" | "platformChatId"> & {
+    agentProfileId?: number | null;
+  },
+): AgentSession => ({
+  provider: options.provider,
+  platformId: options.platformId,
+  platformChatId: options.platformChatId,
+  agentProfileId: options.agentProfileId || null,
+  checkpointer: new MemorySaver(),
+  threadId: randomUUID(),
+  agent: null,
+  initPromise: null,
+  contextTokens: 0,
+  toolContext: new ToolContext(),
+  isMainAgentSession: false,
+  isCompacting: false,
+  pendingSummary: null,
+  expectingEncryptKey: false,
+});
+
+// the next run starts with an empty conversation
+const resetThread = (session: AgentSession): void => {
+  session.threadId = randomUUID();
+  session.checkpointer = new MemorySaver();
+  session.contextTokens = 0;
 };
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -442,9 +421,7 @@ class AgentChatBridge {
           currentSession.agent.cleanup().catch(() => {});
         currentSession.agent = null;
         currentSession.initPromise = null;
-        currentSession.threadId = randomUUID();
-        currentSession.checkpointer = new MemorySaver();
-        currentSession.contextTokens = 0;
+        resetThread(currentSession);
         currentSession.pendingSummary = summaryText;
         this.initAgentInBackground(sessionKey, currentSession);
         logEveryWhere({
@@ -457,22 +434,11 @@ class AgentChatBridge {
   // IPC Session Management (used by agentCore controller)
   prewarmSession = (provider: LLMProvider): string => {
     const sessionKey = this.sessionKey(ChatPlatform.KEEPER, "default");
-    const session: AgentSession = {
-      checkpointer: new MemorySaver(),
-      threadId: randomUUID(),
-      agent: null,
-      initPromise: null,
+    const session = createSession({
       provider,
-      contextTokens: 0,
-      toolContext: new ToolContext(),
       platformId: ChatPlatform.KEEPER,
       platformChatId: "default",
-      agentProfileId: null,
-      isMainAgentSession: false,
-      isCompacting: false,
-      pendingSummary: null,
-      expectingEncryptKey: false,
-    };
+    });
     this.sessions.set(sessionKey, session);
     this.prewarmedSessionId = sessionKey;
     this.initAgentInBackground(sessionKey, session);
@@ -519,22 +485,12 @@ class AgentChatBridge {
     }
 
     const sessionKey = this.sessionKey(ChatPlatform.KEEPER, randomUUID());
-    const session: AgentSession = {
-      checkpointer: new MemorySaver(),
-      threadId: randomUUID(),
-      agent: null,
-      initPromise: null,
+    const session = createSession({
       provider: requestedProvider,
-      contextTokens: 0,
-      toolContext: new ToolContext(),
       platformId: ChatPlatform.KEEPER,
       platformChatId: ChatPlatform.KEEPER,
       agentProfileId,
-      isMainAgentSession: false,
-      isCompacting: false,
-      pendingSummary: null,
-      expectingEncryptKey: false,
-    };
+    });
     this.sessions.set(sessionKey, session);
     this.initAgentInBackground(sessionKey, session);
     return { sessionId: sessionKey, session };
@@ -597,7 +553,7 @@ class AgentChatBridge {
       result: string;
       success: boolean;
     }> = [];
-    const turnUsage = {
+    let turnUsage: NonNullable<TurnUsage> = {
       inputTokens: 0,
       outputTokens: 0,
       cacheRead: 0,
@@ -760,7 +716,7 @@ class AgentChatBridge {
                 sessionId,
                 toolName,
                 runId: runIdForReply,
-                result: truncateToolResultForIpc(result),
+                result: truncateToolResult(result),
                 endedAt: Date.now(),
               });
               steps.push({
@@ -785,19 +741,10 @@ class AgentChatBridge {
 
               const extracted = extractUsageFromMeta(usageMeta);
               if (extracted) {
-                turnUsage.inputTokens += extracted.inputTokens;
-                turnUsage.outputTokens += extracted.outputTokens;
-                turnUsage.cacheRead += extracted.cacheRead;
-                turnUsage.cacheCreation += extracted.cacheCreation;
-                turnUsage.cacheHitPercent =
-                  turnUsage.inputTokens > 0
-                    ? Math.round(
-                        (turnUsage.cacheRead / turnUsage.inputTokens) * 100,
-                      )
-                    : 0;
+                turnUsage = mergeTurnUsage(turnUsage, extracted) || turnUsage;
                 options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_LLM_USAGE, {
                   sessionId,
-                  turnUsage: { ...turnUsage },
+                  turnUsage,
                 });
               }
 
@@ -909,9 +856,8 @@ class AgentChatBridge {
       session.agent = null;
     }
     session.initPromise = null;
-    session.threadId = randomUUID();
-    session.checkpointer = new MemorySaver();
-    session.contextTokens = 0;
+    resetThread(session);
+    session.pendingSummary = null;
 
     this.initAgentInBackground(sessionId, session);
   };
@@ -926,9 +872,7 @@ class AgentChatBridge {
     }
     session.initPromise = null;
     session.provider = provider;
-    session.threadId = randomUUID();
-    session.checkpointer = new MemorySaver();
-    session.contextTokens = 0;
+    resetThread(session);
 
     this.initAgentInBackground(sessionId, session);
   };
@@ -969,9 +913,7 @@ class AgentChatBridge {
         await session.agent.cleanup().catch(() => {});
         session.agent = null;
       }
-      session.threadId = randomUUID();
-      session.checkpointer = new MemorySaver();
-      session.contextTokens = 0;
+      resetThread(session);
       this.initAgentInBackground(sessionKey, session);
     }
     logEveryWhere({
@@ -997,9 +939,7 @@ class AgentChatBridge {
         await session.agent.cleanup().catch(() => {});
         session.agent = null;
       }
-      session.threadId = randomUUID();
-      session.checkpointer = new MemorySaver();
-      session.contextTokens = 0;
+      resetThread(session);
       this.initAgentInBackground(sessionKey, session);
     }
   };
@@ -1061,22 +1001,11 @@ class AgentChatBridge {
 
     // Create session on first message if it doesn't exist
     if (!this.sessions.has(sessionKey)) {
-      const session: AgentSession = {
-        checkpointer: new MemorySaver(),
-        threadId: randomUUID(),
-        agent: null,
-        initPromise: null,
+      const session = createSession({
         provider: LLMProvider.CLAUDE,
-        contextTokens: 0,
-        toolContext: new ToolContext(),
         platformId: adapter.platformId,
         platformChatId: message.chatId,
-        agentProfileId: null,
-        isMainAgentSession: false,
-        isCompacting: false,
-        pendingSummary: null,
-        expectingEncryptKey: false,
-      };
+      });
       this.sessions.set(sessionKey, session);
       this.initAgentInBackground(sessionKey, session);
     }

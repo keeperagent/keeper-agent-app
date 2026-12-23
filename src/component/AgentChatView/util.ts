@@ -1,6 +1,9 @@
 import { redact } from "@keeperagent/crypto-key-guard";
 import { ChatRole } from "@/electron/chatGateway/types";
+import { type ToolCallState, ToolCallStateStatus } from "@/electron/type";
 import type { AttachedFile } from "./AttachedFiles";
+
+export { type ToolCallState, ToolCallStateStatus };
 
 /** Absolute path for backend. Uses Electron getPathForFile when available (pick/drop). */
 export const getFilePath = (file: File): string => {
@@ -51,25 +54,6 @@ export const fileToAttached = (file: File): AttachedFile => {
     type: isImage ? "image" : "other",
     previewUrl: isImage ? URL.createObjectURL(file) : undefined,
   };
-};
-
-export enum ToolCallStateStatus {
-  RUNNING = "running",
-  DONE = "done",
-  ERROR = "error",
-}
-
-export type ToolCallState = {
-  runId: string;
-  toolName: string;
-  input: Record<string, unknown>;
-  result?: string;
-  state: ToolCallStateStatus;
-  startedAt?: number;
-  endedAt?: number;
-  // what the agent wrote just before calling this tool (Workflow Agent):
-  // shown as a grey line in the tool group, not in the reply
-  preamble?: string;
 };
 
 export type DisplayMessage = {

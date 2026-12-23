@@ -215,6 +215,7 @@ export {
   useSaveAgentProfileMemory,
   useGetAgentProfileHistory,
   useGetMainAgentSystemPrompt,
+  useGetWorkflowAgentSystemPrompt,
 } from "./agentProfile";
 export {
   useGetListMcpToken,
@@ -235,3 +236,5 @@ export { useCheckModelCapability } from "./useCheckModelCapability";
 export { useTableScrollHeight } from "./useTableScrollHeight";
 export { useIsTruncated } from "./useIsTruncated";
 export { useLastInRowIndices } from "./useLastInRowIndices";
+export { useWorkflowAgent } from "./workflowAgent";
+export type { WorkflowAgentMessage } from "./workflowAgent";

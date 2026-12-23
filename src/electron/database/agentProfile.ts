@@ -19,18 +19,27 @@ import {
   PipelineStepModel,
 } from "./index";
 
+const WORKFLOW_AGENT_NAME = "Workflow Agent";
+const NOT_WORKFLOW_AGENT = { isWorkflowAgent: false };
+
 class AgentProfileDB {
   private _mainAgentReadyPromise: Promise<void> | null = null;
+  private _workflowAgentReadyPromise: Promise<void> | null = null;
 
   async getListAgentProfile(
     page: number,
     pageSize: number,
     searchText?: string,
     isActive?: boolean,
+    includeWorkflowAgent?: boolean,
   ): Promise<[IGetListResponse<IAgentProfile> | null, Error | null]> {
     try {
       const { Op } = await import("sequelize");
-      const condition: any = {};
+      let condition: any = { ...NOT_WORKFLOW_AGENT };
+      if (includeWorkflowAgent) {
+        await this.initWorkflowAgent();
+        condition = {};
+      }
       if (searchText) {
         condition.name = { [Op.like]: `%${searchText}%` };
       }
@@ -42,6 +51,7 @@ class AgentProfileDB {
       const listDataAwait = AgentProfileModel.findAll({
         order: [
           ["isMainAgent", "DESC"],
+          ["isWorkflowAgent", "DESC"],
           ["createAt", "DESC"],
         ],
         ...(searchText
@@ -103,7 +113,7 @@ class AgentProfileDB {
   ): Promise<[IGetListResponse<IAgentProfileListItem> | null, Error | null]> {
     try {
       const { Op } = await import("sequelize");
-      const condition: any = { isActive: true };
+      const condition: any = { isActive: true, ...NOT_WORKFLOW_AGENT };
       if (searchText) {
         condition.name = { [Op.like]: `%${searchText}%` };
       }
@@ -202,6 +212,7 @@ class AgentProfileDB {
         {
           ...data,
           isMainAgent: Boolean(data?.isMainAgent),
+          isWorkflowAgent: Boolean(data?.isWorkflowAgent),
           allowedBaseTools: JSON.stringify(data?.allowedBaseTools || []),
           allowedMcpServerIds: JSON.stringify(data?.allowedMcpServerIds || []),
           allowedSkillIds: JSON.stringify(data?.allowedSkillIds || []),
@@ -239,7 +250,8 @@ class AgentProfileDB {
           profileIds: JSON.stringify(data?.profileIds || []),
           updateAt: new Date().getTime(),
         },
-        ["id", "encryptKey", "hasEncryptKey"],
+        // only initWorkflowAgent sets the flag
+        ["id", "encryptKey", "hasEncryptKey", "isWorkflowAgent"],
       );
 
       if (data?.encryptKey !== undefined) {
@@ -264,7 +276,7 @@ class AgentProfileDB {
   async getActiveAgentProfiles(): Promise<[IAgentProfile[], Error | null]> {
     try {
       const list = await AgentProfileModel.findAll({
-        where: { isActive: true },
+        where: { isActive: true, ...NOT_WORKFLOW_AGENT },
       });
       return [list.map((item: any) => formatAgentProfile(item.toJSON())), null];
     } catch (err: any) {
@@ -304,7 +316,7 @@ class AgentProfileDB {
         { where: { agentProfileId: listId } },
       );
       const count = await AgentProfileModel.destroy({
-        where: { id: listId, isMainAgent: false },
+        where: { id: listId, isMainAgent: false, isWorkflowAgent: false },
       });
       return [count, null];
     } catch (err: any) {
@@ -354,6 +366,60 @@ class AgentProfileDB {
       })();
     }
     return this._mainAgentReadyPromise;
+  }
+
+  async getWorkflowAgentProfile(): Promise<IAgentProfile | null> {
+    try {
+      await this.initWorkflowAgent();
+      const data = await AgentProfileModel.findOne({
+        where: { isWorkflowAgent: true },
+      });
+      if (!data) {
+        return null;
+      }
+      return formatAgentProfile(data.toJSON());
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getWorkflowAgentProfile() error: ${err?.message}`,
+      });
+      return null;
+    }
+  }
+
+  initWorkflowAgent(): Promise<void> {
+    if (!this._workflowAgentReadyPromise) {
+      this._workflowAgentReadyPromise = (async () => {
+        try {
+          const existing = await AgentProfileModel.findOne({
+            where: { isWorkflowAgent: true },
+          });
+          if (existing) {
+            return;
+          }
+          const nameTaken = await AgentProfileModel.findOne({
+            where: { name: WORKFLOW_AGENT_NAME },
+          });
+          const [, err] = await this.createAgentProfile({
+            name: nameTaken
+              ? `${WORKFLOW_AGENT_NAME} (built-in)`
+              : WORKFLOW_AGENT_NAME,
+            description: "Builds and edits workflows from a description",
+            isWorkflowAgent: true,
+            isActive: true,
+          });
+          if (err) {
+            throw err;
+          }
+        } catch (err: any) {
+          this._workflowAgentReadyPromise = null;
+          logEveryWhere({
+            message: `initWorkflowAgent() error: ${err?.message}`,
+          });
+        }
+      })();
+    }
+
+    return this._workflowAgentReadyPromise;
   }
 }
 

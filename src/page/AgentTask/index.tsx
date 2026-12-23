@@ -84,9 +84,9 @@ const PRIORITY_FILTER_OPTIONS = [
 
 const isLLMConfigured = (
   preference: IPreference | null,
-  provider: LLMProvider | null,
+  provider: LLMProvider,
 ): boolean => {
-  if (!preference || !provider) {
+  if (!preference) {
     return false;
   }
 
@@ -138,11 +138,11 @@ const AgentTaskPage = (props: any) => {
   const { rerunAgentTask } = useRerunAgentTask();
   const { updatePreference } = useUpdatePreference();
 
-  const mainAgentProvider = useMemo((): LLMProvider | null => {
+  const mainAgentProvider = useMemo((): LLMProvider => {
     const mainProfile = (listAgentProfile || []).find(
       (profile: IAgentProfile) => profile.isMainAgent,
     );
-    return (mainProfile?.llmProvider as LLMProvider) || null;
+    return (mainProfile?.llmProvider as LLMProvider) || LLMProvider.CLAUDE;
   }, [listAgentProfile]);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -366,7 +366,7 @@ const AgentTaskPage = (props: any) => {
       value: agent.id,
       activeCount,
       description: agent.description || "",
-      llmProvider: agent.llmProvider || "",
+      llmProvider: agent.llmProvider || LLMProvider.CLAUDE,
     };
   });
 

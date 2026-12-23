@@ -1,5 +1,6 @@
 import { Fragment, ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "@/hook";
+import { ChatRole } from "@/electron/chatGateway/types";
 import { DownArrowIcon } from "@/component/Icon";
 import { useChatScroll } from "@/component/AgentChatView/useChatScroll";
 import { createDateSeparatorTracker } from "@/component/AgentChatView/dateSeparator";
@@ -31,14 +32,14 @@ type IProps = {
 
 const toDisplayMessage = (message: WorkflowAgentMessage): DisplayMessage => {
   let className = "message assistant";
-  if (message.role === "user") {
+  if (message.role === ChatRole.HUMAN) {
     className = "message user";
   } else if (message.isError) {
     className = "message assistant error";
   }
 
   return {
-    role: message.role === "user" ? "user" : "assistant",
+    role: message.role,
     label: "",
     content: message.text,
     className,
@@ -133,7 +134,7 @@ const AgentConversation = (props: IProps) => {
 
     // your own message always brings you back down
     const isOwnMessage =
-      isNewMessage && messages[messages.length - 1]?.role === "user";
+      isNewMessage && messages[messages.length - 1]?.role === ChatRole.HUMAN;
     if (isOwnMessage) {
       markAtBottom();
     }
@@ -195,7 +196,7 @@ const AgentConversation = (props: IProps) => {
   };
 
   const liveMessage: DisplayMessage = {
-    role: "assistant",
+    role: ChatRole.AI,
     label: "",
     content: streamingText,
     className: "message assistant streaming",

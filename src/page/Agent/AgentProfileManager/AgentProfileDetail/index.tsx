@@ -3,7 +3,7 @@ import { Button, Tabs } from "antd";
 import { BackIcon } from "@/component/Icon";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
-import { IAgentProfile, ICampaign } from "@/electron/type";
+import { IAgentProfile, ICampaign, LLMProvider } from "@/electron/type";
 import { useTranslation } from "@/hook/useTranslation";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { listChainConfig } from "@/page/Agent/config";
@@ -71,7 +71,8 @@ const AgentProfileDetail = (props: Props) => {
   const tabItems = getTabItems();
 
   const provider = LLM_PROVIDERS.find(
-    (item) => item.key === selectedAgentProfile?.llmProvider,
+    (item) =>
+      item.key === (selectedAgentProfile?.llmProvider || LLMProvider.CLAUDE),
   );
 
   const chainConfig = useMemo(() => {

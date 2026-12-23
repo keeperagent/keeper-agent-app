@@ -1,26 +1,11 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { TOOL_KEYS, WALLET_VARIABLE } from "@/electron/constant";
+import { type BrowserEvent, BrowserEventType } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import type { WorkflowBuildState } from "@/electron/workflowAgent/buildSteps/buildState";
 import { detectSecret } from "@/electron/workflowAgent/validator/rules/secretsRule";
 import type { ExplorationSessionManager } from "@/electron/workflowAgent/exploration/sessionManager";
-
-export type BrowserEvent =
-  | {
-      type: "session";
-      status: "started" | "ended";
-      url?: string;
-    }
-  | {
-      type: "step";
-      intent: string;
-      ok: boolean;
-      message?: string;
-      skipped?: boolean;
-    }
-  | { type: "pick"; hint: string }
-  | { type: "observe"; url: string };
 
 export type BrowserToolsRuntime = {
   state: WorkflowBuildState;
@@ -157,8 +142,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
 
       state.browserSessionId = result.sessionId;
       runtime.sendBrowserEvent?.({
-        type: "session",
-        status: "started",
+        type: BrowserEventType.SESSION_STARTED,
         url: result.url,
       });
       let walletNote: string | null = null;
@@ -194,7 +178,10 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
       }
       const view = await session.observe(intent);
       if (view?.url) {
-        runtime.sendBrowserEvent?.({ type: "observe", url: view.url });
+        runtime.sendBrowserEvent?.({
+          type: BrowserEventType.OBSERVE,
+          url: view.url,
+        });
       }
 
       return safeStringify(view);
@@ -233,7 +220,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
       }
 
       runtime.sendBrowserEvent?.({
-        type: "step",
+        type: BrowserEventType.STEP,
         intent: input.intent,
         ok: result.ok,
         message: result.effect.message,
@@ -269,10 +256,10 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
         return noSession();
       }
 
-      runtime.sendBrowserEvent?.({ type: "pick", hint });
+      runtime.sendBrowserEvent?.({ type: BrowserEventType.PICK, hint });
       const result = await session.pickElement(hint, runtime.signal);
       runtime.sendBrowserEvent?.({
-        type: "step",
+        type: BrowserEventType.STEP,
         intent: hint,
         ok: result.ok,
         message: result.effect.message,
@@ -295,7 +282,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
 
       const session = await manager.end(sessionId);
       state.browserSessionId = undefined;
-      runtime.sendBrowserEvent?.({ type: "session", status: "ended" });
+      runtime.sendBrowserEvent?.({ type: BrowserEventType.SESSION_ENDED });
 
       return safeStringify({
         nodes: session?.recordedNodes() || [],
@@ -322,7 +309,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
         return safeStringify(outcome);
       }
       runtime.sendBrowserEvent?.({
-        type: "step",
+        type: BrowserEventType.STEP,
         intent: outcome.classification.summary,
         ok: outcome.handled !== "left-open",
       });
