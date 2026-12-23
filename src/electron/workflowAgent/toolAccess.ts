@@ -73,13 +73,13 @@ export const listAllowedTools = (state: WorkflowBuildState): Set<string> => {
       allowed.add(TOOL_KEYS.VALIDATE_GRAPH);
       allowed.add(TOOL_KEYS.BROWSER_SESSION_START);
     }
-    if (state.lastValidated?.ok && state.lastValidated.graph) {
+    if (state.lastValidated?.ok && state.lastValidated.compiledGraph) {
       allowed.add(TOOL_KEYS.PROPOSE_GRAPH);
     }
   } else {
     allowed.add(TOOL_KEYS.VALIDATE_PATCH);
     allowed.add(TOOL_KEYS.BROWSER_SESSION_START);
-    if (state.lastValidated?.ok && state.lastValidated.operations) {
+    if (state.lastValidated?.ok && state.lastValidated.compiledPatch) {
       allowed.add(TOOL_KEYS.PROPOSE_PATCH);
     }
   }
