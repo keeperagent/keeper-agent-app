@@ -72,13 +72,6 @@ const PageWrapper = styled.div`
     background-color: ${({ theme }: { theme: ITheme }) =>
       theme?.colorBgWorkflow};
 
-    .alignment-guides {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 5;
-    }
-
     .react-flow__controls {
       background-color: ${({ theme }: { theme: ITheme }) =>
         theme?.colorBgInput};
@@ -107,23 +100,6 @@ const PageWrapper = styled.div`
           border-bottom: none;
         }
       }
-    }
-
-    .alignment-guide {
-      position: absolute;
-      background-color: var(--color-primary);
-    }
-
-    .alignment-guide-vertical {
-      top: 0;
-      bottom: 0;
-      width: 1px;
-    }
-
-    .alignment-guide-horizontal {
-      left: 0;
-      right: 0;
-      height: 1px;
     }
   }
 `;

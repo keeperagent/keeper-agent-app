@@ -12,7 +12,6 @@ import {
   parseWebSearchResultItems,
   getGroupSummary,
   getGroupDurationMs,
-  mergeConsecutiveToolCalls,
   tryParseChart,
   HIDDEN_TOOL_NAMES,
 } from "./util";
@@ -123,10 +122,6 @@ const ToolCallGroup = ({
     [toolCalls, hasWebSearch, latestWriteTodosRunId],
   );
 
-  const displayedToolCalls = useMemo(
-    () => mergeConsecutiveToolCalls(toolCalls),
-    [toolCalls],
-  );
   const visibleRunIds = new Set(
     visibleToolCalls.map((toolCall) => toolCall.runId),
   );
@@ -163,7 +158,7 @@ const ToolCallGroup = ({
       <div className="group-content">
         <div className="group-content-inner">
           <div className="group-body">
-            {displayedToolCalls.map((toolCall) => {
+            {toolCalls.map((toolCall) => {
               const isVisible = visibleRunIds.has(toolCall.runId);
               if (!isVisible && !toolCall.preamble) {
                 return null;

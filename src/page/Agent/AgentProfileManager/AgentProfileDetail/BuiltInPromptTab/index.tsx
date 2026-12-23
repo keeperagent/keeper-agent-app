@@ -11,13 +11,13 @@ type Props = {
 };
 
 const BuiltInPromptTab = ({ isWorkflowAgent }: Props) => {
-  const { translate, locale } = useTranslation();
+  const { translate } = useTranslation();
   const mainAgent = useGetMainAgentSystemPrompt();
   const workflowAgent = useGetWorkflowAgentSystemPrompt();
 
   useEffect(() => {
     if (isWorkflowAgent) {
-      workflowAgent.fetchSystemPrompt({ locale });
+      workflowAgent.fetchSystemPrompt();
     } else {
       mainAgent.fetchSystemPrompt();
     }

@@ -1,9 +1,7 @@
-import { Fragment, useMemo } from "react";
+import { Fragment, lazy, Suspense, useMemo } from "react";
 import { Tooltip } from "antd";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import MarkdownContent from "@/component/MarkdownContent";
 import { TOOL_KEYS } from "@/electron/constant";
-import CodeEditor from "@/component/CodeEditor";
 import { type ToolCallState, ToolCallStateStatus } from "../../util";
 import {
   getToolIcon,
@@ -16,12 +14,16 @@ import {
   tryParseChart,
   SEARCH_TOOL_NAMES,
   TodoItemStatus,
-  formatDuration,
+  getProcessorTypes,
 } from "../util";
-import ChartResult from "../ChartResult";
 import TodoList from "../TodoList";
 import WebSearchResult from "../WebSearchResult";
+import AnimatedDuration from "../AnimatedDuration";
+import { useElapsedMs } from "../useElapsedMs";
 import { ToolCallRowWrapper } from "./style";
+
+const ChartResult = lazy(() => import("../ChartResult"));
+const CodeEditor = lazy(() => import("@/component/CodeEditor"));
 
 const parseIsRejected = (result: string | undefined): boolean => {
   try {
@@ -54,12 +56,16 @@ type ToolCallRowProps = {
   staticTodos?: boolean;
 };
 
+const MAX_TYPE_CHIPS = 6;
+
 const ToolCallRow = ({
   toolCall,
   extractWebStateMap,
   isGroupActive,
   staticTodos,
 }: ToolCallRowProps) => {
+  const isRunning = toolCall.state === ToolCallStateStatus.RUNNING;
+  const runningMs = useElapsedMs(toolCall.startedAt, isRunning);
   const chartData = useMemo(
     () =>
       toolCall.toolName === TOOL_KEYS.RENDER_CHART &&
@@ -107,8 +113,13 @@ const ToolCallRow = ({
     primaryLabel = getToolLabel(toolCall.toolName);
   }
 
+  // Reading workflow processors, each type as a code-style chip
+  const processorTypes = getProcessorTypes(toolCall);
+  const shownTypes = processorTypes.slice(0, MAX_TYPE_CHIPS);
+  const hiddenTypeCount = processorTypes.length - shownTypes.length;
+
   let secondarySummary = "";
-  if (!isSearchTool) {
+  if (!isSearchTool && processorTypes.length === 0) {
     secondarySummary = isTaskTool
       ? summaryPairs
           .slice(1)
@@ -134,15 +145,21 @@ const ToolCallRow = ({
           </span>
 
           <div className="tool-status">
-            {toolCall.state === ToolCallStateStatus.RUNNING && (
-              <span className="pulse-dot" />
+            {isRunning && <span className="pulse-dot" />}
+
+            {isRunning && typeof toolCall.startedAt === "number" && (
+              <span className="tool-duration">
+                <AnimatedDuration ms={runningMs} wholeSeconds />
+              </span>
             )}
 
-            {toolCall.state !== ToolCallStateStatus.RUNNING &&
+            {!isRunning &&
               typeof toolCall.startedAt === "number" &&
               typeof toolCall.endedAt === "number" && (
                 <span className="tool-duration">
-                  {formatDuration(toolCall.endedAt - toolCall.startedAt)}
+                  <AnimatedDuration
+                    ms={toolCall.endedAt - toolCall.startedAt}
+                  />
                 </span>
               )}
 
@@ -179,12 +196,22 @@ const ToolCallRow = ({
           </div>
         </div>
 
+        {shownTypes.length > 0 && (
+          <div className="input-summary type-chips">
+            {shownTypes.map((type) => (
+              <code className="type-chip" key={type}>
+                {type}
+              </code>
+            ))}
+            {hiddenTypeCount > 0 && (
+              <span className="type-more">+{hiddenTypeCount}</span>
+            )}
+          </div>
+        )}
         {secondarySummary &&
           (looksLikeMarkdown(secondarySummary) ? (
             <div className="input-summary input-summary-md">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {secondarySummary}
-              </ReactMarkdown>
+              <MarkdownContent content={secondarySummary} />
             </div>
           ) : (
             <span className="input-summary">{secondarySummary}</span>
@@ -192,14 +219,16 @@ const ToolCallRow = ({
       </div>
 
       {codeContent && (
-        <CodeEditor
-          value={codeContent}
-          language="javascript"
-          readOnly
-          height="auto"
-          fontSize={12}
-          className="code-block"
-        />
+        <Suspense fallback={null}>
+          <CodeEditor
+            value={codeContent}
+            language="javascript"
+            readOnly
+            height="auto"
+            fontSize={12}
+            className="code-block"
+          />
+        </Suspense>
       )}
 
       {webSearchResultItems.length > 0 && (
@@ -210,7 +239,9 @@ const ToolCallRow = ({
       )}
 
       {chartData && (
-        <ChartResult option={chartData.option} height={chartData.height} />
+        <Suspense fallback={null}>
+          <ChartResult option={chartData.option} height={chartData.height} />
+        </Suspense>
       )}
 
       {todos && todos?.length > 0 && <TodoList todos={todos} />}

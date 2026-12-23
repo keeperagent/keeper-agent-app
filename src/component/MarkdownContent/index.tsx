@@ -1,9 +1,8 @@
+// Shared by the Agent chat and the Workflow Agent panel
 import { memo, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sendOpenExternalLink } from "@/hook";
-
-// Shared by the Agent chat and the Workflow Agent panel
 
 const REMARK_PLUGINS = [remarkGfm];
 

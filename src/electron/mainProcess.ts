@@ -43,6 +43,7 @@ import { nodeSecretController } from "./controller/nodeSecret";
 import { authStorageController } from "./controller/authStorage";
 import { whatsappController } from "./controller/whatsapp";
 import { agentProfileController } from "./controller/agentProfile";
+import { workflowAgentController } from "./controller/workflowAgent";
 import { mcpTokenController } from "./controller/mcpToken";
 import { agentTaskController } from "./controller/agentTask";
 import { walletActivityController } from "./controller/walletActivity";
@@ -53,6 +54,7 @@ import { licenseService } from "./service/licenseService";
 import { keeperMcpServer } from "./mcpServer";
 import { agentProfileDB } from "./database/agentProfile";
 import { dbReady } from "./database";
+import { installBuiltInSkills } from "./workflowAgent/service/installBuiltInSkills";
 import { initDeviceId } from "./service/init";
 
 const runMainProcess = () => {
@@ -96,6 +98,7 @@ const runMainProcess = () => {
   authStorageController();
   whatsappController();
   agentProfileController();
+  workflowAgentController();
   mcpTokenController();
   agentTaskController();
   walletActivityController();
@@ -112,9 +115,11 @@ const runMainProcess = () => {
 
   keeperMcpServer.startIfEnabled();
   applyScreenCaptureProtection();
+  installBuiltInSkills();
 
   dbReady.then(() => {
     agentProfileDB.initMainAgent();
+    agentProfileDB.initWorkflowAgent();
     initDeviceId();
   });
 };

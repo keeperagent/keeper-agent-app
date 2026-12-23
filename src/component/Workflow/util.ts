@@ -1,4 +1,4 @@
-import { Edge, Node, Connection, Position } from "@xyflow/react";
+import { Edge, Node, Connection, Position, XYPosition } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import { uid } from "uid";
 import { NODE_TYPE } from "@/electron/constant";
@@ -213,6 +213,8 @@ const extractDimensionValue = (value: unknown): number | string | undefined => {
 
 const NODE_WIDTH = 150;
 const NODE_HEIGHT = 80;
+const CIRCLE_NODE_SIZE = 40;
+const CIRCLE_NODE_TYPES: string[] = [NODE_TYPE.START_NODE, NODE_TYPE.END_NODE];
 const ALIGNMENT_SNAP_DISTANCE = 8;
 const BASE_NODE_SEPARATION_X = 80;
 const BASE_NODE_SEPARATION_Y = 80;
@@ -221,15 +223,20 @@ const EXTRA_VERTICAL_GAP = 0;
 
 const getNodeDimensions = (node: Node) => {
   const style = (node?.style || {}) as Record<string, unknown>;
+  const defaultSize = CIRCLE_NODE_TYPES.includes(node?.type || "")
+    ? CIRCLE_NODE_SIZE
+    : null;
   const width =
     node?.measured?.width ||
     parseDimension(extractDimensionValue(node?.width || undefined)) ||
     parseDimension(extractDimensionValue(style?.width)) ||
+    defaultSize ||
     NODE_WIDTH;
   const height =
     node?.measured?.height ||
     parseDimension(extractDimensionValue(node?.height || undefined)) ||
     parseDimension(extractDimensionValue(style?.height)) ||
+    defaultSize ||
     NODE_HEIGHT;
 
   return { width, height };
@@ -511,6 +518,52 @@ const getNewNodeId = () => {
   return uid(15);
 };
 
+const START_END_GAP = 200;
+
+// a workflow always has a Start and an End node
+const ensureStartEndNodes = (
+  nodes: Node[],
+  getCanvasCenter: () => XYPosition,
+): Node[] => {
+  const startNode = nodes.find((node) => node.type === NODE_TYPE.START_NODE);
+  const endNode = nodes.find((node) => node.type === NODE_TYPE.END_NODE);
+
+  if (startNode && endNode) {
+    const isOverlapping =
+      startNode.position.x === endNode.position.x &&
+      startNode.position.y === endNode.position.y;
+    if (!isOverlapping) {
+      return nodes;
+    }
+    const { x, y } = endNode.position;
+    return nodes.map((node) =>
+      node.id === endNode.id
+        ? { ...node, position: { x: x + START_END_GAP, y } }
+        : node,
+    );
+  }
+
+  const center = getCanvasCenter();
+  const addedNodes: Node[] = [];
+  if (!startNode) {
+    addedNodes.push({
+      id: getNewNodeId(),
+      type: NODE_TYPE.START_NODE,
+      data: {},
+      position: { x: center.x - START_END_GAP / 2, y: center.y },
+    });
+  }
+  if (!endNode) {
+    addedNodes.push({
+      id: getNewNodeId(),
+      type: NODE_TYPE.END_NODE,
+      data: {},
+      position: { x: center.x + START_END_GAP / 2, y: center.y },
+    });
+  }
+  return nodes.concat(addedNodes);
+};
+
 export {
   getVariableFromCampaign,
   edgeColorDarkMode,
@@ -521,5 +574,7 @@ export {
   convertCamelCaseToVariable,
   getDragPosition,
   getLayoutedElements,
+  getNodeDimensions,
   getNewNodeId,
+  ensureStartEndNodes,
 };
