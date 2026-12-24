@@ -3,6 +3,9 @@ import { z } from "zod";
 import { TOOL_KEYS, WALLET_VARIABLE } from "@/electron/constant";
 import { type BrowserEvent, BrowserEventType } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
+import { RecordedActionKind } from "@/electron/workflowAgent/browser/recordedNode";
+import { PopupKind } from "@/electron/workflowAgent/browser/walletPopupRules";
+import { WalletName } from "@/electron/workflowAgent/catalog/types";
 import type { WorkflowBuildState } from "@/electron/workflowAgent/buildSteps/buildState";
 import { detectSecret } from "@/electron/workflowAgent/validator/rules/secretsRule";
 import type { ExplorationSessionManager } from "@/electron/workflowAgent/exploration/sessionManager";
@@ -15,12 +18,11 @@ export type BrowserToolsRuntime = {
   signal?: AbortSignal;
 };
 
-const WALLET_NAMES = ["METAMASK", "RABBY", "PHANTOM", "MARTIAN"] as const;
 const IMPORT_NODE = {
-  METAMASK: "IMPORT_METAMASK_WALLET",
-  RABBY: "IMPORT_RABBY_WALLET",
-  PHANTOM: "IMPORT_PHANTOM_WALLET",
-  MARTIAN: "IMPORT_MARTIAN_WALLET",
+  [WalletName.METAMASK]: "IMPORT_METAMASK_WALLET",
+  [WalletName.RABBY]: "IMPORT_RABBY_WALLET",
+  [WalletName.PHANTOM]: "IMPORT_PHANTOM_WALLET",
+  [WalletName.MARTIAN]: "IMPORT_MARTIAN_WALLET",
 };
 
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -67,7 +69,7 @@ const startSchema = z.object({
       "Values from the request typed in the page, e.g. {AMOUNT: '0.01', TO_TOKEN: 'USDC'}. They become {{NAME}} in nodes.",
     ),
   wallet: z
-    .enum(WALLET_NAMES)
+    .nativeEnum(WalletName)
     .optional()
     .describe(
       "The wallet the dApp uses. Its popups are then handled by browser_wallet_popup.",
@@ -314,10 +316,13 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
         ok: outcome.handled !== "left-open",
       });
       let instruction = "Continue with browser_observe.";
-      if (outcome.classification.kind === "unlock") {
+      if (outcome.classification.kind === PopupKind.UNLOCK) {
         instruction =
           "The test wallet is locked and cannot be unlocked. End the session, build what was recorded and tell the user.";
-      } else if (outcome.classification.policy === "reject") {
+      } else if (outcome.classification.kind === PopupKind.UNKNOWN) {
+        instruction =
+          "This popup is not known, so it was not accepted and no wallet node was recorded. End the session, build what was recorded and tell the user which wallet step to add by hand and after which node.";
+      } else if (!outcome.classification.shouldAccept) {
         instruction =
           "Not signed. Continue only with steps that do not need this transaction, or end the session.";
       }
@@ -328,7 +333,9 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
         summary: outcome.classification.summary,
         handled: outcome.handled,
         recordedNode:
-          outcome.action?.kind === "wallet" ? outcome.action.nodeType : null,
+          outcome.action?.kind === RecordedActionKind.WALLET
+            ? outcome.action.nodeType
+            : null,
         instruction,
       });
     },
