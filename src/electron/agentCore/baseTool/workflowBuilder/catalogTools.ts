@@ -7,6 +7,7 @@ import {
   getProcessorView,
   searchProcessors,
 } from "@/electron/workflowAgent/toolOutput";
+import { CatalogChain } from "@/electron/workflowAgent/catalog/types";
 
 const MAX_SEARCHES = 6;
 const MAX_TYPES = 10;
@@ -17,7 +18,7 @@ const searchItemSchema = z.object({
     .describe(
       "Keywords for the step, e.g. 'swap jupiter', 'click button', 'telegram message'.",
     ),
-  chain: z.enum(["EVM", "SOLANA", "SUI", "APTOS"]).optional(),
+  chain: z.nativeEnum(CatalogChain).optional(),
   needsBrowser: z
     .boolean()
     .optional()

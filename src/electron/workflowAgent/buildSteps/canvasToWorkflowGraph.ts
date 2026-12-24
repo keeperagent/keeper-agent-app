@@ -1,7 +1,7 @@
 import _ from "lodash";
 import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { getCatalogEntry } from "../catalog/registry";
-import { getValueAtPath, isValuePresent } from "../catalog/configPath";
+import { isValuePresent } from "../catalog/configPath";
 import { isErrorEdge } from "../graph/editorData";
 import { getSkipCondition, ON_ERROR_ACTION } from "../graph/nodeConfig";
 import type { WorkflowGraph, WorkflowNode } from "../graph/schema";
@@ -19,7 +19,7 @@ const toWorkflowNode = (
   const fields: Record<string, unknown> = {};
 
   (entry?.agentFields || []).forEach((fieldSpec) => {
-    const value = getValueAtPath(config, fieldSpec.path);
+    const value = _.get(config, fieldSpec.path);
     if (isValuePresent(value)) {
       fields[fieldSpec.path] = value;
     }

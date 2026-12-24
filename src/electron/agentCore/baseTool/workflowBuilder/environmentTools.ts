@@ -8,6 +8,7 @@ import type { WorkflowAgentSession } from "@/electron/workflowAgent/session";
 import { buildWalletList } from "@/electron/workflowAgent/toolOutput";
 import { listAvailableVariables } from "@/electron/workflowAgent/service/listAvailableVariables";
 import { loadInstalledExtensions } from "@/electron/workflowAgent/service/dataSources";
+import { CatalogChain } from "@/electron/workflowAgent/catalog/types";
 
 const MAX_ENDPOINT_GROUPS = 100;
 
@@ -25,7 +26,7 @@ export const listWalletExtensionsTool = () =>
   });
 
 const groupsSchema = z.object({
-  chain: z.enum(["EVM", "SOLANA", "SUI", "APTOS"]).optional(),
+  chain: z.nativeEnum(CatalogChain).optional(),
 });
 
 export const listNodeEndpointGroupsTool = () =>
