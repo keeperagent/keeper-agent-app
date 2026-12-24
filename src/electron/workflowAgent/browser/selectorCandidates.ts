@@ -3,13 +3,13 @@ import _ from "lodash";
 export type ElementFacts = {
   tag: string; // lower case
   role?: string | null; // the role attribute in the HTML
-  accessibleName?: string | null; // ≤ 40 chars in practice
   text?: string | null;
   id?: string | null;
   testId?: { attribute: string; value: string } | null; // data-testid | data-test | data-qa
   ariaLabel?: string | null;
   placeholder?: string | null;
   nameAttribute?: string | null;
+  buttonValue?: string | null; // the text of <input type="submit" value="Search">
   landmarkXpath?: string | null; // "//header": the page area it is in
 };
 
@@ -76,7 +76,7 @@ const buildVisiblePaths = (
   const text = toStableText(facts.text, variableValues);
   const label = toStableText(facts.ariaLabel, variableValues);
   const placeholder = cleanText(facts.placeholder);
-  const name = toStableText(facts.accessibleName, variableValues);
+  const buttonValue = toStableText(facts.buttonValue, variableValues);
   const paths: string[] = [];
 
   if (text) {
@@ -92,9 +92,8 @@ const buildVisiblePaths = (
   if (placeholder) {
     paths.push(`${facts.tag}[@placeholder=${xpathLiteral(placeholder)}]`);
   }
-  // <input type="submit" value="Search"> has no text and no label
-  if (name && !text && !label && facts.tag === "input") {
-    paths.push(`input[@value=${xpathLiteral(name)}]`);
+  if (buttonValue) {
+    paths.push(`input[@value=${xpathLiteral(buttonValue)}]`);
   }
   return paths;
 };

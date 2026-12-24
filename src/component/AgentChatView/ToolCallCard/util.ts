@@ -112,11 +112,6 @@ const toolRenderers: Record<string, ToolRendererConfig> = {
     label: "Opening another page",
     summaryFields: [],
   },
-  [TOOL_KEYS.BROWSER_PICK_ELEMENT]: {
-    icon: "🌐",
-    label: "Waiting for you to pick an element",
-    summaryFields: [],
-  },
   [TOOL_KEYS.BROWSER_WALLET_POPUP]: {
     icon: "🌐",
     label: "Answering the wallet popup",

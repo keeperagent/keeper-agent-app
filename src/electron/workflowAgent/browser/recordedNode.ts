@@ -37,13 +37,13 @@ export type RecordedAction =
       variable: string;
     }
   | { kind: RecordedActionKind.SELECT_TAB; tabIndex: number }
-  // a wallet popup seen while exploring → the fixed wallet node for it
+  // a wallet popup seen while recording → the fixed wallet node for it
   // (never an LLM click inside the popup)
   | {
       kind: RecordedActionKind.WALLET;
       nodeType: string;
       label: string;
-      // sign/approve/confirm: rejected while exploring, runs for real later
+      // sign/approve/confirm: rejected while recording, runs for real later
       wasRejected: boolean;
     };
 
@@ -123,7 +123,7 @@ export const toRecordedNode = (
   }
   if (action.kind === RecordedActionKind.TYPE) {
     // a value from the prompt is stored as its variable, the real value only
-    // existed in the exploration browser
+    // existed in the recording browser
     const content = action.variable ? `{{${action.variable}}}` : action.value;
     // the variable says more than the input's label, which is often just "0.0"
     const label = action.variable ? _.lowerCase(action.variable) : action.label;

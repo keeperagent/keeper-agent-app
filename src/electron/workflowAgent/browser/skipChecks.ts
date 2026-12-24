@@ -17,7 +17,7 @@ export type StepEffect = {
   waitedForEnabled?: boolean;
 };
 
-export type ExploredStep = { action: RecordedAction; effect: StepEffect };
+export type RecordedStep = { action: RecordedAction; effect: StepEffect };
 
 export type PlannedAction = {
   action: RecordedAction;
@@ -53,7 +53,7 @@ const CONNECT_NODE_TYPES = Object.values(WALLET_POPUP_RULES).map(
 // Returns -1 when there is no connect popup, or when something other than a
 // click comes before it (typing an amount is not part of connecting)
 const findConnectPopup = (
-  history: ExploredStep[],
+  history: RecordedStep[],
   connectIndex: number,
 ): number => {
   const popupIndex = history.findIndex(
@@ -76,7 +76,7 @@ const findConnectPopup = (
 // Adds a check before each step that is not always needed:
 //   recorded: Click Approve → Click Swap
 //   returned: Check Approve is there → Click Approve (or skip) → Click Swap
-export const addSkipChecks = (history: ExploredStep[]): PlannedAction[] => {
+export const addSkipChecks = (history: RecordedStep[]): PlannedAction[] => {
   const planned: PlannedAction[] = [];
   let connectSeen = false;
   let connectPopupIndex = -1;

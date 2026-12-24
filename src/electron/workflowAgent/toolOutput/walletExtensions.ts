@@ -1,9 +1,9 @@
 // list_wallet_extensions
 import { EXTENSION } from "@/electron/constant";
-import type { CatalogChain, CatalogWalletExtension } from "../catalog/types";
+import { WalletName, type CatalogChain } from "../catalog/types";
 
 export type WalletExtensionInfo = {
-  key: CatalogWalletExtension;
+  key: WalletName;
   name: string;
   chains: CatalogChain[];
   installed: boolean;
@@ -11,31 +11,31 @@ export type WalletExtensionInfo = {
 
 // catalog key -> the app's EXTENSION key, name and chains
 export const WALLET_EXTENSIONS: {
-  key: CatalogWalletExtension;
+  key: WalletName;
   extension: string;
   name: string;
   chains: CatalogChain[];
 }[] = [
   {
-    key: "METAMASK",
+    key: WalletName.METAMASK,
     extension: EXTENSION.METAMASK,
     name: "MetaMask",
     chains: ["EVM"],
   },
   {
-    key: "RABBY",
+    key: WalletName.RABBY,
     extension: EXTENSION.RABBY_WALLET,
     name: "Rabby",
     chains: ["EVM"],
   },
   {
-    key: "PHANTOM",
+    key: WalletName.PHANTOM,
     extension: EXTENSION.PHANTOM_WALLET,
     name: "Phantom",
     chains: ["SOLANA"],
   },
   {
-    key: "MARTIAN",
+    key: WalletName.MARTIAN,
     extension: EXTENSION.MARTIAN_WALLET,
     name: "Martian",
     chains: ["APTOS", "SUI"],
@@ -54,7 +54,7 @@ export const buildWalletList = (
 
 export const listInstalledWalletKeys = (
   installedExtensions: string[],
-): CatalogWalletExtension[] =>
+): WalletName[] =>
   buildWalletList(installedExtensions)
     .filter((wallet) => wallet.installed)
     .map((wallet) => wallet.key);

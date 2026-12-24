@@ -45,7 +45,7 @@ import {
   closeBrowserSession,
   createBrowserTools,
 } from "./baseTool/workflowBuilder/browserTools";
-import { explorationSessionManager } from "@/electron/workflowAgent/exploration/sessionManager";
+import { browserSessionManager } from "@/electron/workflowAgent/browser/browserSessionManager";
 import { createWorkflowToolAccessMiddleware } from "./middleware/workflowToolAccess";
 
 export type CreateWorkflowAgentOptions = {
@@ -59,7 +59,7 @@ export type CreateWorkflowAgentOptions = {
 export type WorkflowAgentRun = {
   agent: any;
   interactions: PendingInteractions;
-  // closes the exploration browser if the turn left one open
+  // closes the recording browser if the turn left one open
   cleanup: () => Promise<void>;
 };
 
@@ -169,7 +169,7 @@ export const createWorkflowAgent = async (
   ];
   const browserRuntime = {
     state,
-    manager: explorationSessionManager,
+    manager: browserSessionManager,
     requestText: session.requestText || "",
     sendBrowserEvent: options.sendBrowserEvent,
     signal: options.signal,

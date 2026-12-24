@@ -1616,6 +1616,5 @@
   "workflowAgent.variables": "Variables",
   "workflowAgent.browserRecording": "Recording in the browser window",
   "workflowAgent.browserNoSigning": "No money is spent while recording. Keep the browser window open",
-  "workflowAgent.browserPickRequest": "Click this in the browser window:",
   "workflowAgent.websites": "Websites it will open"
 }

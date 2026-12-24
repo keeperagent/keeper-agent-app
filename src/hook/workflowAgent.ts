@@ -34,7 +34,7 @@ type WorkflowAgentRunInput = Omit<IpcWorkflowAgentRunPayload, "sessionId">;
 
 const createSessionId = () => `wfa_${uid(16)}`;
 
-// what the exploration browser is doing
+// what the recording browser is doing
 export type WorkflowAgentBrowserActivity = {
   isOpen: boolean;
   url?: string;
@@ -44,7 +44,6 @@ export type WorkflowAgentBrowserActivity = {
     message?: string;
     skipped?: boolean;
   }[];
-  pickHint?: string;
 };
 
 const MAX_BROWSER_STEPS = 50;
@@ -58,16 +57,13 @@ const reduceBrowserActivity = (
     steps: [],
   };
   if (event.type === BrowserEventType.SESSION_STARTED) {
-    return { ...activity, isOpen: true, url: event.url, pickHint: undefined };
+    return { ...activity, isOpen: true, url: event.url };
   }
   if (event.type === BrowserEventType.SESSION_ENDED) {
-    return { ...activity, isOpen: false, pickHint: undefined };
+    return { ...activity, isOpen: false };
   }
   if (event.type === BrowserEventType.OBSERVE) {
     return { ...activity, url: event.url };
-  }
-  if (event.type === BrowserEventType.PICK) {
-    return { ...activity, pickHint: event.hint };
   }
   const steps = [
     ...activity.steps,
@@ -78,7 +74,7 @@ const reduceBrowserActivity = (
       skipped: event.skipped,
     },
   ].slice(-MAX_BROWSER_STEPS);
-  return { ...activity, steps, pickHint: undefined };
+  return { ...activity, steps };
 };
 
 const HISTORY_PAGE_SIZE = 20;

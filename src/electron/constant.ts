@@ -1492,7 +1492,6 @@ export const TOOL_KEYS = {
   BROWSER_OBSERVE: "browser_observe",
   BROWSER_ACT: "browser_act",
   BROWSER_GOTO: "browser_goto",
-  BROWSER_PICK_ELEMENT: "browser_pick_element",
   BROWSER_WALLET_POPUP: "browser_wallet_popup",
   BROWSER_SESSION_END: "browser_session_end",
 } as const;

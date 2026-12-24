@@ -221,5 +221,5 @@ export const classifyWalletPopup = (
   };
 };
 
-// the reject button for a popup that is never signed while exploring
+// the reject button for a popup that is never signed while recording
 export const REJECT_BUTTONS = ["Reject", "Cancel", "Deny", "Close"];

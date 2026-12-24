@@ -1,4 +1,4 @@
-// The exploration browser while the agent records website steps
+// The recording browser while the agent records website steps
 import { Button, Tooltip } from "antd";
 import { useTranslation } from "@/hook";
 import type { WorkflowAgentBrowserActivity } from "@/hook/workflowAgent";
@@ -62,13 +62,6 @@ const BrowserActivity = (props: IProps) => {
           <Tooltip title={activity.url} mouseEnterDelay={0.3}>
             <div className="url">{activity.url}</div>
           </Tooltip>
-        )}
-
-        {activity.pickHint && (
-          <div className="pick">
-            {translate("workflowAgent.browserPickRequest")}{" "}
-            <b>{activity.pickHint}</b>
-          </div>
         )}
 
         {activity.steps.length > 0 && (

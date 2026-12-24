@@ -9,7 +9,6 @@ export const BROWSER_SESSION_TOOLS = new Set<string>([
   TOOL_KEYS.BROWSER_OBSERVE,
   TOOL_KEYS.BROWSER_ACT,
   TOOL_KEYS.BROWSER_GOTO,
-  TOOL_KEYS.BROWSER_PICK_ELEMENT,
   TOOL_KEYS.BROWSER_WALLET_POPUP,
   TOOL_KEYS.BROWSER_SESSION_END,
 ]);
@@ -100,7 +99,7 @@ const explainBlocked = (
     return "Call get_editor_context first.";
   }
   if (state.browserSessionId && !BROWSER_SESSION_TOOLS.has(toolName)) {
-    return "A browser session is open: finish exploring and call browser_session_end first.";
+    return "A browser session is open: finish recording and call browser_session_end first.";
   }
   if (BROWSER_SESSION_TOOLS.has(toolName)) {
     return "No browser session is open: call browser_session_start first.";

@@ -29,13 +29,6 @@ export const BrowserActivityWrapper = styled.div`
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 
-  .pick {
-    padding: 0.8rem 1rem;
-    border-left: 3px solid var(--color-text-hover);
-    border-radius: 0.4rem;
-    background: color-mix(in srgb, var(--color-text-hover) 10%, transparent);
-  }
-
   .steps-scroll {
     display: flex;
     flex-direction: column-reverse;

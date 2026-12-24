@@ -616,7 +616,7 @@ class WorkflowAgentBridge {
             turnToolCalls,
           );
         } finally {
-          // never leave the exploration browser open after a turn
+          // never leave the recording browser open after a turn
           await editorSession.cleanup?.().catch(() => {});
           editorSession.cleanup = undefined;
           editorSession.interactions?.cancelAll("The build ended.");

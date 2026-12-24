@@ -14,7 +14,7 @@ import {
 import { masterPasswordManager } from "./service/masterPassword";
 import { encryptKeyCache } from "./service/encryptKeyCache";
 import { cleanupAllAgentSessions } from "./controller/appAgent";
-import { explorationSessionManager } from "./workflowAgent/exploration/sessionManager";
+import { browserSessionManager } from "./workflowAgent/browser/browserSessionManager";
 import { applyScreenCaptureProtection } from "./controller/preference";
 import { parseWindowsPath, parseUnixPath } from "./util";
 
@@ -141,7 +141,7 @@ app.on("will-quit", async () => {
   encryptKeyCache.clear();
   masterPasswordManager.clearMasterPassword();
   await cleanupAllAgentSessions();
-  await explorationSessionManager.closeAll().catch(() => {});
+  await browserSessionManager.closeAll().catch(() => {});
   try {
     await db.close();
   } catch {}

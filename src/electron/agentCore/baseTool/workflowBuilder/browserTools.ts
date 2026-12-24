@@ -5,14 +5,16 @@ import { type BrowserEvent, BrowserEventType } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { RecordedActionKind } from "@/electron/workflowAgent/browser/recordedNode";
 import { PopupKind } from "@/electron/workflowAgent/browser/walletPopupRules";
+import { BrowserActAction } from "@/electron/workflowAgent/browser/browserSession";
+import { PopupResult } from "@/electron/workflowAgent/browser/popupWatcher";
 import { WalletName } from "@/electron/workflowAgent/catalog/types";
 import type { WorkflowBuildState } from "@/electron/workflowAgent/buildSteps/buildState";
 import { detectSecret } from "@/electron/workflowAgent/validator/rules/secretsRule";
-import type { ExplorationSessionManager } from "@/electron/workflowAgent/exploration/sessionManager";
+import type { BrowserSessionManager } from "@/electron/workflowAgent/browser/browserSessionManager";
 
 export type BrowserToolsRuntime = {
   state: WorkflowBuildState;
-  manager: ExplorationSessionManager;
+  manager: BrowserSessionManager;
   requestText: string;
   sendBrowserEvent?: (event: BrowserEvent) => void;
   signal?: AbortSignal;
@@ -42,7 +44,7 @@ export const checkSessionVariables = (
       BLOCKED_VARIABLES.has(name) ||
       /PASSWORD|PRIVATE|SEED|MNEMONIC/i.test(name)
     ) {
-      return `${name} is a secret: secrets are never typed during exploration.`;
+      return `${name} is a secret: secrets are never typed while recording.`;
     }
     if (
       detectSecret(String(value), { allowHexId: false, isNodeValue: false })
@@ -82,7 +84,7 @@ const observeSchema = z.object({
 });
 const actSchema = z.object({
   ref: z.string().describe("A ref from the latest browser_observe."),
-  action: z.enum(["click", "type"]),
+  action: z.nativeEnum(BrowserActAction),
   intent: z
     .string()
     .describe(
@@ -99,18 +101,10 @@ const actSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Optional, for a click on a button that is disabled now (e.g. shows 'Insufficient SOL'): its text when enabled, e.g. 'Swap'. Read from the intent when left out.",
+      "Optional, only for a button that is disabled because the wallet has no funds (e.g. shows 'Insufficient SOL'): its text when enabled, e.g. 'Swap'. Read from the intent when left out.",
     ),
 });
 const gotoSchema = z.object({ url: z.string() });
-const pickSchema = z.object({
-  hint: z
-    .string()
-    .describe(
-      "What the user should click, in the user's language, e.g. 'the settings icon'.",
-    ),
-});
-
 export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
   const { state, manager } = runtime;
   const currentSession = () =>
@@ -121,7 +115,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
   const start = new DynamicStructuredTool({
     name: TOOL_KEYS.BROWSER_SESSION_START,
     description:
-      "Open the exploration browser at a URL to record website steps (only when the plan has website steps and no direct node fits). " +
+      "Open the recording browser at a URL to record website steps (only when the plan has website steps and no direct node fits). " +
       "Then loop: browser_observe → browser_act, one element at a time; finish with browser_session_end. Never signs anything.",
     schema: startSchema as any,
     func: async (input: z.infer<typeof startSchema>) => {
@@ -130,7 +124,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
       if (variableProblem) {
         return safeStringify({ error: variableProblem });
       }
-      const result = await manager.start({
+      const [startedSession, err] = await manager.start({
         url: input.url,
         promptText: runtime.requestText,
         allowedHosts: state.allowedHosts,
@@ -138,14 +132,20 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
         section: input.section,
         wallet: input.wallet,
       });
-      if ("error" in result) {
-        return safeStringify(result);
+      if (err || !startedSession) {
+        return safeStringify({ error: err?.message });
       }
 
-      state.browserSessionId = result.sessionId;
+      // the user pressed Stop while the browser was opening
+      if (runtime.signal?.aborted) {
+        await manager.end(startedSession.sessionId);
+        return safeStringify({ error: "Stopped by the user." });
+      }
+
+      state.browserSessionId = startedSession.sessionId;
       runtime.sendBrowserEvent?.({
         type: BrowserEventType.SESSION_STARTED,
-        url: result.url,
+        url: startedSession.url,
       });
       let walletNote: string | null = null;
       let testWalletNote: string | null = null;
@@ -158,8 +158,8 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
       }
 
       return safeStringify({
-        sessionId: result.sessionId,
-        url: result.url,
+        sessionId: startedSession.sessionId,
+        url: startedSession.url,
         wallet: input.wallet || null,
         walletNote,
         testWalletNote,
@@ -217,7 +217,6 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
             newTab: false,
             message: `${message}. Call browser_observe and try another way.`,
           },
-          node: null,
         };
       }
 
@@ -235,7 +234,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
   const goto = new DynamicStructuredTool({
     name: TOOL_KEYS.BROWSER_GOTO,
     description:
-      "Open another URL in the exploration browser (same URL policy as session start).",
+      "Open another URL in the recording browser (same URL policy as session start).",
     schema: gotoSchema as any,
     func: async ({ url }: z.infer<typeof gotoSchema>) => {
       const session = currentSession();
@@ -247,33 +246,10 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
     },
   });
 
-  const pick = new DynamicStructuredTool({
-    name: TOOL_KEYS.BROWSER_PICK_ELEMENT,
-    description:
-      "Ask the user to click the element in the browser window. Last resort, when no other element or way works. Waits up to 3 minutes.",
-    schema: pickSchema as any,
-    func: async ({ hint }: z.infer<typeof pickSchema>) => {
-      const session = currentSession();
-      if (!session) {
-        return noSession();
-      }
-
-      runtime.sendBrowserEvent?.({ type: BrowserEventType.PICK, hint });
-      const result = await session.pickElement(hint, runtime.signal);
-      runtime.sendBrowserEvent?.({
-        type: BrowserEventType.STEP,
-        intent: hint,
-        ok: result.ok,
-        message: result.effect.message,
-      });
-      return safeStringify(result);
-    },
-  });
-
   const end = new DynamicStructuredTool({
     name: TOOL_KEYS.BROWSER_SESSION_END,
     description:
-      "Close the exploration browser. Returns the recorded nodes (with optional steps already inferred): put them into your graph " +
+      "Close the recording browser. Returns the recorded nodes (with optional steps already inferred): put them into your graph " +
       "unchanged, in this order, connected by success edges; you may rename them.",
     schema: z.object({}) as any,
     func: async () => {
@@ -313,12 +289,15 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
       runtime.sendBrowserEvent?.({
         type: BrowserEventType.STEP,
         intent: outcome.classification.summary,
-        ok: outcome.handled !== "left-open",
+        ok: outcome.result !== PopupResult.LEFT_OPEN,
       });
       let instruction = "Continue with browser_observe.";
       if (outcome.classification.kind === PopupKind.UNLOCK) {
         instruction =
           "The test wallet is locked and cannot be unlocked. End the session, build what was recorded and tell the user.";
+      } else if (outcome.result === PopupResult.LEFT_OPEN) {
+        instruction =
+          "The popup is still open and no wallet node was recorded. Call browser_wallet_popup once more. If it fails again, end the session, build what was recorded and tell the user which wallet step to add by hand and after which node.";
       } else if (outcome.classification.kind === PopupKind.UNKNOWN) {
         instruction =
           "This popup is not known, so it was not accepted and no wallet node was recorded. End the session, build what was recorded and tell the user which wallet step to add by hand and after which node.";
@@ -331,7 +310,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
         wallet: outcome.classification.wallet,
         kind: outcome.classification.kind,
         summary: outcome.classification.summary,
-        handled: outcome.handled,
+        result: outcome.result,
         recordedNode:
           outcome.action?.kind === RecordedActionKind.WALLET
             ? outcome.action.nodeType
@@ -341,7 +320,7 @@ export const createBrowserTools = (runtime: BrowserToolsRuntime) => {
     },
   });
 
-  return [start, observe, act, goto, pick, walletPopup, end];
+  return [start, observe, act, goto, walletPopup, end];
 };
 
 export const closeBrowserSession = async (

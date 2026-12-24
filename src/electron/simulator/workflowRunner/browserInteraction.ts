@@ -372,10 +372,18 @@ export class BrowserInteraction {
       const { threadID } = flowProfile;
       const thread = this.threadManager.getThread(threadID);
 
-      const { listPage, currentPageIndex } = thread.simulator;
+      const { listPage, currentPageIndex, browser } = thread.simulator;
       if (currentPageIndex === null) {
         throw Error("empty page");
       }
+
+      // tabs opened by a click on the website are not in the list yet
+      const openedPages = (browser?.pages() || []).filter(
+        (openPage) =>
+          !listPage.includes(openPage) &&
+          !openPage.url().startsWith("chrome-extension://"),
+      );
+      listPage.push(...openedPages);
 
       // first tab is 0, second tab is 1, ...
       const selectedTab = config?.selectedTab - 1;

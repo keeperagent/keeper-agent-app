@@ -89,7 +89,7 @@ const planSchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "Websites (host names, e.g. jup.ag) the plan will open in the exploration browser; allowed once the user approves the plan",
+      "Websites (host names, e.g. jup.ag) the plan will open in the recording browser; allowed once the user approves the plan",
     ),
 });
 
