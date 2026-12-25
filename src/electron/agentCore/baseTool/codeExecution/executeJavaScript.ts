@@ -3,7 +3,7 @@ import { existsSync } from "fs";
 import { mkdir, writeFile } from "fs/promises";
 import { builtinModules } from "module";
 import path from "path";
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { logEveryWhere } from "@/electron/service/util";
 import { safeStringify } from "@/electron/agentCore/utils";
 import {
@@ -223,7 +223,7 @@ export const executeJavaScriptTool = (toolContext?: ToolContext) =>
           return "No output. Likely cause: missing `await` on a top-level async call (e.g. write `await fetchData()` not `fetchData()`), or missing console.log(). Fix the bug — do NOT retry with the same code.";
         }
 
-        const { text: redactedOutput } = redact(output);
+        const { text: redactedOutput } = redactSecrets(output);
         const truncated =
           redactedOutput.length > MAX_OUTPUT_LENGTH
             ? redactedOutput.slice(0, MAX_OUTPUT_LENGTH) + "\n...(truncated)"

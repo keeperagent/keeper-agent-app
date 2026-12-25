@@ -9,7 +9,10 @@ import { useTranslation } from "@/hook";
 import { PasswordInput } from "@/component/Input";
 import { NODE_STATUS } from "@/electron/constant";
 import { Wrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import { WALLET_VARIABLE } from "@/electron/constant";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
 import SkipSetting from "@/component/Workflow/ModalNodeConfig/common/SkipSetting";
@@ -173,6 +176,7 @@ const PhantomWalletImportWallet = (props: Props) => {
               colon={true}
               className="password"
               name="password"
+              extra={translate("workflow.importWalletUnlockHint")}
             >
               <PasswordInput name="password" extendClass="password" />
             </Form.Item>

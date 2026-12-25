@@ -8,6 +8,7 @@ import {
   AgentTaskPriority,
   AgentTaskCreatorType,
   AgentTaskStatus,
+  LLMProvider,
 } from "@/electron/type";
 import {
   AgentIcon,
@@ -158,9 +159,11 @@ const TaskCardInner = ({
   const sourceBadge = getSourceBadge(task.creatorType);
   const taskAge = getTaskAge(task, translate);
   const isRunning = task.status === AgentTaskStatus.IN_PROGRESS;
-  const assignedAgentProvider = task.assignedAgent?.llmProvider
+  const assignedAgentProvider = task.assignedAgent
     ? LLM_PROVIDERS.find(
-        (llmProvider) => llmProvider.key === task.assignedAgent?.llmProvider,
+        (llmProvider) =>
+          llmProvider.key ===
+          (task.assignedAgent?.llmProvider || LLMProvider.CLAUDE),
       )
     : null;
 

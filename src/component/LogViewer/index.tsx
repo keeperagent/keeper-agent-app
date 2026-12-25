@@ -7,7 +7,7 @@ import {
   useCallback,
 } from "react";
 import { connect } from "react-redux";
-import { FloatButton, Switch, Tooltip } from "antd";
+import { Switch, Tooltip } from "antd";
 import { Terminal as XTermTerminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { RootState } from "@/redux/store";
@@ -30,7 +30,7 @@ import {
 import "@xterm/xterm/css/xterm.css";
 import {
   LogViewerWrapper,
-  TerminalIconWrapper,
+  LogToggleButtonWrapper,
   SearchBarWrapper,
 } from "./style";
 import { formatLogLine } from "./formatLogLine";
@@ -42,6 +42,7 @@ interface IProps {
   logs: ILogMessage[];
   selectedCampaign: ICampaign | null;
   selectedWorkflow: IWorkflow | null;
+  isWorkflowAgentPanelOpen: boolean;
   actSetIsShowLog: (payload: boolean) => void;
   actSetIsFilterByWorkflow: (payload: boolean) => void;
   actAppendLog: (payload: any) => void;
@@ -55,6 +56,7 @@ const LogViewer = (props: IProps) => {
     logs,
     selectedCampaign,
     selectedWorkflow,
+    isWorkflowAgentPanelOpen,
     actSetIsFilterByWorkflow,
   } = props;
   const { translate } = useTranslation();
@@ -388,24 +390,23 @@ const LogViewer = (props: IProps) => {
         </LogViewerWrapper>
       )}
 
-      <FloatButton
-        tooltip={
-          !isShowLog ? translate("schedule.viewLog") : translate("close")
-        }
-        type="primary"
-        shape="square"
-        onClick={
-          !isShowLog
-            ? () => props?.actSetIsShowLog(true)
-            : () => props?.actSetIsShowLog(false)
-        }
-        icon={
-          <TerminalIconWrapper isActive={isShowLog}>
-            {!isShowLog ? <TerminalIcon /> : <CloseIcon />}
-          </TerminalIconWrapper>
-        }
-        style={{ scale: "0.8", right: "1rem", bottom: "1rem", zIndex: 1000 }}
-      />
+      {!isWorkflowAgentPanelOpen && (
+        <Tooltip
+          title={
+            !isShowLog ? translate("schedule.viewLog") : translate("close")
+          }
+          placement="left"
+        >
+          <LogToggleButtonWrapper
+            isPressed={isShowLog}
+            onClick={() => props?.actSetIsShowLog(!isShowLog)}
+          >
+            <span className="icon">
+              {!isShowLog ? <TerminalIcon /> : <CloseIcon />}
+            </span>
+          </LogToggleButtonWrapper>
+        </Tooltip>
+      )}
     </Fragment>
   );
 };
@@ -418,6 +419,9 @@ export default connect(
     logs: state?.SystemLog?.logs,
     selectedCampaign: state?.Campaign?.selectedCampaign,
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
+    isWorkflowAgentPanelOpen: Boolean(
+      state?.WorkflowRunner?.isWorkflowAgentPanelOpen,
+    ),
   }),
   { actSetIsShowLog, actSetIsFilterByWorkflow, actAppendLog },
 )(LogViewer);

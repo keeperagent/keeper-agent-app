@@ -542,6 +542,7 @@ export type IpcUpdateSettingPayload = {
 // Agent profile
 export type IpcGetListAgentProfilePayload = IpcPagePayload & {
   isActive?: boolean;
+  includeWorkflowAgent?: boolean;
 };
 export type IpcGetOneAgentProfilePayload = {
   id: number;
@@ -566,20 +567,6 @@ export type IpcGetAgentProfileHistoryPayload = {
   agentProfileId: number;
   pageSize: number;
   cursor?: number; // createAt of the last item already shown
-};
-export type IpcAgentProfileCreateSessionPayload = {
-  agentProfileId: number;
-};
-export type IpcAgentProfileRunPayload = {
-  sessionId: string;
-  input: string;
-  encryptKey?: string;
-};
-export type IpcAgentProfileStopPayload = {
-  sessionId: string;
-};
-export type IpcAgentProfileResetSessionPayload = {
-  sessionId: string;
 };
 
 // AgentTask
@@ -713,6 +700,8 @@ export type IpcChatHistorySaveMessagePayload = {
 export type IpcChatHistoryLoadPayload = {
   limit?: number;
   agentProfileId?: number | null;
+  before?: { timestamp: number; id: number } | null;
+  requestId?: string;
 };
 
 export type IpcChatHistoryClearPayload = {
@@ -732,4 +721,38 @@ export type IpcCreateMcpTokenPayload = {
 
 export type IpcDeleteMcpTokenPayload = {
   data: number[];
+};
+
+export type IpcWorkflowAgentRunPayload = {
+  sessionId: string; // one per conversation
+  input: string;
+  workflowId?: number;
+  campaignId?: number;
+  selectedNodeIds?: string[];
+  referenceWorkflowIds?: number[];
+  referenceGroupIds?: number[];
+  canvas?: { nodes: any[]; edges: any[] } | null;
+};
+export type IpcWorkflowAgentSessionPayload = {
+  sessionId: string;
+};
+export type IpcWorkflowAgentResetPayload = {
+  sessionId: string;
+  workflowIdToClearChat?: number;
+};
+export type IpcWorkflowAgentLoadConversationPayload = {
+  sessionId: string;
+  workflowId: number;
+  before?: { timestamp: number; id: number } | null;
+  limit?: number;
+  requestId?: string;
+};
+export type IpcWorkflowAgentAnswerPayload = {
+  sessionId: string;
+  interactionId: string;
+  answer: unknown;
+};
+export type IpcWorkflowAgentCanvasUpdatePayload = {
+  sessionId: string;
+  canvas: { nodes: any[]; edges: any[] };
 };

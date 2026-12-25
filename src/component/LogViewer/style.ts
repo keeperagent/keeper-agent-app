@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import GlassButton from "@/component/GlassButton";
 import {
   collapsedSidebarWidth,
   sidebarWidth,
@@ -117,18 +118,29 @@ const LogViewerWrapper = styled.div<LogViewerProps>`
   }
 `;
 
-const TerminalIconWrapper = styled.div<{ isActive?: boolean }>`
+const LogToggleButtonWrapper = styled(GlassButton)`
+  position: fixed;
+  right: 1.2rem;
+  bottom: 1.3rem;
+  z-index: 1000;
+  width: 3.6rem;
+  height: 3.6rem;
+  padding: 0;
+  border-radius: 50%;
   display: flex;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
+
+  .icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 
   svg {
-    height: 2rem;
-    width: 2rem;
-    min-width: 2rem;
-    min-height: 2rem;
-    fill: ${({ isActive }) =>
-      isActive ? "var(--color-white)" : "currentColor"};
+    width: 1.6rem;
+    height: 1.6rem;
+    fill: currentColor;
   }
 `;
 
@@ -190,4 +202,4 @@ const SearchBarWrapper = styled.div`
   }
 `;
 
-export { LogViewerWrapper, TerminalIconWrapper, SearchBarWrapper };
+export { LogViewerWrapper, LogToggleButtonWrapper, SearchBarWrapper };

@@ -61,6 +61,11 @@ export default (db: Sequelize) =>
         allowNull: false,
         defaultValue: false,
       },
+      isWorkflowAgent: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
       isActive: {
         type: DataTypes.INTEGER,
         allowNull: true,

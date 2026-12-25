@@ -13,7 +13,7 @@ import {
 } from "@langchain/core/messages";
 import { MemorySaver } from "@langchain/langgraph";
 import fs from "fs-extra";
-import { redact, guard } from "@keeperagent/crypto-key-guard";
+import { hasSecret, redactSecrets } from "@/electron/service/secretGuard";
 import {
   createMainAgent,
   createAgentFromProfile,
@@ -26,18 +26,28 @@ import {
 } from "@/electron/agentCore";
 import { agentProfileDB } from "@/electron/database/agentProfile";
 import { checkModelCapability } from "@/electron/service/modelCapability";
+import { agentSupervisor } from "@/electron/service/agentSupervisor";
+import { getAgentMemoryFile } from "@/electron/agentCore/memoryFile";
 import { extractMemoryFromConversation } from "./memoryExtraction";
 import {
   looksLikeEncryptKey,
   isErrorResult,
   extractUsageFromMeta,
   consumeAgentStream,
+  mergeTurnUsage,
+  normalizeLlmErrorMessage,
+  truncateToolResult,
 } from "@/electron/agentCore/utils";
 import { logEveryWhere } from "@/electron/service/util";
 import { chatHistoryDB } from "@/electron/database/chatHistory";
 import { experienceRetriever } from "@/electron/agentCore/experienceEngine/experienceRetriever";
 import { experienceRecorder } from "@/electron/agentCore/experienceEngine/experienceRecorder";
-import { LLMProvider, type TurnUsage } from "@/electron/type";
+import {
+  AgentRunType,
+  AgentStopReason,
+  LLMProvider,
+  type TurnUsage,
+} from "@/electron/type";
 import { mainWindow } from "@/electron/main";
 import { MESSAGE, getToolDisplayName } from "@/electron/constant";
 import { ChatPlatform, ChatRole } from "./types";
@@ -45,37 +55,6 @@ import type { IChatAdapter, IPlatformMessage } from "./types";
 
 const COMPACTION_THRESHOLD = 40_000;
 const MIN_MESSAGES_FOR_COMPACTION = 10;
-
-const truncateToolResultForIpc = (
-  result: string,
-  maxTotal: number = 10000,
-): string => {
-  try {
-    const parsed = JSON.parse(result);
-    const truncateValue = (value: any): any => {
-      if (typeof value === "string" && value.length > 2000) {
-        return value.slice(0, 2000) + "...[truncated]";
-      }
-      if (Array.isArray(value)) {
-        return value.map(truncateValue);
-      }
-      if (value && typeof value === "object") {
-        const truncated: Record<string, any> = {};
-        for (const key of Object.keys(value)) {
-          truncated[key] = truncateValue(value[key]);
-        }
-        return truncated;
-      }
-      return value;
-    };
-    const serialized = JSON.stringify(truncateValue(parsed));
-    return serialized.length > maxTotal
-      ? serialized.slice(0, maxTotal)
-      : serialized;
-  } catch {
-    return result.slice(0, maxTotal);
-  }
-};
 
 export type AgentSession = {
   checkpointer: MemorySaver;
@@ -96,25 +75,32 @@ export type AgentSession = {
   expectingEncryptKey: boolean;
 };
 
-const normalizeLlmErrorMessage = (raw: string): string => {
-  try {
-    const parsed = JSON.parse(raw) as {
-      error?: { type?: string; message?: string };
-    };
-    const type = parsed?.error?.type;
-    const message = parsed?.error?.message || parsed?.error?.type;
-    if (type === "overloaded_error" || message === "Overloaded") {
-      return "The AI service is temporarily overloaded. Please try again in a moment.";
-    }
-    if (
-      type === "rate_limit_error" ||
-      (message && String(message).toLowerCase().includes("rate limit"))
-    ) {
-      return "Rate limit exceeded. Please wait a moment and try again.";
-    }
-    if (message && typeof message === "string") return message;
-  } catch {}
-  return raw;
+const createSession = (
+  options: Pick<AgentSession, "provider" | "platformId" | "platformChatId"> & {
+    agentProfileId?: number | null;
+  },
+): AgentSession => ({
+  provider: options.provider,
+  platformId: options.platformId,
+  platformChatId: options.platformChatId,
+  agentProfileId: options.agentProfileId || null,
+  checkpointer: new MemorySaver(),
+  threadId: randomUUID(),
+  agent: null,
+  initPromise: null,
+  contextTokens: 0,
+  toolContext: new ToolContext(),
+  isMainAgentSession: false,
+  isCompacting: false,
+  pendingSummary: null,
+  expectingEncryptKey: false,
+});
+
+// the next run starts with an empty conversation
+const resetThread = (session: AgentSession): void => {
+  session.threadId = randomUUID();
+  session.checkpointer = new MemorySaver();
+  session.contextTokens = 0;
 };
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -165,8 +151,6 @@ const buildHumanMessage = async (
 
 class AgentChatBridge {
   private sessions = new Map<string, AgentSession>();
-  private abortControllers = new Map<string, AbortController>();
-  private activeRuns = new Set<string>();
   private adapters = new Map<string, IChatAdapter>();
   pendingPlanApprovals = new Map<string, (approved: boolean) => void>();
 
@@ -175,6 +159,9 @@ class AgentChatBridge {
 
   private sessionKey = (platformId: ChatPlatform, chatId: string) =>
     `${platformId}:${chatId}`;
+
+  private runKey = (sessionId: string) =>
+    `${AgentRunType.AGENT_CHAT}:${sessionId}`;
 
   registerAdapter = (adapter: IChatAdapter) => {
     this.adapters.set(adapter.platformId, adapter);
@@ -359,9 +346,13 @@ class AgentChatBridge {
           : JSON.stringify(response.content);
 
       // Remove any crypto secrets the LLM may have included despite prompt instructions
-      const { text: summaryText } = redact(rawSummary);
+      const { text: summaryText } = redactSecrets(rawSummary);
 
-      await extractMemoryFromConversation(session.provider, messages);
+      await extractMemoryFromConversation(
+        session.provider,
+        messages,
+        this.getSessionMemoryFile(session),
+      );
       await chatHistoryDB.saveSummary(
         summaryText,
         lastId,
@@ -383,6 +374,12 @@ class AgentChatBridge {
     }
   };
 
+  private getSessionMemoryFile = (session: AgentSession): string =>
+    getAgentMemoryFile({
+      id: session.agentProfileId,
+      isMainAgent: session.isMainAgentSession,
+    });
+
   // Extract memory from messages not yet processed since the last compaction
   // Skip if there are no new messages to process
   private runMemoryExtractionForSession = async (
@@ -397,7 +394,11 @@ class AgentChatBridge {
       if (messages.length === 0) {
         return;
       }
-      await extractMemoryFromConversation(session.provider, messages);
+      await extractMemoryFromConversation(
+        session.provider,
+        messages,
+        this.getSessionMemoryFile(session),
+      );
     } catch (err: any) {
       logEveryWhere({
         message: `[AgentChatBridge] Memory extraction error: ${err?.message}`,
@@ -420,9 +421,7 @@ class AgentChatBridge {
           currentSession.agent.cleanup().catch(() => {});
         currentSession.agent = null;
         currentSession.initPromise = null;
-        currentSession.threadId = randomUUID();
-        currentSession.checkpointer = new MemorySaver();
-        currentSession.contextTokens = 0;
+        resetThread(currentSession);
         currentSession.pendingSummary = summaryText;
         this.initAgentInBackground(sessionKey, currentSession);
         logEveryWhere({
@@ -435,22 +434,11 @@ class AgentChatBridge {
   // IPC Session Management (used by agentCore controller)
   prewarmSession = (provider: LLMProvider): string => {
     const sessionKey = this.sessionKey(ChatPlatform.KEEPER, "default");
-    const session: AgentSession = {
-      checkpointer: new MemorySaver(),
-      threadId: randomUUID(),
-      agent: null,
-      initPromise: null,
+    const session = createSession({
       provider,
-      contextTokens: 0,
-      toolContext: new ToolContext(),
       platformId: ChatPlatform.KEEPER,
       platformChatId: "default",
-      agentProfileId: null,
-      isMainAgentSession: false,
-      isCompacting: false,
-      pendingSummary: null,
-      expectingEncryptKey: false,
-    };
+    });
     this.sessions.set(sessionKey, session);
     this.prewarmedSessionId = sessionKey;
     this.initAgentInBackground(sessionKey, session);
@@ -497,22 +485,12 @@ class AgentChatBridge {
     }
 
     const sessionKey = this.sessionKey(ChatPlatform.KEEPER, randomUUID());
-    const session: AgentSession = {
-      checkpointer: new MemorySaver(),
-      threadId: randomUUID(),
-      agent: null,
-      initPromise: null,
+    const session = createSession({
       provider: requestedProvider,
-      contextTokens: 0,
-      toolContext: new ToolContext(),
       platformId: ChatPlatform.KEEPER,
       platformChatId: ChatPlatform.KEEPER,
       agentProfileId,
-      isMainAgentSession: false,
-      isCompacting: false,
-      pendingSummary: null,
-      expectingEncryptKey: false,
-    };
+    });
     this.sessions.set(sessionKey, session);
     this.initAgentInBackground(sessionKey, session);
     return { sessionId: sessionKey, session };
@@ -575,7 +553,7 @@ class AgentChatBridge {
       result: string;
       success: boolean;
     }> = [];
-    const turnUsage = {
+    let turnUsage: NonNullable<TurnUsage> = {
       inputTokens: 0,
       outputTokens: 0,
       cacheRead: 0,
@@ -583,279 +561,284 @@ class AgentChatBridge {
       cacheHitPercent: 0,
     };
 
-    if (this.activeRuns.has(sessionId)) {
-      throw new Error("Run already in progress for this session");
-    }
-    this.activeRuns.add(sessionId);
+    return agentSupervisor.start({
+      type:
+        session.platformId === ChatPlatform.KEEPER
+          ? AgentRunType.AGENT_CHAT
+          : AgentRunType.PLATFORM_CHAT,
+      key: this.runKey(sessionId),
+      execute: async (runContext) => {
+        runContext.onStop(() => {
+          const pendingApproval = this.pendingPlanApprovals.get(sessionId);
+          if (pendingApproval) {
+            pendingApproval(false);
+            this.pendingPlanApprovals.delete(sessionId);
+          }
+        });
 
-    const abortController = new AbortController();
-    this.abortControllers.set(sessionId, abortController);
-
-    try {
-      const { agent } = await this.getOrCreateAgent(session);
-
-      // Reset plan state and step-scoping state at the start of each run
-      session.toolContext.resetPlanState();
-      session.toolContext.resetStepState?.();
-
-      // Retrieve and inject experience hint before first model call (awaited — no LLM, ~100ms)
-      if (options?.rawUserMessage) {
         try {
-          const hint = await experienceRetriever.retrieve(
-            options.rawUserMessage,
+          const { agent } = await this.getOrCreateAgent(session);
+
+          // Reset plan state and step-scoping state at the start of each run
+          session.toolContext.resetPlanState();
+          session.toolContext.resetStepState?.();
+
+          // Retrieve and inject experience hint before first model call (awaited — no LLM, ~100ms)
+          if (options?.rawUserMessage) {
+            try {
+              const hint = await experienceRetriever.retrieve(
+                options.rawUserMessage,
+              );
+              if (hint) {
+                session.toolContext.update({ experienceHint: hint });
+              }
+            } catch {}
+          }
+
+          // Capture final todos when all steps complete (used for experience logging)
+          session.toolContext.update({
+            onAllDone: (todos: any[]) => {
+              finalTodos = todos;
+            },
+          });
+
+          // Wire plan approval and step-advanced callbacks for IPC sessions (desktop app)
+          if (options?.ipcEvent) {
+            session.toolContext.update({
+              requestPlanApproval: (plan: string) =>
+                new Promise<boolean>((resolve) => {
+                  // waiting on the user is not "busy"
+                  runContext.setWaitingForUser(true);
+                  this.pendingPlanApprovals.set(sessionId, (approved) => {
+                    runContext.setWaitingForUser(false);
+                    resolve(approved);
+                  });
+                  options.ipcEvent!.reply(MESSAGE.DASHBOARD_AGENT_PLAN_REVIEW, {
+                    sessionId,
+                    plan,
+                  });
+                }),
+              onStepAdvanced: (stepContent: string, todos: any[]) => {
+                options.ipcEvent!.reply(MESSAGE.DASHBOARD_AGENT_STEP_ADVANCED, {
+                  sessionId,
+                  stepContent,
+                  todos,
+                });
+              },
+            });
+          }
+
+          // Layer 2: redact crypto secrets before they reach the LLM provider
+          const { text: redactedInput, secrets: newSecrets } = redactSecrets(
+            input.trim(),
           );
-          if (hint) {
-            session.toolContext.update({ experienceHint: hint });
+          if (newSecrets.size > 0) {
+            session.toolContext.mergeSecrets(newSecrets);
+            logEveryWhere({
+              message: `[AgentChatBridge] Redacted ${newSecrets.size} secret(s) before LLM`,
+            });
           }
-        } catch {}
-      }
 
-      // Capture final todos when all steps complete (used for experience logging)
-      session.toolContext.update({
-        onAllDone: (todos: any[]) => {
-          finalTodos = todos;
-        },
-      });
+          const hasImageAttachments =
+            options?.attachedFiles?.some((file) => file.type === "image") ||
+            false;
+          let supportsVision = true;
+          if (hasImageAttachments) {
+            const modelName = await getModelName(session.provider);
+            ({ supportsVision } = await checkModelCapability(
+              modelName,
+              session.provider,
+            ));
+          }
 
-      // Wire plan approval and step-advanced callbacks for IPC sessions (desktop app)
-      if (options?.ipcEvent) {
-        session.toolContext.update({
-          requestPlanApproval: (plan: string) =>
-            new Promise<boolean>((resolve) => {
-              this.pendingPlanApprovals.set(sessionId, resolve);
-              options.ipcEvent!.reply(MESSAGE.DASHBOARD_AGENT_PLAN_REVIEW, {
+          const humanMessage = await buildHumanMessage(
+            redactedInput,
+            options?.attachedFiles,
+            supportsVision,
+          );
+
+          // Inject the compaction summary as the first exchange in the new thread so the agent has session context even after the checkpointer was reset
+          const initialMessages: (HumanMessage | AIMessage)[] = [];
+          if (session.pendingSummary) {
+            initialMessages.push(
+              new HumanMessage(
+                `This conversation continues from a previous session that was compacted. ` +
+                  `Summary of the prior context:\n\n${session.pendingSummary}`,
+              ),
+              new AIMessage(
+                "Understood. I have the context from the previous conversation and will continue from where we left off.",
+              ),
+            );
+            session.pendingSummary = null;
+          }
+          initialMessages.push(humanMessage);
+
+          const eventStream = agent?.streamEvents(
+            { messages: initialMessages },
+            {
+              configurable: { thread_id: session.threadId },
+              version: "v2",
+              recursionLimit: 100,
+              signal: runContext.signal,
+            },
+          );
+
+          const toolRunIdMap = new Map<string, string>();
+
+          await consumeAgentStream(eventStream, runContext.signal, {
+            onText: (text, evtRunId) => {
+              textBuffers.set(
+                evtRunId,
+                (textBuffers.get(evtRunId) || "") + text,
+              );
+            },
+            onToolStart: (toolName, evtRunId, input, subagentType) => {
+              const runIdForReply = evtRunId || `${toolName}_${Date.now()}`;
+              toolRunIdMap.set(evtRunId || toolName, runIdForReply);
+              options?.onToolStart?.(toolName, subagentType);
+              options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_START, {
                 sessionId,
-                plan,
+                toolName,
+                subagentType,
+                runId: runIdForReply,
+                input,
+                startedAt: Date.now(),
               });
-            }),
-          onStepAdvanced: (stepContent: string, todos: any[]) => {
-            options.ipcEvent!.reply(MESSAGE.DASHBOARD_AGENT_STEP_ADVANCED, {
-              sessionId,
-              stepContent,
-              todos,
-            });
-          },
-        });
-      }
+            },
+            onToolEnd: (toolName, evtRunId, result, input) => {
+              const runIdForReply =
+                toolRunIdMap.get(evtRunId || toolName) ||
+                evtRunId ||
+                `${toolName}_end`;
+              toolRunIdMap.delete(evtRunId || toolName);
+              options?.onToolComplete?.(toolName);
+              options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_COMPLETE, {
+                sessionId,
+                toolName,
+                runId: runIdForReply,
+                result: truncateToolResult(result),
+                endedAt: Date.now(),
+              });
+              steps.push({
+                toolName,
+                args: input,
+                result,
+                success: !isErrorResult(result),
+              });
+            },
+            onModelEnd: (evtRunId, hasToolCalls, usageMeta, isTopLevel) => {
+              const bufferedText = textBuffers.get(evtRunId) || "";
+              textBuffers.delete(evtRunId);
 
-      // Layer 2: redact crypto secrets before they reach the LLM provider
-      const { text: redactedInput, secrets: newSecrets } = redact(input.trim());
-      if (newSecrets.size > 0) {
-        session.toolContext.mergeSecrets(newSecrets);
-        logEveryWhere({
-          message: `[AgentChatBridge] Redacted ${newSecrets.size} secret(s) before LLM`,
-        });
-      }
+              if (bufferedText && !hasToolCalls) {
+                finalOutput += bufferedText;
+                options?.onChunk?.(bufferedText);
+                options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_STREAM_CHUNK, {
+                  sessionId,
+                  chunk: bufferedText,
+                });
+              }
 
-      const hasImageAttachments =
-        options?.attachedFiles?.some((file) => file.type === "image") ?? false;
-      let supportsVision = true;
-      if (hasImageAttachments) {
-        const modelName = await getModelName(session.provider);
-        ({ supportsVision } = await checkModelCapability(
-          modelName,
-          session.provider,
-        ));
-      }
+              const extracted = extractUsageFromMeta(usageMeta);
+              if (extracted) {
+                turnUsage = mergeTurnUsage(turnUsage, extracted) || turnUsage;
+                options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_LLM_USAGE, {
+                  sessionId,
+                  turnUsage,
+                });
+              }
 
-      const humanMessage = await buildHumanMessage(
-        redactedInput,
-        options?.attachedFiles,
-        supportsVision,
-      );
-
-      // Inject the compaction summary as the first exchange in the new thread so the agent has session context even after the checkpointer was reset
-      const initialMessages: (HumanMessage | AIMessage)[] = [];
-      if (session.pendingSummary) {
-        initialMessages.push(
-          new HumanMessage(
-            `This conversation continues from a previous session that was compacted. ` +
-              `Summary of the prior context:\n\n${session.pendingSummary}`,
-          ),
-          new AIMessage(
-            "Understood. I have the context from the previous conversation and will continue from where we left off.",
-          ),
-        );
-        session.pendingSummary = null;
-      }
-      initialMessages.push(humanMessage);
-
-      const eventStream = agent?.streamEvents(
-        { messages: initialMessages },
-        {
-          configurable: { thread_id: session.threadId },
-          version: "v2",
-          recursionLimit: 100,
-          signal: abortController.signal,
-        },
-      );
-
-      const toolRunIdMap = new Map<string, string>();
-
-      await consumeAgentStream(eventStream, abortController.signal, {
-        onText: (text, evtRunId) => {
-          textBuffers.set(evtRunId, (textBuffers.get(evtRunId) || "") + text);
-        },
-        onToolStart: (toolName, evtRunId, input, subagentType) => {
-          const runIdForReply = evtRunId || `${toolName}_${Date.now()}`;
-          toolRunIdMap.set(evtRunId || toolName, runIdForReply);
-          options?.onToolStart?.(toolName, subagentType);
-          options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_START, {
-            sessionId,
-            toolName,
-            subagentType,
-            runId: runIdForReply,
-            input,
-            startedAt: Date.now(),
+              if (isTopLevel) {
+                const inputTokens = extracted
+                  ? extracted.inputTokens
+                  : usageMeta?.input_tokens || 0;
+                if (inputTokens > 0) {
+                  session.contextTokens = inputTokens;
+                }
+              }
+            },
           });
-        },
-        onToolEnd: (toolName, evtRunId, result, input) => {
-          const runIdForReply =
-            toolRunIdMap.get(evtRunId || toolName) ||
-            evtRunId ||
-            `${toolName}_end`;
-          toolRunIdMap.delete(evtRunId || toolName);
-          options?.onToolComplete?.(toolName);
-          options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_COMPLETE, {
-            sessionId,
-            toolName,
-            runId: runIdForReply,
-            result: truncateToolResultForIpc(result),
-            endedAt: Date.now(),
-          });
-          steps.push({
-            toolName,
-            args: input,
-            result,
-            success: !isErrorResult(result),
-          });
-        },
-        onModelEnd: (evtRunId, hasToolCalls, usageMeta, isTopLevel) => {
-          const bufferedText = textBuffers.get(evtRunId) || "";
-          textBuffers.delete(evtRunId);
 
-          if (bufferedText && !hasToolCalls) {
-            finalOutput += bufferedText;
-            options?.onChunk?.(bufferedText);
-            options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_STREAM_CHUNK, {
-              sessionId,
-              chunk: bufferedText,
-            });
-          }
+          const todoTemplate = finalTodos ? JSON.stringify(finalTodos) : null;
 
-          const extracted = extractUsageFromMeta(usageMeta);
-          if (extracted) {
-            turnUsage.inputTokens += extracted.inputTokens;
-            turnUsage.outputTokens += extracted.outputTokens;
-            turnUsage.cacheRead += extracted.cacheRead;
-            turnUsage.cacheCreation += extracted.cacheCreation;
-            turnUsage.cacheHitPercent =
-              turnUsage.inputTokens > 0
-                ? Math.round(
-                    (turnUsage.cacheRead / turnUsage.inputTokens) * 100,
-                  )
-                : 0;
-            options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_LLM_USAGE, {
-              sessionId,
-              turnUsage: { ...turnUsage },
-            });
-          }
-
-          if (isTopLevel) {
-            const inputTokens = extracted
-              ? extracted.inputTokens
-              : usageMeta?.input_tokens || 0;
-            if (inputTokens > 0) {
-              session.contextTokens = inputTokens;
+          for (const buffered of textBuffers.values()) {
+            if (buffered) {
+              finalOutput += buffered;
             }
           }
-        },
-      });
+          textBuffers.clear();
 
-      const todoTemplate = finalTodos ? JSON.stringify(finalTodos) : null;
+          if (runContext.signal.aborted) {
+            return {
+              output: finalOutput,
+              steps,
+              stopped: true,
+              runId,
+              todoTemplate,
+              turnUsage,
+            };
+          }
 
-      for (const buffered of textBuffers.values()) {
-        if (buffered) {
-          finalOutput += buffered;
+          // Background compaction
+          this.postRunCompaction(sessionId, session);
+          return { output: finalOutput, steps, runId, todoTemplate, turnUsage };
+        } catch (err: any) {
+          const todoTemplate = finalTodos ? JSON.stringify(finalTodos) : null;
+
+          for (const buffered of textBuffers.values()) {
+            if (buffered) {
+              finalOutput += buffered;
+            }
+          }
+          textBuffers.clear();
+
+          if (runContext.signal.aborted) {
+            return {
+              output: finalOutput,
+              steps,
+              stopped: true,
+              runId,
+              todoTemplate,
+              turnUsage,
+            };
+          }
+
+          const rawMsg = err?.message || "Failed to run agent";
+          const errorMsg = normalizeLlmErrorMessage(rawMsg);
+          logEveryWhere({
+            message: `[AgentChatBridge] Run error: ${rawMsg}`,
+          });
+
+          const errorOutput = finalOutput
+            ? `${finalOutput}\n\nError: ${errorMsg}`
+            : `Error: ${errorMsg}`;
+
+          return {
+            output: errorOutput,
+            steps,
+            isError: true,
+            errorMsg,
+            runId,
+            todoTemplate,
+            turnUsage,
+          };
+        } finally {
+          // Clear per-run callbacks so stale closures don't fire in subsequent runs
+          const runSession = this.sessions.get(sessionId);
+          if (runSession) {
+            runSession.toolContext.update({
+              onStepAdvanced: undefined,
+              onAllDone: undefined,
+              experienceHint: null,
+            });
+          }
         }
-      }
-      textBuffers.clear();
-
-      if (abortController.signal.aborted) {
-        return {
-          output: finalOutput,
-          steps,
-          stopped: true,
-          runId,
-          todoTemplate,
-          turnUsage,
-        };
-      }
-
-      // Background compaction
-      this.postRunCompaction(sessionId, session);
-      return { output: finalOutput, steps, runId, todoTemplate, turnUsage };
-    } catch (err: any) {
-      const todoTemplate = finalTodos ? JSON.stringify(finalTodos) : null;
-
-      for (const buffered of textBuffers.values()) {
-        if (buffered) {
-          finalOutput += buffered;
-        }
-      }
-      textBuffers.clear();
-
-      if (abortController.signal.aborted) {
-        return {
-          output: finalOutput,
-          steps,
-          stopped: true,
-          runId,
-          todoTemplate,
-          turnUsage,
-        };
-      }
-
-      const rawMsg = err?.message || "Failed to run agent";
-      const errorMsg = normalizeLlmErrorMessage(rawMsg);
-      logEveryWhere({
-        message: `[AgentChatBridge] Run error: ${rawMsg}`,
-      });
-
-      const errorOutput = finalOutput
-        ? `${finalOutput}\n\nError: ${errorMsg}`
-        : `Error: ${errorMsg}`;
-
-      return {
-        output: errorOutput,
-        steps,
-        isError: true,
-        errorMsg,
-        runId,
-        todoTemplate,
-        turnUsage,
-      };
-    } finally {
-      this.activeRuns.delete(sessionId);
-      this.abortControllers.delete(sessionId);
-      // Clear per-run callbacks so stale closures don't fire in subsequent runs
-      const runSession = this.sessions.get(sessionId);
-      if (runSession) {
-        runSession.toolContext.update({
-          onStepAdvanced: undefined,
-          onAllDone: undefined,
-          experienceHint: null,
-        });
-      }
-    }
+      },
+    });
   };
 
   stopAgent = (sessionId: string) => {
-    const controller = this.abortControllers.get(sessionId);
-    if (controller) {
-      controller.abort();
-      this.abortControllers.delete(sessionId);
-    }
+    agentSupervisor.stopByKey(this.runKey(sessionId), AgentStopReason.USER);
   };
 
   resetSession = async (sessionId: string) => {
@@ -868,17 +851,13 @@ class AgentChatBridge {
       this.pendingPlanApprovals.delete(sessionId);
     }
 
-    // Extract memory from remaining messages before clearing the session
-    this.runMemoryExtractionForSession(session).catch(() => {});
-
     if (session.agent) {
       await session.agent.cleanup();
       session.agent = null;
     }
     session.initPromise = null;
-    session.threadId = randomUUID();
-    session.checkpointer = new MemorySaver();
-    session.contextTokens = 0;
+    resetThread(session);
+    session.pendingSummary = null;
 
     this.initAgentInBackground(sessionId, session);
   };
@@ -893,9 +872,7 @@ class AgentChatBridge {
     }
     session.initPromise = null;
     session.provider = provider;
-    session.threadId = randomUUID();
-    session.checkpointer = new MemorySaver();
-    session.contextTokens = 0;
+    resetThread(session);
 
     this.initAgentInBackground(sessionId, session);
   };
@@ -936,9 +913,7 @@ class AgentChatBridge {
         await session.agent.cleanup().catch(() => {});
         session.agent = null;
       }
-      session.threadId = randomUUID();
-      session.checkpointer = new MemorySaver();
-      session.contextTokens = 0;
+      resetThread(session);
       this.initAgentInBackground(sessionKey, session);
     }
     logEveryWhere({
@@ -964,9 +939,7 @@ class AgentChatBridge {
         await session.agent.cleanup().catch(() => {});
         session.agent = null;
       }
-      session.threadId = randomUUID();
-      session.checkpointer = new MemorySaver();
-      session.contextTokens = 0;
+      resetThread(session);
       this.initAgentInBackground(sessionKey, session);
     }
   };
@@ -994,8 +967,10 @@ class AgentChatBridge {
         await session.agent.cleanup().catch(() => {});
       }
       this.sessions.delete(sessionKey);
-      this.abortControllers.get(sessionKey)?.abort();
-      this.abortControllers.delete(sessionKey);
+      agentSupervisor.stopByKey(
+        this.runKey(sessionKey),
+        AgentStopReason.SHUTDOWN,
+      );
     }
   };
 
@@ -1026,22 +1001,11 @@ class AgentChatBridge {
 
     // Create session on first message if it doesn't exist
     if (!this.sessions.has(sessionKey)) {
-      const session: AgentSession = {
-        checkpointer: new MemorySaver(),
-        threadId: randomUUID(),
-        agent: null,
-        initPromise: null,
+      const session = createSession({
         provider: LLMProvider.CLAUDE,
-        contextTokens: 0,
-        toolContext: new ToolContext(),
         platformId: adapter.platformId,
         platformChatId: message.chatId,
-        agentProfileId: null,
-        isMainAgentSession: false,
-        isCompacting: false,
-        pendingSummary: null,
-        expectingEncryptKey: false,
-      };
+      });
       this.sessions.set(sessionKey, session);
       this.initAgentInBackground(sessionKey, session);
     }
@@ -1066,8 +1030,7 @@ class AgentChatBridge {
     }
 
     // Layer 1 (external platforms): warn user if message contains crypto secrets
-    const secretCheck = guard(userText);
-    if (secretCheck.detected) {
+    if (hasSecret(userText)) {
       await adapter
         .sendText(
           message.chatId,

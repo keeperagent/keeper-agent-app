@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { ITheme } from "@/style/theme";
 
 const MenuWrapper = styled.div`
   position: absolute;
@@ -7,17 +8,22 @@ const MenuWrapper = styled.div`
 
   // overwrite default style of @szhsin/react-menu
   .szh-menu {
-    background-color: var(--color-white);
+    background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBgCard};
+    border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
     border-radius: 0.8rem;
 
     .szh-menu__item {
-      color: white;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
       font-size: 1.2rem;
       padding: 0.7rem 1.5rem;
     }
 
     .szh-menu__item--hover {
-      background-color: var(--color-border);
+      background-color: color-mix(
+        in srgb,
+        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 18%,
+        transparent
+      );
     }
   }
 `;
@@ -37,6 +43,11 @@ const MenuItemWrapper = styled.div`
     display: flex;
     align-items: center;
     margin-right: 1rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+
+    &.agent {
+      color: ${({ theme }: { theme: ITheme }) => theme?.ghostBtnColor};
+    }
 
     svg {
       width: 1.5rem;
@@ -49,7 +60,7 @@ const MenuItemWrapper = styled.div`
   .label {
     flex-basis: 1;
     margin-right: auto;
-    color: var(--color-text);
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
     font-weight: 500;
     font-size: 1.3rem;
   }

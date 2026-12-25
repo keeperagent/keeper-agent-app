@@ -12,6 +12,7 @@ import type {
   IpcUpdateAgentSkillPayload,
   IpcDeletePayload,
 } from "@/electron/ipcTypes";
+import { isBuiltInSkillFolder } from "@/electron/workflowAgent/skills/builtInSkills";
 import { recreateAllAgents } from "./appAgent";
 import { onIpc } from "./helpers";
 
@@ -73,7 +74,7 @@ export const agentSkillController = () => {
         (skill) => skill?.name?.toLowerCase() === skillName,
       );
 
-      if (existingSkill) {
+      if (existingSkill || isBuiltInSkillFolder(folderName)) {
         event.reply(MESSAGE.CREATE_AGENT_SKILL_RES, {
           data: null,
           error: AGENT_SKILL_DUPLICATE_NAME_ERR,
@@ -138,7 +139,7 @@ export const agentSkillController = () => {
           skill?.name?.toLowerCase() === skillName && skill?.id !== data?.id,
       );
 
-      if (existingSkill) {
+      if (existingSkill || isBuiltInSkillFolder(folderName)) {
         event.reply(MESSAGE.UPDATE_AGENT_SKILL_RES, {
           data: null,
           error: AGENT_SKILL_DUPLICATE_NAME_ERR,
@@ -152,10 +153,10 @@ export const agentSkillController = () => {
         event.reply(MESSAGE.UPDATE_AGENT_SKILL_RES, { error: err?.message });
         return;
       }
-      await saveSkillFolder(folderName, filePath);
       if (oldSkill?.folderName) {
         await deleteSkillDir(oldSkill.folderName);
       }
+      await saveSkillFolder(folderName, filePath);
 
       event.reply(MESSAGE.UPDATE_AGENT_SKILL_RES, {
         data: res,

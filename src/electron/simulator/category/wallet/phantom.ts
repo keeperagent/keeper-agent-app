@@ -1,3 +1,4 @@
+import { uid } from "uid";
 import { Page, BrowserContext } from "playwright-core";
 import {
   IConnectPhantomWalletNodeConfig,
@@ -13,6 +14,10 @@ import {
   waitAndClickText,
   getActualValue,
 } from "@/electron/simulator/util";
+import { unlockIfAlreadySetUp } from "./existingWallet";
+
+const ONBOARDING_SUBMIT_BUTTON =
+  "[data-testid='onboarding-form-submit-button']";
 
 export class PhantomWallet {
   importWallet = async (
@@ -23,6 +28,20 @@ export class PhantomWallet {
     browser: BrowserContext | null,
   ): Promise<IFlowProfile | null> => {
     if (processSkipSetting(config, listVariable)) {
+      return flowProfile;
+    }
+
+    const isAlreadySetUp = await unlockIfAlreadySetUp(
+      browser,
+      {
+        walletName: "Phantom",
+        url: `chrome-extension://${config?.extensionID}/popup.html`,
+        passwordSelector: "input[name='password']",
+        unlockButtonSelector: "xpath=//button[contains(text(), 'Unlock')]",
+      },
+      getActualValue(config?.password || "", listVariable),
+    );
+    if (isAlreadySetUp) {
       return flowProfile;
     }
 
@@ -55,12 +74,12 @@ export class PhantomWallet {
 
     await sleep(300);
     await tempPage
-      ?.locator("xpath=//button[contains(text(), 'Import Wallet')]")
+      ?.locator(ONBOARDING_SUBMIT_BUTTON)
       .click({ timeout: DEFAULT_TIMEOUT });
 
     await sleep(500);
     await tempPage
-      ?.locator("xpath=//button[contains(text(), 'Continue')]")
+      ?.locator(ONBOARDING_SUBMIT_BUTTON)
       .click({ timeout: DEFAULT_TIMEOUT });
 
     // create password
@@ -79,15 +98,11 @@ export class PhantomWallet {
 
     await sleep(300);
     await tempPage
-      ?.locator("xpath=//button[contains(text(), 'Continue')]")
+      ?.locator(ONBOARDING_SUBMIT_BUTTON)
       .click({ timeout: DEFAULT_TIMEOUT });
 
-    try {
-      await sleep(300);
-      await tempPage
-        ?.locator("xpath=//button[contains(text(), 'Continue')]")
-        .click({ timeout: 5000 });
-    } catch {}
+    await sleep(300);
+    await this.completeUsernameScreen(tempPage!);
 
     try {
       await sleep(300);
@@ -119,7 +134,19 @@ export class PhantomWallet {
       await cdpSession?.detach();
     } catch {}
 
+    await tempPage?.close();
     return flowProfile;
+  };
+
+  // add random ending makes it unique
+  private completeUsernameScreen = async (page: Page) => {
+    const usernameInput = page.locator("input#username").first();
+    const username = await usernameInput.inputValue();
+    await usernameInput.fill(`${username.slice(0, 14)}${uid(3)}`);
+    await sleep(1000);
+    await page
+      .getByRole("button", { name: "Continue", exact: true })
+      .click({ timeout: DEFAULT_TIMEOUT });
   };
 
   unlockWallet = async (
@@ -165,7 +192,10 @@ export class PhantomWallet {
     }
 
     await sleep(1000);
-    await waitAndClickText("Connect", page);
+    const isClicked = await waitAndClickText("Connect", page);
+    if (!isClicked) {
+      throw new Error(`Button "Connect" not found in Phantom popup`);
+    }
 
     return flowProfile;
   };
@@ -181,7 +211,10 @@ export class PhantomWallet {
     }
 
     await sleep(1000);
-    await waitAndClickText("Confirm", page);
+    const isClicked = await waitAndClickText("Confirm", page);
+    if (!isClicked) {
+      throw new Error(`Button "Confirm" not found in Phantom popup`);
+    }
 
     return flowProfile;
   };

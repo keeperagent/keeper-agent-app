@@ -13,7 +13,7 @@ import {
 import { sendToRenderer } from "@/electron/main";
 import { getMemoryDir } from "@/electron/service/agentSkill";
 import { MEMORY_TEMPLATE } from "@/electron/agentCore";
-import { agentProfileChatBridge } from "@/electron/chatGateway/agentProfileBridge";
+import { getAgentMemoryFile } from "@/electron/agentCore/memoryFile";
 import { agentChatBridge } from "@/electron/chatGateway/bridge";
 import type {
   IpcGetListAgentProfilePayload,
@@ -26,27 +26,29 @@ import type {
   IpcGetAgentProfileMemoryPayload,
   IpcSaveAgentProfileMemoryPayload,
   IpcGetAgentProfileHistoryPayload,
-  IpcAgentProfileCreateSessionPayload,
-  IpcAgentProfileRunPayload,
-  IpcAgentProfileStopPayload,
-  IpcAgentProfileResetSessionPayload,
 } from "@/electron/ipcTypes";
 import { onIpc } from "./helpers";
 
-const getAgentProfileMemoryFile = (agentProfileId: number): string =>
-  `AGENT_PROFILE_${agentProfileId}.md`;
+const getAgentProfileMemoryFile = async (
+  agentProfileId: number,
+): Promise<string> => {
+  const [profile] = await agentProfileDB.getOneAgentProfile(agentProfileId);
+  return getAgentMemoryFile(profile || { id: agentProfileId });
+};
 
 export const agentProfileController = () => {
   onIpc<IpcGetListAgentProfilePayload>(
     MESSAGE.GET_LIST_AGENT_PROFILE,
     MESSAGE.GET_LIST_AGENT_PROFILE_RES,
     async (event, payload) => {
-      const { page, pageSize, searchText, isActive } = payload || {};
+      const { page, pageSize, searchText, isActive, includeWorkflowAgent } =
+        payload || {};
       const [res] = await agentProfileDB.getListAgentProfile(
         page,
         pageSize,
         searchText,
         isActive,
+        includeWorkflowAgent,
       );
       event.reply(MESSAGE.GET_LIST_AGENT_PROFILE_RES, { data: res });
     },
@@ -160,7 +162,7 @@ export const agentProfileController = () => {
     async (event, payload) => {
       const { agentProfileId } = payload || {};
       const memoryDir = getMemoryDir();
-      const memoryFile = getAgentProfileMemoryFile(agentProfileId);
+      const memoryFile = await getAgentProfileMemoryFile(agentProfileId);
       const memoryPath = path.join(memoryDir, memoryFile);
 
       let content = MEMORY_TEMPLATE;
@@ -180,7 +182,7 @@ export const agentProfileController = () => {
     async (event, payload) => {
       const { agentProfileId, content } = payload || {};
       const memoryDir = getMemoryDir();
-      const memoryFile = getAgentProfileMemoryFile(agentProfileId);
+      const memoryFile = await getAgentProfileMemoryFile(agentProfileId);
       const memoryPath = path.join(memoryDir, memoryFile);
 
       try {
@@ -243,54 +245,6 @@ export const agentProfileController = () => {
             : undefined,
       };
       event.reply(MESSAGE.GET_AGENT_PROFILE_HISTORY_RES, { data: response });
-    },
-  );
-
-  onIpc<IpcAgentProfileCreateSessionPayload>(
-    MESSAGE.AGENT_PROFILE_CREATE_SESSION,
-    MESSAGE.AGENT_PROFILE_CREATE_SESSION_RES,
-    async (event, payload) => {
-      const { agentProfileId } = payload || {};
-      const sessionId =
-        await agentProfileChatBridge.createSession(agentProfileId);
-      event.reply(MESSAGE.AGENT_PROFILE_CREATE_SESSION_RES, {
-        data: sessionId,
-      });
-    },
-  );
-
-  onIpc<IpcAgentProfileRunPayload>(
-    MESSAGE.AGENT_PROFILE_RUN,
-    MESSAGE.AGENT_PROFILE_RUN_RES,
-    async (event, payload) => {
-      const { sessionId, input, encryptKey } = payload || {};
-      const result = await agentProfileChatBridge.runAgent(
-        sessionId,
-        input,
-        encryptKey,
-        event,
-      );
-      event.reply(MESSAGE.AGENT_PROFILE_RUN_RES, { data: result });
-    },
-  );
-
-  onIpc<IpcAgentProfileStopPayload>(
-    MESSAGE.AGENT_PROFILE_STOP,
-    MESSAGE.AGENT_PROFILE_STOP_RES,
-    async (event, payload) => {
-      const { sessionId } = payload || {};
-      agentProfileChatBridge.stopAgent(sessionId);
-      event.reply(MESSAGE.AGENT_PROFILE_STOP_RES, { data: true });
-    },
-  );
-
-  onIpc<IpcAgentProfileResetSessionPayload>(
-    MESSAGE.AGENT_PROFILE_RESET_SESSION,
-    MESSAGE.AGENT_PROFILE_RESET_SESSION_RES,
-    async (event, payload) => {
-      const { sessionId } = payload || {};
-      await agentProfileChatBridge.resetSession(sessionId);
-      event.reply(MESSAGE.AGENT_PROFILE_RESET_SESSION_RES, { data: true });
     },
   );
 };

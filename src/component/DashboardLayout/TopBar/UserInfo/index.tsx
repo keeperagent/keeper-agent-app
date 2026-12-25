@@ -1,17 +1,19 @@
 import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { connect } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { actSetMasterKeyUnlocked } from "@/redux/session";
 import { getTranslateContent } from "@/service/util";
 import { useTranslation } from "@/hook";
 import { MESSAGE } from "@/electron/constant";
+import { LAST_ROUTE_BEFORE_LOCK_KEY } from "@/config/constant";
 import { UserInfoWrapper } from "./style";
 
 const UserInfo = (props: any) => {
   const { user } = props;
   const navigate = useNavigate();
+  const location = useLocation();
   const { locale } = useTranslation();
 
   const onLogout = () => {
@@ -23,6 +25,9 @@ const UserInfo = (props: any) => {
   };
 
   const onLockScreen = () => {
+    const currentPath = location.pathname + location.search + location.hash;
+    sessionStorage.setItem(LAST_ROUTE_BEFORE_LOCK_KEY, currentPath);
+
     window?.electron?.send(MESSAGE.LOCK_MASTER_PASSWORD);
     props.actSetMasterKeyUnlocked(false);
     navigate("/master-password");

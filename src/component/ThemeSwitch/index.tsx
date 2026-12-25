@@ -9,7 +9,7 @@ import {
   runDitherDissolve,
 } from "./reveal/ditherDissolve";
 
-const TOGGLE_ANIMATION_MS = 300;
+const TOGGLE_ANIMATION_MS = 500;
 
 const ThemeSwitch = (props: any) => {
   const { isLightMode } = props;
@@ -42,13 +42,7 @@ const ThemeSwitch = (props: any) => {
       });
     };
 
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    if (
-      typeof document.startViewTransition !== "function" ||
-      prefersReducedMotion
-    ) {
+    if (typeof document.startViewTransition !== "function") {
       applyTheme();
       return;
     }

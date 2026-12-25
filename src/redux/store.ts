@@ -40,6 +40,7 @@ import agentProfileReducer from "./agentProfile";
 import agentTaskReducer from "./agentTask";
 import pipelineExecutionReducer from "./pipelineExecution";
 import walletActivityReducer from "./walletActivity";
+import agentSupervisorReducer from "./agentSupervisor";
 
 const reducers = combineReducers({
   Auth: authReducer,
@@ -75,6 +76,7 @@ const reducers = combineReducers({
   AgentTask: agentTaskReducer,
   PipelineExecution: pipelineExecutionReducer,
   WalletActivity: walletActivityReducer,
+  AgentSupervisor: agentSupervisorReducer,
 });
 
 const stripSensitiveListTransform = createTransform(

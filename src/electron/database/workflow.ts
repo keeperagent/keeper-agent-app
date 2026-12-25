@@ -1,7 +1,9 @@
 import { Op, Model, Sequelize } from "sequelize";
 import _ from "lodash";
 import { IWorkflow, IGetListResponse, ISorter } from "@/electron/type";
-import { WorkflowModel, WorkflowGroupModel } from "./index";
+import { WorkflowModel, WorkflowGroupModel, ChatHistoryModel } from "./index";
+import { ChatPlatform } from "@/electron/chatGateway/types";
+import { getWorkflowAgentChatId } from "./chatHistory";
 import { formatWorkflow } from "@/electron/service/formatData";
 import { logEveryWhere } from "@/electron/service/util";
 import { SORT_ORDER } from "@/electron/constant";
@@ -76,6 +78,10 @@ class WorkflowDB {
   async getListWorkflowById(
     listID: number[],
   ): Promise<[IWorkflow[], Error | null]> {
+    if (listID?.length === 0) {
+      return [[], null];
+    }
+
     try {
       let listData: any = await WorkflowModel.findAll({
         where: { id: { [Op.in]: listID } },
@@ -88,6 +94,22 @@ class WorkflowDB {
       logEveryWhere({
         message: `getListWorkflowById() error: ${err?.message}`,
       });
+      return [[], err];
+    }
+  }
+
+  async getWorkflowNames(): Promise<
+    [{ id: number; name: string }[], Error | null]
+  > {
+    try {
+      const listData: any = await WorkflowModel.findAll({
+        attributes: ["id", "name"],
+        order: [["updateAt", "DESC"]],
+        raw: true,
+      });
+      return [listData, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getWorkflowNames() error: ${err?.message}` });
       return [[], err];
     }
   }
@@ -185,6 +207,14 @@ class WorkflowDB {
   ): Promise<[number | null, Error | null]> {
     try {
       const data = await WorkflowModel.destroy({ where: { id: listID } });
+      await ChatHistoryModel.destroy({
+        where: {
+          platformId: ChatPlatform.KEEPER,
+          platformChatId: listID.map((workflowId) =>
+            getWorkflowAgentChatId(workflowId),
+          ),
+        },
+      });
       return [data, null];
     } catch (err: any) {
       logEveryWhere({ message: `deleteWorkflow() error: ${err?.message}` });

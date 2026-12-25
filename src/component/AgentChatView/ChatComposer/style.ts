@@ -8,97 +8,129 @@ export const ChatComposerWrapper = styled.div`
   flex-shrink: 0;
   width: 100%;
 
-  .input {
+  .box {
     width: 100%;
-    min-height: 0;
-  }
-
-  .input.input-with-upload {
-    flex: 1;
-  }
-
-  .input-with-upload {
-    position: relative;
     display: flex;
-    flex: 1;
-    width: 100%;
-    border-radius: var(--border-radius);
-    background: ${({ theme }: { theme: ITheme }) =>
-      theme?.colorBgInput || "#fff"};
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 1rem 1rem 0.8rem;
+    border-radius: 1.4rem;
+    border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    background-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorBgSurface};
+    transition: border-color 0.15s;
 
-    .textarea-with-inset.ant-input {
-      padding: 1rem;
-      border: none;
-      background: transparent;
-      resize: none;
-      height: 100% !important;
-      min-height: 8rem;
+    &:hover,
+    &:focus-within {
+      border-color: ${({ theme }: { theme: ITheme }) =>
+        theme?.colorBorderInput};
     }
 
-    .upload-inside {
-      position: absolute;
-      top: auto;
-      right: auto;
-      bottom: 0.6rem;
-      left: 0.6rem;
-      pointer-events: auto;
+    &.disabled {
+      opacity: 0.7;
+    }
+  }
+
+  .ant-input.custom-input {
+    padding: 0.2rem 0.4rem;
+    font-size: 1.3rem;
+    line-height: 1.5;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    resize: none;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .toolbar-start {
+    display: flex;
+    gap: 0.2rem;
+  }
+
+  .toolbar-end {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .round-button.reset {
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    background-color: transparent;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+
+    &:hover:not(:disabled) {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+      background-color: color-mix(
+        in srgb,
+        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 18%,
+        transparent
+      );
     }
 
-    .upload-inside .icon.add-files {
-      padding: 0.5rem;
-      margin: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      background: transparent;
-      border: none;
-      border-radius: var(--border-radius);
-      cursor: pointer;
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+    }
+  }
+
+  .tool svg {
+    fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
+
+  .round-button {
+    width: 2.8rem;
+    height: 2.8rem;
+    padding: 0;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    box-shadow: none;
+    outline: none;
+    cursor: pointer;
+    transition: opacity 0.15s;
+
+    &:focus-visible {
+      outline: 2px solid
+        ${({ theme }: { theme: ITheme }) => theme?.colorBorderInput};
+      outline-offset: 2px;
+    }
+  }
+
+  .send {
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorBgCard};
+    background-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorTextPrimary};
+
+    &:hover:not(:disabled) {
+      opacity: 0.85;
     }
 
-    .upload-inside .icon.add-files:hover {
-      background: ${({ theme }: { theme: ITheme }) =>
-        theme?.colorBgTag || "rgba(0,0,0,0.06)"};
-    }
-
-    .upload-inside .icon.add-files svg {
-      fill: ${({ theme }: { theme: ITheme }) =>
-        theme?.colorTextSecondary || "#666"};
-      transition: all 0.1s ease-in-out;
-    }
-
-    .upload-inside .icon.add-files:hover svg {
-      fill: var(--color-text-hover);
+    &:disabled {
+      cursor: not-allowed;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+      background-color: color-mix(
+        in srgb,
+        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 28%,
+        transparent
+      );
     }
   }
 
   .actions {
     width: 100%;
     display: flex;
+    align-items: center;
     margin-top: var(--margin-top);
-
-    .stop-button,
-    .reset-button {
-      margin-right: var(--margin-right);
-    }
-
-    .stop-button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .send-button {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .paper-plane-icon {
-      transform: rotate(-30deg);
-      display: inline-block;
-      transition: transform 0.2s ease;
-    }
 
     .layout {
       display: flex;

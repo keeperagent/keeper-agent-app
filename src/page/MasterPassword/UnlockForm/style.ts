@@ -8,6 +8,11 @@ export const UnlockFormWrapper = styled.div`
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  width: 27rem;
+
+  form {
+    width: 100%;
+  }
 
   .password-field {
     --c-text: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
@@ -22,43 +27,30 @@ export const UnlockFormWrapper = styled.div`
   }
 `;
 
-export const AvatarSection = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 2rem;
-
-  .avatar {
-    width: 7rem;
-    height: 7rem;
-    margin-bottom: 2rem;
-  }
-`;
-
-export const UserName = styled.span`
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-`;
-
 export const HintText = styled.p`
-  font-size: 1rem;
+  font-size: 1.1rem;
   color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
   text-align: center;
   margin-top: 0.5rem;
 `;
 
-export const UnlockButtonWrapper = styled.div`
-  margin-bottom: 1rem;
+export const UnlockButtonWrapper = styled.div``;
+
+export const LinkRow = styled.div`
+  margin-top: var(--margin-top);
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
 `;
 
 export const ResetLink = styled.div`
-  font-size: 1rem;
   cursor: pointer;
+  transition: all 0.2s ease-in-out;
   color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-  text-align: center;
+  font-size: 1.2rem;
+  font-weight: 500;
 
   &:hover {
-    color: var(--telegram-color);
+    color: ${({ theme }: { theme: ITheme }) => theme.colorPrimaryLight};
   }
 `;

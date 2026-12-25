@@ -1,5 +1,7 @@
 import styled from "styled-components";
+import { Panel } from "@xyflow/react";
 import { ITheme } from "@/style/theme";
+import { glassSurface } from "@/component/GlassButton/style";
 
 const PageWrapper = styled.div`
   width: 100%;
@@ -43,6 +45,25 @@ const PageWrapper = styled.div`
     }
   }
 
+  .editor-splitter {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+
+    .canvas-panel {
+      display: flex;
+      overflow: hidden;
+    }
+
+    .agent-panel {
+      overflow: hidden;
+    }
+
+    &.agent-closed > .ant-splitter-bar {
+      display: none;
+    }
+  }
+
   .flow {
     flex: 1 1 auto;
     align-self: stretch;
@@ -50,13 +71,6 @@ const PageWrapper = styled.div`
     overflow: hidden;
     background-color: ${({ theme }: { theme: ITheme }) =>
       theme?.colorBgWorkflow};
-
-    .alignment-guides {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 5;
-    }
 
     .react-flow__controls {
       background-color: ${({ theme }: { theme: ITheme }) =>
@@ -86,23 +100,6 @@ const PageWrapper = styled.div`
           border-bottom: none;
         }
       }
-    }
-
-    .alignment-guide {
-      position: absolute;
-      background-color: var(--color-primary);
-    }
-
-    .alignment-guide-vertical {
-      top: 0;
-      bottom: 0;
-      width: 1px;
-    }
-
-    .alignment-guide-horizontal {
-      left: 0;
-      right: 0;
-      height: 1px;
     }
   }
 `;
@@ -139,4 +136,31 @@ const StatusWrapper = styled.div`
   }
 `;
 
-export { PageWrapper, StatusWrapper };
+const CornerPanel = styled(Panel)`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.8rem;
+  margin: 0 1.2rem 1.3rem 0;
+
+  .react-flow__minimap.glass-minimap {
+    ${glassSurface};
+    position: static;
+    margin: 0;
+    border-radius: 1rem;
+  }
+
+  .corner-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .log-button-room {
+    width: 3.6rem;
+    height: 3.6rem;
+    flex-shrink: 0;
+  }
+`;
+
+export { PageWrapper, StatusWrapper, CornerPanel };

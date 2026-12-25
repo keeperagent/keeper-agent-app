@@ -12,6 +12,7 @@ import {
   actSetErrorCount,
 } from "@/redux/auth";
 import { useGetPreference } from "@/hook";
+import { useAgentSupervisorSync } from "@/hook/agentSupervisor";
 import { IUser } from "@/types/interface";
 import LogViewer from "@/component/LogViewer";
 import Sidebar from "./SideBar";
@@ -49,6 +50,7 @@ const DashboardLayout = (props: IProps) => {
   const { workflowId } = qs.parse(search, { ignoreQueryPrefix: true });
   const { getPreference } = useGetPreference();
   const navigate = useNavigate();
+  useAgentSupervisorSync();
 
   const [actGetUserInfo, getGetUserInfoResponse] = useLazyQuery(
     QueryGetUseInfo,

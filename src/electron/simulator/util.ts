@@ -203,11 +203,11 @@ const checkShouldSkipNode = (
       isConditionSuccess = true;
     }
   } else if (condition === COMPARISION_EXPRESSION.LARGER) {
-    if (leftSide > rightSide) {
+    if (Number(leftSide) > Number(rightSide)) {
       isConditionSuccess = true;
     }
   } else if (condition === COMPARISION_EXPRESSION.SMALLER) {
-    if (leftSide < rightSide) {
+    if (Number(leftSide) < Number(rightSide)) {
       isConditionSuccess = true;
     }
   } else if (condition === COMPARISION_EXPRESSION.NOT_EQUAL) {

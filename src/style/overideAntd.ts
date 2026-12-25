@@ -247,6 +247,28 @@ const OverideAntdStyle = createGlobalStyle`
       box-shadow: 2px 2px 0px 0px rgba(255, 77, 79, 0.25) !important;
     }
   }
+
+  .ant-color-picker-trigger {
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+
+    .ant-color-picker-color-block {
+      width: 1.5rem !important;
+      height: 1.5rem !important;
+      border-radius: 3px !important;
+      box-shadow: none !important;
+    }
+
+    .ant-color-picker-color-block-inner {
+      border-radius: 3px !important;
+    }
+  }
 `;
 
 export { OverideAntdStyle };

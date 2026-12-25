@@ -196,7 +196,7 @@ const DetailPanel = ({
             {translate("relationshipGraph.panel.noConnections")}
           </div>
         ) : (
-          <div className="related-list">
+          <div className="related-list" key={node.id}>
             {neighborNodes.map((neighborNode) => {
               const neighborCategory = CATEGORY_LIST.find(
                 (category) => category.type === neighborNode.type,
@@ -241,14 +241,14 @@ const DetailPanel = ({
                 </div>
               );
             })}
+
+            {hiddenWalletCount > 0 ? (
+              <div className="related-more">
+                {`+${hiddenWalletCount} ${translate("relationshipGraph.panel.moreWallets")}`}
+              </div>
+            ) : null}
           </div>
         )}
-
-        {hiddenWalletCount > 0 ? (
-          <div className="related-more">
-            {`+${hiddenWalletCount} ${translate("relationshipGraph.panel.moreWallets")}`}
-          </div>
-        ) : null}
 
         {renderCtaRow(
           translate("relationshipGraph.panel.manageEntity"),

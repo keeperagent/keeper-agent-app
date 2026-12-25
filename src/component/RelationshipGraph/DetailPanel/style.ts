@@ -10,11 +10,13 @@ export const DetailPanelWrapper = styled.div`
   width: 31rem;
   border-radius: 1rem;
   border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  /* background is theme-aware and set inline at the usage site (glass effect). */
   padding: 1.6rem 1.8rem;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 
   .panel-top {
+    flex-shrink: 0;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -124,9 +126,8 @@ export const DetailPanelWrapper = styled.div`
     opacity: 0.8;
   }
 
-  // Flat tinted surfaces, not a stroked pill — "primary" solid fill,
-  // "secondary" a ghost tint that brightens on hover.
   .cta-row {
+    flex-shrink: 0;
     margin-top: 1.2rem;
     display: flex;
     align-items: center;
@@ -193,9 +194,14 @@ export const DetailPanelWrapper = styled.div`
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    min-height: 0;
+    overflow-y: auto;
+    margin-right: -1rem;
+    padding-right: 1rem;
   }
 
   .related-item {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -234,7 +240,8 @@ export const DetailPanelWrapper = styled.div`
   }
 
   .related-more {
-    margin-top: 0.8rem;
+    flex-shrink: 0;
+    margin-top: 0.3rem;
     font-size: 0.95rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
     opacity: 0.8;

@@ -17,6 +17,7 @@ import {
   Segmented,
   Popconfirm,
   Badge,
+  ColorPicker,
 } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -39,7 +40,6 @@ import {
   SearchInput,
   TotalData,
   ModalCampaign,
-  ColorPicker,
   AnimatedNumber,
 } from "@/component";
 import { RootState } from "@/redux/store";
@@ -75,6 +75,8 @@ import {
   EMPTY_STRING,
   CAMPAIGN_VIEW_MODE,
   TABLE_PAGE_OPTION,
+  DEFAULT_COLOR_PICKER,
+  COLORS,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
@@ -121,8 +123,12 @@ const renderColumns = (
     align: "center",
     render: (color: string, record: IWorkflow) => (
       <ColorPicker
-        color={color}
-        setColor={(color: string) => onUpdateColor(record, color)}
+        size="small"
+        trigger="hover"
+        disabledAlpha
+        value={color || DEFAULT_COLOR_PICKER}
+        presets={[{ label: translate("presetColors"), colors: COLORS }]}
+        onChangeComplete={(value) => onUpdateColor(record, value.toHexString())}
       />
     ),
   },

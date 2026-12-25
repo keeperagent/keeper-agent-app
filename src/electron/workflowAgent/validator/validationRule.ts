@@ -1,0 +1,15 @@
+// The checks a workflow must pass before the user sees it
+export enum ValidationRule {
+  SCHEMA = "SCHEMA",
+  CONNECTIONS = "CONNECTIONS",
+  ERROR_BRANCH = "ERROR_BRANCH",
+  VARIABLES = "VARIABLES",
+  CHAIN = "CHAIN",
+  WALLET_READY = "WALLET_READY",
+  POPUP_ORDER = "POPUP_ORDER",
+  PAGE_OPEN = "PAGE_OPEN",
+  SECRETS = "SECRETS",
+  UNTESTED_STEP = "UNTESTED_STEP",
+  FUNDS_RISK = "FUNDS_RISK",
+  STEP_NOT_READY = "STEP_NOT_READY",
+}

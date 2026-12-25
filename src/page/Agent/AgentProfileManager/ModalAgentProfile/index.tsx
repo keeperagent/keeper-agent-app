@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { Fragment, useEffect, useState, useMemo } from "react";
 import {
   Modal,
   Form,
@@ -123,6 +123,7 @@ const ModalAgentProfile = (props: Props) => {
   const chainKey = Form.useWatch("chainKey", form) || "";
 
   const isEdit = Boolean(profile?.id);
+  const isWorkflowAgent = Boolean(profile?.isWorkflowAgent);
   const loading = createLoading || updateLoading;
 
   useEffect(() => {
@@ -246,7 +247,11 @@ const ModalAgentProfile = (props: Props) => {
         allowedBaseTools: values.allowedBaseTools || [],
         allowedSkillIds: values.allowedSkillIds || [],
         isAgentInteractionEnabled: Boolean(values.isAgentInteractionEnabled),
-        isActive: profile?.isMainAgent ? true : Boolean(values.isActive),
+        // Main Agent and Workflow Agent are always active
+        isActive:
+          profile?.isMainAgent || isWorkflowAgent
+            ? true
+            : Boolean(values.isActive),
         chainKey: values?.chainKey || null,
         nodeEndpointGroupId: values?.nodeEndpointGroupId || null,
         campaignId: values?.campaignId || null,
@@ -255,6 +260,16 @@ const ModalAgentProfile = (props: Props) => {
         maxConcurrentTasks: values.maxConcurrentTasks,
         encryptKey: encryptKeyValue || undefined,
       };
+
+      if (isWorkflowAgent) {
+        delete data.chainKey;
+        delete data.nodeEndpointGroupId;
+        delete data.campaignId;
+        delete data.profileIds;
+        delete data.isAllWallet;
+        delete data.encryptKey;
+        delete data.maxConcurrentTasks;
+      }
 
       if (isEdit && profile?.id) {
         updateAgentProfile({
@@ -314,293 +329,311 @@ const ModalAgentProfile = (props: Props) => {
               />
             </Form.Item>
 
-            <Form.Item
-              label={`${translate("agent.maxConcurrentTasks")}:`}
-              name="maxConcurrentTasks"
-              tooltip={translate("agent.maxConcurrentTasksTooltip")}
-            >
-              <InputNumber
-                placeholder={translate("agent.maxConcurrentTasksPlaceholder")}
-                className="custom-input"
-                size="large"
-                min={1}
-                style={{ width: "100%" }}
-              />
-            </Form.Item>
-
-            <Divider style={{ fontSize: "1.2rem" }}>
-              {translate("agent.executionContext")}
-            </Divider>
-
-            <Row gutter={12}>
-              <Col span={12}>
-                <Form.Item
-                  label={`${translate("agent.chain")}:`}
-                  name="chainKey"
-                >
-                  <Select
-                    size="large"
-                    className="custom-select"
-                    placeholder={translate("workflow.selectChain")}
-                    onChange={onChangeChain}
-                    showSearch
-                    allowClear
-                    options={listChainConfig.map((config) => ({
-                      value: config.dexscreenerKey,
-                      label: config.chainName,
-                      logo: config.logo,
-                      chainId: config.chainId,
-                      isEvm: config.isEvm,
-                    }))}
-                    optionRender={(option) => (
-                      <ChainWrapper>
-                        <img src={option.data.logo} alt="" />
-                        <OptionWrapper>
-                          <div className="name">{option.label}</div>
-                          {option.data.isEvm && (
-                            <div className="description">
-                              Chain ID: {option.data.chainId}
-                            </div>
-                          )}
-                        </OptionWrapper>
-                      </ChainWrapper>
-                    )}
-                    labelRender={(option) => {
-                      if (!option.value) {
-                        return null;
-                      }
-                      const config = listChainConfig.find(
-                        (item) => item.dexscreenerKey === option.value,
-                      );
-                      if (!config) {
-                        return null;
-                      }
-                      return (
-                        <ChainWrapper>
-                          <img src={config.logo} alt="" />
-                          <span>{config.chainName}</span>
-                        </ChainWrapper>
-                      );
-                    }}
-                  />
-                </Form.Item>
-              </Col>
-
-              <Col span={12}>
-                <Form.Item
-                  label={`${translate("nodeEndpoint.group")}:`}
-                  name="nodeEndpointGroupId"
-                >
-                  <Select
-                    size="large"
-                    className="custom-select"
-                    placeholder={translate("nodeEndpoint.groupPlaceholder")}
-                    showSearch
-                    allowClear
-                    disabled={!chainKey}
-                    options={filteredNodeProviders.map(
-                      (group: INodeEndpointGroup) => {
-                        const groupChainConfig = _.find(
-                          getChainConfig(locale),
-                          {
-                            key: group?.chainType || CHAIN_TYPE.EVM,
-                          },
-                        ) as IChainConfig;
-                        return {
-                          value: group.id,
-                          label: group.name,
-                          chainImage: groupChainConfig?.image,
-                          totalNodeEndpoint: group.totalNodeEndpoint,
-                        };
-                      },
-                    )}
-                    optionRender={(option) => (
-                      <ChainWrapper>
-                        {option.data.chainImage && (
-                          <img src={option.data.chainImage} alt="" />
-                        )}
-                        <OptionWrapper>
-                          <div className="name">{option.label}</div>
-                          <div className="description">
-                            {option.data.totalNodeEndpoint || 0} nodes
-                          </div>
-                        </OptionWrapper>
-                      </ChainWrapper>
-                    )}
-                    labelRender={(option) => {
-                      if (!option.value) {
-                        return null;
-                      }
-                      const group = filteredNodeProviders.find(
-                        (item) => item.id === option.value,
-                      );
-                      const groupChainConfig = _.find(getChainConfig(locale), {
-                        key: group?.chainType || CHAIN_TYPE.EVM,
-                      }) as IChainConfig;
-                      return (
-                        <ChainWrapper>
-                          {groupChainConfig?.image && (
-                            <img src={groupChainConfig.image} alt="" />
-                          )}
-                          <span>{option.label}</span>
-                        </ChainWrapper>
-                      );
-                    }}
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-
-            <Form.Item
-              label={`${translate("sidebar.campaign")}:`}
-              name="campaignId"
-            >
-              <Select
-                size="large"
-                className="custom-select"
-                placeholder={translate("schedule.selectCampaign")}
-                showSearch
-                optionFilterProp="label"
-                optionLabelProp="label"
-                allowClear
+            {!isWorkflowAgent && (
+              <Form.Item
+                label={`${translate("agent.maxConcurrentTasks")}:`}
+                name="maxConcurrentTasks"
+                tooltip={translate("agent.maxConcurrentTasksTooltip")}
               >
-                {(listCampaign || []).map((campaign: ICampaign) => (
-                  <Option
-                    key={campaign.id}
-                    value={campaign.id}
-                    label={campaign.name}
-                  >
-                    <OptionWrapper>
-                      <div className="content">
-                        <div className="name">
-                          {campaign.name || EMPTY_STRING}
-                        </div>
-                        <div className="description">
-                          {campaign.note || EMPTY_STRING}
-                        </div>
-                      </div>
-                    </OptionWrapper>
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            <Form.Item label={`${translate("agent.walletProfiles")}:`}>
-              <Form.Item name="isAllWallet" noStyle valuePropName="value">
-                <Radio.Group size="small" style={{ marginBottom: "0.8rem" }}>
-                  <Radio value={true}>{translate("agent.allWallet")}</Radio>
-                  <Radio value={false}>{translate("agent.customSelect")}</Radio>
-                </Radio.Group>
-              </Form.Item>
-
-              <Form.Item name="profileIds" noStyle>
-                <Select
-                  mode="multiple"
+                <InputNumber
+                  placeholder={translate("agent.maxConcurrentTasksPlaceholder")}
+                  className="custom-input"
                   size="large"
-                  className="custom-select"
-                  placeholder={translate("agent.selectWalletProfiles")}
-                  showSearch
-                  optionFilterProp="label"
-                  optionLabelProp="label"
-                  allowClear
-                  disabled={watchedIsAllWallet !== false}
-                >
-                  {(listCampaignProfile || []).map(
-                    (campaignProfile: ICampaignProfile) => {
-                      const isWalletDecrypted =
-                        campaignProfile?.wallet &&
-                        !campaignProfile?.wallet?.isEncrypted;
-                      const walletAddress = isWalletDecrypted
-                        ? campaignProfile?.wallet?.address || ""
-                        : "";
-                      const portfolioApp =
-                        campaignProfile?.walletGroup?.portfolioApp || "";
+                  min={1}
+                  style={{ width: "100%" }}
+                />
+              </Form.Item>
+            )}
 
-                      return (
-                        <Option
-                          key={campaignProfile.id}
-                          value={campaignProfile.id}
-                          label={campaignProfile.name}
-                        >
-                          <OptionWrapper>
-                            <div className="content">
-                              <div className="name">{campaignProfile.name}</div>
+            {!isWorkflowAgent && (
+              <Fragment>
+                <Divider style={{ fontSize: "1.2rem" }}>
+                  {translate("agent.executionContext")}
+                </Divider>
 
-                              {isWalletDecrypted ? (
+                <Row gutter={12}>
+                  <Col span={12}>
+                    <Form.Item
+                      label={`${translate("agent.chain")}:`}
+                      name="chainKey"
+                    >
+                      <Select
+                        size="large"
+                        className="custom-select"
+                        placeholder={translate("workflow.selectChain")}
+                        onChange={onChangeChain}
+                        showSearch
+                        allowClear
+                        options={listChainConfig.map((config) => ({
+                          value: config.dexscreenerKey,
+                          label: config.chainName,
+                          logo: config.logo,
+                          chainId: config.chainId,
+                          isEvm: config.isEvm,
+                        }))}
+                        optionRender={(option) => (
+                          <ChainWrapper>
+                            <img src={option.data.logo} alt="" />
+                            <OptionWrapper>
+                              <div className="name">{option.label}</div>
+                              {option.data.isEvm && (
                                 <div className="description">
-                                  <span>{walletAddress}</span>
-                                  <Tooltip
-                                    title={translate("copy")}
-                                    placement="top"
-                                  >
-                                    {copiedAddress === walletAddress ? (
-                                      <div className="copy-icon copied">
-                                        <CheckIcon />
-                                      </div>
-                                    ) : (
-                                      <div
-                                        className="copy-icon"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          onCopyAddress(walletAddress);
-                                        }}
-                                      >
-                                        <CopyIcon />
-                                      </div>
-                                    )}
-                                  </Tooltip>
-
-                                  {portfolioApp && walletAddress && (
-                                    <PortfolioAppWrapper
-                                      onClick={(e: React.MouseEvent) => {
-                                        e.stopPropagation();
-                                        onViewPortfolio(
-                                          walletAddress,
-                                          portfolioApp,
-                                        );
-                                      }}
-                                    >
-                                      <div className="icon">
-                                        <img
-                                          src={getPortfolioAppImg(portfolioApp)}
-                                          alt=""
-                                        />
-                                      </div>
-                                    </PortfolioAppWrapper>
-                                  )}
-                                </div>
-                              ) : (
-                                <div className="description">
-                                  {campaignProfile.note || EMPTY_STRING}
+                                  Chain ID: {option.data.chainId}
                                 </div>
                               )}
-                            </div>
-                          </OptionWrapper>
-                        </Option>
-                      );
-                    },
-                  )}
-                </Select>
-              </Form.Item>
-            </Form.Item>
+                            </OptionWrapper>
+                          </ChainWrapper>
+                        )}
+                        labelRender={(option) => {
+                          if (!option.value) {
+                            return null;
+                          }
+                          const config = listChainConfig.find(
+                            (item) => item.dexscreenerKey === option.value,
+                          );
+                          if (!config) {
+                            return null;
+                          }
+                          return (
+                            <ChainWrapper>
+                              <img src={config.logo} alt="" />
+                              <span>{config.chainName}</span>
+                            </ChainWrapper>
+                          );
+                        }}
+                      />
+                    </Form.Item>
+                  </Col>
 
-            <Form.Item
-              label={`${translate("wallet.encryptKey")}:`}
-              tooltip={translate("agent.encryptKeyTooltip")}
-            >
-              <PasswordInput
-                name="encryptKey"
-                placeholder={
-                  isEdit
-                    ? translate("agent.encryptKeyEditPlaceholder")
-                    : translate("agent.encryptKeyPlaceholder")
-                }
-                extendClass="agentEncryptKey"
-                onChange={onChangeEncryptKey}
-                initialValue={profile?.hasEncryptKey ? "•" : ""}
-                shouldHideValue={true}
-              />
-            </Form.Item>
+                  <Col span={12}>
+                    <Form.Item
+                      label={`${translate("nodeEndpoint.group")}:`}
+                      name="nodeEndpointGroupId"
+                    >
+                      <Select
+                        size="large"
+                        className="custom-select"
+                        placeholder={translate("nodeEndpoint.groupPlaceholder")}
+                        showSearch
+                        allowClear
+                        disabled={!chainKey}
+                        options={filteredNodeProviders.map(
+                          (group: INodeEndpointGroup) => {
+                            const groupChainConfig = _.find(
+                              getChainConfig(locale),
+                              {
+                                key: group?.chainType || CHAIN_TYPE.EVM,
+                              },
+                            ) as IChainConfig;
+                            return {
+                              value: group.id,
+                              label: group.name,
+                              chainImage: groupChainConfig?.image,
+                              totalNodeEndpoint: group.totalNodeEndpoint,
+                            };
+                          },
+                        )}
+                        optionRender={(option) => (
+                          <ChainWrapper>
+                            {option.data.chainImage && (
+                              <img src={option.data.chainImage} alt="" />
+                            )}
+                            <OptionWrapper>
+                              <div className="name">{option.label}</div>
+                              <div className="description">
+                                {option.data.totalNodeEndpoint || 0} nodes
+                              </div>
+                            </OptionWrapper>
+                          </ChainWrapper>
+                        )}
+                        labelRender={(option) => {
+                          if (!option.value) {
+                            return null;
+                          }
+                          const group = filteredNodeProviders.find(
+                            (item) => item.id === option.value,
+                          );
+                          const groupChainConfig = _.find(
+                            getChainConfig(locale),
+                            {
+                              key: group?.chainType || CHAIN_TYPE.EVM,
+                            },
+                          ) as IChainConfig;
+                          return (
+                            <ChainWrapper>
+                              {groupChainConfig?.image && (
+                                <img src={groupChainConfig.image} alt="" />
+                              )}
+                              <span>{option.label}</span>
+                            </ChainWrapper>
+                          );
+                        }}
+                      />
+                    </Form.Item>
+                  </Col>
+                </Row>
+
+                <Form.Item
+                  label={`${translate("sidebar.campaign")}:`}
+                  name="campaignId"
+                >
+                  <Select
+                    size="large"
+                    className="custom-select"
+                    placeholder={translate("schedule.selectCampaign")}
+                    showSearch
+                    optionFilterProp="label"
+                    optionLabelProp="label"
+                    allowClear
+                  >
+                    {(listCampaign || []).map((campaign: ICampaign) => (
+                      <Option
+                        key={campaign.id}
+                        value={campaign.id}
+                        label={campaign.name}
+                      >
+                        <OptionWrapper>
+                          <div className="content">
+                            <div className="name">
+                              {campaign.name || EMPTY_STRING}
+                            </div>
+                            <div className="description">
+                              {campaign.note || EMPTY_STRING}
+                            </div>
+                          </div>
+                        </OptionWrapper>
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+
+                <Form.Item label={`${translate("agent.walletProfiles")}:`}>
+                  <Form.Item name="isAllWallet" noStyle valuePropName="value">
+                    <Radio.Group
+                      size="small"
+                      style={{ marginBottom: "0.8rem" }}
+                    >
+                      <Radio value={true}>{translate("agent.allWallet")}</Radio>
+                      <Radio value={false}>
+                        {translate("agent.customSelect")}
+                      </Radio>
+                    </Radio.Group>
+                  </Form.Item>
+
+                  <Form.Item name="profileIds" noStyle>
+                    <Select
+                      mode="multiple"
+                      size="large"
+                      className="custom-select"
+                      placeholder={translate("agent.selectWalletProfiles")}
+                      showSearch
+                      optionFilterProp="label"
+                      optionLabelProp="label"
+                      allowClear
+                      disabled={watchedIsAllWallet !== false}
+                    >
+                      {(listCampaignProfile || []).map(
+                        (campaignProfile: ICampaignProfile) => {
+                          const isWalletDecrypted =
+                            campaignProfile?.wallet &&
+                            !campaignProfile?.wallet?.isEncrypted;
+                          const walletAddress = isWalletDecrypted
+                            ? campaignProfile?.wallet?.address || ""
+                            : "";
+                          const portfolioApp =
+                            campaignProfile?.walletGroup?.portfolioApp || "";
+
+                          return (
+                            <Option
+                              key={campaignProfile.id}
+                              value={campaignProfile.id}
+                              label={campaignProfile.name}
+                            >
+                              <OptionWrapper>
+                                <div className="content">
+                                  <div className="name">
+                                    {campaignProfile.name}
+                                  </div>
+
+                                  {isWalletDecrypted ? (
+                                    <div className="description">
+                                      <span>{walletAddress}</span>
+                                      <Tooltip
+                                        title={translate("copy")}
+                                        placement="top"
+                                      >
+                                        {copiedAddress === walletAddress ? (
+                                          <div className="copy-icon copied">
+                                            <CheckIcon />
+                                          </div>
+                                        ) : (
+                                          <div
+                                            className="copy-icon"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              onCopyAddress(walletAddress);
+                                            }}
+                                          >
+                                            <CopyIcon />
+                                          </div>
+                                        )}
+                                      </Tooltip>
+
+                                      {portfolioApp && walletAddress && (
+                                        <PortfolioAppWrapper
+                                          onClick={(e: React.MouseEvent) => {
+                                            e.stopPropagation();
+                                            onViewPortfolio(
+                                              walletAddress,
+                                              portfolioApp,
+                                            );
+                                          }}
+                                        >
+                                          <div className="icon">
+                                            <img
+                                              src={getPortfolioAppImg(
+                                                portfolioApp,
+                                              )}
+                                              alt=""
+                                            />
+                                          </div>
+                                        </PortfolioAppWrapper>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="description">
+                                      {campaignProfile.note || EMPTY_STRING}
+                                    </div>
+                                  )}
+                                </div>
+                              </OptionWrapper>
+                            </Option>
+                          );
+                        },
+                      )}
+                    </Select>
+                  </Form.Item>
+                </Form.Item>
+
+                <Form.Item
+                  label={`${translate("wallet.encryptKey")}:`}
+                  tooltip={translate("agent.encryptKeyTooltip")}
+                >
+                  <PasswordInput
+                    name="encryptKey"
+                    placeholder={
+                      isEdit
+                        ? translate("agent.encryptKeyEditPlaceholder")
+                        : translate("agent.encryptKeyPlaceholder")
+                    }
+                    extendClass="agentEncryptKey"
+                    onChange={onChangeEncryptKey}
+                    initialValue={profile?.hasEncryptKey ? "•" : ""}
+                    shouldHideValue={true}
+                  />
+                </Form.Item>
+              </Fragment>
+            )}
           </Col>
 
           <Col span={12}>
@@ -625,11 +658,24 @@ const ModalAgentProfile = (props: Props) => {
 
             {!profile?.isMainAgent && (
               <Form.Item
-                label={`${translate("agent.systemPrompt")}:`}
+                label={`${translate(
+                  isWorkflowAgent
+                    ? "agent.customInstructions"
+                    : "agent.systemPrompt",
+                )}:`}
                 name="systemPrompt"
+                extra={
+                  isWorkflowAgent
+                    ? translate("agent.customInstructionsHelp")
+                    : undefined
+                }
               >
                 <TextArea
-                  placeholder={translate("agent.systemPromptPlaceholder")}
+                  placeholder={translate(
+                    isWorkflowAgent
+                      ? "agent.customInstructionsPlaceholder"
+                      : "agent.systemPromptPlaceholder",
+                  )}
                   rows={7}
                   className="custom-input"
                 />
@@ -699,7 +745,7 @@ const ModalAgentProfile = (props: Props) => {
               <Switch />
             </Form.Item>
 
-            {!profile?.isMainAgent && (
+            {!profile?.isMainAgent && !isWorkflowAgent && (
               <Form.Item
                 label={translate("agent.isActive")}
                 name="isActive"

@@ -24,6 +24,7 @@ import { useMenuState } from "@szhsin/react-menu";
 import _ from "lodash";
 import { message, Tooltip } from "antd";
 import { ModalCampaign } from "@/component";
+import PanelSplitter from "@/component/PanelSplitter";
 import { RootState } from "@/redux/store";
 import { INodeData, IWorkflowData } from "@/types/interface";
 import { IPreference, IWorkflow } from "@/electron/type";
@@ -35,6 +36,7 @@ import {
   actSaveSelectedNode,
   actSaveSelectedEdge,
   actSetSelectedWorkflowType,
+  actSetWorkflowAgentPanelOpen,
 } from "@/redux/workflowRunner";
 import { actSetSidebarOpen } from "@/redux/layout";
 import {
@@ -50,7 +52,19 @@ import { useTranslation, useGetListExtensionByName } from "@/hook";
 import { IStatus } from "@/redux/campaignProfile";
 import ContextMenu from "./ContextMenu";
 import Panel from "./Panel";
-import { PageWrapper, StatusWrapper } from "./style";
+import WorkflowAgentPanel from "./WorkflowAgentPanel";
+import {
+  DEFAULT_PANEL_WIDTH,
+  MAX_PANEL_WIDTH,
+  MIN_CANVAS_WIDTH,
+  MIN_PANEL_WIDTH,
+  clampPanelWidth,
+  readSavedPanelWidth,
+  savePanelWidth,
+} from "./WorkflowAgentPanel/panelWidth";
+import AlignmentGuides from "./AlignmentGuides";
+import AgentBubble from "./AgentBubble";
+import { PageWrapper, StatusWrapper, CornerPanel } from "./style";
 import CustomNode from "./Node/CustomNode";
 import StartNode from "./Node/StartNode";
 import CommentNode from "./Node/CommentNode";
@@ -69,7 +83,9 @@ import {
   getDragPosition,
   getLayoutedElements,
   getNewNodeId,
+  ensureStartEndNodes,
   cleanUpWrongEdge,
+  setContinueOnError,
 } from "./util";
 import Monitor from "./Monitor";
 import BeforeQuitHandler from "./BeforeQuitHandler";
@@ -82,10 +98,17 @@ import ModalQueueData from "./Modal/ModalQueueData";
 import ModalInstruction from "./Modal/ModalInstruction";
 import ModalContractSniperResult from "./Modal/ModalContractSniperResult";
 import ModalAnalyzeVariable from "./Modal/ModalAnalyzeVariable";
+import {
+  ProposalKind,
+  type ProposalPayload,
+} from "@/electron/workflowAgent/proposal";
+import {
+  layoutCreatedWorkflow,
+  recenterAddedNodes,
+} from "@/component/WorkflowAgent/applyProposal";
 
 let draggingNodeId: string | null = null;
 let fitViewTimeout: any = null;
-let layoutTimeout: any = null;
 
 const nodeTypes: any = {
   [NODE_TYPE.CUSTOM_NODE]: CustomNode,
@@ -111,6 +134,7 @@ type IProps = {
   actSaveSelectedNode: (payload: string | null) => void;
   actSaveSelectedEdge: (payload: string | null) => void;
   actSetSelectedWorkflowType: (payload: string | null) => void;
+  actSetWorkflowAgentPanelOpen: (payload: boolean) => void;
   status: IStatus;
   currentRound: number;
 };
@@ -134,10 +158,15 @@ const Workflow = (props: IProps) => {
   const { translate } = useTranslation();
   const { selectedNodeID, flowData = null } = workflowState;
   const { nodes = [], edges = [] } = flowData?.present || {};
+  const isAgentPanelOpen = Boolean(workflowState?.isWorkflowAgentPanelOpen);
+  const [agentPanelWidth, setAgentPanelWidth] =
+    useState<number>(readSavedPanelWidth);
 
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [anchorPoint, setAnchorPoint] = useState({ x: 0, y: 0 });
   const [menuProps, toggleMenu] = useMenuState();
+  const [appliedProposal, setAppliedProposal] =
+    useState<ProposalPayload | null>(null);
   const [reactFlowInstance, setReactFlowInstance] =
     useState<ReactFlowInstance | null>(null);
   const { getListExtensionByName } = useGetListExtensionByName();
@@ -157,6 +186,14 @@ const Workflow = (props: IProps) => {
     [nodes],
   );
 
+  // fits the whole workflow in view, after the canvas has updated
+  const refitCanvas = () => {
+    clearTimeout(fitViewTimeout);
+    fitViewTimeout = setTimeout(() => {
+      reactFlowInstance?.fitView({ maxZoom: 0.95 });
+    }, 50);
+  };
+
   const onLayout = useCallback(
     (direction: LayoutDirection) => {
       const { nodes: layoutedNodes, edges: layoutedEdges } =
@@ -171,21 +208,13 @@ const Workflow = (props: IProps) => {
       actSetNodes({ nodes: layoutedNodes as Node[], saveHistory: true });
       actSetEdges({ edges: cleanedEdges, saveHistory: true });
 
-      clearTimeout(layoutTimeout);
-      layoutTimeout = setTimeout(() => {
-        reactFlowInstance?.fitView({ maxZoom: 0.95 });
-      }, 50);
+      refitCanvas();
     },
     [nodes, edges, reactFlowInstance],
   );
 
   useEffect(() => {
-    clearTimeout(fitViewTimeout);
-    fitViewTimeout = setTimeout(() => {
-      if (reactFlowInstance) {
-        reactFlowInstance?.fitView({ maxZoom: 0.95 });
-      }
-    }, 50);
+    refitCanvas();
   }, [reactFlowInstance]);
 
   useEffect(() => {
@@ -205,43 +234,20 @@ const Workflow = (props: IProps) => {
     return listId;
   }, [nodes]);
 
+  const getCanvasCenter = () => {
+    const reactFlowBounds = reactFlowWrapper?.current?.getBoundingClientRect();
+    return (
+      reactFlowInstance?.screenToFlowPosition({
+        x: (reactFlowBounds?.width || 0) / 2,
+        y: (reactFlowBounds?.height || 0) / 2 - 40,
+      }) || { x: 0, y: 0 }
+    );
+  };
+
   useEffect(() => {
-    if (!_.find(nodes, (node: Node) => node.type === NODE_TYPE.START_NODE)) {
-      // add default StartNode
-      const reactFlowBounds =
-        reactFlowWrapper?.current?.getBoundingClientRect();
-      const position = reactFlowInstance?.screenToFlowPosition({
-        x: (reactFlowBounds?.width || 0) / 2 - 40,
-        y: (reactFlowBounds?.height || 0) / 2 - 40,
-      }) || { x: 0, y: 0 };
-
-      const newNode: Node = {
-        id: getNewNodeId(),
-        type: NODE_TYPE.START_NODE,
-        data: {},
-        position,
-      };
-
-      actSetNodes({ nodes: nodes.concat(newNode), saveHistory: false });
-    }
-
-    if (!_.find(nodes, (node: Node) => node.type === NODE_TYPE.END_NODE)) {
-      // add default StartNode
-      const reactFlowBounds =
-        reactFlowWrapper?.current?.getBoundingClientRect();
-      const position = reactFlowInstance?.screenToFlowPosition({
-        x: (reactFlowBounds?.width || 0) / 2 + 40,
-        y: (reactFlowBounds?.height || 0) / 2 - 40,
-      }) || { x: 0, y: 0 };
-
-      const newNode: Node = {
-        id: getNewNodeId(),
-        type: NODE_TYPE.END_NODE,
-        data: {},
-        position,
-      };
-
-      actSetNodes({ nodes: nodes.concat(newNode), saveHistory: false });
+    const nextNodes = ensureStartEndNodes(nodes, getCanvasCenter);
+    if (nextNodes !== nodes) {
+      actSetNodes({ nodes: nextNodes, saveHistory: false });
     }
   }, [nodes, reactFlowInstance]);
 
@@ -265,13 +271,63 @@ const Workflow = (props: IProps) => {
       edges: cleanedEdges,
     });
 
-    clearTimeout(fitViewTimeout);
-    fitViewTimeout = setTimeout(() => {
-      if (reactFlowInstance) {
-        reactFlowInstance?.fitView({ maxZoom: 0.95 });
-      }
-    }, 50);
+    refitCanvas();
   }, [selectedWorkflow?.id]);
+
+  // an accepted agent proposal
+  useEffect(() => {
+    if (!appliedProposal) {
+      return;
+    }
+    const proposedIds = new Set(
+      (appliedProposal.compiled.nodes as Node[]).map((node) => node.id),
+    );
+    const isMeasured = nodes
+      .filter((node: Node) => proposedIds.has(node.id))
+      .every((node: Node) => Boolean(node.measured?.width));
+    if (!isMeasured) {
+      return;
+    }
+    setAppliedProposal(null);
+    if (appliedProposal.kind === ProposalKind.REPLACE) {
+      const { nodes: layoutedNodes } = layoutCreatedWorkflow(
+        appliedProposal,
+        nodes,
+      );
+      actSetNodes({ nodes: layoutedNodes, saveHistory: false });
+    } else {
+      actSetNodes({
+        nodes: recenterAddedNodes(appliedProposal, nodes),
+        saveHistory: false,
+      });
+    }
+    refitCanvas();
+  }, [nodes, appliedProposal]);
+
+  useEffect(() => {
+    if (reactFlowInstance) {
+      refitCanvas();
+    }
+  }, [isAgentPanelOpen]);
+
+  const onAgentPanelResize = (sizes: number[]) => {
+    if (sizes[1]) {
+      setAgentPanelWidth(sizes[1]);
+    }
+  };
+
+  const onAgentPanelResizeEnd = (sizes: number[]) => {
+    const nextWidth = clampPanelWidth(sizes[1] || DEFAULT_PANEL_WIDTH);
+    setAgentPanelWidth(nextWidth);
+    savePanelWidth(nextWidth);
+    refitCanvas();
+  };
+
+  const onResetAgentPanelWidth = () => {
+    setAgentPanelWidth(DEFAULT_PANEL_WIDTH);
+    savePanelWidth(DEFAULT_PANEL_WIDTH);
+    refitCanvas();
+  };
 
   useEffect(() => {
     actSetSidebarOpen(false);
@@ -287,6 +343,7 @@ const Workflow = (props: IProps) => {
     ]);
 
     return () => {
+      props?.actSetWorkflowAgentPanelOpen(false);
       actInitFlowData({ nodes: [], edges: [] }); // clear state to prevent conflict
     };
   }, []);
@@ -352,6 +409,14 @@ const Workflow = (props: IProps) => {
       } else {
         const cleanedEdges = cleanUpWrongEdge(newEdges, nodes);
         actSetEdges({ edges: cleanedEdges, saveHistory: true });
+        // the runner follows an error edge only when "on error" is Continue.
+        // saveHistory: false, so one undo reverts both the edge and the setting
+        if (isErrorHandle) {
+          actSetNodes({
+            nodes: setContinueOnError(nodes, params.source),
+            saveHistory: false,
+          });
+        }
       }
     },
     [edges, nodes, listLoopNodeId, translate],
@@ -493,6 +558,22 @@ const Workflow = (props: IProps) => {
     [nodes, workflowState],
   );
 
+  const onAskAgent = () => {
+    const isInSelection = nodes.some(
+      (node: Node) => node.id === selectedNodeID && node.selected,
+    );
+    if (selectedNodeID && !isInSelection) {
+      actSetNodes({
+        nodes: nodes.map((node: Node) => ({
+          ...node,
+          selected: node.id === selectedNodeID,
+        })),
+        saveHistory: false,
+      });
+    }
+    props?.actSetWorkflowAgentPanelOpen(true);
+  };
+
   const onDuplicateNode = useCallback(() => {
     if (!selectedNodeID) {
       return;
@@ -559,10 +640,13 @@ const Workflow = (props: IProps) => {
     return isLightMode ? edgeColorLightMode : edgeColorDarkMode;
   }, [isLightMode]);
 
-  // change edge color
   const edgesWithColor = useMemo(() => {
     const newEdges = edges?.map((edge: Edge) => {
-      const markerEnd: any = edge?.markerEnd || {};
+      const markerEnd: any = {
+        type: MarkerType.ArrowClosed,
+        strokeWidth: 3,
+        ...((edge?.markerEnd as object) || {}),
+      };
       if (edge.type === EDGE_TYPE.ERROR) {
         return {
           ...edge,
@@ -663,97 +747,111 @@ const Workflow = (props: IProps) => {
 
       <Panel />
 
-      <div
-        className="flow"
-        onContextMenu={onOpenContextMenu}
-        ref={reactFlowWrapper}
+      <PanelSplitter
+        hasBorderLine
+        className={
+          isAgentPanelOpen ? "editor-splitter" : "editor-splitter agent-closed"
+        }
+        onResize={onAgentPanelResize}
+        onResizeEnd={onAgentPanelResizeEnd}
+        onDraggerDoubleClick={onResetAgentPanelWidth}
       >
-        <ReactFlow
-          nodes={nodes}
-          edges={edgesWithColor}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onNodesDelete={onNodesDelete}
-          onConnect={onConnect}
-          isValidConnection={isValidConnection}
-          onInit={setReactFlowInstance}
-          edgeTypes={edgeTypes}
-          // @ts-ignore
-          nodeTypes={nodeTypes}
-          maxZoom={20}
-          connectionMode={ConnectionMode.Loose}
-          connectionRadius={60}
-          defaultEdgeOptions={{
-            type: EDGE_TYPE.SUCCESS,
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              color: edgeColor,
-              strokeWidth: 3,
-            },
-            style: {
-              color: edgeColor,
-              stroke: edgeColor,
-              strokeWidth: 1,
-            },
-          }}
-          connectionLineStyle={{
-            strokeWidth: 2,
-            color: "#867ae9",
-            stroke: "#867ae9",
-          }}
-          connectionLineComponent={CustomConnectionLine}
-          onDrop={onDrop}
-          onDragOver={onDragOver}
-          fitViewOptions={{
-            maxZoom: 1.1,
-            minZoom: 1,
-          }}
+        <PanelSplitter.Panel className="canvas-panel" min={MIN_CANVAS_WIDTH}>
+          <div
+            className="flow"
+            onContextMenu={onOpenContextMenu}
+            ref={reactFlowWrapper}
+          >
+            <ReactFlow
+              nodes={nodes}
+              edges={edgesWithColor}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onNodesDelete={onNodesDelete}
+              onConnect={onConnect}
+              isValidConnection={isValidConnection}
+              onInit={setReactFlowInstance}
+              edgeTypes={edgeTypes}
+              nodeTypes={nodeTypes}
+              maxZoom={20}
+              connectionMode={ConnectionMode.Loose}
+              connectionRadius={60}
+              defaultEdgeOptions={{
+                type: EDGE_TYPE.SUCCESS,
+                markerEnd: {
+                  type: MarkerType.ArrowClosed,
+                  color: edgeColor,
+                  strokeWidth: 3,
+                },
+                style: {
+                  color: edgeColor,
+                  stroke: edgeColor,
+                  strokeWidth: 1,
+                },
+              }}
+              connectionLineStyle={{
+                strokeWidth: 2,
+                color: "#867ae9",
+                stroke: "#867ae9",
+              }}
+              connectionLineComponent={CustomConnectionLine}
+              onDrop={onDrop}
+              onDragOver={onDragOver}
+              fitViewOptions={{
+                maxZoom: 1.1,
+                minZoom: 1,
+              }}
+            >
+              <CornerPanel position="bottom-right">
+                {!preference?.hideMinimap && (
+                  <MiniMap
+                    className={
+                      isLightMode ? "glass-minimap on-light" : "glass-minimap"
+                    }
+                    style={{ width: 166, height: 110 }}
+                    bgColor="transparent"
+                    maskColor="transparent"
+                    maskStrokeColor="transparent"
+                    nodeColor={
+                      isLightMode
+                        ? "rgba(55, 48, 163, 0.28)"
+                        : "rgba(255, 255, 255, 0.36)"
+                    }
+                    nodeStrokeColor="transparent"
+                    nodeBorderRadius={4}
+                  />
+                )}
+
+                {!isAgentPanelOpen && (
+                  <div className="corner-buttons">
+                    <AgentBubble />
+                    <div className="log-button-room" aria-hidden="true" />
+                  </div>
+                )}
+              </CornerPanel>
+              <Controls />
+              <Background variant={BackgroundVariant.Dots} gap={25} />
+            </ReactFlow>
+
+            {reactFlowInstance && (
+              <AlignmentGuides
+                lines={alignmentLines}
+                viewport={reactFlowInstance.getViewport()}
+              />
+            )}
+          </div>
+        </PanelSplitter.Panel>
+
+        <PanelSplitter.Panel
+          className="agent-panel"
+          size={isAgentPanelOpen ? agentPanelWidth : 0}
+          min={isAgentPanelOpen ? MIN_PANEL_WIDTH : 0}
+          max={MAX_PANEL_WIDTH}
+          resizable={isAgentPanelOpen}
         >
-          {!preference?.hideMinimap && (
-            <MiniMap
-              style={{ backgroundColor: isLightMode ? "#fff" : "#747070" }}
-            />
-          )}
-          <Controls />
-          <Background variant={BackgroundVariant.Dots} gap={25} />
-        </ReactFlow>
-
-        {reactFlowInstance &&
-          (alignmentLines.vertical !== null ||
-            alignmentLines.horizontal !== null) &&
-          (() => {
-            const { viewport } = reactFlowInstance.toObject();
-            const renderedGuides: JSX.Element[] = [];
-
-            if (alignmentLines.vertical !== null) {
-              const left = alignmentLines.vertical * viewport.zoom + viewport.x;
-              renderedGuides.push(
-                <div
-                  key="vertical-guide"
-                  className="alignment-guide alignment-guide-vertical"
-                  style={{ left: `${left}px` }}
-                />,
-              );
-            }
-
-            if (alignmentLines.horizontal !== null) {
-              const top =
-                alignmentLines.horizontal * viewport.zoom + viewport.y;
-              renderedGuides.push(
-                <div
-                  key="horizontal-guide"
-                  className="alignment-guide alignment-guide-horizontal"
-                  style={{ top: `${top}px` }}
-                />,
-              );
-            }
-
-            return renderedGuides.length ? (
-              <div className="alignment-guides">{renderedGuides}</div>
-            ) : null;
-          })()}
-      </div>
-
+          <WorkflowAgentPanel onProposalApplied={setAppliedProposal} />
+        </PanelSplitter.Panel>
+      </PanelSplitter>
       <ModalNodeConfig />
       <ModalQueueData />
       <ModalInstruction />
@@ -769,6 +867,7 @@ const Workflow = (props: IProps) => {
         toggleMenu={toggleMenu}
         onStartStopNode={onStartStopNode}
         onDuplicateNode={onDuplicateNode}
+        onAskAgent={onAskAgent}
         onLayout={onLayout}
       />
       <ModalCampaign isFromWorkflowView={true} />
@@ -795,5 +894,6 @@ export default connect(
     actSaveSelectedNode,
     actSaveSelectedEdge,
     actSetSelectedWorkflowType,
+    actSetWorkflowAgentPanelOpen,
   },
 )(Workflow);

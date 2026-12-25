@@ -53,7 +53,11 @@ const AgentProfileManager = (props: Props) => {
   const [detailProfileId, setDetailProfileId] = useState<number | null>(null);
 
   useEffect(() => {
-    getListAgentProfile({ page: 1, pageSize: PAGE_SIZE });
+    getListAgentProfile({
+      page: 1,
+      pageSize: PAGE_SIZE,
+      includeWorkflowAgent: true,
+    });
   }, []);
 
   useEffect(() => {
@@ -81,6 +85,7 @@ const AgentProfileManager = (props: Props) => {
         page: 1,
         pageSize: PAGE_SIZE,
         searchText: value || undefined,
+        includeWorkflowAgent: true,
       });
     }, 300);
   };
@@ -111,6 +116,7 @@ const AgentProfileManager = (props: Props) => {
       page: newPage,
       pageSize: PAGE_SIZE,
       searchText,
+      includeWorkflowAgent: true,
     });
   };
 

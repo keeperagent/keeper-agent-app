@@ -1,3 +1,4 @@
+import { MAIN_AGENT_MEMORY_FILE } from "@/electron/agentCore/memoryFile";
 import {
   AIMessage,
   HumanMessage,
@@ -6,7 +7,7 @@ import {
 import fs from "fs-extra";
 import path from "path";
 import dayjs from "dayjs";
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { createBackgroundLLM, MEMORY_TEMPLATE } from "@/electron/agentCore";
 import { sanitizeMemoryContent } from "@/electron/agentCore/memorySanitizer";
 import { logEveryWhere } from "@/electron/service/util";
@@ -14,7 +15,7 @@ import { getMemoryDir } from "@/electron/service/agentSkill";
 import { LLMProvider } from "@/electron/type";
 import { ChatRole } from "./types";
 
-const MEMORY_FILE = "AGENT.md";
+const MEMORY_FILE = MAIN_AGENT_MEMORY_FILE;
 const MEMORY_COMPACTION_LINE_THRESHOLD = 200;
 const MAX_MEMORY_BACKUP_COUNT = 3;
 
@@ -118,7 +119,7 @@ export const extractMemoryFromConversation = async (
         ? response.content
         : JSON.stringify(response.content);
 
-    const { text: redactedMemory } = redact(rawMemory);
+    const { text: redactedMemory } = redactSecrets(rawMemory);
     const updatedMemory = sanitizeMemoryContent(redactedMemory);
     await fs.ensureDir(memoryDir);
     await backupMemoryFile(memoryDir, memoryPath, memoryFile);
@@ -142,7 +143,7 @@ export const extractMemoryFromConversation = async (
           typeof compactionResponse.content === "string"
             ? compactionResponse.content
             : JSON.stringify(compactionResponse.content);
-        const { text: redactedCompacted } = redact(rawCompacted);
+        const { text: redactedCompacted } = redactSecrets(rawCompacted);
         const compactedMemory = sanitizeMemoryContent(redactedCompacted);
         await fs.writeFile(memoryPath, compactedMemory, "utf-8");
         logEveryWhere({

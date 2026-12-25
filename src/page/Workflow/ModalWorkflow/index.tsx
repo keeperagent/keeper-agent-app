@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Modal, Form, Row, Button, Steps } from "antd";
 import { connect } from "react-redux";
+import { useLocation, useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import { useCreateWorkflow, useUpdateWorkflow, useTranslation } from "@/hook";
@@ -22,17 +23,15 @@ const ModalWorkflow = (props: any) => {
   const [listVariable, setListVariable] = useState<IWorkflowVariable[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
   const [form] = Form.useForm();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const {
     updateWorkflow,
     loading: isUpdateLoading,
     isSuccess: isUpdateSuccess,
   } = useUpdateWorkflow();
-  const {
-    createWorkflow,
-    loading: isCreateLoading,
-    isSuccess: isCreateSuccess,
-  } = useCreateWorkflow();
+  const { createWorkflow, loading: isCreateLoading } = useCreateWorkflow();
 
   useEffect(() => {
     if (!isModalOpen) {
@@ -72,19 +71,17 @@ const ModalWorkflow = (props: any) => {
     }, 300);
   };
 
+  const onCloseAfterCreate = () => {
+    setModalOpen(false);
+    setBtnLoading(false);
+  };
+
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
       setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
-
-  useEffect(() => {
-    if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
-      onCloseModal();
-    }
-  }, [isCreateLoading, isCreateSuccess]);
 
   const onSubmitForm = async () => {
     try {
@@ -104,13 +101,19 @@ const ModalWorkflow = (props: any) => {
           id: selectedWorkflow?.id,
         });
       } else {
-        await createWorkflow({
+        const createdWorkflow = await createWorkflow({
           name,
           note,
           groupId: groupId || null,
-          listVariable,
+          listVariable: listVariable.filter((item) => item.variable),
           isFullScreen: true,
         });
+        if (!createdWorkflow?.id) {
+          setBtnLoading(false);
+          return;
+        }
+        onCloseAfterCreate();
+        navigate(`${pathname}?workflowId=${createdWorkflow.id}`);
       }
     } catch {}
   };
@@ -130,8 +133,12 @@ const ModalWorkflow = (props: any) => {
     setListVariable(updateItemInList(index, listVariable, variable));
   };
 
-  const onAddVariable = () => {
-    setListVariable([...listVariable, { variable: "", value: "" }]);
+  const onAddVariable = (index: number) => {
+    setListVariable([
+      ...listVariable.slice(0, index + 1),
+      { variable: "", value: "" },
+      ...listVariable.slice(index + 1),
+    ]);
   };
 
   const onRemoveVariable = (index: number) => {
@@ -139,6 +146,10 @@ const ModalWorkflow = (props: any) => {
   };
 
   const onChangeStep = (step: number) => {
+    if (step > currentStep) {
+      goNextStep();
+      return;
+    }
     setCurrentStep(step);
   };
 

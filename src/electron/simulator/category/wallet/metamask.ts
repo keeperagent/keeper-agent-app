@@ -1,4 +1,4 @@
-import { Page } from "playwright-core";
+import { Page, BrowserContext } from "playwright-core";
 import {
   IFlowProfile,
   IImportMetamaskNodeConfig,
@@ -11,6 +11,7 @@ import {
   waitAndClickText,
   getActualValue,
 } from "@/electron/simulator/util";
+import { unlockIfAlreadySetUp } from "./existingWallet";
 
 export class Metamask {
   import = async (
@@ -18,29 +19,47 @@ export class Metamask {
     config: IImportMetamaskNodeConfig,
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
+    browser: BrowserContext | null,
   ): Promise<IFlowProfile | null> => {
     if (processSkipSetting(config, listVariable)) {
       return flowProfile;
     }
 
-    await page?.goto(
+    const isAlreadySetUp = await unlockIfAlreadySetUp(
+      browser,
+      {
+        walletName: "MetaMask",
+        url: `chrome-extension://${config?.extensionID}/home.html#unlock`,
+        passwordSelector: "input[data-testid='unlock-password']",
+        unlockButtonSelector: "button[data-testid='unlock-submit']",
+      },
+      getActualValue(config?.password || "", listVariable),
+    );
+    if (isAlreadySetUp) {
+      return flowProfile;
+    }
+
+    const tempPage = await browser?.newPage();
+    await tempPage?.goto(
       `chrome-extension://${config?.extensionID}/home.html#onboarding/welcome`,
       { timeout: config?.timeout! * 3000 || DEFAULT_TIMEOUT },
     );
 
     // click Agree checkbox
     await sleep(100);
-    await page?.locator("input[id='onboarding__terms-checkbox']").click();
+    await tempPage?.locator("input[id='onboarding__terms-checkbox']").click();
 
     // click Import an exist wallet button
     await sleep(100);
-    await page
+    await tempPage
       ?.locator("button[data-testid='onboarding-import-wallet']")
       .click();
 
     // go to next page
     await sleep(100);
-    await page?.locator("button[data-testid='metametrics-no-thanks']").click();
+    await tempPage
+      ?.locator("button[data-testid='metametrics-no-thanks']")
+      .click();
 
     const seedPhrase = getActualValue(config?.seedPhrase || "", listVariable);
     const password = getActualValue(config?.password || "", listVariable);
@@ -48,57 +67,64 @@ export class Metamask {
 
     // type phrase into input
     for (let i = 0; i < listWord?.length; i++) {
-      await page?.locator(`#import-srp__srp-word-${i}`).fill(listWord[i]);
+      await tempPage?.locator(`#import-srp__srp-word-${i}`).fill(listWord[i]);
     }
 
     await sleep(100);
-    await page?.locator("button[data-testid='import-srp-confirm']").click();
+    await tempPage?.locator("button[data-testid='import-srp-confirm']").click();
 
     // go to next page
     // type password
     await sleep(100);
-    await page
+    await tempPage
       ?.locator("input[data-testid='create-password-new']")
       .fill(password);
 
     // type confirm password
-    await page
+    await tempPage
       ?.locator("input[data-testid='create-password-confirm']")
       .fill(password);
 
     // click check box
     await sleep(100);
-    await page?.locator("input[data-testid='create-password-terms']").click();
+    await tempPage
+      ?.locator("input[data-testid='create-password-terms']")
+      .click();
 
     // click Create Wallet button
     await sleep(100);
-    await page?.locator("button[data-testid='create-password-import']").click();
+    await tempPage
+      ?.locator("button[data-testid='create-password-import']")
+      .click();
 
     // go to next page
     // Click "Got it" button
     await sleep(1000);
-    await page
+    await tempPage
       ?.locator("button[data-testid='onboarding-complete-done']")
       .click();
 
     // Click "Next" button
     await sleep(1000);
-    await page?.locator("button[data-testid='pin-extension-next']").click();
+    await tempPage?.locator("button[data-testid='pin-extension-next']").click();
 
     // Click "Done" button
     await sleep(1000);
-    await page?.locator("button[data-testid='pin-extension-done']").click();
+    await tempPage?.locator("button[data-testid='pin-extension-done']").click();
 
     // go to next page
-    await page?.goto(`chrome-extension://${config?.extensionID}/home.html#`);
+    await tempPage?.goto(
+      `chrome-extension://${config?.extensionID}/home.html#`,
+    );
 
     // Close Popup
     try {
       await sleep(300);
-      await page?.locator("button[data-testid='popover-close']").click();
+      await tempPage?.locator("button[data-testid='popover-close']").click();
     } catch {}
 
-    await page.reload();
+    await tempPage?.reload();
+    await tempPage?.close();
     return flowProfile;
   };
 
@@ -146,7 +172,10 @@ export class Metamask {
     }
 
     await sleep(1000);
-    await waitAndClickText("Connect", page);
+    const isClicked = await waitAndClickText("Connect", page);
+    if (!isClicked) {
+      throw new Error(`Button "Connect" not found in MetaMask popup`);
+    }
 
     return flowProfile;
   };
@@ -161,7 +190,10 @@ export class Metamask {
       return flowProfile;
     }
 
-    await waitAndClickText("Approve");
+    const isClicked = await waitAndClickText("Approve", page);
+    if (!isClicked) {
+      throw new Error(`Button "Approve" not found in MetaMask popup`);
+    }
     return flowProfile;
   };
 
@@ -175,7 +207,10 @@ export class Metamask {
       return flowProfile;
     }
 
-    await waitAndClickText("Cancel");
+    const isClicked = await waitAndClickText("Cancel", page);
+    if (!isClicked) {
+      throw new Error(`Button "Cancel" not found in MetaMask popup`);
+    }
     return flowProfile;
   };
 
@@ -189,7 +224,10 @@ export class Metamask {
       return flowProfile;
     }
 
-    await waitAndClickText("Confirm");
+    const isClicked = await waitAndClickText("Confirm", page);
+    if (!isClicked) {
+      throw new Error(`Button "Confirm" not found in MetaMask popup`);
+    }
     return flowProfile;
   };
 }

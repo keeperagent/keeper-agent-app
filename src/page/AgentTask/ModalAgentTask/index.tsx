@@ -16,6 +16,7 @@ import {
   IAgentProfile,
   AgentTaskPriority,
   AgentTaskStatus,
+  LLMProvider,
 } from "@/electron/type";
 import { useCreateAgentTask, useUpdateAgentTask } from "@/hook/agentTask";
 import { useGetListAgentProfile } from "@/hook/agentProfile";
@@ -83,7 +84,7 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
       label: agent.name || "",
       value: agent.id!,
       description: agent.description || "",
-      llmProvider: agent.llmProvider || "",
+      llmProvider: agent.llmProvider || LLMProvider.CLAUDE,
     }));
   }, [listAgentProfile, editingTask]);
 

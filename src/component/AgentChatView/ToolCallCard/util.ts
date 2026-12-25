@@ -11,7 +11,118 @@ export type ToolRendererConfig = {
   skipFields?: string[];
 };
 
+const CHECKING_RESULT: ToolRendererConfig = {
+  icon: "✅",
+  label: "Checking the result",
+  summaryFields: [],
+};
+const PREPARING_PROPOSAL: ToolRendererConfig = {
+  icon: "✨",
+  label: "Preparing the proposal",
+  summaryFields: [],
+};
+
 const toolRenderers: Record<string, ToolRendererConfig> = {
+  // Workflow Agent tools
+  [TOOL_KEYS.GET_EDITOR_CONTEXT]: {
+    icon: "🔎",
+    label: "Reading your setup",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.LIST_WALLET_EXTENSIONS]: {
+    icon: "🔎",
+    label: "Checking your wallet extensions",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.LIST_NODE_ENDPOINT_GROUPS]: {
+    icon: "🔎",
+    label: "Checking your RPC endpoints",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.LIST_AVAILABLE_VARIABLES]: {
+    icon: "🔎",
+    label: "Reading available variables",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.GET_CURRENT_WORKFLOW]: {
+    icon: "📄",
+    label: "Reading the workflow",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.LIST_REFERENCE_WORKFLOWS]: {
+    icon: "📚",
+    label: "Listing reference workflows",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.GET_REFERENCE_WORKFLOW]: {
+    icon: "📚",
+    label: "Reading a reference workflow",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.SEARCH_PROCESSORS]: {
+    icon: "🧩",
+    label: "Searching processors",
+    summaryFields: ["searches"],
+  },
+  [TOOL_KEYS.GET_PROCESSOR]: {
+    icon: "🧩",
+    label: "Reading processors",
+    summaryFields: ["types"],
+  },
+  [TOOL_KEYS.ASK_USER]: {
+    icon: "💬",
+    label: "Waiting for your answers",
+    summaryFields: [],
+    skipFields: ["questions"], // shown in the chat
+  },
+  [TOOL_KEYS.SUBMIT_PLAN]: {
+    icon: "📝",
+    label: "Waiting for plan approval",
+    summaryFields: [],
+    // shown in the chat
+    skipFields: [
+      "sections",
+      "variables",
+      "assumptions",
+      "risks",
+      "allowedHosts",
+    ],
+  },
+  [TOOL_KEYS.VALIDATE_GRAPH]: CHECKING_RESULT,
+  [TOOL_KEYS.VALIDATE_PATCH]: CHECKING_RESULT,
+  [TOOL_KEYS.PROPOSE_GRAPH]: PREPARING_PROPOSAL,
+  [TOOL_KEYS.PROPOSE_PATCH]: PREPARING_PROPOSAL,
+  [TOOL_KEYS.BROWSER_SESSION_START]: {
+    icon: "🌐",
+    label: "Opening the browser",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.BROWSER_OBSERVE]: {
+    icon: "🌐",
+    label: "Reading the page",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.BROWSER_ACT]: {
+    icon: "🌐",
+    label: "Clicking or typing on the page",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.BROWSER_GOTO]: {
+    icon: "🌐",
+    label: "Opening another page",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.BROWSER_WALLET_POPUP]: {
+    icon: "🌐",
+    label: "Answering the wallet popup",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.BROWSER_SESSION_END]: {
+    icon: "🌐",
+    label: "Closing the browser",
+    summaryFields: [],
+  },
+
   [TOOL_KEYS.TRANSACTION_AGENT]: { icon: "⚡", summaryFields: [] },
   [TOOL_KEYS.CODE_EXECUTION_AGENT]: { icon: "💻", summaryFields: [] },
   [TOOL_KEYS.RESEARCH_AGENT]: { icon: "🧭", summaryFields: [] },
@@ -194,7 +305,29 @@ const unwrapInput = (
   return input;
 };
 
+// at most this many items of a list, then "+N"
+const MAX_LISTED_ITEMS = 4;
+
+const formatList = (items: string[]): string => {
+  const listed = items.slice(0, MAX_LISTED_ITEMS).join(", ");
+  const rest = items.length - MAX_LISTED_ITEMS;
+  if (rest > 0) {
+    return `${listed} +${rest}`;
+  }
+  return listed;
+};
+
 const formatFieldValue = (field: string, value: unknown): string => {
+  // get_processor: the types; search_processors: the queries
+  if (field === "types" && Array.isArray(value)) {
+    return formatList(value.map((item) => String(item)));
+  }
+  if (field === "searches" && Array.isArray(value)) {
+    return formatList(
+      value.map((item: any) => String(item?.query || "")).filter(Boolean),
+    );
+  }
+
   // For url arrays (web_extract urls field), show domain + path of first URL
   if (field === "urls" && Array.isArray(value)) {
     const firstUrl = value[0];
@@ -488,7 +621,9 @@ export const formatDuration = (ms: number): string => {
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 };
 
-const getGroupDurationMs = (toolCalls: ToolCallState[]): number | null => {
+export const getGroupDurationMs = (
+  toolCalls: ToolCallState[],
+): number | null => {
   const startedTimes = toolCalls
     .map((toolCall) => toolCall.startedAt)
     .filter((value): value is number => typeof value === "number");
@@ -501,7 +636,12 @@ const getGroupDurationMs = (toolCalls: ToolCallState[]): number | null => {
   return Math.max(...endedTimes) - Math.min(...startedTimes);
 };
 
-export const getGroupSummary = (toolCalls: ToolCallState[]): string => {
+// includeDuration false: the caller shows the time itself (the tool group's
+// animated timer)
+export const getGroupSummary = (
+  toolCalls: ToolCallState[],
+  includeDuration = true,
+): string => {
   const anyRunning = toolCalls.some(
     (toolCall) => toolCall.state === ToolCallStateStatus.RUNNING,
   );
@@ -513,7 +653,9 @@ export const getGroupSummary = (toolCalls: ToolCallState[]): string => {
     return runningTool ? `${getToolLabel(runningTool.toolName)}` : "Working";
   }
 
-  const groupDurationMs = getGroupDurationMs(toolCalls);
+  const groupDurationMs = includeDuration
+    ? getGroupDurationMs(toolCalls)
+    : null;
   const durationSuffix = groupDurationMs
     ? ` · ${formatDuration(groupDurationMs)}`
     : "";
@@ -536,4 +678,12 @@ export const getGroupSummary = (toolCalls: ToolCallState[]): string => {
       : `Searched${durationSuffix}`;
   }
   return `Used ${toolCalls.length} tool${toolCalls.length !== 1 ? "s" : ""}${durationSuffix}`;
+};
+
+export const getProcessorTypes = (toolCall: ToolCallState): string[] => {
+  const { types } = unwrapInput(toolCall.input);
+  if (toolCall.toolName !== TOOL_KEYS.GET_PROCESSOR || !Array.isArray(types)) {
+    return [];
+  }
+  return types.map((type) => String(type));
 };

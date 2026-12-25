@@ -26,6 +26,12 @@ export type CacheItem = {
   createdAt: number;
 };
 
+// the workflows and groups the Workflow Agent builds on, chosen in its panel
+export type IWorkflowAgentReferences = {
+  workflowIds: number[];
+  groupIds: number[];
+};
+
 export type IWorkflowRunnerState = {
   isRunning: boolean;
   selectedNodeID: string | null;
@@ -53,6 +59,8 @@ export type IWorkflowRunnerState = {
 
   flowData: IUndoRedo;
   isShowModalInstruction: boolean;
+  isWorkflowAgentPanelOpen: boolean;
+  agentReferencesByWorkflowId: Record<number, IWorkflowAgentReferences>;
   selectedWorkflowType: string | null;
   isSaved: boolean;
   alertBeforeQuit: boolean;
@@ -98,6 +106,8 @@ const initialState: IWorkflowRunnerState = {
   flowData: initialFlowData,
   isShowModalInstruction: false,
   selectedWorkflowType: null,
+  isWorkflowAgentPanelOpen: false,
+  agentReferencesByWorkflowId: {},
   isSaved: false,
   alertBeforeQuit: false,
   sampleContractSniperResults: [],
@@ -304,6 +314,41 @@ export const workflowSlice = createSlice({
     ) => {
       state.isShowModalInstruction = action?.payload;
     },
+    actSetWorkflowAgentPanelOpen: (
+      state: IWorkflowRunnerState,
+      action: PayloadAction<boolean>,
+    ) => {
+      state.isWorkflowAgentPanelOpen = action?.payload;
+    },
+    actSetAgentReferences: (
+      state: IWorkflowRunnerState,
+      action: PayloadAction<{
+        workflowId: number;
+        references: IWorkflowAgentReferences;
+      }>,
+    ) => {
+      const { workflowId, references } = action.payload;
+      const nextMap = { ...(state.agentReferencesByWorkflowId || {}) };
+      if (
+        references.workflowIds.length === 0 &&
+        references.groupIds.length === 0
+      ) {
+        delete nextMap[workflowId];
+      } else {
+        nextMap[workflowId] = references;
+      }
+      state.agentReferencesByWorkflowId = nextMap;
+    },
+    actClearAgentReferences: (
+      state: IWorkflowRunnerState,
+      action: PayloadAction<number[]>,
+    ) => {
+      const nextMap = { ...(state.agentReferencesByWorkflowId || {}) };
+      action.payload.forEach((workflowId) => {
+        delete nextMap[workflowId];
+      });
+      state.agentReferencesByWorkflowId = nextMap;
+    },
     actSetSelectedWorkflowType: (
       state: IWorkflowRunnerState,
       action: PayloadAction<string | null>,
@@ -434,6 +479,9 @@ export const {
   actUndo,
   actRedo,
   actSetShowModalInstruction,
+  actSetWorkflowAgentPanelOpen,
+  actSetAgentReferences,
+  actClearAgentReferences,
   actSetSelectedWorkflowType,
   actSetShowModalSetting,
   actClearWhenStop,

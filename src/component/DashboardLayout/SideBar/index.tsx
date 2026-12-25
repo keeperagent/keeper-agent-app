@@ -1,5 +1,5 @@
-import { Fragment } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { connect } from "react-redux";
 import {
   HomeIcon,
@@ -18,109 +18,157 @@ import {
   PipelineIcon,
 } from "@/component/Icon";
 import { RootState } from "@/redux/store";
-import logoUrl from "@/asset/logo.ico";
+import Mascot from "@/component/Mascot";
 import { actSetSidebarOpen } from "@/redux/layout";
 import { useTranslation } from "@/hook";
 import { SidebarWrapper } from "./style";
 import MenuItem from "./MenuItem";
+import { useMenuIndicator } from "./useMenuIndicator";
+
+const LOGO_SIZE = 55;
+const LOGO_SIZE_COLLAPSED = 40;
 
 interface IProps {
   isSidebarOpen: boolean;
+  isAgentBusy: boolean;
   actSetSidebarOpen: (payload: boolean) => void;
 }
 
 interface SidebarContentProps {
   isSidebarOpen: boolean;
+  isAgentBusy: boolean;
   translate: (key: string) => string;
 }
 
-const SidebarContent = ({ isSidebarOpen, translate }: SidebarContentProps) => (
-  <Fragment>
-    <Link to="/dashboard/home">
-      <div className="logo-wrapper">
-        <img className="logo" src={logoUrl} alt="" />
+const SidebarContent = ({
+  isSidebarOpen,
+  isAgentBusy,
+  translate,
+}: SidebarContentProps) => {
+  const { pathname } = useLocation();
+  const menuRef = useRef<HTMLUListElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const ghostRef = useRef<HTMLSpanElement>(null);
+  const [isLogoHovered, setIsLogoHovered] = useState(false);
+  const { onMouseOver, onMouseLeave } = useMenuIndicator(
+    { menuRef, indicatorRef, ghostRef },
+    pathname,
+    isSidebarOpen,
+  );
 
-        <div className="text">
-          <div style={{ marginBottom: "0.3rem" }}>Keeper</div>
-          <div>Agent</div>
+  return (
+    <Fragment>
+      <Link to="/dashboard/home">
+        <div
+          className="logo-wrapper"
+          onMouseEnter={() => setIsLogoHovered(true)}
+          onMouseLeave={() => setIsLogoHovered(false)}
+        >
+          <Mascot
+            className="logo"
+            size={isSidebarOpen ? LOGO_SIZE : LOGO_SIZE_COLLAPSED}
+            isCompact
+            hasOpening={false}
+            isInteractive={false}
+            isFlapping={isLogoHovered || isAgentBusy}
+          />
+
+          <div className="text">
+            <div style={{ marginBottom: "0.3rem" }}>Keeper</div>
+            <div>Agent</div>
+          </div>
         </div>
-      </div>
-    </Link>
+      </Link>
 
-    <ul className="menu">
-      <MenuItem
-        label={translate("sidebar.dashboard")}
-        icon={<HomeIcon />}
-        url="/dashboard/home"
-      />
+      <ul
+        className="menu"
+        ref={menuRef}
+        onMouseOver={onMouseOver}
+        onMouseLeave={onMouseLeave}
+      >
+        {/* a faint pill that follows the item under the cursor */}
+        <span className="menu-ghost" ref={ghostRef} aria-hidden="true" />
+        {/* the active item's highlight, shared: it travels between items */}
+        <span
+          className="menu-indicator"
+          ref={indicatorRef}
+          aria-hidden="true"
+        />
 
-      <MenuItem
-        label={translate("sidebar.askAgent")}
-        icon={<AgentIcon />}
-        url="/dashboard/ask-agent"
-      />
+        <MenuItem
+          label={translate("sidebar.dashboard")}
+          icon={<HomeIcon />}
+          url="/dashboard/home"
+        />
 
-      <MenuItem
-        label={translate("sidebar.agentTask")}
-        icon={<DistributeIcon />}
-        url="/dashboard/agent-task"
-      />
+        <MenuItem
+          label={translate("sidebar.askAgent")}
+          icon={<AgentIcon />}
+          url="/dashboard/ask-agent"
+        />
 
-      <MenuItem
-        label={translate("sidebar.wallet")}
-        icon={<WalletIcon />}
-        url="/dashboard/wallet"
-      />
+        <MenuItem
+          label={translate("sidebar.agentTask")}
+          icon={<DistributeIcon />}
+          url="/dashboard/agent-task"
+        />
 
-      <MenuItem
-        label={translate("sidebar.resources")}
-        icon={<ObjectGroupIcon />}
-        url="/dashboard/resource"
-      />
+        <MenuItem
+          label={translate("sidebar.wallet")}
+          icon={<WalletIcon />}
+          url="/dashboard/wallet"
+        />
 
-      <MenuItem label="Profile" icon={<MixIcon />} url="/dashboard/profile" />
+        <MenuItem
+          label={translate("sidebar.resources")}
+          icon={<ObjectGroupIcon />}
+          url="/dashboard/resource"
+        />
 
-      <MenuItem
-        label={translate("sidebar.workflow")}
-        icon={<ScriptIcon />}
-        url="/dashboard/workflow"
-      />
+        <MenuItem label="Profile" icon={<MixIcon />} url="/dashboard/profile" />
 
-      <MenuItem
-        label={translate("sidebar.pipeline")}
-        icon={<PipelineIcon />}
-        url="/dashboard/pipeline"
-      />
+        <MenuItem
+          label={translate("sidebar.workflow")}
+          icon={<ScriptIcon />}
+          url="/dashboard/workflow"
+        />
 
-      <MenuItem
-        label={translate("sidebar.campaign")}
-        icon={<RocketIcon />}
-        url="/dashboard/campaign"
-      />
+        <MenuItem
+          label={translate("sidebar.pipeline")}
+          icon={<PipelineIcon />}
+          url="/dashboard/pipeline"
+        />
 
-      <MenuItem
-        label={translate("sidebar.schedule")}
-        icon={<ClockIcon />}
-        url="/dashboard/schedule"
-      />
+        <MenuItem
+          label={translate("sidebar.campaign")}
+          icon={<RocketIcon />}
+          url="/dashboard/campaign"
+        />
 
-      <MenuItem
-        label={translate("sidebar.connections")}
-        icon={<LinkIcon />}
-        url="/dashboard/connections"
-      />
+        <MenuItem
+          label={translate("sidebar.schedule")}
+          icon={<ClockIcon />}
+          url="/dashboard/schedule"
+        />
 
-      <MenuItem
-        label={translate("sidebar.preference")}
-        icon={<PreferencesIcon />}
-        url="/dashboard/setting"
-      />
-    </ul>
-  </Fragment>
-);
+        <MenuItem
+          label={translate("sidebar.connections")}
+          icon={<LinkIcon />}
+          url="/dashboard/connections"
+        />
+
+        <MenuItem
+          label={translate("sidebar.preference")}
+          icon={<PreferencesIcon />}
+          url="/dashboard/setting"
+        />
+      </ul>
+    </Fragment>
+  );
+};
 
 const Sidebar = (props: IProps) => {
-  const { isSidebarOpen } = props;
+  const { isSidebarOpen, isAgentBusy } = props;
   const { translate } = useTranslation();
 
   const onToggleSideBar = () => {
@@ -129,7 +177,11 @@ const Sidebar = (props: IProps) => {
 
   return (
     <SidebarWrapper className={!isSidebarOpen ? "close" : ""}>
-      <SidebarContent isSidebarOpen={isSidebarOpen} translate={translate} />
+      <SidebarContent
+        isSidebarOpen={isSidebarOpen}
+        isAgentBusy={isAgentBusy}
+        translate={translate}
+      />
 
       <div className="toggle" onClick={onToggleSideBar}>
         <div className="icon">
@@ -145,6 +197,7 @@ const Sidebar = (props: IProps) => {
 export default connect(
   (state: RootState) => ({
     isSidebarOpen: state.Layout?.isSidebarOpen,
+    isAgentBusy: state.AgentSupervisor?.isAgentBusy,
   }),
   {
     actSetSidebarOpen,

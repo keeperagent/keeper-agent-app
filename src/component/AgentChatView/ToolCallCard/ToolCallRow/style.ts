@@ -91,6 +91,27 @@ export const ToolCallRowWrapper = styled.div`
       }
     }
 
+    .type-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .type-chip {
+      padding: 0.1rem 0.5rem;
+      border-radius: 4px;
+      font-size: 1.1rem;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+      background: ${({ theme }: { theme: ITheme }) =>
+        theme?.colorBgTag || "rgba(0,0,0,0.08)"};
+      border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    }
+
+    .type-more {
+      font-size: 1.1rem;
+    }
+
     .input-summary {
       padding: 0.5rem 0;
       font-size: 1.15rem;

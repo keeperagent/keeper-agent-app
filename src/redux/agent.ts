@@ -26,10 +26,12 @@ export const defaultAgentContext: IAgentContext = {
 };
 
 interface IAgentState {
+  activeTab: string;
   selectedAgentProfile: IAgentProfile | null;
   agentContextMap: Record<number, IAgentContext>;
   layoutMode: AGENT_LAYOUT_MODE;
   splitPercent: number;
+  chatListWidth: number;
   agentStats: {
     subAgentsCount: number;
     toolsCount: number;
@@ -38,10 +40,12 @@ interface IAgentState {
 }
 
 const initialState: IAgentState = {
+  activeTab: "",
   selectedAgentProfile: null,
   agentContextMap: {},
   layoutMode: AGENT_LAYOUT_MODE.TRADE_OPTIMIZE,
   splitPercent: 50,
+  chatListWidth: 280,
   agentStats: null,
 };
 
@@ -138,6 +142,9 @@ export const agentSlice = createSlice({
       }
       context.isAllWallet = action.payload;
     },
+    actSetActiveTab: (state: IAgentState, action: PayloadAction<string>) => {
+      state.activeTab = action.payload;
+    },
     actSetLayoutMode: (
       state: IAgentState,
       action: PayloadAction<AGENT_LAYOUT_MODE>,
@@ -146,6 +153,12 @@ export const agentSlice = createSlice({
     },
     actSetSplitPercent: (state: IAgentState, action: PayloadAction<number>) => {
       state.splitPercent = action.payload;
+    },
+    actSetChatListWidth: (
+      state: IAgentState,
+      action: PayloadAction<number>,
+    ) => {
+      state.chatListWidth = action.payload;
     },
     actSaveAgentStats: (
       state: IAgentState,
@@ -188,8 +201,10 @@ export const {
   actSaveCampaignId,
   actSaveListProfileId,
   actSaveIsAllWallet,
+  actSetActiveTab,
   actSetLayoutMode,
   actSetSplitPercent,
+  actSetChatListWidth,
   actSaveAgentStats,
   actRemoveAgentContext,
 } = agentSlice.actions;

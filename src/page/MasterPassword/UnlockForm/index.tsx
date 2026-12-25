@@ -1,18 +1,13 @@
 import { Form, Alert, FormInstance } from "antd";
-import { connect } from "react-redux";
-import { RootState } from "@/redux/store";
 import { useTranslation } from "@/hook";
 import { PasswordInput } from "@/component/Input";
 import { PrimaryButton } from "@/component/Button";
-import { IUser } from "@/types/interface";
-import logo from "@/asset/logo.ico";
 import {
   UnlockFormWrapper,
-  AvatarSection,
-  UserName,
   HintText,
   UnlockButtonWrapper,
   ResetLink,
+  LinkRow,
 } from "./style";
 
 type UnlockFormProps = {
@@ -21,7 +16,8 @@ type UnlockFormProps = {
   loading: boolean;
   errorMessage: string | null;
   onResetClick: () => void;
-  user: IUser | null;
+  onSignOutClick: () => void;
+  onPasswordChange?: () => void;
 };
 
 const UnlockForm = ({
@@ -30,21 +26,17 @@ const UnlockForm = ({
   loading,
   errorMessage,
   onResetClick,
-  user,
+  onSignOutClick,
+  onPasswordChange,
 }: UnlockFormProps) => {
   const { translate } = useTranslation();
-  const displayName = user?.username || user?.email || "User";
 
   return (
     <UnlockFormWrapper>
-      <AvatarSection>
-        <img src={logo} alt="logo" className="avatar" />
-        <UserName>{displayName}</UserName>
-      </AvatarSection>
-
       <Form form={form} layout="vertical" onFinish={onSubmit}>
         <PasswordInput
           name="masterPassword"
+          onChange={onPasswordChange}
           placeholder={translate("masterPassword.enterPassword")}
           extendClass="unlock-master-password"
           onPressEnter={(event) => {
@@ -68,14 +60,18 @@ const UnlockForm = ({
           />
         </UnlockButtonWrapper>
 
-        <ResetLink onClick={onResetClick}>
-          {translate("masterPassword.resetPasswordLink")}
-        </ResetLink>
+        <LinkRow>
+          <ResetLink onClick={onSignOutClick}>
+            {translate("masterPassword.backToLogin")}
+          </ResetLink>
+
+          <ResetLink onClick={onResetClick}>
+            {translate("masterPassword.resetPasswordLink")}
+          </ResetLink>
+        </LinkRow>
       </Form>
     </UnlockFormWrapper>
   );
 };
 
-export default connect((state: RootState) => ({
-  user: state?.Auth?.user || null,
-}))(UnlockForm);
+export default UnlockForm;

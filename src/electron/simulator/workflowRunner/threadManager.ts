@@ -386,6 +386,7 @@ export class ThreadManager {
         windowType: WINDOW_TYPE.POPUP_WINDOW,
         name: "",
         sleep: 0,
+        expectedExtensionID: (config as { extensionID?: string })?.extensionID,
       };
       let tempFlowProfile: IFlowProfile = {
         config: switchWindowConfig,
@@ -512,7 +513,10 @@ export class ThreadManager {
       let extensionPage = null;
       let extensionPageIndex = null;
       const startTime = new Date().getTime();
-      const timeout = config?.timeout || DEFAULT_TIMEOUT;
+      const timeout = (config?.timeout || 0) * 1000 || DEFAULT_TIMEOUT;
+      const extensionUrlPrefix = config?.expectedExtensionID
+        ? `chrome-extension://${config.expectedExtensionID}/`
+        : "chrome-extension://";
 
       while (true) {
         const currentTime = new Date().getTime();
@@ -522,7 +526,7 @@ export class ThreadManager {
 
         listPage = await browser?.pages();
         for (let i = 0; i < listPage.length; i++) {
-          if (listPage?.[i]?.url()?.includes("chrome-extension://")) {
+          if (listPage?.[i]?.url()?.startsWith(extensionUrlPrefix)) {
             extensionPage = listPage?.[i];
             extensionPageIndex = i;
             break;

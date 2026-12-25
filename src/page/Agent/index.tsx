@@ -4,7 +4,11 @@ import { connect } from "react-redux";
 import { Spin, Tabs, Tooltip } from "antd";
 import { RootState } from "@/redux/store";
 import { AnimatedNumber } from "@/component";
-import { actSaveSelectedAgentProfile, LLMProvider } from "@/redux/agent";
+import {
+  actSaveSelectedAgentProfile,
+  actSetActiveTab,
+  LLMProvider,
+} from "@/redux/agent";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { useAgentReadyStats } from "@/hook/agent";
@@ -47,6 +51,8 @@ const TAB = {
 const AgentPage = (props: any) => {
   const {
     actSaveSelectedAgentProfile,
+    actSetActiveTab,
+    savedTab,
     preference,
     agentStats,
     selectedAgentProfile,
@@ -59,13 +65,18 @@ const AgentPage = (props: any) => {
 
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(
-    searchParams.get("tab") || TAB.AGENT,
+    searchParams.get("tab") || savedTab || TAB.AGENT,
   );
+
   const [encryptKey, setEncryptKey] = useState("");
   const [contentReady, setContentReady] = useState(false);
   const [modelByProvider, setModelByProvider] = useState<
     Partial<Record<LLMProvider, string>>
   >({});
+
+  useEffect(() => {
+    actSetActiveTab(activeTab);
+  }, [activeTab]);
 
   useEffect(() => {
     setEncryptKey("");
@@ -277,9 +288,10 @@ const AgentPage = (props: any) => {
 
 export default connect(
   (state: RootState) => ({
+    savedTab: state?.Agent?.activeTab,
     preference: state?.Preference?.preference,
     agentStats: state?.Agent?.agentStats || null,
     selectedAgentProfile: state?.Agent?.selectedAgentProfile || null,
   }),
-  { actSaveSelectedAgentProfile },
+  { actSaveSelectedAgentProfile, actSetActiveTab },
 )(AgentPage);

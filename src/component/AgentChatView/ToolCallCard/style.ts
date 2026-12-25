@@ -91,6 +91,14 @@ export const Wrapper = styled.div<{ expanded: boolean }>`
     }
   }
 
+  .tool-preamble {
+    font-size: 1.15rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
+
   .done-row,
   .thinking-row {
     position: relative;

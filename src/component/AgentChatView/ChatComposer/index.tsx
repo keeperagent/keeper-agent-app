@@ -2,12 +2,13 @@ import { useRef } from "react";
 import { Button, Input, Tooltip } from "antd";
 import { useTranslation } from "@/hook/useTranslation";
 import {
+  ArrowUpIcon,
   ChartIcon,
   CommentIcon,
   PaperClipIcon,
-  PaperPlaneIcon,
-  StopCircle,
+  ReloadIcon,
 } from "@/component/Icon";
+import { StopButton } from "@/component/Button";
 import AttachedFiles, { type AttachedFile } from "../AttachedFiles";
 import { AGENT_LAYOUT_MODE } from "@/redux/agent";
 import { ChatComposerWrapper } from "./style";
@@ -30,7 +31,6 @@ type Props = {
   showLayoutOption?: boolean;
   layoutMode?: string;
   onSetLayoutMode?: (mode: string) => void;
-  sendButtonRef?: React.Ref<HTMLButtonElement>;
   messageHistory?: string[];
   extraActions?: React.ReactNode;
 };
@@ -51,7 +51,6 @@ const ChatComposer = ({
   showLayoutOption,
   layoutMode,
   onSetLayoutMode,
-  sendButtonRef,
   messageHistory = [],
   extraActions,
 }: Props) => {
@@ -131,7 +130,7 @@ const ChatComposer = ({
         <AttachedFiles files={attachedFiles} onRemove={onRemoveFile} />
       )}
 
-      <div className="input input-with-upload">
+      <div className={disabled ? "box disabled" : "box"}>
         <TextArea
           ref={textareaRef}
           value={value}
@@ -143,100 +142,91 @@ const ChatComposer = ({
           onPaste={onPaste}
           placeholder={translate("agent.askMeAnything")}
           disabled={disabled}
-          className="custom-input textarea-with-inset"
-          rows={2}
+          className="custom-input"
+          autoSize={{ minRows: 2, maxRows: 10 }}
         />
 
-        {onAddFiles && (
-          <div className="upload-inside">
-            <Tooltip title={translate("agent.addFilesOrPhotos")}>
-              <div
-                className="icon add-files"
-                onClick={onAddFiles}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onAddFiles();
+        <div className="toolbar">
+          <div className="toolbar-start">
+            {onAddFiles && (
+              <Tooltip title={translate("agent.addFilesOrPhotos")}>
+                <Button
+                  type="text"
+                  size="small"
+                  className="tool"
+                  icon={<PaperClipIcon width={15} height={15} />}
+                  onClick={onAddFiles}
+                  aria-label={translate("agent.addFilesOrPhotos")}
+                />
+              </Tooltip>
+            )}
+          </div>
+
+          <div className="toolbar-end">
+            {onReset && canReset && (
+              <Tooltip title={translate("agent.reset")}>
+                <button
+                  type="button"
+                  className="round-button reset"
+                  onClick={onReset}
+                  disabled={disabled || loading}
+                  aria-label={translate("agent.reset")}
+                >
+                  <ReloadIcon width={14} height={14} color="currentColor" />
+                </button>
+              </Tooltip>
+            )}
+
+            {loading ? (
+              <StopButton label={translate("agent.stop")} onClick={onStop} />
+            ) : (
+              <button
+                type="button"
+                className="round-button send"
+                onClick={onSend}
+                disabled={isSendDisabled}
+                aria-label={translate("agent.send")}
+              >
+                <ArrowUpIcon width={16} height={16} color="currentColor" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {(showLayoutOption || extraActions) && (
+        <div className="actions">
+          {showLayoutOption && onSetLayoutMode ? (
+            <div className="layout">
+              <Tooltip title={translate("agent.tradeOptimizeView")}>
+                <div
+                  className={`icon ${layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE ? "active" : ""}`}
+                  onClick={() =>
+                    onSetLayoutMode(AGENT_LAYOUT_MODE.TRADE_OPTIMIZE)
                   }
-                }}
-              >
-                <PaperClipIcon width={15} height={15} />
-              </div>
-            </Tooltip>
-          </div>
-        )}
-      </div>
+                >
+                  <ChartIcon />
+                </div>
+              </Tooltip>
 
-      <div className="actions">
-        {showLayoutOption && onSetLayoutMode ? (
-          <div className="layout">
-            <Tooltip title={translate("agent.tradeOptimizeView")}>
-              <div
-                className={`icon ${layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE ? "active" : ""}`}
-                onClick={() =>
-                  onSetLayoutMode(AGENT_LAYOUT_MODE.TRADE_OPTIMIZE)
-                }
-              >
-                <ChartIcon />
-              </div>
-            </Tooltip>
-
-            <Tooltip title={translate("agent.chatOptimizeView")}>
-              <div
-                className={`icon ${layoutMode === AGENT_LAYOUT_MODE.CHAT_OPTIMIZE ? "active" : ""}`}
-                onClick={() => onSetLayoutMode(AGENT_LAYOUT_MODE.CHAT_OPTIMIZE)}
-              >
-                <CommentIcon />
-              </div>
-            </Tooltip>
-          </div>
-        ) : (
-          <div className="spacer" />
-        )}
-
-        {extraActions}
-
-        {loading ? (
-          <Button
-            onClick={onStop}
-            icon={
-              <StopCircle width={18} height={18} color="var(--color-error)" />
-            }
-            className="stop-button"
-          />
-        ) : (
-          onReset && (
-            <Button
-              onClick={onReset}
-              disabled={disabled || !canReset}
-              className="reset-button"
-            >
-              {translate("agent.reset")}
-            </Button>
-          )
-        )}
-
-        <Button
-          ref={sendButtonRef}
-          type="primary"
-          onClick={onSend}
-          loading={loading}
-          disabled={isSendDisabled}
-          className="send-button"
-        >
-          {!loading && (
-            <PaperPlaneIcon
-              width={16}
-              height={16}
-              color={isSendDisabled ? "#595959" : "currentColor"}
-              className="paper-plane-icon"
-            />
+              <Tooltip title={translate("agent.chatOptimizeView")}>
+                <div
+                  className={`icon ${layoutMode === AGENT_LAYOUT_MODE.CHAT_OPTIMIZE ? "active" : ""}`}
+                  onClick={() =>
+                    onSetLayoutMode(AGENT_LAYOUT_MODE.CHAT_OPTIMIZE)
+                  }
+                >
+                  <CommentIcon />
+                </div>
+              </Tooltip>
+            </div>
+          ) : (
+            <div className="spacer" />
           )}
-          {translate("agent.send")}
-        </Button>
-      </div>
+
+          {extraActions}
+        </div>
+      )}
     </ChatComposerWrapper>
   );
 };

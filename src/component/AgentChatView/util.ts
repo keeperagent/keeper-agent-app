@@ -1,6 +1,9 @@
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { ChatRole } from "@/electron/chatGateway/types";
+import { type ToolCallState, ToolCallStateStatus } from "@/electron/type";
 import type { AttachedFile } from "./AttachedFiles";
+
+export { type ToolCallState, ToolCallStateStatus };
 
 /** Absolute path for backend. Uses Electron getPathForFile when available (pick/drop). */
 export const getFilePath = (file: File): string => {
@@ -53,23 +56,9 @@ export const fileToAttached = (file: File): AttachedFile => {
   };
 };
 
-export enum ToolCallStateStatus {
-  RUNNING = "running",
-  DONE = "done",
-  ERROR = "error",
-}
-
-export type ToolCallState = {
-  runId: string;
-  toolName: string;
-  input: Record<string, unknown>;
-  result?: string;
-  state: ToolCallStateStatus;
-  startedAt?: number;
-  endedAt?: number;
-};
-
 export type DisplayMessage = {
+  key?: string;
+  isPlaceholder?: boolean;
   role: string;
   label: string;
   content: string;
@@ -174,6 +163,6 @@ export const sanitizeForDisplay = (
     return { text: content };
   }
   const stripped = stripContext(content);
-  const { text } = redact(stripped);
+  const { text } = redactSecrets(stripped);
   return { text };
 };

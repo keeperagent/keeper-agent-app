@@ -560,7 +560,10 @@ export class EVMProvider {
           amountToApprove = approvalAmount;
         }
       }
-      if (approvalAmountBigInt.gte(new Big(amountToApprove.toString()))) {
+      const isAlreadyDone = isRevoke
+        ? approvalAmountBigInt.eq(0)
+        : approvalAmountBigInt.gte(new Big(amountToApprove.toString()));
+      if (isAlreadyDone) {
         return [null, null];
       }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { message } from "antd";
 import { uid } from "uid/secure";
@@ -10,6 +10,7 @@ import {
   actSaveUpdateWorkflow,
   actSaveSelectedWorkflow,
 } from "@/redux/workflow";
+import { actClearAgentReferences } from "@/redux/workflowRunner";
 import type { IpcGetListWorkflowPayload } from "@/electron/ipcTypes";
 import { useTranslation } from "./useTranslation";
 import { useIpcAction } from "./useIpcAction";
@@ -43,15 +44,23 @@ const useGetOneWorkflow = () => {
 };
 
 const useDeleteWorkflow = () => {
+  const deletingIdsRef = useRef<number[]>([]);
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.DELETE_WORKFLOW,
     MESSAGE.DELETE_WORKFLOW_RES,
     {
+      onSuccess: (_payload, dispatch) => {
+        dispatch(actClearAgentReferences(deletingIdsRef.current));
+        deletingIdsRef.current = [];
+      },
       onError: (error) => message?.error(error),
     },
   );
 
-  const deleteWorkflow = (listId: number[]) => execute({ data: listId });
+  const deleteWorkflow = (listId: number[]) => {
+    deletingIdsRef.current = listId;
+    execute({ data: listId });
+  };
   return { deleteWorkflow, loading, isSuccess };
 };
 
@@ -99,7 +108,7 @@ const useCreateWorkflow = () => {
   const [loading, setLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const createWorkflow = async (data: IWorkflow) => {
+  const createWorkflow = async (data: IWorkflow): Promise<IWorkflow | null> => {
     const uniqueID = uid(25);
     setLoading(true);
     setIsSuccess(false);
@@ -108,7 +117,7 @@ const useCreateWorkflow = () => {
       requestId: uniqueID,
     });
 
-    await new Promise<void>((resolve) => {
+    return new Promise<IWorkflow | null>((resolve) => {
       let unsubscribe: (() => void) | undefined;
       const handler = (_event: any, payload: any) => {
         const { requestId, data, error } = payload;
@@ -118,11 +127,12 @@ const useCreateWorkflow = () => {
         if (error) {
           setIsSuccess(false);
           message?.error(error);
+          resolve(null);
         } else {
           setIsSuccess(true);
           dispatch(actSaveCreateWorkflow(data));
+          resolve(data);
         }
-        resolve();
       };
       unsubscribe = window?.electron?.on(MESSAGE.CREATE_WORKFLOW_RES, handler);
     });

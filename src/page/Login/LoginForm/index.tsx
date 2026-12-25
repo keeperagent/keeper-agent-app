@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Form, Input, Row, Col, Alert } from "antd";
 import { connect } from "react-redux";
 import { useLazyQuery } from "@apollo/client/react";
@@ -23,10 +23,12 @@ import {
 import { darkTheme } from "@/style/theme";
 import { PrimaryButton, GoogleAuthButton } from "@/component/Button";
 import { PasswordInput } from "@/component/Input";
+import Mascot, { UNLOCK_SECONDS } from "@/component/Mascot";
 import { MESSAGE } from "@/electron/constant";
-import { LoginFormWrapper } from "./style";
+import { LoginFormWrapper, LoginColumn } from "./style";
 
 const LANDING_PAGE_URL = "https://keeperagent.com";
+const MASCOT_SIZE = 170;
 
 const LoginForm = (props: any) => {
   const { preference, token } = props;
@@ -38,6 +40,24 @@ const LoginForm = (props: any) => {
   const { saveAuthToken } = useAuthStorage();
   const navigate = useNavigate();
   const { openExternalLink } = useOpenExternalLink();
+  const [shakeKey, setShakeKey] = useState(0);
+  const hadErrorRef = useRef(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const signInTimerRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(signInTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const hasError = Boolean(errorMessage) && !isBtnLoading;
+    if (hasError && !hadErrorRef.current) {
+      setShakeKey((count) => count + 1);
+    }
+    hadErrorRef.current = hasError;
+  }, [errorMessage, isBtnLoading]);
 
   useEffect(() => {
     if (token) {
@@ -71,12 +91,52 @@ const LoginForm = (props: any) => {
     };
   }, []);
 
+  const completeSignIn = (token: string, userInfo: any) => {
+    props.actUserSignIn({
+      user: userInfo,
+      token,
+    });
+    saveAuthToken(token, userInfo);
+
+    props?.actSetLastVerifyTime(new Date().getTime());
+    props?.actSetErrorTime(0);
+    props?.actSetErrorCount(0);
+  };
+
+  const startSignIn = (token: string, userInfo: any) => {
+    setIsSigningIn(true);
+    signInTimerRef.current = window.setTimeout(
+      () => completeSignIn(token, userInfo),
+      UNLOCK_SECONDS * 1000,
+    );
+  };
+
+  const clearErrorMessage = () => {
+    if (errorMessage) {
+      setErrorMessage(null);
+    }
+  };
+
+  const flinchMascot = () => {
+    setShakeKey((count) => count + 1);
+  };
+
   const onSubmitForm = async () => {
-    try {
-      const { email, password } = await form.validateFields([
-        "email",
-        "password",
+    const password = form.getFieldValue("password");
+    if (!password) {
+      form.setFields([
+        {
+          name: "password",
+          errors: [translate("login.passwordEmptyError")],
+        },
       ]);
+    }
+    try {
+      const { email } = await form.validateFields(["email"]);
+      if (!password) {
+        flinchMascot();
+        return;
+      }
       errorMessage && setErrorMessage(null);
 
       setBtnLoading(true);
@@ -89,6 +149,10 @@ const LoginForm = (props: any) => {
         },
       });
     } catch (err: any) {
+      if (err?.errorFields) {
+        flinchMascot();
+        return;
+      }
       console.log(`Login error: ${err?.message}`);
     }
   };
@@ -103,17 +167,7 @@ const LoginForm = (props: any) => {
 
       if (userInfo && token) {
         errorMessage && setErrorMessage(null);
-
-        props.actUserSignIn({
-          user: userInfo,
-          token,
-        });
-
-        saveAuthToken(token, userInfo);
-
-        props?.actSetLastVerifyTime(new Date().getTime());
-        props?.actSetErrorTime(0);
-        props?.actSetErrorCount(0);
+        startSignIn(token, userInfo);
       }
 
       if (resData?.code === RESPONSE_CODE.PERMISSON_DENIED) {
@@ -143,16 +197,7 @@ const LoginForm = (props: any) => {
 
       if (userInfo && token) {
         errorMessage && setErrorMessage(null);
-
-        props.actUserSignIn({
-          user: userInfo,
-          token,
-        });
-        saveAuthToken(token, userInfo);
-
-        props?.actSetLastVerifyTime(new Date().getTime());
-        props?.actSetErrorTime(0);
-        props?.actSetErrorCount(0);
+        startSignIn(token, userInfo);
       }
 
       if (resData?.code === RESPONSE_CODE.PERMISSON_DENIED) {
@@ -192,109 +237,121 @@ const LoginForm = (props: any) => {
 
   return (
     <ThemeProvider theme={darkTheme}>
-      <LoginFormWrapper>
-        <div className="heading">
-          <span>{translate("login.heading")}</span>
+      <LoginColumn>
+        <div className="login-mascot">
+          <Mascot
+            size={MASCOT_SIZE}
+            shakeKey={shakeKey}
+            isDissolving={isSigningIn}
+          />
         </div>
 
-        <div className="form">
-          <Row justify="center">
-            <Col span={24}>
-              <Form layout="vertical" form={form}>
-                <Row justify="center" style={{ marginBottom: "1rem" }}>
-                  <Col span={24}>
-                    <Form.Item
-                      label="Email"
-                      rules={[
-                        {
-                          required: true,
-                          message: translate("login.emailEmptyError"),
-                        },
-                        {
-                          type: "email",
-                          message: translate("login.emailInvalidError"),
-                        },
-                      ]}
-                      normalize={(value: string) => value?.toLocaleLowerCase()}
-                      name="email"
-                    >
-                      <Input
-                        placeholder="your@gmail.com"
-                        className="custom-input"
-                        size="large"
-                        allowClear
-                        onPressEnter={onSubmitForm}
+        <LoginFormWrapper>
+          <div className="heading">
+            <span>{translate("login.heading")}</span>
+          </div>
+
+          <div className="form">
+            <Row justify="center">
+              <Col span={24}>
+                <Form layout="vertical" form={form} requiredMark={false}>
+                  <Row justify="center" style={{ marginBottom: "1rem" }}>
+                    <Col span={24}>
+                      <Form.Item
+                        label="Email"
+                        rules={[
+                          {
+                            required: true,
+                            message: translate("login.emailEmptyError"),
+                          },
+                          {
+                            type: "email",
+                            message: translate("login.emailInvalidError"),
+                          },
+                        ]}
+                        normalize={(value: string) =>
+                          value?.toLocaleLowerCase()
+                        }
+                        name="email"
+                      >
+                        <Input
+                          placeholder="your@gmail.com"
+                          className="custom-input"
+                          size="large"
+                          allowClear
+                          onChange={clearErrorMessage}
+                          onPressEnter={onSubmitForm}
+                        />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+
+                  <Row justify="center" style={{ marginBottom: "1rem" }}>
+                    <Col span={24}>
+                      <Form.Item
+                        label={translate("password")}
+                        colon={true}
+                        className="password"
+                      >
+                        <PasswordInput
+                          name="password"
+                          extendClass="password"
+                          onChange={clearErrorMessage}
+                          onPressEnter={(event) => {
+                            event?.preventDefault();
+                            onSubmitForm();
+                          }}
+                        />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+
+                  <Row justify="center">
+                    <Col span={24}>
+                      <PrimaryButton
+                        text={translate("login")}
+                        onClick={onSubmitForm}
+                        loading={isBtnLoading || isSigningIn}
                       />
-                    </Form.Item>
-                  </Col>
-                </Row>
+                    </Col>
+                  </Row>
 
-                <Row
-                  justify="center"
-                  style={{ marginBottom: "var(--margin-bottom)" }}
-                >
-                  <Col span={24}>
-                    <Form.Item
-                      label={translate("password")}
-                      rules={[
-                        {
-                          required: true,
-                          message: translate("login.passwordEmptyError"),
-                        },
-                      ]}
-                      colon={true}
-                      className="password"
-                    >
-                      <PasswordInput name="password" extendClass="password" />
-                    </Form.Item>
-                  </Col>
-                </Row>
+                  <div className="oauth-signin">
+                    <div className="label">
+                      <span>{translate("or")}</span>
+                    </div>
 
-                <Row justify="center">
-                  <Col span={24}>
-                    <PrimaryButton
-                      text={translate("login")}
-                      onClick={onSubmitForm}
-                      loading={isBtnLoading}
+                    <GoogleAuthButton
+                      onClick={onOpenLoginWithGoogleLink}
+                      text="Sign in with Google"
                     />
-                  </Col>
-                </Row>
-
-                <div className="oauth-signin">
-                  <div className="label">
-                    <span>{translate("or")}</span>
                   </div>
 
-                  <GoogleAuthButton
-                    onClick={onOpenLoginWithGoogleLink}
-                    text="Sign in with Google"
-                  />
-                </div>
-
-                {!isBtnLoading && errorMessage && (
-                  <Row style={{ marginTop: "2rem", width: "100%" }}>
-                    <Alert
-                      title={errorMessage}
-                      type="error"
-                      showIcon
-                      style={{ width: "100%", borderColor: "transparent" }}
-                    />
-                  </Row>
-                )}
-              </Form>
-            </Col>
-          </Row>
-        </div>
-
-        <div className="footer">
-          <div className="sign-up" onClick={onOpenSignupPage}>
-            {translate("login.needAnAccount")}
+                  {!isBtnLoading && errorMessage && (
+                    <Row style={{ marginTop: "2rem", width: "100%" }}>
+                      <Alert
+                        title={errorMessage}
+                        type="error"
+                        showIcon
+                        style={{ width: "100%", borderColor: "transparent" }}
+                      />
+                    </Row>
+                  )}
+                </Form>
+              </Col>
+            </Row>
           </div>
-          <div className="forget-password" onClick={onOpenForgotPasswordPage}>
-            {translate("login.forgotPassword")}
+
+          <div className="footer">
+            <div className="sign-up" onClick={onOpenSignupPage}>
+              {translate("login.needAnAccount")}
+            </div>
+            <div className="forget-password" onClick={onOpenForgotPasswordPage}>
+              {translate("login.forgotPassword")}
+            </div>
           </div>
-        </div>
-      </LoginFormWrapper>
+        </LoginFormWrapper>
+      </LoginColumn>
     </ThemeProvider>
   );
 };

@@ -4,9 +4,10 @@ import { RootState } from "@/redux/store";
 import { useNavigate } from "react-router-dom";
 import { ShootingStarBg } from "@/component";
 import { actUserLogout } from "@/redux/auth";
+import { LAST_ROUTE_BEFORE_LOCK_KEY } from "@/config/constant";
+import { useTranslation, useAuthStorage } from "@/hook";
 import bgImg from "@/asset/dot-bg-1.png";
 import { Wrapper } from "./style";
-import { useTranslation, useAuthStorage } from "@/hook";
 
 const LogoutPage = (props: any) => {
   const { token } = props;
@@ -16,6 +17,8 @@ const LogoutPage = (props: any) => {
   const { clearAuthToken } = useAuthStorage();
 
   useEffect(() => {
+    sessionStorage.removeItem(LAST_ROUTE_BEFORE_LOCK_KEY);
+
     setTimeout(() => {
       props?.actUserLogout();
       clearAuthToken();

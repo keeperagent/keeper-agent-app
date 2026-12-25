@@ -2285,6 +2285,7 @@ export type ISwitchWindowNodeConfig = {
   alertTelegramWhenError?: boolean; // alert telegram when error occurs
 
   windowType?: WINDOW_TYPE; // window type to switch window
+  expectedExtensionID?: string; // internal: only accept popups of this extension
 };
 
 // NEW_TAB @workflowType
@@ -3136,6 +3137,26 @@ export enum AgentTaskSource {
   PUBLIC = "PUBLIC",
 }
 
+export enum AgentRunType {
+  AGENT_CHAT = "AGENT_CHAT",
+  PLATFORM_CHAT = "PLATFORM_CHAT",
+  WORKFLOW_AGENT = "WORKFLOW_AGENT",
+  AGENT_TASK = "AGENT_TASK",
+  SCHEDULED_AGENT = "SCHEDULED_AGENT",
+}
+
+export enum AgentRunStatus {
+  RUNNING = "RUNNING",
+  WAITING_FOR_USER = "WAITING_FOR_USER",
+}
+
+export enum AgentStopReason {
+  USER = "USER",
+  TIMEOUT = "TIMEOUT",
+  PAUSE = "PAUSE",
+  SHUTDOWN = "SHUTDOWN",
+}
+
 export type IAgentTask = {
   id?: number;
   title: string;
@@ -3179,6 +3200,7 @@ export type IAgentProfile = {
   allowedSubAgentIds?: number[];
   isAgentInteractionEnabled?: boolean;
   isMainAgent?: boolean;
+  isWorkflowAgent?: boolean;
   isActive?: boolean;
   maxConcurrentTasks?: number;
   // Execution context
@@ -3210,3 +3232,41 @@ export type TurnUsage = {
   cacheCreation: number;
   cacheHitPercent: number;
 } | null;
+
+export enum ToolCallStateStatus {
+  RUNNING = "running",
+  DONE = "done",
+  ERROR = "error",
+}
+
+export type ToolCallState = {
+  runId: string;
+  toolName: string;
+  input: Record<string, unknown>;
+  result?: string;
+  state: ToolCallStateStatus;
+  startedAt?: number;
+  endedAt?: number;
+  // what the agent wrote just before calling this tool (Workflow Agent)
+  preamble?: string;
+};
+
+// what the Workflow Agent does in the recording browser
+export enum BrowserEventType {
+  SESSION_STARTED = "SESSION_STARTED",
+  SESSION_ENDED = "SESSION_ENDED",
+  OBSERVE = "OBSERVE",
+  STEP = "STEP",
+}
+
+export type BrowserEvent =
+  | { type: BrowserEventType.SESSION_STARTED; url: string }
+  | { type: BrowserEventType.SESSION_ENDED }
+  | { type: BrowserEventType.OBSERVE; url: string }
+  | {
+      type: BrowserEventType.STEP;
+      intent: string;
+      ok: boolean;
+      message?: string;
+      skipped?: boolean;
+    };

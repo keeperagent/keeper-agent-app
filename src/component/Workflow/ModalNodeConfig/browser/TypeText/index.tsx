@@ -17,7 +17,10 @@ import { SAMPLE_XPATH } from "@/config/constant";
 import { NODE_STATUS } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { Wrapper, HelpWrapper } from "./style";
-import { TAB, TAB_NAME_EN } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB,
+  TAB_NAME_EN,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
 import SkipSetting from "@/component/Workflow/ModalNodeConfig/common/SkipSetting";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";

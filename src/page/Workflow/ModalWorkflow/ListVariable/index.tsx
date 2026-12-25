@@ -1,13 +1,10 @@
-import { Tooltip } from "antd";
-import { useTranslation } from "@/hook";
-import { PlusIcon } from "@/component/Icon";
 import { IWorkflowVariable } from "@/electron/type";
 import { Wrapper } from "./style";
 import Variable from "./Variable";
 
 type IProps = {
   onChangeVariable: (variable: IWorkflowVariable, index: number) => void;
-  onAddVariable: () => void;
+  onAddVariable: (index: number) => void;
   onRemoveVariable: (index: number) => void;
   listVariable: IWorkflowVariable[];
 };
@@ -15,7 +12,6 @@ type IProps = {
 const ListVariable = (props: IProps) => {
   const { onChangeVariable, onAddVariable, onRemoveVariable, listVariable } =
     props;
-  const { translate } = useTranslation();
 
   return (
     <Wrapper
@@ -29,17 +25,10 @@ const ListVariable = (props: IProps) => {
           index={index}
           variable={variable}
           onChangeVariable={onChangeVariable}
+          onAddVariable={onAddVariable}
           onRemoveVariable={onRemoveVariable}
         />
       ))}
-
-      <div className="add">
-        <Tooltip title={translate("add")}>
-          <div className="icon" onClick={onAddVariable}>
-            <PlusIcon />
-          </div>
-        </Tooltip>
-      </div>
     </Wrapper>
   );
 };

@@ -281,6 +281,7 @@ export type AgentStreamCallbacks = {
     result: string,
     input: Record<string, unknown>,
   ) => void;
+  onToolError?: (toolName: string, runId: string, message: string) => void;
   onModelEnd?: (
     runId: string,
     hasToolCalls: boolean,
@@ -344,6 +345,11 @@ export const consumeAgentStream = async (
       callbacks.onToolEnd?.(toolName, evt.run_id || "", result, input);
     }
 
+    if (evt.event === "on_tool_error") {
+      const [message] = String(evt.data?.error || "Unknown error").split("\n");
+      callbacks.onToolError?.(evt.name || "unknown", evt.run_id || "", message);
+    }
+
     if (evt.event === "on_chat_model_end") {
       const hasToolCalls =
         Array.isArray(evt.data?.output?.tool_calls) &&
@@ -375,4 +381,60 @@ export const looksLikeEncryptKey = (text: string): boolean => {
     return false;
   }
   return true;
+};
+
+// Providers can send an error as raw JSON: turn it into text the user can read
+export const normalizeLlmErrorMessage = (raw: string): string => {
+  try {
+    const parsed = JSON.parse(raw) as {
+      error?: { type?: string; message?: string };
+    };
+    const type = parsed?.error?.type;
+    const message = parsed?.error?.message || parsed?.error?.type;
+    if (type === "overloaded_error" || message === "Overloaded") {
+      return "The AI service is temporarily overloaded. Please try again in a moment.";
+    }
+    if (
+      type === "rate_limit_error" ||
+      (message && String(message).toLowerCase().includes("rate limit"))
+    ) {
+      return "Rate limit exceeded. Please wait a moment and try again.";
+    }
+    if (message && typeof message === "string") {
+      return message;
+    }
+  } catch {}
+  return raw;
+};
+
+// The tool cards show the start of a result: a long one would only slow the app down
+export const truncateToolResult = (
+  result: string,
+  maxTotal: number = 10000,
+): string => {
+  try {
+    const parsed = JSON.parse(result);
+    const truncateValue = (value: any): any => {
+      if (typeof value === "string" && value.length > 2000) {
+        return value.slice(0, 2000) + "...[truncated]";
+      }
+      if (Array.isArray(value)) {
+        return value.map(truncateValue);
+      }
+      if (value && typeof value === "object") {
+        const truncated: Record<string, any> = {};
+        for (const key of Object.keys(value)) {
+          truncated[key] = truncateValue(value[key]);
+        }
+        return truncated;
+      }
+      return value;
+    };
+    const serialized = JSON.stringify(truncateValue(parsed));
+    return serialized.length > maxTotal
+      ? serialized.slice(0, maxTotal)
+      : serialized;
+  } catch {
+    return result.slice(0, maxTotal);
+  }
 };
