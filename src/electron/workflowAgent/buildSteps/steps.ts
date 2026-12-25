@@ -6,7 +6,12 @@ import { patchOperationsSchema, type PatchOperation } from "../graph/schema";
 import { compileGraph } from "../graph/compile";
 import { hashValue } from "../graph/hash";
 import { compilePatch, PatchError, type CompiledPatch } from "../graph/patch";
-import { validateGraph, runGraphRules, toValidationResult } from "../validator";
+import {
+  RuleSeverity,
+  runGraphRules,
+  toValidationResult,
+  validateGraph,
+} from "../validator";
 import type { Finding, ValidationContext } from "../validator";
 import { hashWorkflow } from "../toolOutput/workflowSummary";
 import type { WorkflowCanvas } from "../session";
@@ -172,7 +177,7 @@ export type BuildContext = {
 
 const toModelFindings = (findings: Finding[]) => ({
   errors: findings
-    .filter((finding) => finding.severity === "error")
+    .filter((finding) => finding.severity === RuleSeverity.ERROR)
     .map((finding) => ({
       rule: finding.ruleId,
       nodeRef: finding.nodeRef,
@@ -180,7 +185,7 @@ const toModelFindings = (findings: Finding[]) => ({
       fixHint: finding.fixHint || "",
     })),
   warnings: findings
-    .filter((finding) => finding.severity === "warning")
+    .filter((finding) => finding.severity === RuleSeverity.WARNING)
     .map((finding) => ({
       rule: finding.ruleId,
       nodeRef: finding.nodeRef,
@@ -324,10 +329,11 @@ export const runValidatePatch = async (
   const existingKeys = new Set(before.map(findingKey));
   const findings = [
     ...after.map((finding) =>
-      finding.severity === "error" && existingKeys.has(findingKey(finding))
+      finding.severity === RuleSeverity.ERROR &&
+      existingKeys.has(findingKey(finding))
         ? {
             ...finding,
-            severity: "warning" as const,
+            severity: RuleSeverity.WARNING,
             message: `(already in the workflow) ${finding.message}`,
           }
         : finding,
@@ -394,7 +400,7 @@ const findUnconnectedAdds = (
     })
     .map(([ref]) => ({
       ruleId: ValidationRule.CONNECTIONS,
-      severity: "error",
+      severity: RuleSeverity.ERROR,
       message: `${ref} is not connected: it cannot be reached from the start node`,
       fixHint: `Add it with after: "<id of the step before it>" (after: "${startNode.id}" for the first step) or before: "<id of the step after it>".`,
       nodeRef: ref,

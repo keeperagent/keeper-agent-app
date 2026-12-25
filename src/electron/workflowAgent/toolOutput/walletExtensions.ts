@@ -1,6 +1,6 @@
 // list_wallet_extensions
 import { EXTENSION } from "@/electron/constant";
-import { WalletName, type CatalogChain } from "../catalog/types";
+import { CatalogChain, WalletName } from "../catalog/types";
 
 export type WalletExtensionInfo = {
   key: WalletName;
@@ -20,25 +20,25 @@ export const WALLET_EXTENSIONS: {
     key: WalletName.METAMASK,
     extension: EXTENSION.METAMASK,
     name: "MetaMask",
-    chains: ["EVM"],
+    chains: [CatalogChain.EVM],
   },
   {
     key: WalletName.RABBY,
     extension: EXTENSION.RABBY_WALLET,
     name: "Rabby",
-    chains: ["EVM"],
+    chains: [CatalogChain.EVM],
   },
   {
     key: WalletName.PHANTOM,
     extension: EXTENSION.PHANTOM_WALLET,
     name: "Phantom",
-    chains: ["SOLANA"],
+    chains: [CatalogChain.SOLANA],
   },
   {
     key: WalletName.MARTIAN,
     extension: EXTENSION.MARTIAN_WALLET,
     name: "Martian",
-    chains: ["APTOS", "SUI"],
+    chains: [CatalogChain.APTOS, CatalogChain.SUI],
   },
 ];
 

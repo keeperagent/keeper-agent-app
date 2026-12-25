@@ -66,7 +66,7 @@ const stopScript = defineCatalogEntry<IStopWorkflowNodeConfig>({
   category: CatalogCategory.LOGIC,
   when: "Only when the user asks to stop everything on some event, e.g. stop all profiles once the price target is hit.",
   notWhen:
-    'Not to end one profile (just end its path, or use onError "stop"): this stops every running profile and marks them done.',
+    'Not to end one profile (just end its path, or use onError "STOP"): this stops every running profile and marks them done.',
   needsBrowser: false,
   movesFunds: false,
   agentFields: [],

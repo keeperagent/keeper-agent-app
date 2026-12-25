@@ -3,6 +3,8 @@ import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { TOOL_KEYS } from "@/electron/constant";
+import { EdgeKind } from "@/electron/workflowAgent/graph/editorData";
+import { OnErrorAction } from "@/electron/workflowAgent/graph/schema";
 import type { WorkflowBuildState } from "@/electron/workflowAgent/buildSteps/buildState";
 import type { PendingInteractions } from "@/electron/workflowAgent/interaction/pendingInteractions";
 import {
@@ -125,10 +127,9 @@ const looseNodeSchema = z
         left: z.string(),
         operator: z.enum(["EQUAL", "NOT_EQUAL"]),
         right: z.string(),
-        plain: z.string(),
       })
       .optional(),
-    onError: z.enum(["continue", "stop", "pause", "rerun"]).optional(),
+    onError: z.nativeEnum(OnErrorAction).optional(),
     intent: z.string().optional(),
     needsInput: z
       .array(z.string())
@@ -151,7 +152,7 @@ const looseGraphSchema = z
       z.object({
         from: z.string(),
         to: z.string(),
-        branch: z.enum(["success", "error"]).optional(),
+        branch: z.nativeEnum(EdgeKind).optional(),
       }),
     ),
   })
@@ -184,7 +185,7 @@ export const validatePatchTool = (runtime: WorkflowBuilderRuntime) =>
       "remove {nodeId, reconnect}, connect {source, target, branch}, disconnect {source, target}, setSkip {nodeId, skipWhen|null}. " +
       "Change only what the user asked. When ok, call propose_patch with resultHash.",
     schema: z.object({
-      operations: z.array(z.record(z.unknown())).min(1).max(40),
+      operations: z.array(z.record(z.unknown())).min(1),
       baseHash: z.string(),
     }) as any,
     func: async (input: { operations: unknown; baseHash: string }) => {

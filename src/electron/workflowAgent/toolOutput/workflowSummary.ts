@@ -3,9 +3,9 @@ import _ from "lodash";
 import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { getCatalogEntry } from "../catalog/registry";
 import { listOutputVariableNames } from "../catalog/outputVariables";
-import { getValueAtPath, isValuePresent } from "../catalog/configPath";
+import { isValuePresent } from "../catalog/configPath";
 import type { WorkflowCanvas } from "../session";
-import { isErrorEdge, type EditorNode } from "../graph/editorData";
+import type { EditorNode } from "../graph/editorData";
 import { hashValue } from "../graph/hash";
 import { getSkipCondition } from "../graph/nodeConfig";
 import { HIDDEN_VALUE, isSecretValue, redactConfig } from "./secretFields";
@@ -31,7 +31,7 @@ const summarizeNode = (node: EditorNode) => {
   const config = redactConfig(getConfig(node));
   const entry = getCatalogEntry(config.workflowType);
   const keyFields = (entry?.agentFields || [])
-    .map(({ path }) => [path, getValueAtPath(config, path)])
+    .map(({ path }) => [path, _.get(config, path)])
     .filter(([, value]) => isValuePresent(value));
 
   return {
@@ -40,7 +40,7 @@ const summarizeNode = (node: EditorNode) => {
     name: String(config.name || ""),
     editable: Boolean(entry),
     keyFields: Object.fromEntries(keyFields),
-    skipPlain: getSkipCondition(config)?.plain || undefined,
+    skipWhen: getSkipCondition(config) || undefined,
   };
 };
 
@@ -51,7 +51,7 @@ const getDefinedVariables = (node: EditorNode) => {
     return [];
   }
   return listOutputVariableNames(entry, (fieldPath) =>
-    getValueAtPath(config, fieldPath),
+    _.get(config, fieldPath),
   ).map((name) => ({ name, definedBy: node.id }));
 };
 
@@ -78,7 +78,7 @@ export const summarizeWorkflow = (
   const edges = canvas.edges.map((edge) => ({
     source: edge.source,
     target: edge.target,
-    branch: isErrorEdge(edge) ? "error" : "success",
+    branch: edge.type,
   }));
 
   const variables = [

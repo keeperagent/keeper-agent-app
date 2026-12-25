@@ -42,7 +42,7 @@ export const submitPlanInputSchema = z
     // a short plan is read before it is approved
     assumptions: z.array(z.string().max(200)).max(3).default([]),
     risks: z.array(z.string().max(200)).max(3).default([]),
-    // websites the agent will open in the exploration browser
+    // websites the agent will open in the recording browser
     allowedHosts: z.array(z.string().min(3).max(253)).max(10).default([]),
   })
   .strict();

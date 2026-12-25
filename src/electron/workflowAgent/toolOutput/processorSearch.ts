@@ -1,7 +1,8 @@
 // search_processors / get_processor
 import _ from "lodash";
 import { WORKFLOW_TYPE } from "@/electron/constant";
-import { getCatalogEntry, listCatalogEntries } from "../catalog/registry";
+import { CATALOG_ENTRIES } from "../catalog/entries";
+import { getCatalogEntry } from "../catalog/registry";
 import type { CatalogChain, CatalogEntry } from "../catalog/types";
 
 const MAX_PROCESSORS_PER_SEARCH = 8;
@@ -48,7 +49,7 @@ export const searchProcessors = (input: ProcessorSearchInput) => {
   const { query, chain, needsBrowser } = input;
   const queryWords = tokenize(query);
   const getScore = (entry: CatalogEntry) => scoreEntry(entry, queryWords);
-  const matches = listCatalogEntries().filter(
+  const matches = CATALOG_ENTRIES.filter(
     (entry) =>
       entry.type !== WORKFLOW_TYPE.COMMENT &&
       (!chain || !entry.chain || entry.chain === chain) &&

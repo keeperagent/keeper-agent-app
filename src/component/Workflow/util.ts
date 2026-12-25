@@ -2,6 +2,7 @@ import { Edge, Node, Connection, Position, XYPosition } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import { uid } from "uid";
 import { NODE_TYPE } from "@/electron/constant";
+import { NODE_ACTION } from "@/electron/simulator/constant";
 import {
   ICampaign,
   IResourceGroup,
@@ -24,6 +25,18 @@ export const cleanUpWrongEdge = (edges: Edge[], nodes: Node[]): Edge[] => {
     (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target),
   );
 };
+
+export const setContinueOnError = (nodes: Node[], nodeId: string): Node[] =>
+  nodes.map((node) => {
+    if (node.id !== nodeId) {
+      return node;
+    }
+    const config = {
+      ...(node.data?.config as object),
+      onError: NODE_ACTION.CONTINUE_RUN,
+    };
+    return { ...node, data: { ...node.data, config } };
+  });
 
 const getVariableFromCampaign = (
   campaign: ICampaign | null,

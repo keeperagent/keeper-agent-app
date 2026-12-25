@@ -55,9 +55,8 @@ export const summarizeProposal = (
     changed: 0,
     removed: 0,
     edges: 0,
-    needsInput: badges.filter((badge) => badge.kinds.includes("needsInput"))
-      .length,
-    funds: badges.filter((badge) => badge.kinds.includes("funds")).length,
+    needsInput: badges.filter((badge) => badge.needsInput.length > 0).length,
+    funds: badges.filter((badge) => badge.movesFunds).length,
     setupIssues: [...new Set(badges.flatMap((badge) => badge.setupIssues))],
     warnings: warnings
       .filter((warning) => warning?.rule !== ValidationRule.STEP_NOT_READY)

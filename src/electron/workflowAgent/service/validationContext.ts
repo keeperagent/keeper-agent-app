@@ -55,10 +55,15 @@ export const loadValidationContext = async (
       campaignColumns: Object.fromEntries(
         variables.variables
           .filter((variable) => variable.column)
-          .map((variable) => [variable.name, variable.column]),
+          .map((variable) => [variable.name, variable.column as string]),
       ),
       // one per turn: every wallet node built in it shares the password
       generatedWalletPassword: generateWalletPassword(),
+      evmChainIdByGroup: Object.fromEntries(
+        (groupResult?.data || [])
+          .filter((group) => group.id && group.chainId)
+          .map((group) => [group.id, Number(group.chainId)]),
+      ),
       telegramSettings: {
         botToken: preference?.botTokenTelegram || "",
         chatId: preference?.chatIdTelegram

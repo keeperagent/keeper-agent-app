@@ -3,9 +3,9 @@ import _ from "lodash";
 import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { getCatalogEntry } from "../catalog/registry";
 import { listOutputVariableNames } from "../catalog/outputVariables";
-import { getValueAtPath, isValuePresent } from "../catalog/configPath";
+import { isValuePresent } from "../catalog/configPath";
 import type { FieldSpec } from "../catalog/types";
-import { isErrorEdge, type EditorNode } from "../graph/editorData";
+import { EdgeKind, type EditorNode } from "../graph/editorData";
 import { getSkipCondition } from "../graph/nodeConfig";
 import type { WorkflowCanvas } from "../session";
 import { isSecretKey, isSecretValue } from "./secretFields";
@@ -47,7 +47,7 @@ const getStepsInOrder = (canvas: WorkflowCanvas): EditorNode[] => {
   const startNode = canvas.nodes.find(
     (node) => node.type === NODE_TYPE.START_NODE,
   );
-  const edges = _.sortBy(canvas.edges, isErrorEdge);
+  const edges = _.sortBy(canvas.edges, (edge) => edge.type === EdgeKind.ERROR);
   const reachedIds = new Set(startNode ? [startNode.id] : []);
   // ids added here are also visited by this loop
   for (const nodeId of reachedIds) {
@@ -85,13 +85,13 @@ export const abstractWorkflow = (canvas: WorkflowCanvas) => {
 
     const fields: Record<string, unknown> = {};
     entry.agentFields.forEach((fieldSpec) => {
-      const value = getValueAtPath(config, fieldSpec.path);
+      const value = _.get(config, fieldSpec.path);
       if (isValuePresent(value)) {
         fields[fieldSpec.path] = abstractFieldValue(fieldSpec, value);
       }
     });
     listOutputVariableNames(entry, (fieldPath) =>
-      getValueAtPath(config, fieldPath),
+      _.get(config, fieldPath),
     ).forEach((name) => variables.add(name));
 
     return { ...step, fields, skipWhen: getSkipCondition(config) || undefined };
@@ -102,7 +102,7 @@ export const abstractWorkflow = (canvas: WorkflowCanvas) => {
     .map((edge) => ({
       from: stepById.get(edge.source),
       to: stepById.get(edge.target),
-      branch: isErrorEdge(edge) ? "error" : "success",
+      branch: edge.type,
     }));
 
   const notes = canvas.nodes

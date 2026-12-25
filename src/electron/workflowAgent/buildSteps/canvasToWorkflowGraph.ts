@@ -2,9 +2,12 @@ import _ from "lodash";
 import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { getCatalogEntry } from "../catalog/registry";
 import { isValuePresent } from "../catalog/configPath";
-import { isErrorEdge } from "../graph/editorData";
 import { getSkipCondition, ON_ERROR_ACTION } from "../graph/nodeConfig";
-import type { WorkflowGraph, WorkflowNode } from "../graph/schema";
+import {
+  OnErrorAction,
+  type WorkflowGraph,
+  type WorkflowNode,
+} from "../graph/schema";
 import type { WorkflowCanvas } from "../session";
 
 const onErrorByAction = _.invert(ON_ERROR_ACTION) as any;
@@ -36,7 +39,7 @@ const toWorkflowNode = (
     workflowNode.skipWhen = skipWhen;
   }
   const onError = onErrorByAction[String(config.onError || "")];
-  if (onError && onError !== "stop") {
+  if (onError && onError !== OnErrorAction.STOP) {
     workflowNode.onError = onError;
   }
   return workflowNode;
@@ -65,7 +68,7 @@ export const canvasToWorkflowGraph = (
       .map((edge) => ({
         from: edge.source,
         to: edge.target,
-        branch: isErrorEdge(edge) ? "error" : "success",
+        branch: edge.type,
       })),
   };
 };

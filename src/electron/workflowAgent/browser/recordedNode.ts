@@ -2,7 +2,6 @@
 import _ from "lodash";
 import { COMPARISION_EXPRESSION, WORKFLOW_TYPE } from "@/electron/constant";
 import type { WorkflowNode, SkipCondition } from "../graph/schema";
-import { describeSkipCondition } from "../validator/rules/skipRule";
 
 export enum RecordedActionKind {
   GOTO = "GOTO",
@@ -64,15 +63,11 @@ const hostOf = (url: string): string => {
   }
 };
 
-export const skipWhenNot = (variable: string): SkipCondition => {
-  const condition = {
-    left: `{{${variable}}}`,
-    operator: COMPARISION_EXPRESSION.EQUAL,
-    right: "FALSE",
-    plain: "",
-  };
-  return { ...condition, plain: describeSkipCondition(condition) };
-};
+export const skipWhenNot = (variable: string): SkipCondition => ({
+  left: `{{${variable}}}`,
+  operator: COMPARISION_EXPRESSION.EQUAL,
+  right: "FALSE",
+});
 
 export const toRecordedNode = (
   action: RecordedAction,

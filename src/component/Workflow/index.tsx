@@ -85,6 +85,7 @@ import {
   getNewNodeId,
   ensureStartEndNodes,
   cleanUpWrongEdge,
+  setContinueOnError,
 } from "./util";
 import Monitor from "./Monitor";
 import BeforeQuitHandler from "./BeforeQuitHandler";
@@ -408,6 +409,14 @@ const Workflow = (props: IProps) => {
       } else {
         const cleanedEdges = cleanUpWrongEdge(newEdges, nodes);
         actSetEdges({ edges: cleanedEdges, saveHistory: true });
+        // the runner follows an error edge only when "on error" is Continue.
+        // saveHistory: false, so one undo reverts both the edge and the setting
+        if (isErrorHandle) {
+          actSetNodes({
+            nodes: setContinueOnError(nodes, params.source),
+            saveHistory: false,
+          });
+        }
       }
     },
     [edges, nodes, listLoopNodeId, translate],
