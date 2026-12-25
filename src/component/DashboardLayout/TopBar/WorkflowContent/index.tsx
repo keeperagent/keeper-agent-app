@@ -42,9 +42,6 @@ import { actSaveCampaignProfileStatus, IStatus } from "@/redux/campaignProfile";
 import dayjs from "dayjs";
 import { Wrapper, OptionWrapper } from "./style";
 
-// TEMP_TIER_BYPASS — set to false (or delete) to restore real tier checks.
-const TEMP_SKIP_TIER_FOR_TESTING = true;
-
 const renderListWorkflowTooltip = (
   campaign: ICampaign | null,
   selectedWorkflow: IWorkflow | null,
@@ -235,8 +232,7 @@ const WorkflowContent = (props: IProps) => {
     if (isExpired) {
       isFreeTier = false;
     }
-    // TEMP_TIER_BYPASS — local testing only, revert before committing/shipping.
-    if (isFreeTier && !TEMP_SKIP_TIER_FOR_TESTING) {
+    if (isFreeTier) {
       notification.warning({
         title: translate("cantRunWorkflowWithFreeTier"),
         duration: 15,

@@ -4,6 +4,7 @@
 // schema and by the validator (SCHEMA). PURE MODULE.
 import _ from "lodash";
 import type { CatalogEntry, FieldSpec } from "../catalog/types";
+import { HIDDEN_VALUE } from "../toolOutput/secretFields";
 
 // variableRef fields hold a bare name: CRAWL_TEXT, not {{CRAWL_TEXT}}
 export const VARIABLE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -111,6 +112,10 @@ const getFieldProblem = (
     return null;
   }
   const fieldName = `${entry.type}.${fieldPath}`;
+  // writing the placeholder back would overwrite the user's real secret
+  if (JSON.stringify(value).includes(HIDDEN_VALUE)) {
+    return `${fieldName} contains ${HIDDEN_VALUE}, a secret you cannot see: leave this field unchanged`;
+  }
   if (
     fieldSpec.sensitive &&
     value !== "" &&
