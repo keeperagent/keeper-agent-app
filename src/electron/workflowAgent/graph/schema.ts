@@ -12,7 +12,13 @@ import { checkAgentFields, VARIABLE_NAME_PATTERN } from "./fieldCheck";
 const REF_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 // When to skip a node, e.g. skip when {{STATUS}} EQUAL "done"
 const skipConditionSchema = z.strictObject({
-  left: z.string().min(1),
+  // without a variable the condition would never change
+  left: z
+    .string()
+    .regex(
+      /\{\{\s*[A-Za-z_][A-Za-z0-9_]*\s*\}\}/,
+      "must read a {{variable}}, e.g. {{NEED_CONNECT}}",
+    ),
   operator: z.nativeEnum(COMPARISION_EXPRESSION),
   right: z.string(),
 });

@@ -9,7 +9,7 @@ import { BrowserActAction } from "@/electron/workflowAgent/browser/browserSessio
 import { PopupResult } from "@/electron/workflowAgent/browser/popupWatcher";
 import { WalletName } from "@/electron/workflowAgent/catalog/types";
 import type { WorkflowBuildState } from "@/electron/workflowAgent/buildSteps/buildState";
-import { detectSecret } from "@/electron/workflowAgent/validator/rules/secretsRule";
+import { hasSecret } from "@/electron/service/secretGuard";
 import type { BrowserSessionManager } from "@/electron/workflowAgent/browser/browserSessionManager";
 
 export type BrowserToolsRuntime = {
@@ -46,9 +46,7 @@ export const checkSessionVariables = (
     ) {
       return `${name} is a secret: secrets are never typed while recording.`;
     }
-    if (
-      detectSecret(String(value), { allowHexId: false, isNodeValue: false })
-    ) {
+    if (hasSecret(String(value))) {
       return `The value of ${name} looks like a secret.`;
     }
   }

@@ -1,4 +1,4 @@
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { MESSAGE } from "@/electron/constant";
 import { sendToRenderer } from "@/electron/main";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
@@ -20,7 +20,7 @@ const MAX_TOOL_CALLS_LENGTH = 64_000;
 type ITruncated = { text: string; isTruncated: boolean };
 
 export const toSafeText = (text: string, maxLength: number): ITruncated => {
-  const { text: safeText } = redact(text);
+  const { text: safeText } = redactSecrets(text);
   if (safeText.length <= maxLength) {
     return { text: safeText, isTruncated: false };
   }

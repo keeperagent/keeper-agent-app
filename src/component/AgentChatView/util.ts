@@ -1,4 +1,4 @@
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { ChatRole } from "@/electron/chatGateway/types";
 import { type ToolCallState, ToolCallStateStatus } from "@/electron/type";
 import type { AttachedFile } from "./AttachedFiles";
@@ -163,6 +163,6 @@ export const sanitizeForDisplay = (
     return { text: content };
   }
   const stripped = stripContext(content);
-  const { text } = redact(stripped);
+  const { text } = redactSecrets(stripped);
   return { text };
 };

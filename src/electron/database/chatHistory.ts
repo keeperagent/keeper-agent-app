@@ -1,5 +1,5 @@
 import { Op } from "sequelize";
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { logEveryWhere } from "@/electron/service/util";
 import {
   ChatPlatform,
@@ -20,7 +20,9 @@ class ChatHistoryDB {
   ): Promise<[IChatMessage | null, Error | null]> {
     try {
       const content =
-        msg.role === ChatRole.HUMAN ? redact(msg.content).text : msg.content;
+        msg.role === ChatRole.HUMAN
+          ? redactSecrets(msg.content).text
+          : msg.content;
       const data = await ChatHistoryModel.create({
         ...msg,
         content,

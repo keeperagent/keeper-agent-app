@@ -13,7 +13,7 @@ import {
 } from "@langchain/core/messages";
 import { MemorySaver } from "@langchain/langgraph";
 import fs from "fs-extra";
-import { redact, guard } from "@keeperagent/crypto-key-guard";
+import { hasSecret, redactSecrets } from "@/electron/service/secretGuard";
 import {
   createMainAgent,
   createAgentFromProfile,
@@ -346,7 +346,7 @@ class AgentChatBridge {
           : JSON.stringify(response.content);
 
       // Remove any crypto secrets the LLM may have included despite prompt instructions
-      const { text: summaryText } = redact(rawSummary);
+      const { text: summaryText } = redactSecrets(rawSummary);
 
       await extractMemoryFromConversation(
         session.provider,
@@ -629,7 +629,7 @@ class AgentChatBridge {
           }
 
           // Layer 2: redact crypto secrets before they reach the LLM provider
-          const { text: redactedInput, secrets: newSecrets } = redact(
+          const { text: redactedInput, secrets: newSecrets } = redactSecrets(
             input.trim(),
           );
           if (newSecrets.size > 0) {
@@ -1030,8 +1030,7 @@ class AgentChatBridge {
     }
 
     // Layer 1 (external platforms): warn user if message contains crypto secrets
-    const secretCheck = guard(userText);
-    if (secretCheck.detected) {
+    if (hasSecret(userText)) {
       await adapter
         .sendText(
           message.chatId,

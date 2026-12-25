@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { containsSecret } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { IMcpToken } from "@/electron/type";
 import { showApprovalDialog, ApprovalResult } from "../approvalDialog";
 import { ToolContext } from "@/electron/agentCore/toolContext";
@@ -32,25 +32,23 @@ const wrapText = (text: string) => ({
 
 const DENIED_RESPONSE = wrapText("Action denied by user.");
 
-const SENSITIVE_KEY_PATTERN = /(key|secret|token|password|encrypt|phrase)/i;
+const SENSITIVE_KEY_PATTERN = /(encrypt|private_?key|secret|password|phrase)/i;
 
-const shouldRedactArg = (key: string, value: unknown): boolean => {
-  if (SENSITIVE_KEY_PATTERN.test(key)) {
-    return true;
-  }
-  if (typeof value === "string" && containsSecret(value)) {
-    return true;
-  }
-  return false;
-};
+// hides only the secrets, so the user can still read the script they approve
+const toSafeText = (value: unknown): string =>
+  JSON.stringify(value, (_key, item) =>
+    typeof item === "string" ? redactSecrets(item).text : item,
+  );
 
 const formatArgs = (args: Record<string, unknown>) =>
   Object.entries(args)
     .filter(([_, value]) => value !== undefined && value !== null)
-    .map(
-      ([key, value]) =>
-        `${key}: ${shouldRedactArg(key, value) ? "REDACTED" : JSON.stringify(value)}`,
-    )
+    .map(([key, value]) => {
+      if (SENSITIVE_KEY_PATTERN.test(key)) {
+        return `${key}: REDACTED`;
+      }
+      return `${key}: ${toSafeText(value)}`;
+    })
     .join("\n");
 
 const buildToolContext = (params: {

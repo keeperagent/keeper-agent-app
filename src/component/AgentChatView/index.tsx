@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { guard } from "@keeperagent/crypto-key-guard";
+import { hasSecret } from "@/electron/service/secretGuard";
 import { MESSAGE, TOOL_KEYS } from "@/electron/constant";
 import { type TurnUsage } from "@/electron/type";
 import { Alert } from "antd";
@@ -452,8 +452,7 @@ const AgentChatView = ({
       return;
     }
 
-    const secretCheck = guard(trimmed);
-    if (secretCheck.detected) {
+    if (hasSecret(trimmed)) {
       setSecretWarning(true);
       if (secretWarningTimerRef.current) {
         clearTimeout(secretWarningTimerRef.current);

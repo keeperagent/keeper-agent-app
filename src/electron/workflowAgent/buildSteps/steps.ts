@@ -1,12 +1,14 @@
 // What ask_user, submit_plan, validate_* and propose_* do
+import _ from "lodash";
 import { ValidationRule } from "@/electron/workflowAgent/validator/validationRule";
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { NODE_TYPE, TOOL_KEYS } from "@/electron/constant";
 import { patchOperationsSchema, type PatchOperation } from "../graph/schema";
 import { compileGraph } from "../graph/compile";
 import { hashValue } from "../graph/hash";
 import { compilePatch, PatchError, type CompiledPatch } from "../graph/patch";
 import {
+  createError,
   RuleSeverity,
   runGraphRules,
   toValidationResult,
@@ -28,7 +30,10 @@ import {
   PlanDecision,
   type PendingInteractions,
 } from "../interaction/pendingInteractions";
-import { canvasToWorkflowGraph } from "./canvasToWorkflowGraph";
+import {
+  canvasToWorkflowGraph,
+  getConnectedIds,
+} from "./canvasToWorkflowGraph";
 import {
   MAX_VALIDATE_ROUNDS,
   type LastValidated,
@@ -83,7 +88,7 @@ export const runAskUser = async (
       };
     }
     return {
-      answer: redact(answer.answer).text,
+      answer: redactSecrets(answer.answer).text,
       instruction:
         "Values the user does not know or did not give go in needsInput of the nodes that need them. Never guess them.",
     };
@@ -142,7 +147,7 @@ export const runSubmitPlan = async (
     if (answer.decision === PlanDecision.EDIT) {
       return {
         decision: PlanDecision.EDIT,
-        comment: redact(answer.comment || "").text,
+        comment: redactSecrets(answer.comment || "").text,
         instruction:
           "Revise the plan as the user asked and call submit_plan again.",
       };
@@ -190,6 +195,7 @@ const toModelFindings = (findings: Finding[]) => ({
       rule: finding.ruleId,
       nodeRef: finding.nodeRef,
       message: finding.message,
+      fixHint: finding.fixHint || "",
     })),
 });
 
@@ -338,7 +344,7 @@ export const runValidatePatch = async (
           }
         : finding,
     ),
-    ...findUnconnectedAdds(canvas, compiled),
+    ...findUnconnectedNodes(canvas, compiled),
   ];
   const result = toValidationResult(findings, null);
   const resultHash = hashWorkflow({
@@ -366,45 +372,40 @@ export const runValidatePatch = async (
   };
 };
 
-const findUnconnectedAdds = (
+// new nodes that are not connected, and nodes the edit cut off. A node that was
+// already unconnected is the user's choice
+const findUnconnectedNodes = (
   canvas: WorkflowCanvas,
   compiled: CompiledPatch,
 ): Finding[] => {
+  const alreadyUnconnectedIds = _.difference(
+    canvas.nodes.map((node) => node.id),
+    [...getConnectedIds(canvas)],
+  );
+  const connectedIds = getConnectedIds(compiled);
   const startNode = compiled.nodes.find(
     (node) => node.type === NODE_TYPE.START_NODE,
   );
-  if (!startNode) {
-    return [];
-  }
-  const reachableIds = new Set<string>([startNode.id]);
-  const queue = [startNode.id];
-  while (queue.length > 0) {
-    const nodeId = queue.shift();
-    compiled.edges.forEach((edge) => {
-      if (edge.source === nodeId && !reachableIds.has(edge.target)) {
-        reachableIds.add(edge.target);
-        queue.push(edge.target);
-      }
-    });
-  }
+  const refByNodeId = _.invert(compiled.nodeIdByRef);
 
-  const existingIds = new Set(canvas.nodes.map((node) => node.id));
-  return Object.entries(compiled.nodeIdByRef)
-    .filter(([, nodeId]) => {
-      const node = compiled.nodes.find((item) => item.id === nodeId);
-      return (
-        !existingIds.has(nodeId) &&
-        !reachableIds.has(nodeId) &&
-        node?.type !== NODE_TYPE.COMMENT_NODE
-      );
-    })
-    .map(([ref]) => ({
-      ruleId: ValidationRule.CONNECTIONS,
-      severity: RuleSeverity.ERROR,
-      message: `${ref} is not connected: it cannot be reached from the start node`,
-      fixHint: `Add it with after: "<id of the step before it>" (after: "${startNode.id}" for the first step) or before: "<id of the step after it>".`,
-      nodeRef: ref,
-    }));
+  return compiled.nodes
+    .filter(
+      ({ id, type }) =>
+        type === NODE_TYPE.CUSTOM_NODE &&
+        !connectedIds.has(id) &&
+        !alreadyUnconnectedIds.includes(id),
+    )
+    .map(({ id }) => {
+      const nodeRef = refByNodeId[id] || id;
+      return {
+        ...createError(
+          nodeRef,
+          `${nodeRef} is not connected: it cannot be reached from the start node`,
+          `Add a new node with after: "<id of the step before it>" (after: "${startNode?.id}" for the first step) or before: "<id of the step after it>". Use action "connect" for a node that was there before.`,
+        ),
+        ruleId: ValidationRule.CONNECTIONS,
+      };
+    });
 };
 
 const checkProposable = (

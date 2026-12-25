@@ -1,5 +1,5 @@
 import _ from "lodash";
-import { detectSecret } from "../validator/rules/secretsRule";
+import { hasSecret } from "@/electron/service/secretGuard";
 
 export const HIDDEN_VALUE = "<hidden>";
 
@@ -10,8 +10,7 @@ export const isSecretKey = (key: string): boolean =>
   SECRET_KEY_PATTERN.test(key);
 
 export const isSecretValue = (value: unknown): boolean =>
-  typeof value === "string" &&
-  detectSecret(value, { allowHexId: false, isNodeValue: false }) !== null;
+  typeof value === "string" && hasSecret(value);
 
 // Copies a step's settings, with every secret replaced by <hidden>
 export const redactConfig = (config: Record<string, unknown>) =>

@@ -4,7 +4,7 @@
 import type { IpcMainEvent } from "electron";
 import _ from "lodash";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import { MESSAGE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import { agentSupervisor } from "@/electron/service/agentSupervisor";
@@ -421,7 +421,9 @@ class WorkflowAgentBridge {
         }
 
         // secrets pasted in the prompt never reach the model (or the saved conversation)
-        const { text: redactedInput } = redact((payload.input || "").trim());
+        const { text: redactedInput } = redactSecrets(
+          (payload.input || "").trim(),
+        );
         const sentAt = Date.now();
         const turnToolCalls: ToolCallState[] = [];
 
@@ -641,7 +643,7 @@ class WorkflowAgentBridge {
         const isUser = role === ChatRole.HUMAN;
         editorSession.midTurnMessages.push({
           role,
-          content: isUser ? redact(text).text : text,
+          content: isUser ? redactSecrets(text).text : text,
           timestamp,
           runOutcome: isUser ? null : QUESTION_OUTCOME,
         });

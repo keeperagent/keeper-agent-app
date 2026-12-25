@@ -49,7 +49,7 @@ const CSS_MODE = { selectorType: SELECTOR_TYPE.CSS_SELECTOR };
 const selectorField = (what: string): FieldSpec => ({
   path: "cssSelector",
   type: "selector",
-  description: `Selector of ${what}: CSS, or XPath written as xpath=//button[normalize-space(.)="Swap"] (saved in XPath mode). Never invent one: use the user's, a reference workflow's, or a recorded one; otherwise leave it empty (needs input).`,
+  description: `Selector of ${what}: CSS, or XPath written as xpath=//button[normalize-space(.)="Swap"] (saved in XPath mode). Put a variable that stands for text inside quotes: ...="{{TOKEN}}". Never invent one: use the user's, a reference workflow's, or a recorded one; otherwise leave it empty (needs input).`,
   allowVariable: true,
 });
 

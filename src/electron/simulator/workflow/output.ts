@@ -1,5 +1,5 @@
 import _ from "lodash";
-import { redact } from "@keeperagent/crypto-key-guard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import {
   IWorkflowOutputConfig,
   IWorkflowOutputs,
@@ -285,7 +285,7 @@ class WorkflowOutputStore {
       },
     );
     // this text goes into an agent prompt (an LLM provider): hide private keys and seed phrases
-    return redact(listLine.join("\n")).text;
+    return redactSecrets(listLine.join("\n")).text;
   };
 
   private getLastKey = (workflowId: number, campaignId: number): string => {

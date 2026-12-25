@@ -45,13 +45,34 @@ const toWorkflowNode = (
   return workflowNode;
 };
 
-// the canvas in the shape the agent writes, so an edit is checked with the same rules as a new workflow
+// ids of the nodes that can run: connected to Start, directly or through others
+export const getConnectedIds = ({
+  nodes,
+  edges,
+}: Pick<WorkflowCanvas, "nodes" | "edges">): Set<string> => {
+  const connectedIds = new Set(
+    nodes
+      .filter((node) => node.type === NODE_TYPE.START_NODE)
+      .map((node) => node.id),
+  );
+  // ids added here are also visited by this loop
+  for (const nodeId of connectedIds) {
+    edges
+      .filter((edge) => edge.source === nodeId)
+      .forEach((edge) => connectedIds.add(edge.target));
+  }
+  return connectedIds;
+};
+
+// the canvas in the shape the agent writes, so an edit is checked with the same rules as a new workflow.
+// Nodes not connected to Start never run, so they are left out
 export const canvasToWorkflowGraph = (
   canvas: WorkflowCanvas,
   options: { workflowVariables?: string[] } = {},
 ): WorkflowGraph => {
+  const connectedIds = getConnectedIds(canvas);
   const flowNodes = canvas.nodes.filter(
-    (node) => node.type === NODE_TYPE.CUSTOM_NODE,
+    (node) => node.type === NODE_TYPE.CUSTOM_NODE && connectedIds.has(node.id),
   );
   const flowIds = new Set(flowNodes.map((node) => node.id));
 
