@@ -44,6 +44,12 @@ export class HandoffSession implements IHandoffSession {
     });
   };
 
+  hasReadyProfile = (): boolean => {
+    return [...this.mapProfile.values()].some(
+      ({ status }) => status === HandoffStatus.READY,
+    );
+  };
+
   // called when a job ends: its handed-off profiles become available to the next job
   commitHandoff = (): void => {
     this.mapProfile.forEach((item) => {

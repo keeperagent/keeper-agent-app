@@ -6,7 +6,7 @@ import {
   getAppLimits,
   onAppLimitsChanged,
 } from "@/electron/service/limit/appLimits";
-import { SlotPool } from "@/electron/service/limit/slotPool";
+import { ISlot, SlotPool } from "@/electron/service/limit/slotPool";
 import { browserSlotPool } from "@/electron/simulator/browserSlotPool";
 import { IRunInput } from "./common";
 import { Workflow } from "./workflow";
@@ -16,13 +16,16 @@ const SEND_LIST_INTERVAL_MS = 300;
 
 export interface IStartedRun {
   run: Workflow;
+  isWaiting: boolean; // there was no room, so it waits in the queue
   // settles when the run ended or was stopped
   finished: Promise<IWorkflowOutputs | null>;
 }
 
 /**
  * Starts, stops and lists runs. Every run is a new Workflow with its own id, it is never used again.
- * start() -> waits for a free place ("Max concurrent workflows") -> works -> gives the place back.
+ * start() -> waits until no other run works on its campaign
+ *         -> waits for a free place ("Max concurrent workflows")
+ *         -> works -> gives both back
  * Active runs are in mapRun, the last ended one of each workflow + campaign is in mapLastRun.
  * It does not write the history or check for duplicates: runCoordinator does that before start()
  */
@@ -34,9 +37,27 @@ export class RunManager {
   // the queue is only in memory
   private runPool = new SlotPool(() => getAppLimits().maxConcurrentWorkflows);
 
+  // campaignId -> pool with one place, so only one run works on a campaign
+  private mapCampaignPool: Map<number, SlotPool> = new Map();
+
   constructor() {
     onAppLimitsChanged(this.runPool.refresh);
   }
+
+  /**
+   * One run at a time per campaign, because all runs share the round of a profile.
+   * Example: A finished profile 7 (round 1). B starts and sets all rounds back to 0.
+   * If A still worked, it would take profile 7 again and send its transactions twice
+   */
+  private getCampaignPool = (campaignId: number): SlotPool => {
+    const existingPool = this.mapCampaignPool.get(campaignId);
+    if (existingPool) {
+      return existingPool;
+    }
+    const pool = new SlotPool(() => 1);
+    this.mapCampaignPool.set(campaignId, pool);
+    return pool;
+  };
 
   private getPairKey = (workflowId: number, campaignId: number): string => {
     return `${workflowId}_${campaignId}`;
@@ -44,32 +65,48 @@ export class RunManager {
 
   // the run may have to wait for its turn
   start = (input: IRunInput): IStartedRun => {
+    // asked before the start: a new run needs a moment to take its place, also when there is room
+    const isWaiting = !this.hasRoomFor(input.campaignId);
     const run = new Workflow(input, this.onRunChanged);
     this.mapRun.set(run.runId, run);
     const finished = this.runInTurn(run, Boolean(input.isManual));
     this.sendListToUI();
-    return { run, finished };
+    return { run, isWaiting, finished };
+  };
+
+  private hasRoomFor = (campaignId: number): boolean => {
+    const isCampaignFree =
+      !campaignId || this.getCampaignPool(campaignId).isFree();
+    return isCampaignFree && this.runPool.isFree();
   };
 
   private runInTurn = async (
     run: Workflow,
     isManual: boolean,
   ): Promise<IWorkflowOutputs | null> => {
-    const slot = await this.runPool
-      .acquire({
-        ownerId: RUN_QUEUE,
-        isFirst: isManual,
-        signal: run.stopSignal,
-      })
-      .catch(() => null);
-    if (!slot) {
-      return null; // stopped while it waited
-    }
-
+    const queueInput = {
+      ownerId: RUN_QUEUE,
+      isFirst: isManual,
+      signal: run.stopSignal,
+    };
+    let campaignSlot: ISlot | null = null; // no other run works on this campaign
+    let runSlot: ISlot | null = null; // a place of "Max concurrent workflows"
     try {
+      // the campaign first: a run that waits for it must not take a place away from other runs
+      if (run.campaignId) {
+        const campaignPool = this.getCampaignPool(run.campaignId);
+        campaignSlot = await campaignPool.acquire(queueInput);
+      }
+      runSlot = await this.runPool.acquire(queueInput);
       return run.isActive ? await run.runWorkflow() : null;
+    } catch (err: any) {
+      if (!run.workingSince) {
+        return null; // stopped while it waited
+      }
+      throw err;
     } finally {
-      slot.release();
+      runSlot?.release();
+      campaignSlot?.release();
       browserSlotPool.removeOwner(run.runId);
     }
   };

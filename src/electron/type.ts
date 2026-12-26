@@ -2828,6 +2828,7 @@ export interface IHandoffSession {
   ) => void;
   takeFlowProfile: () => IFlowProfile | null; // a profile the previous job handed off
   takeSecrets: (profileId: number) => Map<string, string> | undefined;
+  hasReadyProfile: () => boolean; // profiles wait for the next job
   commitHandoff: () => void; // job ended, profiles it handed off become available to the next job
   destroy: () => Promise<void>; // closes browsers, increments rounds, cleans up
   saveSimulator: (profileId: number, simulator: ISimulator) => void;
@@ -2967,7 +2968,7 @@ export type IRunningWorkflow = {
   pipelineId?: number;
   pipelineStepId?: number;
   scheduleId?: number;
-  isWaiting?: boolean; // waiting for a free place (in memory), because "Max concurrent workflows" is reached
+  isWaiting?: boolean; // in the queue: another run works on its campaign, or "Max concurrent workflows" is reached
   waitingBrowserCount?: number; // profiles that wait for a free browser slot
 };
 

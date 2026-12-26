@@ -39,7 +39,7 @@ export type IStartWorkflowResult = {
   runId?: string;
   code: string;
   reason?: string;
-  isWaiting?: boolean; // in the queue, "Max concurrent workflows" is reached
+  isWaiting?: boolean; // in the queue: another run works on its campaign, or "Max concurrent workflows" is reached
 };
 
 type ICanStart = { canStart: boolean; reason?: string };
@@ -107,7 +107,7 @@ class RunCoordinator {
     const execution =
       await executionHistoryService.startExecution(executionInput);
     const pipelineExecutionId = execution?.id || 0;
-    const { run, finished } = runManager.start({
+    const { run, isWaiting, finished } = runManager.start({
       ...input,
       pipelineExecutionId,
     });
@@ -135,7 +135,7 @@ class RunCoordinator {
         throw err;
       },
     );
-    return { run, finished: recorded };
+    return { run, isWaiting, finished: recorded };
   };
 
   // Starts one workflow for the "Run" button or for an agent
@@ -154,7 +154,7 @@ class RunCoordinator {
       this.runningRunKeys.delete(this.workflowRunKey(workflowId, campaignId));
     };
     try {
-      const { run, finished } = await this.startRunWithHistory(
+      const { run, isWaiting, finished } = await this.startRunWithHistory(
         { ...input, isManual: true },
         {
           workflowId,
@@ -166,7 +166,7 @@ class RunCoordinator {
       return {
         code: RESPONSE_CODE.SUCCESS,
         runId: run.runId,
-        isWaiting: run.getInfo().isWaiting,
+        isWaiting,
       };
     } catch (err: any) {
       release();

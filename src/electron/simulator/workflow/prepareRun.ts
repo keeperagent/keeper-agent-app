@@ -71,6 +71,7 @@ export const prepareCampaignProfiles = async ({
 };
 
 // a run without a campaign has no profiles in the database, so it makes its own
+// The ids start at 1, because 0 counts as "no id" in checks like if (profile?.id)
 export const createTestProfiles = (
   { nodes, edges }: IWorkflowData,
   numberOfThread: number,
@@ -97,7 +98,7 @@ export const createTestProfiles = (
         totalProfileInWorkflow: nodeConfig.listProfile.length,
         isUseBrowser: true,
       },
-      profile: { id: index, round: 0, isRunning: false },
+      profile: { id: index + 1, round: 0, isRunning: false },
       config: { sleep: sleepTime } as INodeConfig,
     }));
   }
@@ -116,7 +117,12 @@ export const createTestProfiles = (
       campaignId,
       workflowId,
     },
-    profile: { id: index, round: 0, isRunning: false, name: "Seed Profile" },
+    profile: {
+      id: index + 1,
+      round: 0,
+      isRunning: false,
+      name: "Seed Profile",
+    },
   }));
 };
 
