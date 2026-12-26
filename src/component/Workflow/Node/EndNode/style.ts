@@ -17,6 +17,16 @@ const Wrapper = styled.div`
     }
   }
 
+  &.connect-allowed {
+    outline: 1px solid var(--color-success);
+    outline-offset: 2px;
+  }
+
+  &.connect-refused {
+    outline: 1px solid var(--color-error);
+    outline-offset: 2px;
+  }
+
   .text {
     color: var(--color-white);
     font-size: 0.8rem;

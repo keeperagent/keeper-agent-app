@@ -1,4 +1,11 @@
-import { Edge, Node, Connection, Position, XYPosition } from "@xyflow/react";
+import {
+  addEdge,
+  Edge,
+  Node,
+  Connection,
+  Position,
+  XYPosition,
+} from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import { uid } from "uid";
 import { NODE_TYPE } from "@/electron/constant";
@@ -185,6 +192,37 @@ const checkConnectEdge = (
   }
 
   return true;
+};
+
+export enum ConnectError {
+  INVALID_LOOP = "INVALID_LOOP",
+  INVALID_EDGE = "INVALID_EDGE",
+}
+
+// why the new line can not be created, null when it is allowed
+export const getConnectError = (
+  edges: Edge[],
+  nodes: Node[],
+  connection: Edge | Connection,
+): ConnectError | null => {
+  const newEdges = addEdge(connection, edges);
+  const listLoopNodeId = nodes
+    .filter(
+      (node: Node) =>
+        (node?.data?.config as any)?.workflowType === WORKFLOW_TYPE.LOOP,
+    )
+    .map((node: Node) => node.id);
+
+  if (hasCycle(newEdges, listLoopNodeId)) {
+    return ConnectError.INVALID_LOOP;
+  }
+
+  const listNodeCanHaveTwoEdges = getListNodeCanHaveTwoEdges(newEdges, nodes);
+  if (!checkConnectEdge(edges, connection, listNodeCanHaveTwoEdges)) {
+    return ConnectError.INVALID_EDGE;
+  }
+
+  return null;
 };
 
 const convertCamelCaseToVariable = (str: string): string => {
@@ -582,8 +620,6 @@ export {
   edgeColorDarkMode,
   edgeColorLightMode,
   hasCycle,
-  getListNodeCanHaveTwoEdges,
-  checkConnectEdge,
   convertCamelCaseToVariable,
   getDragPosition,
   getLayoutedElements,

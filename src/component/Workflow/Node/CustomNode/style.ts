@@ -90,6 +90,14 @@ const CustomNodeWrapper = styled.div`
     box-shadow: ${({ theme }: { theme: ITheme }) => theme.boxShadowNodeBold};
   }
 
+  &.connect-allowed {
+    border: 1px solid var(--color-success);
+  }
+
+  &.connect-refused {
+    border: 1px solid var(--color-error);
+  }
+
   &:hover {
     .branch-handles {
       visibility: visible;

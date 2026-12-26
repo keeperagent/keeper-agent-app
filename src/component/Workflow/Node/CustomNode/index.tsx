@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { connect } from "react-redux";
 import { Tooltip } from "antd";
-import { Handle, Position, useStore, useNodeId } from "@xyflow/react";
+import { Handle, Position, useConnection, useNodeId } from "@xyflow/react";
 import { RootState } from "@/redux/store";
 import { SCRIPT_NAME_EN } from "@/config/constant";
 import { WORKFLOW_TYPE, NODE_STATUS, EXTENSION } from "@/electron/constant";
@@ -34,6 +34,7 @@ import {
 } from "@/electron/simulator/constant";
 import { EDGE_HANDLE } from "@/config/constant";
 import { mapNodeIcon } from "../../Panel/config";
+import useConnectClassName from "../useConnectClassName";
 import { CustomNodeWrapper, TooltipWrapper } from "./style";
 
 const WORKFLOW_TYPE_METAMASK = [
@@ -66,6 +67,29 @@ const WORKFLOW_TYPE_RABBY_WALLET = [
   WORKFLOW_TYPE.ADD_NETWORK_RABBY_WALLET,
 ];
 
+const TARGET_HANDLE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  left: "calc(50% - 4px)",
+  top: "calc(50% - 4px)",
+  width: 8,
+  height: 8,
+  transform: "none",
+  opacity: 0,
+  border: "none",
+  borderRadius: 0,
+  background: "transparent",
+};
+
+// covers the whole node and its two arrows, 1rem is how far the arrows stick out
+const DROP_AREA_STYLE: React.CSSProperties = {
+  ...TARGET_HANDLE_STYLE,
+  left: 0,
+  top: 0,
+  width: "calc(100% + 1rem)",
+  height: "100%",
+  zIndex: 3,
+};
+
 const CustomNode = (props: any) => {
   const { translate } = useTranslation();
   const {
@@ -85,8 +109,11 @@ const CustomNode = (props: any) => {
   const { status, onError, onSuccess } = config || {};
   const skipSetting = config?.skipSetting as ISkipSetting;
   const nodeID = useNodeId() || "";
-  const connectionNodeId = useStore((state: any) => state.connection?.nodeId);
-  const isTarget = connectionNodeId === nodeID;
+  // the user drags a line from another node, it can be dropped anywhere on this node
+  const isDropArea = useConnection(
+    (connection) => connection.inProgress && connection.fromNode.id !== nodeID,
+  );
+  const connectClassName = useConnectClassName(nodeID);
   const [warning, setWarning] = useState("");
   const previousSelected = useRef<any>(null);
 
@@ -253,12 +280,12 @@ const CustomNode = (props: any) => {
   const className = useMemo(() => {
     if (numberOfFlowProfile !== 0) {
       return "active";
-    } else if (props?.selected || isTarget) {
+    } else if (props?.selected) {
       return "highlight";
     }
 
     return "";
-  }, [props?.selected, isTarget, numberOfFlowProfile]);
+  }, [props?.selected, numberOfFlowProfile]);
 
   const onOpenModalNodeConfig = () => {
     props?.actSetModalOpen(true);
@@ -278,7 +305,7 @@ const CustomNode = (props: any) => {
 
   return (
     <CustomNodeWrapper
-      className={className}
+      className={`${className} ${connectClassName}`}
       onDoubleClick={onOpenModalNodeConfig}
     >
       <div className="content">
@@ -484,18 +511,7 @@ const CustomNode = (props: any) => {
         type="target"
         position={Position.Left}
         isConnectableStart={false}
-        style={{
-          position: "absolute",
-          left: "calc(50% - 4px)",
-          top: "calc(50% - 4px)",
-          width: 8,
-          height: 8,
-          transform: "none",
-          opacity: 0,
-          border: "none",
-          borderRadius: 0,
-          background: "transparent",
-        }}
+        style={isDropArea ? DROP_AREA_STYLE : TARGET_HANDLE_STYLE}
       />
 
       <div className="branch-handles">

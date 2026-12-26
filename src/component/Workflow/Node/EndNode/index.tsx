@@ -8,6 +8,7 @@ import {
   actSetSelectedWorkflowType,
 } from "@/redux/workflowRunner";
 import { NODE_TYPE } from "@/electron/constant";
+import useConnectClassName from "../useConnectClassName";
 import { Wrapper } from "./style";
 
 type IProps = {
@@ -22,6 +23,7 @@ type IProps = {
 const EndNode = (props: IProps) => {
   const { id, selected } = props;
   const previousSelected = useRef(selected);
+  const connectClassName = useConnectClassName(id);
 
   useEffect(() => {
     if (previousSelected.current === selected) {
@@ -44,7 +46,7 @@ const EndNode = (props: IProps) => {
   };
 
   return (
-    <Wrapper onDoubleClick={onOpenOutputsConfig}>
+    <Wrapper className={connectClassName} onDoubleClick={onOpenOutputsConfig}>
       <div className="text">End</div>
       <div className="handle-area">
         <Handle
