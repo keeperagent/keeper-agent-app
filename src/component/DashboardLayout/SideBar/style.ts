@@ -442,4 +442,27 @@ const MenuItemWrapper = styled.li`
   }
 `;
 
-export { SidebarWrapper, MenuItemWrapper };
+const MenuSectionWrapper = styled.li`
+  list-style: none;
+  margin: 2rem 0 0.8rem;
+  padding: 0 1rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
+  opacity: 0.7;
+
+  &.collapsed {
+    margin: 1.4rem 0;
+  }
+
+  .line {
+    width: 2rem;
+    height: 1px;
+    margin: 0 auto;
+    background-color: ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  }
+`;
+
+export { SidebarWrapper, MenuItemWrapper, MenuSectionWrapper };
