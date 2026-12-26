@@ -55,6 +55,8 @@ import { PoolProvider } from "./poolProvider";
 
 const nullAddress = "0x0000000000000000000000000000000000000000";
 export const MAX_PERMIT_AMOUNT = ethers.BigNumber.from(2).pow(160).sub(1); // uint160 in Permit2
+// many swaps share one permission, so it must live longer than the deadline of one swap
+export const PERMIT_LIFETIME_SECOND = 30 * 60;
 
 const ROBINHOOD_CHAIN_ID = 4663;
 
@@ -298,8 +300,12 @@ export class SwapOnUniswap {
     );
 
     const amountIn = toTokenUnits(input.amount, input.inputTokenDecimal);
-    if (permitAmount.lt(amountIn) || new Date().getTime() / 1000 > expiration) {
-      let approvalAmount = amountIn.mul(numberOfSwap);
+    let approvalAmount = amountIn.mul(numberOfSwap);
+    // a permission left from an earlier run must be enough for all swaps, not only for the first
+    if (
+      permitAmount.lt(approvalAmount) ||
+      new Date().getTime() / 1000 > expiration
+    ) {
       if (approvalAmount.gt(MAX_PERMIT_AMOUNT)) {
         approvalAmount = MAX_PERMIT_AMOUNT;
       }
@@ -308,7 +314,7 @@ export class SwapOnUniswap {
         details: {
           token: input.inputTokenAddress,
           amount: approvalAmount,
-          expiration: this.toDeadline(input.dealineInSecond),
+          expiration: this.toDeadline(PERMIT_LIFETIME_SECOND),
           nonce,
         },
         spender: UNIVERSAL_ROUTER_ADDRESS(

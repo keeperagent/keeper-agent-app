@@ -54,7 +54,10 @@ import {
 } from "@/electron/simulator/category/onchain/transaction/evmSwap";
 import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
 import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
-import { MAX_PERMIT_AMOUNT } from "@/electron/simulator/category/onchain/uniswap/swapOnUniswap";
+import {
+  MAX_PERMIT_AMOUNT,
+  PERMIT_LIFETIME_SECOND,
+} from "@/electron/simulator/category/onchain/uniswap/swapOnUniswap";
 import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
 
@@ -257,8 +260,12 @@ export class SwapOnPancakeswap {
     );
 
     const amountIn = toTokenUnits(input.amount, input.inputTokenDecimal);
-    if (permitAmount.lt(amountIn) || new Date().getTime() / 1000 > expiration) {
-      let approvalAmount = amountIn.mul(numberOfSwap);
+    let approvalAmount = amountIn.mul(numberOfSwap);
+    // a permission left from an earlier run must be enough for all swaps, not only for the first
+    if (
+      permitAmount.lt(approvalAmount) ||
+      new Date().getTime() / 1000 > expiration
+    ) {
       if (approvalAmount.gt(MAX_PERMIT_AMOUNT)) {
         approvalAmount = MAX_PERMIT_AMOUNT;
       }
@@ -267,7 +274,7 @@ export class SwapOnPancakeswap {
         details: {
           token: input.inputTokenAddress,
           amount: approvalAmount.toString(),
-          expiration: this.toDeadline(input.dealineInSecond),
+          expiration: this.toDeadline(PERMIT_LIFETIME_SECOND),
           nonce,
         },
         spender: getUniversalRouterAddress(this.chainId as any),
