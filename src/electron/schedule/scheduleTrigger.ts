@@ -1,15 +1,20 @@
 import cron from "node-cron";
 import { scheduleDB } from "@/electron/database/schedule";
+import { pipelineDB } from "@/electron/database/pipeline";
+import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { executionHistoryService } from "@/electron/service/executionHistoryService";
 import { agentTaskExecutionService } from "@/electron/service/agentTaskExecutionService";
-import { workflowManager } from "@/electron/simulator/workflow";
 import { logEveryWhere, sleep } from "@/electron/service/util";
 import {
   startScheduleMaintenance,
   getPreference,
 } from "@/electron/schedule/scheduleMaintenance";
 import { toCronExpr, shouldRunToday } from "@/electron/schedule/util";
-import { runCoordinator, setScheduleTriggerUnregister } from "./runCoordinator";
+import {
+  runCoordinator,
+  setScheduleTriggerUnregister,
+} from "@/electron/execution/runCoordinator";
+import { removeAllTempProfile } from "@/electron/simulator/util";
 import { SCHEDULE_REPEAT } from "@/electron/constant";
 import type { ISchedule } from "@/electron/type";
 
@@ -23,6 +28,11 @@ class ScheduleTrigger {
     try {
       await executionHistoryService.recoverOnStartup();
       await agentTaskExecutionService.recoverOnStartup();
+      // a run cut off by a crash counts as failed and never continues by itself
+      await scheduleDB.resetRunning();
+      await pipelineDB.resetRunning();
+      await campaignProfileDB.resetRunning();
+      await removeAllTempProfile();
       await startScheduleMaintenance();
 
       const [schedules] = await scheduleDB.getCronDrivenSchedulesToRegister();
@@ -42,11 +52,6 @@ class ScheduleTrigger {
       }
 
       this.startManyTimesPerDayPoller();
-      runCoordinator.resumeInterruptedSchedules().catch((err: any) => {
-        logEveryWhere({
-          message: `ScheduleTrigger: resumeInterruptedSchedules error: ${err?.message}`,
-        });
-      });
     } catch (err: any) {
       logEveryWhere({
         message: `ScheduleTrigger.init() error: ${err?.message}`,
@@ -62,33 +67,38 @@ class ScheduleTrigger {
         continue;
       }
 
-      const [schedule] = await scheduleDB.getScheduleToRunMultipleTimesPerDay();
-      const triggered = await this.triggerPolledSchedule(schedule);
+      const triggered = await this.triggerNextPolledSchedule();
       await sleep(
         triggered ? POLL_SCHEDULE_TRIGGERED_MS : POLL_SCHEDULE_IDLE_MS,
       );
     }
   };
 
-  private triggerPolledSchedule = async (
-    schedule: ISchedule | null,
-  ): Promise<boolean> => {
-    if (!schedule?.id) {
-      return false;
-    }
+  // Finds one schedule that should run now, and starts it. Returns false when there is none
+  private triggerNextPolledSchedule = async (): Promise<boolean> => {
+    const listBlockedId: number[] = [];
+    while (true) {
+      const [schedule] =
+        await scheduleDB.getScheduleToRunMultipleTimesPerDay(listBlockedId);
+      const scheduleId = schedule?.id;
+      if (!scheduleId) {
+        return false;
+      }
 
-    const maxRunningWorkflow = getPreference()?.maxConcurrentJob || 0;
-    if (workflowManager.totalRunningWorkflow() >= maxRunningWorkflow) {
-      return false;
-    }
+      const { canStart } = await runCoordinator.canStartNow(scheduleId);
+      if (!canStart) {
+        listBlockedId.push(scheduleId);
+        continue;
+      }
 
-    await scheduleDB.updateSchedule({ id: schedule.id, isRunning: true });
-    runCoordinator.runSchedule(schedule.id, false, false).catch((err: any) => {
-      logEveryWhere({
-        message: `ScheduleTrigger: trigger error for schedule ${schedule.id}: ${err?.message}`,
+      // runSchedule marks the schedule as running, and always clears the mark when it ends
+      runCoordinator.runSchedule(scheduleId, false).catch((err: any) => {
+        logEveryWhere({
+          message: `ScheduleTrigger: trigger error for schedule ${scheduleId}: ${err?.message}`,
+        });
       });
-    });
-    return true;
+      return true;
+    }
   };
 
   register = (schedule: ISchedule): void => {

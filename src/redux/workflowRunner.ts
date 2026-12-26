@@ -2,7 +2,6 @@ import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { Node, Edge } from "@xyflow/react";
 import {
   IFlowProfile,
-  IRunCapacity,
   IRunningWorkflow,
   IWorkflowVariable,
   ISnipeContractResult,
@@ -75,7 +74,6 @@ export type IWorkflowRunnerState = {
   currentRound: number;
   isSleeping: boolean;
   listRunningWorkflow: IRunningWorkflow[];
-  runCapacity: IRunCapacity | null;
   isModalAnalyzeVariableOpen: boolean;
   selectedVariable: IWorkflowVariable | null;
   isModalPriceCheckingOpen: boolean;
@@ -126,7 +124,6 @@ const initialState: IWorkflowRunnerState = {
   currentRound: 0,
   isSleeping: false,
   listRunningWorkflow: [],
-  runCapacity: null,
   isModalAnalyzeVariableOpen: false,
   selectedVariable: null,
   priceCheckingData: [],
@@ -458,21 +455,11 @@ export const workflowSlice = createSlice({
     ) => {
       state.currentRound = action.payload;
     },
-    actSetIsSleeping: (
-      state: IWorkflowRunnerState,
-      action: PayloadAction<boolean>,
-    ) => {
-      state.isSleeping = action.payload;
-    },
     actSetListRunningWorkflow: (
       state: IWorkflowRunnerState,
-      action: PayloadAction<{
-        list: IRunningWorkflow[];
-        runCapacity: IRunCapacity;
-      }>,
+      action: PayloadAction<IRunningWorkflow[]>,
     ) => {
-      state.listRunningWorkflow = action.payload.list;
-      state.runCapacity = action.payload.runCapacity;
+      state.listRunningWorkflow = action.payload;
     },
     actSetModalAnalyzeVariableOpen: (
       state: IWorkflowRunnerState,
@@ -523,7 +510,6 @@ export const {
   actSetMapExtensionID,
   actSyncWorkflowData,
   actSetCurrentRound,
-  actSetIsSleeping,
   actSetListRunningWorkflow,
   actSetModalAnalyzeVariableOpen,
 } = workflowSlice.actions;

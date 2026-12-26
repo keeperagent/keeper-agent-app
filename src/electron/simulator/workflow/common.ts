@@ -28,14 +28,6 @@ export type IWorkflowData = {
   edges: IEdge[];
 };
 
-export type IWorkflowState = {
-  numberOfThread?: number;
-  numberOfRound?: number;
-  mapExtensionID?: { [extensionKey: string]: string };
-  nodes?: INode[];
-  edges?: IEdge[];
-};
-
 export type IRunInput = {
   workflowId: number;
   campaignId: number; // 0 without a campaign

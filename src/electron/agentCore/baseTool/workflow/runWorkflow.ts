@@ -7,7 +7,7 @@ import { safeStringify } from "@/electron/agentCore/utils";
 import { PlanState, type ToolContext } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
 import { licenseService } from "@/electron/service/licenseService";
-import { runCoordinator } from "@/electron/schedule/runCoordinator";
+import { runCoordinator } from "@/electron/execution/runCoordinator";
 
 const schema = z.object({
   campaignId: z.number().describe("Campaign ID"),
@@ -98,7 +98,7 @@ export const runWorkflowTool = (toolContext: ToolContext) =>
       }
 
       const { runId, code, reason, isWaiting } =
-        await runCoordinator.startWorkflowRun({
+        await runCoordinator.startWorkflowManually({
           workflowId,
           campaignId,
           encryptKey: resolvedEncryptKey,

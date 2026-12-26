@@ -1,7 +1,7 @@
 import { pipelineDB } from "@/electron/database/pipeline";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { MESSAGE } from "@/electron/constant";
-import { runCoordinator } from "@/electron/schedule/runCoordinator";
+import { runCoordinator } from "@/electron/execution/runCoordinator";
 import { PipelineExecutionTrigger } from "@/electron/type";
 import type {
   IpcGetListPipelinePayload,

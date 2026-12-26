@@ -81,8 +81,6 @@ export class SlotPool {
     );
   };
 
-  getUsedCount = (): number => this.usedCount;
-
   countWaiting = (ownerId?: string): number => {
     return this.listWaiter.filter(
       (waiter) => ownerId === undefined || waiter.ownerId === ownerId,

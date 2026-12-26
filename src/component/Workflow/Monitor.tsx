@@ -6,8 +6,6 @@ import {
   actSetIsRun,
   actClearWhenStop,
   actCleanThread,
-  actSetIsSleeping,
-  actSetCurrentRound,
   actSyncWorkflowData,
 } from "@/redux/workflowRunner";
 import { MESSAGE } from "@/electron/constant";
@@ -23,12 +21,11 @@ type IProps = {
   actSaveCampaignProfileStatus: (payload: IStatus) => void;
   actCleanThread: (payload: { threadID: string }) => void;
   actSetIsRun: (payload: boolean) => void;
-  actSetIsSleeping: (payload: boolean) => void;
-  actSetCurrentRound: (payload: number) => void;
   actSyncWorkflowData: (payload: any) => void;
   selectedCampaign: ICampaign | null;
   selectedWorkflow: IWorkflow | null;
   isRunning: boolean;
+  runId: string | null;
   status: IStatus | null;
   actClearWhenStop: () => void;
 };
@@ -38,20 +35,48 @@ let translateFunc: any = null;
 
 const Monitor = (props: IProps) => {
   const { notification } = App.useApp();
-  const { selectedCampaign, selectedWorkflow, isRunning, status } = props;
+  const { selectedCampaign, selectedWorkflow, isRunning, runId, status } =
+    props;
   const { translate } = useTranslation();
   const { getCampaignProfileStatus } = useGetCampaignProfileStatus();
   const { syncWorkflowData } = useSyncWorkflowData();
   const getStatusIntervalRef = useRef<any>(null);
 
+  const editorRef = useRef({ runId, isRunning, workflowId: 0, campaignId: 0 });
+  editorRef.current = {
+    runId,
+    isRunning,
+    workflowId: selectedWorkflow?.id || 0,
+    campaignId: selectedCampaign?.id || 0,
+  };
+
+  // messages of all runs arrive here, the editor shows only one of them
+  const isShownRun = (payload: any): boolean => {
+    return Boolean(payload?.runId) && payload.runId === editorRef.current.runId;
+  };
+
+  // a run of the open workflow that was started somewhere else: by a schedule, a pipeline or an agent
+  const isNewRunOfEditor = (payload: any): boolean => {
+    const editor = editorRef.current;
+    return (
+      !editor.isRunning &&
+      payload?.isRunning &&
+      payload?.workflowId === editor.workflowId &&
+      payload?.campaignId === editor.campaignId
+    );
+  };
+
   useEffect(() => {
-    if (selectedCampaign?.id && selectedWorkflow?.id) {
-      syncWorkflowData(selectedWorkflow?.id, selectedCampaign?.id);
+    if (selectedWorkflow?.id) {
+      syncWorkflowData(selectedWorkflow?.id, selectedCampaign?.id || 0);
     }
   }, [selectedCampaign?.id, selectedWorkflow?.id]);
 
   useEffect(() => {
     const handler = (event: any, payload: any) => {
+      if (!isShownRun(payload)) {
+        return;
+      }
       const { isRunWithCampaign } = payload;
       props?.actSetIsRun(false);
       props?.actClearWhenStop();
@@ -85,6 +110,9 @@ const Monitor = (props: IProps) => {
 
   useEffect(() => {
     const handler = (event: any, payload: any) => {
+      if (!isShownRun(payload)) {
+        return;
+      }
       const { threadID } = payload;
       props?.actCleanThread({ threadID });
     };
@@ -99,6 +127,10 @@ const Monitor = (props: IProps) => {
 
   useEffect(() => {
     const handler = (event: any, payload: any) => {
+      if (!isShownRun(payload) && !isNewRunOfEditor(payload)) {
+        return;
+      }
+
       const {
         mapThread,
         mapNodeError,
@@ -109,6 +141,7 @@ const Monitor = (props: IProps) => {
         isSleeping,
       } = payload;
       props?.actSyncWorkflowData({
+        runId: payload.runId,
         mapThread,
         mapError: mapNodeError,
         mapMinMaxDuration,
@@ -120,34 +153,6 @@ const Monitor = (props: IProps) => {
     };
     const unsubscribe = window?.electron?.on(
       MESSAGE.WORKFLOW_BATCH_UPDATE,
-      handler,
-    );
-    return () => {
-      unsubscribe?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    const handler = (event: any, payload: any) => {
-      const { isSleeping } = payload;
-      props?.actSetIsSleeping(isSleeping);
-    };
-    const unsubscribe = window?.electron?.on(
-      MESSAGE.WORKFLOW_SLEEPING_STATUS,
-      handler,
-    );
-    return () => {
-      unsubscribe?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    const handler = (event: any, payload: any) => {
-      const { round } = payload;
-      props?.actSetCurrentRound(round);
-    };
-    const unsubscribe = window?.electron?.on(
-      MESSAGE.WORKFLOW_HAS_NEW_ROUND,
       handler,
     );
     return () => {
@@ -192,6 +197,7 @@ export default connect(
     selectedCampaign: state?.Campaign?.selectedCampaign,
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
     isRunning: state?.WorkflowRunner?.isRunning,
+    runId: state?.WorkflowRunner?.runId,
     status: state?.CampaignProfile?.status,
   }),
   {
@@ -199,8 +205,6 @@ export default connect(
     actSetIsRun,
     actClearWhenStop,
     actCleanThread,
-    actSetIsSleeping,
-    actSetCurrentRound,
     actSyncWorkflowData,
   },
 )(Monitor);

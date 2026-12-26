@@ -2821,18 +2821,20 @@ export type IPipelineStep = {
 
 export interface IHandoffSession {
   id: string; // the session's own id. Profiles waiting between two jobs are marked with it, so no other run takes them
-  flowProfiles: Map<number, IFlowProfile>; // profileId → FlowProfile surviving from previous job
   handoffFlowProfile: (
     profileId: number,
     flowProfile: IFlowProfile,
-    secrets: Map<string, string>, // wallet keys, they are never in a FlowProfile
+    mapSecret: Map<string, string>, // wallet keys, they are never in a FlowProfile
   ) => void;
+  takeFlowProfile: () => IFlowProfile | null; // a profile the previous job handed off
   takeSecrets: (profileId: number) => Map<string, string> | undefined;
   commitHandoff: () => void; // job ended, profiles it handed off become available to the next job
   destroy: () => Promise<void>; // closes browsers, increments rounds, cleans up
-  getNumberOfSimulator: () => number;
   saveSimulator: (profileId: number, simulator: ISimulator) => void;
   takeSimulator: (profileId: number) => Promise<ISimulator | null>; // the caller owns the browser now
+  saveClosedBrowserFolder: (profileId: number, profileName: string) => void;
+  // The browser of this profile was closed. Returns its folder, so a new browser can open in it
+  takeClosedBrowserFolder: (profileId: number) => string | undefined;
 }
 
 export enum AgentTaskExecutionStatus {
@@ -2967,13 +2969,6 @@ export type IRunningWorkflow = {
   scheduleId?: number;
   isWaiting?: boolean; // waiting for a free place (in memory), because "Max concurrent workflows" is reached
   waitingBrowserCount?: number; // profiles that wait for a free browser slot
-  pausedBrowserCount?: number; // paused profiles that keep their browser open for the user
-};
-
-export type IRunCapacity = {
-  usedBrowserCount: number;
-  maxBrowsers: number;
-  maxConcurrentWorkflows: number;
 };
 
 export type IKeyValue = {

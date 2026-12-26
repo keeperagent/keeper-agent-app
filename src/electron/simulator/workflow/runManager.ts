@@ -1,17 +1,13 @@
 import _ from "lodash";
 import { MESSAGE } from "@/electron/constant";
 import { sendToRenderer } from "@/electron/main";
-import {
-  IRunCapacity,
-  IRunningWorkflow,
-  IWorkflowOutputs,
-} from "@/electron/type";
+import { IRunningWorkflow, IWorkflowOutputs } from "@/electron/type";
 import {
   getAppLimits,
   onAppLimitsChanged,
 } from "@/electron/service/limit/appLimits";
 import { SlotPool } from "@/electron/service/limit/slotPool";
-import { browserPool } from "@/electron/simulator/browserPool";
+import { browserSlotPool } from "@/electron/simulator/browserSlotPool";
 import { IRunInput } from "./common";
 import { Workflow } from "./workflow";
 
@@ -24,10 +20,12 @@ export interface IStartedRun {
   finished: Promise<IWorkflowOutputs | null>;
 }
 
-// Starts, stops and lists runs. Every run is a new Workflow with its own id, it is never used again.
-// start() -> waits for a free place ("Max concurrent workflows") -> works -> gives the place back.
-// Active runs are in mapRun, the last ended one of each workflow + campaign is in mapLastRun.
-// It does not write the history or check for duplicates: runCoordinator does that before start()
+/**
+ * Starts, stops and lists runs. Every run is a new Workflow with its own id, it is never used again.
+ * start() -> waits for a free place ("Max concurrent workflows") -> works -> gives the place back.
+ * Active runs are in mapRun, the last ended one of each workflow + campaign is in mapLastRun.
+ * It does not write the history or check for duplicates: runCoordinator does that before start()
+ */
 export class RunManager {
   // runId -> run that works now or waits in the queue
   private mapRun: Map<string, Workflow> = new Map();
@@ -38,8 +36,6 @@ export class RunManager {
 
   constructor() {
     onAppLimitsChanged(this.runPool.refresh);
-    this.runPool.onChange(() => this.sendListToUI());
-    browserPool.onChange(() => this.sendListToUI());
   }
 
   private getPairKey = (workflowId: number, campaignId: number): string => {
@@ -74,7 +70,7 @@ export class RunManager {
       return run.isActive ? await run.runWorkflow() : null;
     } finally {
       slot.release();
-      browserPool.removeOwner(run.runId);
+      browserSlotPool.removeOwner(run.runId);
     }
   };
 
@@ -97,15 +93,6 @@ export class RunManager {
 
   list = (): IRunningWorkflow[] => {
     return [...this.mapRun.values()].map((run) => run.getInfo());
-  };
-
-  getCapacity = (): IRunCapacity => {
-    const { maxBrowsers, maxConcurrentWorkflows } = getAppLimits();
-    return {
-      usedBrowserCount: browserPool.getUsedCount(),
-      maxBrowsers,
-      maxConcurrentWorkflows,
-    };
   };
 
   get = (runId: string): Workflow | undefined => {
@@ -148,11 +135,10 @@ export class RunManager {
     this.sendListToUI();
   };
 
-  // many profiles can start and stop to wait at the same moment
+  // many runs can start or end at the same moment
   private sendListToUI = _.throttle(() => {
     sendToRenderer(MESSAGE.GET_LIST_RUNNING_WORKFLOW_RES, {
       data: this.list(),
-      runCapacity: this.getCapacity(),
     });
   }, SEND_LIST_INTERVAL_MS);
 }

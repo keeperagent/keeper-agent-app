@@ -14,6 +14,10 @@ import { ICampaign, IWorkflow } from "@/electron/type";
 import { IWorkflowData, IUser } from "@/types/interface";
 import { PasswordInput } from "@/component/Input";
 import {
+  checkWorkflow,
+  WorkflowIssueType,
+} from "@/electron/simulator/workflow/checkWorkflow";
+import {
   useUpdateWorkflow,
   useTranslation,
   useStartWorkflow,
@@ -29,6 +33,7 @@ import {
   actSetIsSaved,
   actClearWhenStop,
   actSetCurrentRound,
+  actSetMapError,
 } from "@/redux/workflowRunner";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import ModalResetCampaignProfile from "@/component/ModalResetCampaignProfile";
@@ -41,6 +46,13 @@ import { EMPTY_STRING, CAMPAIGN_VIEW_MODE } from "@/config/constant";
 import { actSaveCampaignProfileStatus, IStatus } from "@/redux/campaignProfile";
 import dayjs from "dayjs";
 import { Wrapper, OptionWrapper } from "./style";
+
+const ISSUE_TRANSLATION_KEY = {
+  [WorkflowIssueType.NO_FIRST_NODE]: "workflow.startNodeNotConnected",
+  [WorkflowIssueType.NODE_NOT_READY]: "workflow.nodeNotReady",
+  [WorkflowIssueType.SUCCESS_NOT_CONNECTED]: "workflow.successNotConnected",
+  [WorkflowIssueType.ERROR_NOT_CONNECTED]: "workflow.errorNotConnected",
+};
 
 const renderListWorkflowTooltip = (
   campaign: ICampaign | null,
@@ -104,6 +116,7 @@ type IProps = {
   actSaveSelectedWorkflow: (payload: IWorkflow | null) => void;
   actSaveCampaignProfileStatus: (payload: IStatus) => void;
   actSetCurrentRound: (payload: number) => void;
+  actSetMapError: (payload: IWorkflowRunnerState["mapError"]) => void;
   user: IUser | null;
 };
 
@@ -111,7 +124,7 @@ const WorkflowContent = (props: IProps) => {
   const { notification } = App.useApp();
   const { translate } = useTranslation();
   const { selectedCampaign, selectedWorkflow, workflowState, user } = props;
-  const { isRunning, flowData = null } = workflowState;
+  const { runId, isRunning, isSaved, flowData = null } = workflowState;
   const {
     redoable = false,
     undoable = false,
@@ -172,7 +185,11 @@ const WorkflowContent = (props: IProps) => {
       ...selectedWorkflow,
       data: JSON.stringify(workflowData),
     };
-    await updateWorkflow(updatedData);
+    const isWorkflowSaved = await updateWorkflow(updatedData);
+    if (!isWorkflowSaved) {
+      return;
+    }
+
     props?.actSetIsSaved(true);
     props?.actSaveSelectedWorkflow(updatedData);
     props?.actClearWhenStop();
@@ -221,6 +238,32 @@ const WorkflowContent = (props: IProps) => {
     setModalResetOpen(true);
   };
 
+  // marks every wrong node on the canvas and says what the first problem is
+  const checkBeforeRun = (): boolean => {
+    const issues = checkWorkflow(nodes as any, edges as any);
+    const mapError: IWorkflowRunnerState["mapError"] = {};
+    issues
+      .filter((issue) => Boolean(issue.nodeId))
+      .forEach((issue) => {
+        const previousMessage = mapError[issue.nodeId]?.message;
+        const message = translate(ISSUE_TRANSLATION_KEY[issue.type]);
+        mapError[issue.nodeId] = {
+          timestamp: Date.now(),
+          message: previousMessage ? `${previousMessage}. ${message}` : message,
+        };
+      });
+    props?.actSetMapError(mapError);
+
+    if (issues.length > 0) {
+      notification.error({
+        title: translate("workflow.notReadyToRun"),
+        description: translate(ISSUE_TRANSLATION_KEY[issues[0].type]),
+      });
+      return false;
+    }
+    return true;
+  };
+
   const onStartWorkflow = async () => {
     let isFreeTier =
       !user?.tierStatus ||
@@ -240,6 +283,21 @@ const WorkflowContent = (props: IProps) => {
       return;
     }
 
+    if (!checkBeforeRun()) {
+      return;
+    }
+
+    // the run reads the saved workflow, so without saving it would run an old version
+    const hasUnsavedChange =
+      !isSaved && (past?.length > 0 || future?.length > 0);
+    if (hasUnsavedChange) {
+      notification.warning({
+        title: translate("workflow.dataIsNotSaved"),
+        description: translate("workflow.saveBeforeRun"),
+      });
+      return;
+    }
+
     startWorkflow(selectedWorkflow?.id!, selectedCampaign?.id!, encryptKey);
 
     // reset progress bar when run without campaign
@@ -253,7 +311,7 @@ const WorkflowContent = (props: IProps) => {
   };
 
   const onStopWorkflow = async () => {
-    stopWorkflow(selectedWorkflow?.id!, selectedCampaign?.id!);
+    stopWorkflow(selectedWorkflow?.id!, selectedCampaign?.id!, runId);
   };
 
   const onChangeEncryptKey = (value: string) => {
@@ -433,5 +491,6 @@ export default connect(
     actClearWhenStop,
     actSaveCampaignProfileStatus,
     actSetCurrentRound,
+    actSetMapError,
   },
 )(WorkflowContent);

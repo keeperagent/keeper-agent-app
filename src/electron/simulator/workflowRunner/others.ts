@@ -5,6 +5,8 @@ import {
   updateVariable,
   processSkipSetting,
   getActualValue,
+  getSecretValue,
+  saveSecret,
   executeCodeWithVariable,
 } from "@/electron/simulator/util";
 import {
@@ -39,6 +41,7 @@ import {
   SET_ATTRIBUTE_MODE,
   MATH_EQUATION,
   PROFILE_STATUS,
+  LIST_WALLET_SECRET,
   WALLET_VARIABLE,
   BOOLEAN_RESULT,
   IS_WALLET_EXIST,
@@ -58,9 +61,44 @@ import { RandomOnOff } from "@/electron/simulator/category/randomOnOff";
 import { HttpRequest } from "@/electron/simulator/category/httpRequest";
 import { buildAxiosProxy } from "@/electron/simulator/util";
 import { getResourceColumn } from "@/service/tableView";
+import { getNodeContext } from "@/electron/simulator/nodeContext";
 import { ThreadManager } from "./threadManager";
 import type { NodeHandler } from "./index";
 import { WorkflowRunnerArgs } from "./index";
+
+const isNameUsedInCode = (name: string, code: string): boolean =>
+  new RegExp(`(?<![\\w$])${_.escapeRegExp(name)}(?![\\w$])`).test(code);
+
+const parseVariableValue = (value: string): unknown => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
+
+// The code that runs inside the web page. The page can read everything in it, so
+// it gets only the variables the code uses, and never a wallet secret
+const buildBrowserCode = (
+  code: string,
+  listVariable: IWorkflowVariable[],
+): string => {
+  const listSecretName = getNodeContext()?.mapSecret.keys() || [];
+  const isUseSecret = [...LIST_WALLET_SECRET, ...listSecretName].some((name) =>
+    isNameUsedInCode(name, code),
+  );
+  if (isUseSecret) {
+    throw new Error("Wallet secrets cannot be used in browser code");
+  }
+
+  const listDeclaration = listVariable
+    .filter(({ variable }) => variable && isNameUsedInCode(variable, code))
+    .map(
+      ({ variable, value }) =>
+        `let ${variable} = ${JSON.stringify(parseVariableValue(value))};`,
+    );
+  return `return (function() {\n${listDeclaration.join("\n")}\n${code}\n})()`;
+};
 
 export class OtherWorkflow {
   threadManager: ThreadManager;
@@ -244,8 +282,8 @@ export class OtherWorkflow {
         }
 
         const address = getActualValue(config?.address || "", listVariable);
-        const phrase = getActualValue(config?.phrase || "", listVariable);
-        const privateKey = getActualValue(
+        const phrase = getSecretValue(config?.phrase || "", listVariable);
+        const privateKey = getSecretValue(
           config?.privateKey || "",
           listVariable,
         );
@@ -315,7 +353,7 @@ export class OtherWorkflow {
             )) || "";
         }
 
-        const compareValue = getActualValue(
+        const compareValue = getSecretValue(
           config?.compareValue || "",
           listVariable,
         );
@@ -344,18 +382,15 @@ export class OtherWorkflow {
           value: foundwallet ? BOOLEAN_RESULT.TRUE : BOOLEAN_RESULT.FALSE,
         });
         if (foundwallet) {
-          newListVariable = updateVariable(listVariable, {
+          newListVariable = updateVariable(newListVariable, {
             variable: WALLET_VARIABLE.WALLET_ADDRESS,
             value: foundwallet?.address,
           });
-          newListVariable = updateVariable(listVariable, {
-            variable: WALLET_VARIABLE.WALLET_PHRASE,
-            value: foundwallet?.phrase,
-          });
-          newListVariable = updateVariable(listVariable, {
-            variable: WALLET_VARIABLE.WALLET_PRIVATE_KEY,
-            value: foundwallet?.privateKey,
-          });
+          saveSecret(WALLET_VARIABLE.WALLET_PHRASE, foundwallet?.phrase);
+          saveSecret(
+            WALLET_VARIABLE.WALLET_PRIVATE_KEY,
+            foundwallet?.privateKey,
+          );
         }
 
         const updatedProfile: IFlowProfile = {
@@ -421,7 +456,7 @@ export class OtherWorkflow {
         if (!config?.isInsertMultipleResource) {
           const colValues: any = {};
           for (let i = 1; i <= NUMBER_OF_COLUMN; i++) {
-            colValues[`col${i}`] = getActualValue(
+            colValues[`col${i}`] = getSecretValue(
               (config as any)?.[`col${i}`] || "",
               listVariable,
             );
@@ -441,7 +476,7 @@ export class OtherWorkflow {
           return flowProfile;
         } else {
           const batchValue = JSON.parse(
-            getActualValue(config?.batchValue || "", listVariable) || "[]",
+            getSecretValue(config?.batchValue || "", listVariable) || "[]",
           );
           const resources: IResource[] = [];
           batchValue?.forEach((item: any) => {
@@ -468,7 +503,7 @@ export class OtherWorkflow {
               if (!colName) {
                 return;
               }
-              resource[colName] = getActualValue(item[key] || "", listVariable);
+              resource[colName] = getSecretValue(item[key] || "", listVariable);
             });
 
             resource = encryptResource(resource, resourceGroup, encryptKey);
@@ -546,7 +581,7 @@ export class OtherWorkflow {
           throw err1;
         }
 
-        const newListVariable = updateVariable(listVariable, {
+        let newListVariable = updateVariable(listVariable, {
           variable: IS_RESOURCE_EXIST,
           value: foundResource ? BOOLEAN_RESULT.TRUE : BOOLEAN_RESULT.FALSE,
         });
@@ -568,7 +603,7 @@ export class OtherWorkflow {
           const listColumn = getResourceColumn(resourceGroup);
           for (const column of listColumn) {
             const columnValue = (foundResource as any)[column?.dataIndex!];
-            updateVariable(newListVariable, {
+            newListVariable = updateVariable(newListVariable, {
               variable: column?.variable!,
               value: columnValue,
             });
@@ -642,7 +677,7 @@ export class OtherWorkflow {
           Boolean(flowProfile.campaignConfig?.isUseProxy),
         );
         const httpRequestInstance = new HttpRequest();
-        let [result] = await httpRequestInstance.callAPI(
+        const [response, requestErr] = await httpRequestInstance.callAPI(
           config?.method!,
           url,
           requestBody,
@@ -651,7 +686,11 @@ export class OtherWorkflow {
           timeout,
           proxy,
         );
+        if (requestErr) {
+          throw requestErr;
+        }
 
+        let result: any = response;
         let newListVariable = updateVariable(listVariable, {
           variable: config?.variable!,
           value: result,
@@ -669,7 +708,7 @@ export class OtherWorkflow {
           }
 
           // update variable again
-          newListVariable = updateVariable(listVariable, {
+          newListVariable = updateVariable(newListVariable, {
             variable: config?.variable!,
             value: result,
           });
@@ -719,32 +758,11 @@ export class OtherWorkflow {
         let result: any = "";
 
         if (config?.useBrowser) {
-          let declareVariableCode = "";
-          listVariable.forEach((variable: IWorkflowVariable) => {
-            if (variable?.variable) {
-              let value: any = "";
-
-              try {
-                value = JSON.parse(variable?.value);
-              } catch {
-                value = variable?.value;
-              }
-
-              if (typeof value === "object") {
-                value = JSON.stringify(value);
-              } else if (typeof value === "string") {
-                value = `"${value}"`;
-              }
-
-              declareVariableCode += `let ${variable?.variable} = ${value};\n`;
-            }
-          });
-          const codeFunc = `(function() { ${declareVariableCode} ${code} })()`;
-
-          result = await page.evaluate((codeFunc) => {
-            const func = new Function(codeFunc);
+          const browserCode = buildBrowserCode(code, listVariable);
+          result = await page.evaluate((codeToRun) => {
+            const func = new Function(codeToRun);
             return func();
-          }, codeFunc);
+          }, browserCode);
         } else {
           const variables = listVariable
             .filter((v) => v?.variable)

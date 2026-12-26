@@ -2,7 +2,7 @@ import { MESSAGE } from "@/electron/constant";
 import { scheduleDB } from "@/electron/database/schedule";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
-import { runCoordinator } from "@/electron/schedule/runCoordinator";
+import { runCoordinator } from "@/electron/execution/runCoordinator";
 import type {
   IpcGetListSchedulePayload,
   IpcGetOneSchedulePayload,
@@ -111,7 +111,7 @@ export const runScheduleController = () => {
     MESSAGE.RUN_SCHEDULE_NOW,
     MESSAGE.RUN_SCHEDULE_NOW_RES,
     async (event, payload) => {
-      const outcome = await runCoordinator.runNow(payload.scheduleId);
+      const outcome = await runCoordinator.startScheduleNow(payload.scheduleId);
       event.reply(MESSAGE.RUN_SCHEDULE_NOW_RES, {
         error: outcome.started
           ? null

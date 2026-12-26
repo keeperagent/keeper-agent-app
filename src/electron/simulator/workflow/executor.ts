@@ -59,24 +59,6 @@ export class Executor {
     );
   }
 
-  private runHandler = async (
-    flowProfile: IFlowProfile,
-    handler: (
-      flowProfile: IFlowProfile,
-    ) => Promise<[IFlowProfile | null, Error | null, ...any]>,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const [updatedFlowProfile, err] = await handler(flowProfile);
-
-    return [
-      {
-        ...updatedFlowProfile,
-        threadID: updatedFlowProfile?.threadID!,
-        endTimestamp: new Date().getTime(),
-      },
-      err,
-    ];
-  };
-
   runNode = async (
     workflowType: string,
     flowProfile: IFlowProfile,
@@ -123,6 +105,7 @@ export class Executor {
       return [flowProfile, new Error(`No handler for ${workflowType}`)];
     }
 
-    return this.runHandler(flowProfile, handler);
+    const [updatedFlowProfile, err] = await handler(flowProfile);
+    return [updatedFlowProfile, err];
   };
 }

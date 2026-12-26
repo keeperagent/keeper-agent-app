@@ -3,29 +3,41 @@ import {
   StepType,
   type IPipelineStep,
 } from "@/electron/type";
-import { workflowManager } from "@/electron/simulator/workflow";
+import { runManager } from "@/electron/simulator/workflow/runManager";
 import type { Workflow } from "@/electron/simulator/workflow/workflow";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { executionHistoryService } from "@/electron/service/executionHistoryService";
-import { CampaignProfileModel } from "@/electron/database";
 import { licenseService } from "@/electron/service/licenseService";
-import { logEveryWhere, sleep } from "@/electron/service/util";
+import { logEveryWhere } from "@/electron/service/util";
 import type { IStepRunContext, IStepRunResult } from "./stepExecutor";
 
 export interface IRunWorkflowStepOptions {
-  executionId: number;
+  pipelineExecutionId: number;
+  scheduleId?: number;
   scheduleName?: string;
-  // reset every campaign profile's round counter before this run (fresh cron fire — not a resume)
-  shouldResetRound: boolean;
   encryptKeyOverride?: string;
+  isCancelled: () => boolean; // the user pressed Stop
   // called once per job that ends in ERROR, so a caller can notify (e.g. Telegram)
   onError?: (job: IPipelineStep, errorMessage: string) => Promise<void>;
 }
 
 const WORKFLOW_COMPLETED_RESULT = "Workflow completed";
+const NO_PROFILE_RESULT = "No profiles to run";
 const TIMEOUT_POLL_INTERVAL_MS = 60_000;
-const WAIT_FOR_BROWSER_SLOT_POLL_MS = 30_000;
-const MONITOR_POLL_MS = 1_000;
+
+// shown in the history when no profile succeeded
+export const getAllFailedMessage = ({
+  total,
+  success,
+}: {
+  total: number;
+  success: number;
+}): string | undefined => {
+  if (total === 0 || success > 0) {
+    return undefined;
+  }
+  return `All profiles failed (${total})`;
+};
 
 const toStepInput = (job: IPipelineStep) => ({
   pipelineStepId: job.id,
@@ -36,7 +48,7 @@ const toStepInput = (job: IPipelineStep) => ({
 
 const markStepFailed = async (
   job: IPipelineStep,
-  executionId: number,
+  pipelineExecutionId: number,
   errorMessage: string,
   onError: IRunWorkflowStepOptions["onError"],
   runningStepId?: number,
@@ -44,13 +56,16 @@ const markStepFailed = async (
   let step;
   if (runningStepId) {
     step = await executionHistoryService.finishStep(
-      executionId,
+      pipelineExecutionId,
       runningStepId,
-      { status: AgentScheduleStatus.ERROR, errorMessage },
+      {
+        status: AgentScheduleStatus.ERROR,
+        errorMessage,
+      },
     );
   } else {
     step = await executionHistoryService.failStep(
-      executionId,
+      pipelineExecutionId,
       toStepInput(job),
       errorMessage,
     );
@@ -63,10 +78,8 @@ const markStepFailed = async (
 
 const startTimeoutEnforcer = (
   job: IPipelineStep,
-  executionId: number,
   scheduleName: string | undefined,
-  startedAt: number,
-  workflow: Workflow,
+  run: Workflow,
 ): { stop: () => void; didTimeOut: () => boolean } => {
   const timeoutMs = (job.timeout || 0) * 60_000;
   if (!timeoutMs) {
@@ -75,16 +88,13 @@ const startTimeoutEnforcer = (
 
   let timedOut = false;
   const timer = setInterval(async () => {
-    if (timedOut || Date.now() - startedAt <= timeoutMs) {
+    // the time in the queue does not count
+    const { workingSince } = run;
+    if (timedOut || !workingSince || Date.now() - workingSince <= timeoutMs) {
       return;
     }
     timedOut = true;
-    await workflow.stopWorkflow();
-    workflowManager.clearWorkflow(
-      job.workflowId!,
-      job.campaignId!,
-      executionId,
-    );
+    await run.stopWorkflow();
     logEveryWhere({
       workflowId: job.workflowId,
       campaignId: job.campaignId,
@@ -104,36 +114,20 @@ export const runWorkflowStep = async (
   options: IRunWorkflowStepOptions,
 ): Promise<IStepRunResult> => {
   const {
-    executionId,
+    pipelineExecutionId,
+    scheduleId,
     scheduleName,
-    shouldResetRound,
     encryptKeyOverride,
+    isCancelled,
     onError,
   } = options;
 
   if (!job.workflowId || !job.campaignId) {
     return markStepFailed(
       job,
-      executionId,
+      pipelineExecutionId,
       "Missing workflowId or campaignId",
       onError,
-    );
-  }
-
-  let shouldWaitForBrowserSlot = await workflowManager.shouldWaitBeforeRun(
-    job.campaignId,
-  );
-  while (shouldWaitForBrowserSlot) {
-    await sleep(WAIT_FOR_BROWSER_SLOT_POLL_MS);
-    shouldWaitForBrowserSlot = await workflowManager.shouldWaitBeforeRun(
-      job.campaignId,
-    );
-  }
-
-  if (shouldResetRound) {
-    await CampaignProfileModel.update(
-      { round: 0 },
-      { where: { campaignId: job.campaignId } },
     );
   }
 
@@ -143,7 +137,12 @@ export const runWorkflowStep = async (
       job.id!,
     );
     if (encryptKeyErr) {
-      return markStepFailed(job, executionId, encryptKeyErr.message, onError);
+      return markStepFailed(
+        job,
+        pipelineExecutionId,
+        encryptKeyErr.message,
+        onError,
+      );
     }
     jobEncryptKey = stepEncryptKey || "";
   }
@@ -151,7 +150,7 @@ export const runWorkflowStep = async (
   if (licenseService.isFreeTier) {
     return markStepFailed(
       job,
-      executionId,
+      pipelineExecutionId,
       "Free tier job limit exceeded",
       onError,
     );
@@ -171,14 +170,8 @@ export const runWorkflowStep = async (
     }
   }
 
-  const workflow = await workflowManager.getWorkflow(
-    job.workflowId,
-    job.campaignId,
-    executionId,
-  );
-
   const runningStep = await executionHistoryService.startStep(
-    executionId,
+    pipelineExecutionId,
     toStepInput(job),
   );
   logEveryWhere({
@@ -187,31 +180,33 @@ export const runWorkflowStep = async (
     message: `job trigger, schedule: ${scheduleName} - jobId: ${job.id}`,
   });
 
-  let runError: Error | null = null;
-  const runPromise = workflow
-    .runWorkflow(
-      jobEncryptKey || "",
-      overrideListVariable,
-      context.session,
-      context.handoffToNext,
-      { jobId: job.id },
-    )
-    .catch((err: Error) => {
-      runError = err;
-      return null;
-    });
-
-  const timeoutEnforcer = startTimeoutEnforcer(
-    job,
-    executionId,
-    scheduleName,
-    runningStep?.startedAt || Date.now(),
-    workflow,
-  );
-
-  while (workflow.monitor.isRunning) {
-    await sleep(MONITOR_POLL_MS);
+  // Stop was pressed a moment ago, when there was no run to stop yet
+  if (isCancelled()) {
+    return { status: AgentScheduleStatus.INTERRUPTED, step: runningStep };
   }
+  const { run, finished } = runManager.start({
+    workflowId: job.workflowId,
+    campaignId: job.campaignId,
+    encryptKey: jobEncryptKey,
+    overrideListVariable,
+    // all steps of a pipeline share one campaign, so without this a step finds every profile already
+    // finished by the step before. After a handoff only the profiles that were handed over go on
+    shouldResetRound: !context.isAfterHandoff,
+    session: context.session,
+    handoffToNext: context.handoffToNext,
+    pipelineExecutionId,
+    pipelineId: job.pipelineId,
+    pipelineStepId: job.id,
+    scheduleId,
+  });
+
+  let runError: Error | null = null;
+  const runPromise = finished.catch((err: Error) => {
+    runError = err;
+    return null;
+  });
+
+  const timeoutEnforcer = startTimeoutEnforcer(job, scheduleName, run);
 
   const outputs = await runPromise;
   timeoutEnforcer.stop();
@@ -219,7 +214,7 @@ export const runWorkflowStep = async (
   if (timeoutEnforcer.didTimeOut()) {
     return markStepFailed(
       job,
-      executionId,
+      pipelineExecutionId,
       "Job timeout",
       onError,
       runningStep?.id,
@@ -228,7 +223,7 @@ export const runWorkflowStep = async (
   if (runError) {
     return markStepFailed(
       job,
-      executionId,
+      pipelineExecutionId,
       (runError as Error).message || "Workflow run failed",
       onError,
       runningStep?.id,
@@ -240,21 +235,32 @@ export const runWorkflowStep = async (
     campaignId: job.campaignId,
     message: `job done, schedule: ${scheduleName} - jobId: ${job.id}`,
   });
-  const profileCount = workflow.getProfileCount();
+  const profileCount = run.getProfileCount();
+  const hasProfile = profileCount.total + profileCount.skipped > 0;
+  const result = hasProfile ? WORKFLOW_COMPLETED_RESULT : NO_PROFILE_RESULT;
+  // only for the history: the pipeline goes on as before
+  const allFailedMessage = getAllFailedMessage(profileCount);
   const step = runningStep?.id
-    ? await executionHistoryService.finishStep(executionId, runningStep.id, {
-        status: AgentScheduleStatus.SUCCESS,
-        result: WORKFLOW_COMPLETED_RESULT,
-        outputs,
-        profileTotal: profileCount.total,
-        profileSuccess: profileCount.success,
-        profileFailed: profileCount.failed,
-      })
+    ? await executionHistoryService.finishStep(
+        pipelineExecutionId,
+        runningStep.id,
+        {
+          status: allFailedMessage
+            ? AgentScheduleStatus.ERROR
+            : AgentScheduleStatus.SUCCESS,
+          result: allFailedMessage ? undefined : result,
+          errorMessage: allFailedMessage,
+          outputs,
+          profileTotal: profileCount.total,
+          profileSuccess: profileCount.success,
+          profileFailed: profileCount.failed,
+        },
+      )
     : null;
   return {
     status: AgentScheduleStatus.SUCCESS,
     step,
-    result: WORKFLOW_COMPLETED_RESULT,
+    result,
     outputs,
   };
 };

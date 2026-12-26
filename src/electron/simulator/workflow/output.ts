@@ -1,6 +1,7 @@
 import _ from "lodash";
 import { redactSecrets } from "@/electron/service/secretGuard";
 import {
+  IFlowProfile,
   IWorkflowOutputConfig,
   IWorkflowOutputs,
   IWorkflowOutputView,
@@ -9,6 +10,7 @@ import {
   WorkflowVariableSourceType,
 } from "@/electron/type";
 import { NODE_TYPE } from "@/electron/constant";
+import { INode } from "./common";
 
 const MAX_LINES_IN_VIEW = 500;
 
@@ -28,6 +30,11 @@ export const getActualValue = (
   return actualValue;
 };
 
+const getOutputConfigs = (nodes: INode[]): IWorkflowOutputConfig[] => {
+  const endNode = nodes.find((node) => node?.type === NODE_TYPE.END_NODE);
+  return (endNode?.data?.config as any)?.outputs || [];
+};
+
 // outputs configured on the End node of a saved workflow (workflow.data is the graph JSON)
 const getOutputConfigsFromWorkflowData = (
   workflowData?: string,
@@ -36,11 +43,7 @@ const getOutputConfigsFromWorkflowData = (
     return [];
   }
   try {
-    const parsedData = JSON.parse(workflowData);
-    const endNode = (parsedData?.nodes || []).find(
-      (node: any) => node?.type === NODE_TYPE.END_NODE,
-    );
-    return endNode?.data?.config?.outputs || [];
+    return getOutputConfigs(JSON.parse(workflowData)?.nodes || []);
   } catch {
     return [];
   }
@@ -103,9 +106,55 @@ const buildWorkflowOutputs = (
   };
 };
 
-// Put earlier outputs into a profile's variables. They override global + workflow config, but
-// never data that belongs to the profile itself (wallet, resources, campaign columns, values
-// carried from the previous workflow).
+/**
+ * Collects the End node outputs of one run.
+ *   add()      a profile finished: reads the outputs from its variables
+ *   finish()   the run ended: returns the outputs of all profiles
+ */
+class OutputCollector {
+  private listOutputConfig: IWorkflowOutputConfig[];
+  private mapProfileValue: Map<string, IProfileValues> = new Map(); // by profileId
+
+  constructor(nodes: INode[]) {
+    this.listOutputConfig = getOutputConfigs(nodes);
+  }
+
+  add = (flowProfile: IFlowProfile, mapSecret: Map<string, string>) => {
+    if (this.listOutputConfig.length === 0) {
+      return;
+    }
+    // an output is shown in the UI, so a secret counts as empty
+    const listEmptySecret: IWorkflowVariable[] = [...mapSecret.keys()].map(
+      (variable) => ({ variable, value: "" }),
+    );
+    const mapValue = resolveProfileOutputs(this.listOutputConfig, [
+      ...(flowProfile.listVariable || []),
+      ...listEmptySecret,
+    ]);
+    if (!_.isEmpty(mapValue)) {
+      // a profile that runs again overwrites its earlier result: last successful run wins
+      this.mapProfileValue.set(
+        String(flowProfile.profile?.id || flowProfile.threadID),
+        mapValue,
+      );
+    }
+  };
+
+  finish = (): IWorkflowOutputs | null => {
+    const outputs = buildWorkflowOutputs(
+      this.listOutputConfig,
+      this.mapProfileValue,
+    );
+    this.mapProfileValue.clear(); // the outputs are a copy, and the editor keeps the ended run
+    return outputs;
+  };
+}
+
+/**
+ * Put earlier outputs into a profile's variables. They override global + workflow config, but
+ * never data that belongs to the profile itself (wallet, resources, campaign columns, values
+ * carried from the previous workflow).
+ */
 const applyPreviousOutputs = (
   listVariable: IWorkflowVariable[],
   outputScopeId: number,
@@ -369,10 +418,9 @@ class WorkflowOutputStore {
 const workflowOutputStore = new WorkflowOutputStore();
 
 export {
-  buildWorkflowOutputs,
+  OutputCollector,
   workflowOutputStore,
   getOutputConfigsFromWorkflowData,
-  resolveProfileOutputs,
   applyPreviousOutputs,
   toOutputViews,
 };

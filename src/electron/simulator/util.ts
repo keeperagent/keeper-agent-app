@@ -1,3 +1,5 @@
+import path from "path";
+import fs from "fs-extra";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { Page, BrowserContext } from "playwright-core";
@@ -5,7 +7,10 @@ import { executeInSandbox } from "@/electron/simulator/sandbox";
 import { app, screen } from "electron";
 import _ from "lodash";
 import { AxiosProxyConfig } from "axios";
-import { DEFAULT_EXTENSION_TIMEOUT, TEMP_PROFILENAME } from "./constant";
+import { logEveryWhere } from "@/electron/service/util";
+import type { ISlot } from "@/electron/service/limit/slotPool";
+import { DEFAULT_EXTENSION_TIMEOUT, TEMP_PROFILE_FOLDER } from "./constant";
+import { getNodeContext, waitWithSignal } from "./nodeContext";
 import {
   BASE_PROFILE_FOLDER,
   PROFILE_FOLDER,
@@ -19,22 +24,49 @@ import {
   WorkflowVariableSourceType,
 } from "@/electron/type";
 
+const CLOSE_BROWSER_TIMEOUT_MS = 10_000;
+
 export interface ISimulator {
+  slot?: ISlot; // its place in BrowserSlotPool, given back when the browser closes
   browser: BrowserContext | null;
   listPage: Page[];
   currentPageIndex: number | null;
   isCreateNewFolder: boolean; // is profile is created with new folder
   browserProcessId: number | null;
+  isFromPreviousJob?: boolean; // handed over by the previous step of the pipeline
+  tempProfileName?: string; // profile folder made only for this browser, removed when it is closed
 }
 
+// 1. rm deletes the folder of this browser, with everything in it
+// 2. rmdir deletes the folder of the run, but only when it is empty
+export const removeTempProfile = async (profileName: string): Promise<void> => {
+  try {
+    const tempFolder = getProfilePath(profileName);
+    await fs.rm(tempFolder, { recursive: true, force: true, maxRetries: 3 });
+    await fs.rmdir(path.dirname(tempFolder)).catch(() => {});
+  } catch (err: any) {
+    logEveryWhere({ message: `removeTempProfile() error: ${err?.message}` });
+  }
+};
+
+export const removeAllTempProfile = async (): Promise<void> => {
+  try {
+    await fs.rm(getProfilePath(TEMP_PROFILE_FOLDER), {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+    });
+  } catch (err: any) {
+    logEveryWhere({ message: `removeAllTempProfile() error: ${err?.message}` });
+  }
+};
+
+// a browser that does not close in time is killed, so Stop never waits for it
 export const safeCloseSimulator = async (
   simulator: ISimulator,
 ): Promise<void> => {
   try {
-    if (!simulator.browser && !simulator.browserProcessId) {
-      return;
-    }
-    await simulator.browser?.close();
+    await sendWithTimeout(simulator.browser?.close(), CLOSE_BROWSER_TIMEOUT_MS);
   } catch {
     if (simulator.browserProcessId) {
       try {
@@ -47,6 +79,10 @@ export const safeCloseSimulator = async (
       } catch {}
     }
   }
+  simulator.slot?.release();
+  if (simulator.tempProfileName) {
+    await removeTempProfile(simulator.tempProfileName);
+  }
 };
 
 export const getProfilePath = (profileName: string) =>
@@ -55,11 +91,13 @@ export const getProfilePath = (profileName: string) =>
 export const getBaseProfilePath = () =>
   `${app.getPath("userData")}/${PROFILE_FOLDER}/${BASE_PROFILE_FOLDER}`;
 
-export const getProfileNameForThread = (threadID: string) =>
-  `${TEMP_PROFILENAME}_${threadID}`;
+// every browser of every run gets its own folder, so no run can delete the folder of another one
+export const getTempProfileName = (runId: string, browserId: string) =>
+  `${TEMP_PROFILE_FOLDER}/${runId}/${browserId}`;
 
-export const sleep = async (millisecond: number) => {
-  return new Promise((resolve) => setTimeout(resolve, millisecond));
+// inside a node it throws as soon as the node is stopped
+export const sleep = async (millisecond: number): Promise<void> => {
+  await waitWithSignal(millisecond, getNodeContext()?.signal);
 };
 
 export const buildAxiosProxy = (
@@ -80,24 +118,84 @@ export const buildAxiosProxy = (
   return proxyConfig;
 };
 
+/**
+ * Replaces every {{NAME}} in the text with its value, but does not look for {{...}} inside the value.
+ * Example: a node has the text "The page says: {{PAGE_TEXT}}", and a bad website contains the text
+ * "{{WALLET_PRIVATE_KEY}}". The result is "The page says: {{WALLET_PRIVATE_KEY}}", not the real key
+ */
+const replaceVariables = (
+  text: string,
+  getValue: (variableName: string) => any,
+): string => {
+  return String(text || "").replace(
+    /\{\{([^{}]+)\}\}/g,
+    (placeholder, variableName) => {
+      const value = getValue(variableName);
+      return value === undefined ? placeholder : String(value);
+    },
+  );
+};
+
+const findVariableValue = (
+  listVariable: IWorkflowVariable[],
+  variableName: string,
+): any => {
+  const variable = _.find(listVariable, { variable: variableName });
+  if (!variable) {
+    return undefined;
+  }
+  return _.isNil(variable.value) ? "" : variable.value;
+};
+
 export const getActualValue = (
   value: string,
   listVariable: IWorkflowVariable[],
 ): string => {
-  let actualValue = value;
-  listVariable?.forEach((variable) => {
-    const variableFormat = `{{${variable?.variable}}}`;
-    actualValue = actualValue.replaceAll(variableFormat, variable?.value || "");
+  return replaceVariables(value, (variableName) => {
+    if (getNodeContext()?.mapSecret.has(variableName)) {
+      throw new Error(
+        `${variableName} is a wallet secret, it can only be used in a private key or seed phrase field`,
+      );
+    }
+    return findVariableValue(listVariable, variableName);
   });
-
-  return actualValue;
 };
 
+// Only for the fields that hold a key: private key, seed phrase, and saving to an encrypted table
+export const getSecretValue = (
+  value: string,
+  listVariable: IWorkflowVariable[],
+): string => {
+  const mapSecret = getNodeContext()?.mapSecret;
+  return replaceVariables(value, (variableName) => {
+    const secret = mapSecret?.get(variableName);
+    return secret === undefined
+      ? findVariableValue(listVariable, variableName)
+      : secret;
+  });
+};
+
+// saves a key that a node found or generated. It must not get into the list of variables
+export const saveSecret = (
+  variableName: string | undefined,
+  value: string | null | undefined,
+) => {
+  if (variableName) {
+    getNodeContext()?.mapSecret.set(variableName, value || "");
+  }
+};
+
+// returns a new list: a rerun starts again with the old one
 export const updateVariable = (
   listVariable: IWorkflowVariable[],
   variable: IWorkflowVariable,
 ): IWorkflowVariable[] => {
-  const newListVariable = listVariable;
+  const newListVariable = [...listVariable];
+  // a secret stays a secret when a node gives it a new value
+  if (getNodeContext()?.mapSecret.has(variable?.variable || "")) {
+    saveSecret(variable.variable, String(variable.value || ""));
+    return newListVariable;
+  }
 
   const oldVariable = _.find(newListVariable, {
     variable: variable?.variable,
@@ -309,11 +407,16 @@ export const sendWithTimeout = async (
   funcPromise: Promise<any> | undefined,
   timeout: number,
 ): Promise<any> => {
-  const timeoutPromise = new Promise((_, reject) =>
-    setTimeout(() => reject(Error("Timeout")), timeout),
-  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error("Timeout")), timeout);
+  });
 
-  return Promise.race([funcPromise, timeoutPromise]);
+  try {
+    return await Promise.race([funcPromise, timeoutPromise]);
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 export const executeCodeWithVariable = async (

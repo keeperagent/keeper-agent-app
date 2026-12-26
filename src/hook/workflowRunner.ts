@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { message } from "antd";
-import { useDispatch } from "react-redux";
+import { useDispatch, useStore } from "react-redux";
 import { uid } from "uid";
 import { MESSAGE, RESPONSE_CODE } from "@/electron/constant";
 import {
@@ -12,12 +12,14 @@ import {
 import {
   actClearWhenStop,
   actSetIsRun,
+  actSetRunId,
   actSetListRunningWorkflow,
   actSetMarketcapCheckingData,
   actSetPriceCheckingData,
   actSetSampleContractSniperResults,
   actSyncWorkflowData,
 } from "@/redux/workflowRunner";
+import { RootState } from "@/redux/store";
 import { responseManager } from "@/service/responseManager";
 import { actSetMapOpenProfileId } from "@/redux/campaignProfile";
 import { useTranslation } from "./useTranslation";
@@ -47,12 +49,14 @@ const useStopThread = () => {
     workflowId: number,
     campaignId: number,
     threadID?: string,
+    runId?: string | null,
   ) => {
     console.warn(
       `Stop campaign:${campaignId}, workflow: "${workflowId}, threadID: ${threadID}`,
     );
     const uniqRequestId = uid(10);
     window?.electron?.send(MESSAGE.TERMINATE_THREAD, {
+      runId,
       threadID,
       workflowId,
       campaignId,
@@ -191,18 +195,29 @@ const useStartWorkflow = () => {
   const { translate } = useTranslation();
   const dispatch = useDispatch();
   const [loading, setLoading] = useState(false);
+  const lastRequestRef = useRef<{
+    workflowId: number;
+    campaignId: number;
+  } | null>(null);
 
   useEffect(() => {
     const handler = (_event: any, payload: any) => {
-      const { code } = payload;
-      if (code === RESPONSE_CODE.OBJECT_EXISTED) {
-        message.error(translate("workflow.anotherWorkflowUsingBrowser"));
-        dispatch(actSetIsRun(false));
-      } else if (code === RESPONSE_CODE.DUPLICATE_ERROR) {
+      const { code, runId, reason, error } = payload;
+      if (code === RESPONSE_CODE.DUPLICATE_ERROR) {
         message.warning(translate("workflow.workflowIsRunning"));
+        // show the run that works already
+        if (lastRequestRef.current) {
+          window?.electron?.send(
+            MESSAGE.WORKFLOW_SYNC_DATA_TO_UI,
+            lastRequestRef.current,
+          );
+        }
+      } else if (runId) {
+        dispatch(actSetRunId(runId));
         dispatch(actSetIsRun(true));
       } else {
-        dispatch(actSetIsRun(true));
+        message.error(reason || error);
+        dispatch(actSetIsRun(false));
       }
       setLoading(false);
     };
@@ -222,6 +237,7 @@ const useStartWorkflow = () => {
     overrideListVariable?: IWorkflowVariable[],
   ) => {
     setLoading(true);
+    lastRequestRef.current = { workflowId, campaignId: campaignId || 0 };
     window?.electron?.send(MESSAGE.START_WORKFLOW, {
       workflowId,
       campaignId,
@@ -236,10 +252,16 @@ const useStartWorkflow = () => {
 const useStopWorkflow = () => {
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
+  const store = useStore<RootState>();
 
   useEffect(() => {
-    const handler = (_event: any, _payload: any) => {
+    const handler = (_event: any, payload: any) => {
       setLoading(false);
+      const { runId } = payload;
+      // a run from the list was stopped, not the one in the editor
+      if (runId && runId !== store.getState().WorkflowRunner.runId) {
+        return;
+      }
       dispatch(actSetIsRun(false));
       dispatch(actClearWhenStop());
     };
@@ -252,9 +274,17 @@ const useStopWorkflow = () => {
     };
   }, []);
 
-  const stopWorkflow = (workflowId: number, campaignId: number) => {
+  const stopWorkflow = (
+    workflowId: number,
+    campaignId: number,
+    runId?: string | null,
+  ) => {
     setLoading(true);
-    window?.electron?.send(MESSAGE.STOP_WORKFLOW, { workflowId, campaignId });
+    window?.electron?.send(MESSAGE.STOP_WORKFLOW, {
+      runId,
+      workflowId,
+      campaignId,
+    });
   };
 
   return { loading, stopWorkflow };
@@ -262,33 +292,40 @@ const useStopWorkflow = () => {
 
 const useSyncWorkflowData = () => {
   const dispatch = useDispatch();
+  const lastRequestRef = useRef<{
+    workflowId: number;
+    campaignId: number;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
     const handler = (_event: any, payload: any) => {
-      const { data } = payload;
-      const {
-        mapThread,
-        mapNodeError,
-        isRunning,
-        mapMinMaxDuration,
-        currentRound,
-        isSleeping,
-        mapOpenProfileId,
-      } = data;
+      const { workflowId, campaignId, data, mapOpenProfileId } = payload;
+      const lastRequest = lastRequestRef.current;
+      // answer to an older question, the user already opened something else
+      if (
+        workflowId !== lastRequest?.workflowId ||
+        campaignId !== lastRequest?.campaignId
+      ) {
+        return;
+      }
 
-      dispatch(
-        actSyncWorkflowData({
-          mapError: mapNodeError,
-          isRunning: isRunning,
-          mapThread,
-          isSleeping,
-          currentRound,
-          mapMinMaxDuration,
-        } as any),
-      );
       dispatch(actSetMapOpenProfileId(mapOpenProfileId));
+      if (workflowId) {
+        dispatch(
+          actSyncWorkflowData({
+            runId: data?.runId || null,
+            mapError: data?.mapNodeError || {},
+            isRunning: Boolean(data?.isRunning),
+            mapThread: data?.mapThread || {},
+            isSleeping: Boolean(data?.isSleeping),
+            currentRound: data?.currentRound || 0,
+            mapMinMaxDuration: data?.mapMinMaxDuration || {},
+            mapNodeSlots: data?.mapNodeSlots || {},
+          } as any),
+        );
+      }
 
       setLoading(false);
       setIsSuccess(true);
@@ -302,13 +339,13 @@ const useSyncWorkflowData = () => {
     };
   }, []);
 
+  // @workflowId = 0: only which profiles of the campaign are open in a browser
   const syncWorkflowData = (workflowId: number, campaignId: number) => {
+    const request = { workflowId, campaignId: campaignId || 0 };
+    lastRequestRef.current = request;
     setLoading(true);
     setIsSuccess(false);
-    window?.electron?.send(MESSAGE.WORKFLOW_SYNC_DATA_TO_UI, {
-      workflowId,
-      campaignId,
-    });
+    window?.electron?.send(MESSAGE.WORKFLOW_SYNC_DATA_TO_UI, request);
   };
 
   return { loading, isSuccess, syncWorkflowData };
@@ -322,7 +359,7 @@ const useGetListRunningWorkflow = () => {
   useEffect(() => {
     const handler = (_event: any, payload: any) => {
       const { data } = payload;
-      dispatch(actSetListRunningWorkflow(data));
+      dispatch(actSetListRunningWorkflow(data || []));
       setLoading(false);
       setIsSuccess(true);
     };

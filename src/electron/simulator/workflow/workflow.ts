@@ -1,931 +1,836 @@
-import { app } from "electron";
 import _ from "lodash";
-import AsyncLock from "async-lock";
-import dayjs from "dayjs";
+import { uid } from "uid";
 import { getNewExecutor } from "@/electron/inject";
 import { workflowDB } from "@/electron/database/workflow";
-import {
-  ERROR_PERMISSION_TO_RUN_NODE,
-  EXTENSION,
-  EXTENSION_NAME_SEARCH,
-  MESSAGE,
-  NODE_STATUS,
-  NODE_TYPE,
-  WORKFLOW_TYPE,
-} from "@/electron/constant";
+import { LOG_TYPE, NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import {
   ICampaign,
   ICampaignProfile,
   IHandoffSession,
   IFlowProfile,
-  IGenerateProfileNodeConfig,
   IWorkflowOutputs,
-  INodeConfig,
-  IRunWorkflowOption,
+  IRunningWorkflow,
   IWorkflow,
-  IWorkflowOutputConfig,
   IWorkflowVariable,
-  SETTING_TYPE,
 } from "@/electron/type";
 import { campaignDB } from "@/electron/database/campaign";
-import { settingDB } from "@/electron/database/setting";
-import { extensionDB } from "@/electron/database/extension";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { sleep } from "@/electron/simulator/util";
+import { browserSlotPool } from "@/electron/simulator/browserSlotPool";
 import {
-  MESSAGE_TURN_OFF_PROFILE,
-  MESSAGE_LOOP_DONE,
-  NODE_ACTION,
-} from "@/electron/simulator/constant";
-import { preferenceService } from "@/electron/service/preference";
-import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
-import { LOG_TYPE } from "@/electron/constant";
+  createChildController,
+  runInNode,
+  waitWithSignal,
+} from "@/electron/simulator/nodeContext";
+import {
+  isMoneySent,
+  ITransactionResult,
+} from "@/electron/simulator/category/onchain/transaction/service";
 import { logEveryWhere } from "@/electron/service/util";
-import { mainWindow } from "@/electron/main";
-import { CurrentInstance } from "./currentInstance";
-import { HandoffSession } from "./handoffSession";
-import { IWorkflowData, EdgeConditionType, INode } from "./common";
+import { IWorkflowData, IEdge, INode, IRunInput } from "./common";
 import {
-  enhanceConfigWithExtensionID,
-  getStartNodeId,
-  getNextNodeId,
-  getVariableFromProfile,
-  buildHandoffVariables,
-} from "./util";
+  getClaimedProfileIds,
+  isProfileClaimedBy,
+  moveProfile,
+  releaseProfile,
+} from "./profileClaim";
+import { RunResources } from "./runResources";
+import { NodeOutcome, NodeResult, toNodeResult } from "./nodeResult";
 import {
-  buildWorkflowOutputs,
-  workflowOutputStore,
-  applyPreviousOutputs,
-  resolveProfileOutputs,
-} from "./output";
+  createEndStep,
+  getFirstStep,
+  getNextStep,
+  NextStep,
+  ProfileOutcome,
+  StepType,
+} from "./nextStep";
+import {
+  checkWorkflow,
+  formatWorkflowIssues,
+  isNodeReady,
+} from "./checkWorkflow";
+import { enhanceConfigWithExtensionID, takeSecrets } from "./util";
+import { OutputCollector, workflowOutputStore } from "./output";
+import { alertNodeError, notifyRunCompleted } from "./alert";
+import {
+  checkLicense,
+  createTestProfiles,
+  loadGlobalVariables,
+  loadMapExtensionID,
+  prepareCampaignProfiles,
+} from "./prepareRun";
+import {
+  buildCampaignFlowProfile,
+  buildHandoffFlowProfile,
+  buildTestFlowProfile,
+} from "./newFlowProfile";
 import { Monitor } from "./monitor";
+import { NodeSlots } from "./nodeSlots";
+import { ProfilePicker } from "./profilePicker";
 import { Executor } from "./executor";
 
-const EMPTY_STRING = "--";
+// how long to wait before each rerun of a failed profile. After the last one it ends as failed
+const RERUN_DELAYS_MS = [5_000, 10_000, 15_000];
+// A paused profile waits until the user presses Stop or deletes the thread, however long it takes.
+// The wait needs a time, so it waits 1 minute again and again. Stop ends it at once
+const PAUSE_LOOP_MS = 60_000;
 
-/* 
-@Workflow class manage graph and pass Profile through Edge and Node to execute
-@Executor class execute fuction base on Node type
-@Monitor class monitor success, error state of each Profile and Thread
-*/
+/**
+ * The workflow as it was when the run started. All threads of the run use this copy.
+ * Example: the user deletes a node while the run works. The run still uses the old version,
+ * the change only counts from the next run
+ */
+type IGraph = {
+  mapExtensionID: { [extensionKey: string]: string };
+  nodes: INode[];
+  edges: IEdge[];
+  numberOfThread: number;
+};
 
+// one profile at work on a thread
+type IProfileWork = {
+  controller: AbortController; // aborted by Stop and "Delete thread"
+  listTransaction: ITransactionResult[]; // what this profile sent, over all nodes and reruns
+  mapSecret: Map<string, string>; // wallet keys, they are never in a FlowProfile
+};
+
+const getProfileName = (flowProfile: IFlowProfile): string => {
+  return flowProfile.profile?.name || "--";
+};
+
+/**
+ * How a profile goes through:
+ *   prepareBeforeRun        license, profiles, extensions     -> prepareRun.ts
+ *   runAllThreads
+ *     executeThread         takes one profile after another   -> profilePicker.ts, newFlowProfile.ts
+ *       runProfile          one profile, from the first node to its end
+ *         runStep           one node
+ *           executeNode     runs it                           -> nodeSlots.ts, executor.ts
+ *           toNodeResult    how did it go?                    -> nodeResult.ts
+ *           getNextStep     where does the profile go now?    -> nextStep.ts
+ *         finishProfile     saves the round, closes the browser
+ * Executor runs the function that belongs to the type of a Node
+ * Monitor keeps the state of each Thread, Profile and Node, and sends it to the UI
+ */
 export class Workflow {
+  readonly runId: string;
+  readonly workflowId: number;
+  readonly campaignId: number;
+  // false after the run ended or was stopped, for ever
+  isActive = true;
+  // stopped from outside before it was done, also while it waited in the queue
+  isInterrupted = true;
+  // when it got its turn. Empty while it waits in the queue
+  workingSince: number | null = null;
   executor: Executor;
   monitor: Monitor;
-  private lock: AsyncLock;
-  private lockKey: string;
-  workflowId: number;
-  private workflow: IWorkflow | null;
-  campaignId: number;
-  // identity of this run — scopes the workflowManager instance cache + output store.
-  // The PipelineExecution id for a pipeline step or a schedule that runs the workflow; 0 for a manual run.
-  runId: number;
-  private campaign: ICampaign | null;
-  private encryptKey: string;
-  private currentInstance: CurrentInstance;
+  profilePicker: ProfilePicker;
+  private nodeSlots: NodeSlots;
+  private input: IRunInput;
+  private createdAt = Date.now();
+  private resources = new RunResources();
+  // aborted by Stop. Every profile has its own signal below it
+  private stopController = new AbortController();
+  private mapWork: Map<string, IProfileWork> = new Map(); // by threadID
+  private graph: IGraph = {
+    mapExtensionID: {},
+    nodes: [],
+    edges: [],
+    numberOfThread: 1,
+  };
+  private workflow: IWorkflow | null = null;
+  private campaign: ICampaign | null = null;
   private session: IHandoffSession | null;
   private handoffToNext: boolean;
-  private globalVariables: IWorkflowVariable[];
-  // job that triggered the current run (0 when the run is not tied to a job, e.g. manual run)
-  private jobId: number;
-  // what each profile of the current run produced: profileId -> { variable: value }
-  private mapProfileOutput: Map<string, { [variableName: string]: string }>;
-  // how each profile of the current run ended (last outcome wins), kept after the run for the history
-  private mapProfileOutcome: Map<string, "success" | "failed">;
+  private globalVariables: IWorkflowVariable[] = [];
+  private outputCollector = new OutputCollector([]); // gets the nodes in prepareBeforeRun()
+  // how each profile ended (last outcome wins), kept after the run for the history
+  private mapProfileOutcome: Map<string, ProfileOutcome> = new Map();
+  // the run was ended by the STOP_SCRIPT processor
+  private isEndedByNode = false;
+  // the last "Delete thread" of the user, done when its browser is closed
+  private deletingThread: Promise<void> = Promise.resolve();
+  // done when the run is stopped and everything it opened is closed
+  private stopped: Promise<void>;
+  private resolveStopped: () => void = () => {};
+  // the run got its names, or it ended
+  private onChanged: (run: Workflow) => void;
 
-  constructor(
-    workflowId: number,
-    campaignId: number,
-    runId: number,
-    currentInstance: CurrentInstance,
-  ) {
-    this.executor = getNewExecutor();
-    this.monitor = new Monitor(
+  constructor(input: IRunInput, onChanged: (run: Workflow) => void) {
+    this.runId = uid(16);
+    this.input = input;
+    this.workflowId = input.workflowId;
+    this.campaignId = input.campaignId;
+    this.onChanged = onChanged;
+    this.session = input.session || null;
+    this.handoffToNext = Boolean(this.session && input.handoffToNext);
+    this.stopped = new Promise((resolve) => {
+      this.resolveStopped = resolve;
+    });
+
+    this.executor = getNewExecutor(this.runId, this.resources);
+    // give ThreadManager access to session so it can reuse open browsers from previous job
+    this.executor.threadManager.setSession(this.session);
+    this.monitor = new Monitor(this.runId, this.workflowId, this.campaignId);
+    this.nodeSlots = new NodeSlots(this.monitor.setNodeSlotCount);
+    this.profilePicker = new ProfilePicker(
+      this.runId,
       this.executor,
-      currentInstance,
-      workflowId,
-      campaignId,
-      runId,
+      this.monitor,
+      this.stopSignal,
     );
-    this.lock = new AsyncLock();
-    this.lockKey = `Workflow_${workflowId}_${campaignId}`;
-    this.campaign = null;
-    this.workflow = null;
-    this.workflowId = workflowId;
-    this.campaignId = campaignId;
-    this.runId = runId;
-    this.currentInstance = currentInstance;
-    this.encryptKey = "";
-    this.session = null;
-    this.handoffToNext = false;
-    this.globalVariables = [];
-    this.jobId = 0;
-    this.mapProfileOutput = new Map();
-    this.mapProfileOutcome = new Map();
   }
 
-  getProfileCount = (): { total: number; success: number; failed: number } => {
-    let success = 0;
-    let failed = 0;
-    this.mapProfileOutcome.forEach((outcome) => {
-      if (outcome === "success") {
-        success++;
-      } else {
-        failed++;
-      }
-    });
-    return { total: success + failed, success, failed };
+  get stopSignal(): AbortSignal {
+    return this.stopController.signal;
+  }
+
+  getInfo = (): IRunningWorkflow => {
+    return {
+      runId: this.runId,
+      workflowId: this.workflowId,
+      campaignId: this.campaignId,
+      workflowName: this.workflow?.name,
+      campaignName: this.campaign?.name,
+      startedAt: this.workingSince || this.createdAt,
+      pipelineExecutionId: this.input.pipelineExecutionId,
+      pipelineId: this.input.pipelineId,
+      pipelineStepId: this.input.pipelineStepId,
+      scheduleId: this.input.scheduleId,
+      isWaiting: !this.workingSince,
+      waitingBrowserCount: browserSlotPool.countWaiting(this.runId),
+    };
   };
 
-  runWorkflow = async (
-    encryptKey: string,
-    overrideListVariable?: IWorkflowVariable[],
-    session?: IHandoffSession,
-    handoffToNext?: boolean,
-    runOption?: IRunWorkflowOption,
-  ): Promise<IWorkflowOutputs | null> => {
-    this.session = session || null;
-    this.handoffToNext = Boolean(this.session && handoffToNext);
-    // give ThreadManager access to session so it can reuse open browsers from previous job
-    if (this.session) {
-      this.executor.threadManager.setSession(this.session);
-    }
-    if (this.monitor.isRunning) {
-      logEveryWhere({
-        campaignId: this.campaignId,
-        workflowId: this.workflowId,
-        campaignName: this.campaign?.name,
-        workflowName: this.workflow?.name,
-        type: LOG_TYPE.WARNING,
-        message: "already run",
-      });
-      return null;
-    }
+  getProfileCount = (): {
+    total: number;
+    success: number;
+    failed: number;
+    skipped: number;
+  } => {
+    const count = _.countBy([...this.mapProfileOutcome.values()]);
+    const success = count[ProfileOutcome.SUCCESS] || 0;
+    const failed = count[ProfileOutcome.FAILED] || 0;
+    const skipped = count[ProfileOutcome.SKIPPED] || 0;
+    return { total: success + failed, success, failed, skipped };
+  };
 
-    this.jobId = runOption?.jobId || 0;
-    this.mapProfileOutput.clear(); // instances are cached, so drop the result of the last run
-    this.mapProfileOutcome.clear();
-    await this.stopWorkflow(true); // reset state of last run
-    const err = await this.prepareBeforeRun(encryptKey);
-    if (err) {
-      logEveryWhere({
-        campaignId: this.campaignId,
-        workflowId: this.workflowId,
-        campaignName: this.campaign?.name,
-        workflowName: this.workflow?.name,
-        type: LOG_TYPE.ERROR,
-        message: `error occur: ${err?.message}`,
-      });
+  runWorkflow = async (): Promise<IWorkflowOutputs | null> => {
+    let isCompleted = false;
+    this.workingSince = Date.now();
+    try {
+      const err = await this.prepareBeforeRun();
+      if (!this.isActive) {
+        return null; // Stop was pressed while preparing, that is not a failure
+      }
+      if (err) {
+        throw err;
+      }
+      this.applyOverrideVariables();
+      this.onChanged(this);
+
+      this.log(LOG_TYPE.INFO, "workflow started");
+      await Promise.race([this.runAllThreads(), this.stopped]);
+
+      const outputs = this.outputCollector.finish();
+      workflowOutputStore.setLast(this.workflowId, this.campaignId, outputs);
+      isCompleted = this.isActive || this.isEndedByNode;
+      return outputs;
+    } catch (err: any) {
+      this.log(LOG_TYPE.ERROR, `error occur: ${err?.message}`);
       throw err;
+    } finally {
+      this.isInterrupted = !this.isActive && !this.isEndedByNode;
+      if (isCompleted) {
+        this.log(LOG_TYPE.SUCCESS, "workflow completed");
+      } else if (!this.isInterrupted) {
+        this.log(LOG_TYPE.ERROR, "workflow failed");
+      }
+      await this.closeRun(); // the run always ends here, also when it failed
+      if (isCompleted && !this.handoffToNext) {
+        notifyRunCompleted(
+          this.runId,
+          this.campaignId,
+          this.workflow,
+          this.campaign,
+        );
+      }
     }
+  };
 
-    // Override workflow variables if provided (e.g. from Telegram bot)
-    if (overrideListVariable?.length && this.workflow) {
-      this.workflow.listVariable = (this.workflow.listVariable || []).map(
-        (existingVariable: IWorkflowVariable) => {
-          const overrideVariable = overrideListVariable.find(
-            (candidateOverride: IWorkflowVariable) =>
-              candidateOverride.variable === existingVariable.variable,
-          );
-          return overrideVariable
-            ? { ...existingVariable, value: overrideVariable.value }
-            : existingVariable;
-        },
-      );
+  // Override workflow variables if provided (e.g. from Telegram bot)
+  private applyOverrideVariables = () => {
+    const { overrideListVariable } = this.input;
+    if (!overrideListVariable?.length || !this.workflow) {
+      return;
     }
+    this.workflow.listVariable = (this.workflow.listVariable || []).map(
+      (existingVariable: IWorkflowVariable) => {
+        const overrideVariable = overrideListVariable.find(
+          (candidateOverride: IWorkflowVariable) =>
+            candidateOverride.variable === existingVariable.variable,
+        );
+        return overrideVariable
+          ? { ...existingVariable, value: overrideVariable.value }
+          : existingVariable;
+      },
+    );
+  };
 
+  private runAllThreads = async () => {
+    // wait for every thread, also when one of them throws: the run is over when nothing works any more
+    const results = await Promise.allSettled(
+      _.range(this.graph.numberOfThread).map((threadIndex) =>
+        this.executeThread(threadIndex.toString()),
+      ),
+    );
+    const failedThread = results.find((result) => result.status === "rejected");
+    if (failedThread) {
+      throw (failedThread as PromiseRejectedResult).reason;
+    }
+  };
+
+  private log = (type: LOG_TYPE, message: string, threadId?: string) => {
     logEveryWhere({
       campaignId: this.campaignId,
       workflowId: this.workflowId,
       campaignName: this.campaign?.name,
       workflowName: this.workflow?.name,
-      type: LOG_TYPE.INFO,
-      message: "workflow started",
+      threadId,
+      type,
+      message,
     });
-
-    const { numberOfThread = 1 } = this.monitor.getWorkflowState();
-
-    const threadPromises: Promise<void>[] = [];
-    for (let threadID = 0; threadID < numberOfThread; threadID++) {
-      const threadIDStr = threadID.toString();
-      if (this.monitor.isThreadStarted[threadIDStr]) {
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          type: LOG_TYPE.WARNING,
-          message: `thread ${threadIDStr} already started`,
-        });
-        continue;
-      }
-
-      const threadPromise = (async () => {
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          threadId: threadIDStr,
-          type: LOG_TYPE.INFO,
-          message: `thead ${threadIDStr} started`,
-        });
-        this.monitor.setIsThreadStarted(threadIDStr, true);
-        await this.executeThread(threadIDStr);
-        this.monitor.setIsThreadStarted(threadIDStr, false);
-      })();
-
-      threadPromises.push(threadPromise);
-    }
-
-    await Promise.all(threadPromises);
-
-    const outputs = this.finishOutputsOfRun();
-
-    if (this.handoffToNext) {
-      await this.stopWorkflow();
-    } else {
-      await this.checkCampaignProcess(this.campaignId);
-    }
-
-    return outputs;
   };
 
-  stopWorkflow = async (hideLog?: boolean) => {
-    if (!hideLog) {
-      logEveryWhere({
-        campaignId: this.campaignId,
-        workflowId: this.workflowId,
-        campaignName: this.campaign?.name,
-        workflowName: this.workflow?.name,
-        type: LOG_TYPE.SUCCESS,
-        message: "workflow completed",
-      });
+  // stopped from outside: the Stop button, a pipeline, a schedule...
+  stopWorkflow = async (): Promise<void> => {
+    if (this.isActive) {
+      this.log(LOG_TYPE.INFO, "workflow stopped");
+    }
+    await this.closeRun();
+  };
+
+  // ends the run and closes everything it opened
+  private closeRun = async (): Promise<void> => {
+    if (!this.isActive) {
+      return this.stopped;
     }
 
-    this.monitor.stopAllThread();
-
-    if (!this.handoffToNext) {
-      await this.executor.threadManager.stopThread(
-        !this.campaign?.isSaveProfile,
-        undefined,
-        this.campaignId,
-        this.workflowId,
-      );
-    } else if (this.session) {
-      // collect live simulators (browser + pages) into session keyed by profileId
-      // Job 2's ThreadManager will reuse them via getSimulator() in getOrCreateThread
-      const simulators =
-        this.executor.threadManager.collectSimulatorsForHandoff();
-      for (const [profileId, simulator] of simulators.entries()) {
-        (this.session as HandoffSession).saveSimulator(profileId, simulator);
-      }
-      // clear thread entries WITHOUT closing browsers — browsers now owned by session
-      this.executor.threadManager.clearThreadsWithoutClosing();
+    this.isActive = false;
+    this.stopController.abort(new Error("Workflow was stopped"));
+    try {
+      this.monitor.stop();
+      await this.resources.closeAll();
+      await this.executor.threadManager.stopThread();
+      await this.releaseAllProfiles();
+    } finally {
+      this.onChanged(this);
+      this.resolveStopped();
     }
   };
 
-  stopThread = async (threadID?: string) => {
+  // Stop: gives back the profiles that did not finish, so another run can take them. The round stays
+  private releaseAllProfiles = async () => {
+    const listProfileId = getClaimedProfileIds(this.runId);
+    if (listProfileId.length === 0) {
+      return;
+    }
+    await campaignProfileDB.updateListCampaignProfile(
+      false,
+      listProfileId,
+      { isRunning: false },
+      this.campaignId,
+    );
+    listProfileId.forEach((profileId) => releaseProfile(profileId, this.runId));
+  };
+
+  // the user deleted a thread (all of them without @threadID): its profile ends as failed and the thread takes the next one
+  deleteThread = async (threadID?: string) => {
+    this.mapWork.forEach(({ controller }, workThreadID) => {
+      if (threadID === undefined || threadID === workThreadID) {
+        controller.abort(new Error("Thread was deleted"));
+      }
+    });
+    this.deletingThread = this.stopThread(threadID);
+    await this.deletingThread;
+  };
+
+  private stopThread = async (threadID?: string) => {
     this.monitor.cleanUpThread(threadID);
-    // when handoffToNext=true, keep individual browsers alive
-    // collectSimulatorsForHandoff() in stopWorkflow() will pass them to the next job
-    if (!this.handoffToNext) {
-      await this.executor.threadManager.stopThread(
-        !this.campaign?.isSaveProfile,
-        threadID,
-        this.campaignId,
-        this.workflowId,
-      );
-    }
+    await this.executor.threadManager.stopThread(threadID);
   };
 
-  syncDataToUI = async () => {
-    return await this.lock.acquire(this.lockKey, () => {
-      this.currentInstance.setCurrentIntance(
-        this.workflowId,
-        this.campaignId,
-        0,
-      );
-      return this.monitor.syncDataToUI();
-    });
-  };
-
-  isUsingBrowser = () => {
-    return this?.campaign?.isUseBrowser;
-  };
-
-  private checkCampaignProcess = async (
-    campaignId: number,
-  ): Promise<boolean> => {
-    let isComplete = false;
-    if (campaignId) {
-      [isComplete] =
-        await campaignProfileDB.checkCampaignProfileFinishRound(campaignId);
-    } else {
-      const { numberOfRound = 1 } = this.monitor.getWorkflowState();
-      isComplete = await this.monitor.checkAllFakeFlowProfileCompleted(
-        this.workflowId,
-        numberOfRound,
-      );
-    }
-
-    if (isComplete) {
-      await this.stopWorkflow();
-      mainWindow?.webContents.send(MESSAGE.SCRIPT_RUN_COMPLETED, {
-        isRunWithCampaign: Boolean(campaignId),
-      });
-
-      // Report completion via Telegram (only if this campaign is being monitored)
-      if (campaignId && telegramBotService.isMonitoring(campaignId)) {
-        telegramBotService.reportWorkflowCompleted(
-          campaignId,
-          this.workflow?.name || "Unknown",
-          this.campaign?.name || "Unknown",
-        );
-      }
-    }
-
-    return isComplete;
-  };
-
+  // takes profiles one by one until there is none left
   private executeThread = async (threadID: string) => {
-    const {
-      mapExtensionID = {},
-      nodes = [],
-      edges = [],
-      numberOfThread = 1,
-    } = this.monitor.getWorkflowState();
+    this.log(LOG_TYPE.INFO, `thread ${threadID} started`, threadID);
 
-    const startNodeId = getStartNodeId(nodes);
-
-    // while loop for Profile, each Profile run Node one by one
-    while (true) {
-      if (!this.monitor.isRunning) {
-        await this.stopWorkflow();
+    while (this.isActive) {
+      const flowProfile = await this.getNewFlowProfile(threadID);
+      if (!flowProfile) {
         break;
       }
 
-      let flowProfile: IFlowProfile = this.monitor.mapThread[threadID];
-      let currentTime = new Date().getTime();
-      if (flowProfile) {
-        const detlaTimestamp =
-          currentTime - (flowProfile?.nextRunTimestamp || 0);
-        if (detlaTimestamp < 0 && flowProfile?.nodeID === null) {
-          if (!app.isPackaged) {
-            logEveryWhere({
-              campaignId: this.campaignId,
-              workflowId: this.workflowId,
-              campaignName: this.campaign?.name,
-              workflowName: this.workflow?.name,
-              threadId: threadID,
-              type: LOG_TYPE.DIM,
-              message: `sleep ${-detlaTimestamp / 1000}s`,
-            });
-          }
-          await sleep(Math.abs(-detlaTimestamp));
-        }
-      } else {
-        const newFlowProfile = await this.getNewFlowProfile(threadID);
-        if (newFlowProfile) {
-          logEveryWhere({
-            campaignId: this.campaignId,
-            workflowId: this.workflowId,
-            campaignName: this.campaign?.name,
-            workflowName: this.workflow?.name,
-            threadId: threadID,
-            type: LOG_TYPE.INFO,
-            message: `new profile ${newFlowProfile?.profile?.name || EMPTY_STRING}`,
-          });
-        }
+      this.log(
+        LOG_TYPE.INFO,
+        `new profile ${getProfileName(flowProfile)}`,
+        threadID,
+      );
+      await this.runProfile(flowProfile);
+    }
+  };
 
-        // terminate Thread when there is no more Profile
-        if (!newFlowProfile) {
-          break;
-        }
-        flowProfile = newFlowProfile;
+  // runs one profile from the first node to its end. The profile is always released
+  private runProfile = async (newFlowProfile: IFlowProfile) => {
+    const { nodes, edges } = this.graph;
+    const { threadID, profile } = newFlowProfile;
+    const [initialFlowProfile, initialSecrets] = takeSecrets(
+      newFlowProfile,
+      this.session?.takeSecrets(profile?.id || 0),
+    );
+    let flowProfile = initialFlowProfile;
+    let step = getFirstStep(nodes, edges);
+    let rerunCount = 0;
+    const { controller, removeListener } = createChildController(
+      this.stopController.signal,
+    );
+    const listTransaction: ITransactionResult[] = [];
+    const work: IProfileWork = {
+      controller,
+      listTransaction,
+      mapSecret: new Map(initialSecrets),
+    };
+    this.mapWork.set(threadID, work);
+
+    try {
+      if (this.isActive) {
+        this.monitor.addFlowProfileToThread({ threadID, flowProfile });
       }
 
-      if (!this.monitor.isRunning) {
-        await this.stopWorkflow();
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          threadId: threadID,
-          type: LOG_TYPE.WARNING,
-          message: "workflow stopped",
-        });
-        break;
-      }
-
-      if (flowProfile?.nodeID === null) {
-        // flow profile is between nodes — determine next node to run
-        const threadError = this.monitor.mapThreadError[threadID];
-
-        // LOOP: success edge = one more round, error edge = all rounds done
-        const isLoopDone = threadError?.message === MESSAGE_LOOP_DONE;
-        if (isLoopDone) {
-          this.monitor.clearThreadError(threadID);
-        }
-
-        // get current node id from edgeID's source, or start node for fresh profile
-        const currentNodeId = flowProfile?.edgeID
-          ? edges.find((edge) => edge.id === flowProfile?.edgeID)?.source || ""
-          : "";
-
-        const hasError = Boolean(this.monitor.mapThreadError[threadID]);
-        const targetNodeID = currentNodeId
-          ? getNextNodeId(currentNodeId, edges, hasError || isLoopDone)
-          : getNextNodeId(startNodeId, edges, false);
-
-        // no next node — end of flow
-        if (!targetNodeID) {
-          // check last Node has enough @onSuccess, @onError. Some node like SET_ATTRIBUTE, STOP_NODE, GET_RANDOM_VALUE, ... has undefined value for @onSuccess, @onError
-          let config = flowProfile?.config || ({} as INodeConfig);
-          if (!config?.onSuccess) {
-            config = {
-              ...config,
-              onSuccess: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-            };
-          }
-          if (!config?.onError) {
-            config = {
-              ...config,
-              onError: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-            };
-          }
-          flowProfile = { ...flowProfile, config };
-          this.monitor.addFlowProfileToThread({
-            threadID: flowProfile?.threadID,
-            flowProfile,
-          });
-          await this.updateProfileWhenCompleted(flowProfile, threadID);
-          continue;
-        }
-
-        const node = _.find(nodes, { id: targetNodeID });
-        let nodeConfig = node?.data?.config as INodeConfig;
-        if (
-          nodeConfig?.status !== NODE_STATUS.RUN &&
-          node?.type !== NODE_TYPE.END_NODE
-        ) {
-          // stop when hit disabled Node
-          break;
-        }
-
-        // handle thread error lifecycle actions
-        if (hasError) {
-          const nodeActionWhenError = flowProfile?.config?.onError || "";
-
-          while (
-            nodeActionWhenError === NODE_ACTION.PAUSE_THREAD ||
-            (threadError?.message === ERROR_PERMISSION_TO_RUN_NODE &&
-              nodeActionWhenError !== NODE_ACTION.CONTINUE_RUN)
-          ) {
-            logEveryWhere({
-              campaignId: this.campaignId,
-              workflowId: this.workflowId,
-              campaignName: this.campaign?.name,
-              workflowName: this.workflow?.name,
-              threadId: threadID,
-              type: LOG_TYPE.WARNING,
-              message: `pause thread when previous Processor has error, thread ${threadID}, Processor name: ${node?.data?.config?.name}`,
-            });
-            await sleep(30000);
-
-            if (!this.monitor.isRunning) {
-              break;
-            }
-          }
-
-          if (
-            [
-              NODE_ACTION.RERUN_THREAD,
-              NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-            ].includes(nodeActionWhenError as NODE_ACTION)
-          ) {
-            logEveryWhere({
-              campaignId: this.campaignId,
-              workflowId: this.workflowId,
-              campaignName: this.campaign?.name,
-              workflowName: this.workflow?.name,
-              threadId: threadID,
-              type: LOG_TYPE.WARNING,
-              message: `rerun or Terminate Thread when error, thread ${threadID}, Processor name: ${node?.data?.config?.name}`,
-            });
-            await this.updateProfileWhenCompleted(flowProfile, threadID);
-            continue;
+      while (step.type !== StepType.END && this.isThreadActive(threadID)) {
+        if (step.type === StepType.PAUSE) {
+          await this.waitForUser(flowProfile);
+        } else if (step.type === StepType.RERUN_PROFILE) {
+          const blocker = this.getRerunBlocker(listTransaction, rerunCount);
+          if (blocker) {
+            this.log(
+              LOG_TYPE.WARNING,
+              `profile ${getProfileName(flowProfile)} ${blocker}`,
+              threadID,
+            );
+            step = createEndStep(ProfileOutcome.FAILED);
+          } else {
+            flowProfile = await this.prepareRerun(
+              initialFlowProfile,
+              rerunCount,
+            );
+            rerunCount += 1;
+            work.mapSecret = new Map(initialSecrets);
+            step = getFirstStep(nodes, edges);
           }
         } else {
-          // CHECK_CONDITION Node or onSuccess = TERMINATE_THREAD_AND_MARK_DONE
-          if (
-            (flowProfile?.config?.workflowType ===
-              WORKFLOW_TYPE.CHECK_CONDITION &&
-              flowProfile?.isConditionSuccess &&
-              flowProfile?.config?.onSuccess ===
-                NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE) ||
-            flowProfile?.config?.onSuccess ===
-              NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE
-          ) {
-            logEveryWhere({
-              campaignId: this.campaignId,
-              workflowId: this.workflowId,
-              campaignName: this.campaign?.name,
-              workflowName: this.workflow?.name,
-              threadId: threadID,
-              type: LOG_TYPE.SUCCESS,
-              message: `node mark Thread complete, Processor name: ${node?.data?.config?.name}`,
-            });
-            await this.updateProfileWhenCompleted(flowProfile, threadID);
-            continue;
-          }
+          [flowProfile, step] = await this.runStep(flowProfile, step);
         }
-
-        if (!this.monitor.isRunning) {
-          await this.stopWorkflow();
-          break;
-        }
-
-        // get extension ID, enhance config for Profile
-        nodeConfig = enhanceConfigWithExtensionID(nodeConfig, mapExtensionID);
-        currentTime = new Date().getTime();
-        flowProfile = {
-          ...flowProfile,
-          nodeID: targetNodeID,
-          edgeID: null,
-          nextRunTimestamp: currentTime,
-          config: nodeConfig,
-          startTimestamp: new Date().getTime(),
-          endTimestamp: null,
-        };
-        if (
-          flowProfile?.config?.workflowType === WORKFLOW_TYPE.GENERATE_PROFILE
-        ) {
-          flowProfile.lastRunDuration = 0;
-        }
-
-        // Profile arrives at Node
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          threadId: threadID,
-          type: LOG_TYPE.INFO,
-          message: `profile ${flowProfile?.profile?.name || EMPTY_STRING} arrives to Processor ${flowProfile?.config?.workflowType || node?.type}`,
-        });
-
-        this.monitor.addFlowProfileToThread({
-          threadID,
-          flowProfile,
-        });
-
-        if (flowProfile?.config?.workflowType) {
-          const rawConcurrency =
-            (flowProfile?.config as any)?.maxConcurrency || numberOfThread;
-          const maxConcurrency = Math.max(
-            1,
-            Math.min(rawConcurrency, numberOfThread),
-          );
-          const nodeId = flowProfile?.nodeID!;
-
-          while (
-            this.monitor.isRunning &&
-            this.monitor.getNodeSlotCount(nodeId) >= maxConcurrency
-          ) {
-            await sleep(500);
-          }
-
-          if (!this.monitor.isRunning) {
-            await this.stopWorkflow();
-            break;
-          }
-
-          this.monitor.acquireNodeSlot(nodeId);
-          try {
-            const [updatedFlowProfile, err] = await this.executor.executeScript(
-              flowProfile?.config?.workflowType,
-              flowProfile,
-            );
-            await this.processResultOfScript(updatedFlowProfile!, err);
-          } finally {
-            this.monitor.releaseNodeSlot(nodeId);
-          }
-        }
-      } else {
-        // flow profile just finished a node — move to edge state
-        const finishedNode = nodes.find(
-          (node: INode) => node.id === flowProfile?.nodeID,
-        );
-        if (finishedNode?.type === NODE_TYPE.END_NODE) {
-          let endNodeConfig = flowProfile?.config || ({} as INodeConfig);
-          if (!endNodeConfig?.onSuccess) {
-            endNodeConfig = {
-              ...endNodeConfig,
-              onSuccess: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-            };
-          }
-          if (!endNodeConfig?.onError) {
-            endNodeConfig = {
-              ...endNodeConfig,
-              onError: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-            };
-          }
-          flowProfile = { ...flowProfile, config: endNodeConfig };
-          await this.updateProfileWhenCompleted(flowProfile, threadID);
-          continue;
-        }
-
-        const threadError = this.monitor.mapThreadError[threadID];
-        const isLoopDone = threadError?.message === MESSAGE_LOOP_DONE;
-        const outgoingEdges = edges.filter(
-          (edge) => edge.source === flowProfile?.nodeID,
-        );
-        const hasTypedEdges = outgoingEdges.some((edge) => edge.conditionType);
-        let targetEdgeID: string | null = null;
-        if (hasTypedEdges) {
-          const conditionType = threadError
-            ? EdgeConditionType.ON_ERROR
-            : EdgeConditionType.ON_SUCCESS;
-          targetEdgeID =
-            outgoingEdges.find((edge) => edge.conditionType === conditionType)
-              ?.id || null;
-        } else if (!isLoopDone) {
-          targetEdgeID = outgoingEdges[0]?.id || null;
-        }
-
-        // all rounds done and no edge for it: the flow ends here
-        if (isLoopDone && !targetEdgeID) {
-          this.monitor.clearThreadError(threadID);
-          flowProfile = {
-            ...flowProfile,
-            config: {
-              ...flowProfile?.config,
-              onSuccess: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-              onError: NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE,
-            } as INodeConfig,
-          };
-          await this.updateProfileWhenCompleted(flowProfile, threadID);
-          continue;
-        }
-
-        currentTime = new Date().getTime();
-        flowProfile = {
-          ...flowProfile,
-          nextRunTimestamp:
-            currentTime + (flowProfile?.config?.sleep || 0) * 1000,
-          nodeID: null,
-          edgeID: targetEdgeID,
-        };
-
-        this.monitor.addFlowProfileToThread({
-          threadID,
-          flowProfile,
-        });
       }
+    } catch (err: any) {
+      this.log(LOG_TYPE.ERROR, `error occur: ${err?.message}`, threadID);
+      step = createEndStep(ProfileOutcome.FAILED);
+    } finally {
+      const outcome = this.getProfileOutcome(step, threadID);
+      removeListener();
+      this.mapWork.delete(threadID);
+      await this.finishProfile(flowProfile, outcome, work.mapSecret);
     }
   };
 
-  private processResultOfScript = async (
-    flowProfile: IFlowProfile,
-    error: Error | null,
-  ) => {
-    const { threadID, profile, config } = flowProfile;
-    const nodeID = flowProfile?.nodeID!;
-    const threadIDStr = threadID?.toString();
+  // why the profile must not run again, or null when it can
+  private getRerunBlocker = (
+    listTransaction: ITransactionResult[],
+    rerunCount: number,
+  ): string | null => {
+    if (listTransaction.some(isMoneySent)) {
+      return "already sent a transaction, it does not run again by itself";
+    }
+    if (rerunCount >= RERUN_DELAYS_MS.length) {
+      return `still fails after ${rerunCount} reruns`;
+    }
+    return null;
+  };
 
-    if (error) {
-      logEveryWhere({
-        campaignId: this.campaignId,
-        workflowId: this.workflowId,
-        campaignName: this.campaign?.name,
-        workflowName: this.workflow?.name,
-        threadId: threadID,
-        type: LOG_TYPE.ERROR,
-        message: `error occur: ${error?.message}`,
-      });
-      this.monitor?.setNodeError({ nodeID, error });
-      this.monitor?.setThreadError(threadIDStr, error);
-
-      // send error to telegram
+  private getProfileOutcome = (
+    step: NextStep,
+    threadID: string,
+  ): ProfileOutcome => {
+    if (!this.isActive) {
+      // it reached the Stop Script node, or the end at the same moment
       if (
-        config?.alertTelegramWhenError &&
-        error?.message !== MESSAGE_LOOP_DONE
+        this.isEndedByNode &&
+        step.profileOutcome === ProfileOutcome.SUCCESS
       ) {
-        let errorMessage = "";
-        errorMessage += `<i>${error}</i>\n`;
-        errorMessage += `<strong>Current time:</strong> ${dayjs().format(
-          "YYYY-MM-DD HH:mm",
-        )}\n`;
-        if (this.campaign) {
-          errorMessage += `<strong>Campaign name:</strong> ${this.campaign?.name}\n`;
-        }
-
-        errorMessage += `<strong>Workflow name:</strong> ${this.workflow?.name}\n`;
-        errorMessage += `<strong>Processor name:</strong> ${config?.name}\n`;
-
-        if (profile?.name) {
-          errorMessage += `<strong>Profile name:</strong> ${profile?.name || EMPTY_STRING}`;
-        }
-
-        this.sendMessageTelegram(errorMessage);
+        return ProfileOutcome.SUCCESS;
       }
-    } else {
-      if (this.monitor.mapThreadError[threadIDStr]) {
-        this.monitor.clearThreadError(threadIDStr);
-      }
+      return ProfileOutcome.CANCELLED;
+    }
+    // the user deleted the thread
+    if (!this.isThreadActive(threadID)) {
+      return ProfileOutcome.FAILED;
+    }
+    return step.profileOutcome || ProfileOutcome.FAILED;
+  };
+
+  // false after the run was stopped, or after the user deleted this thread
+  private isThreadActive = (threadID: string): boolean => {
+    return (
+      this.isActive &&
+      Boolean(this.monitor.mapThread[threadID]) &&
+      !this.mapWork.get(threadID)?.controller.signal.aborted
+    );
+  };
+
+  private waitWhileActive = async (durationMs: number, threadID: string) => {
+    const signal = this.mapWork.get(threadID)?.controller.signal;
+    await waitWithSignal(durationMs, signal).catch(() => {});
+  };
+
+  // a paused profile keeps its thread and its browser until the user stops the run or deletes the thread
+  private waitForUser = async (flowProfile: IFlowProfile) => {
+    const { threadID, config } = flowProfile;
+    this.log(
+      LOG_TYPE.WARNING,
+      `pause thread when Processor has error, thread ${threadID}, Processor name: ${config?.name}`,
+      threadID,
+    );
+    this.monitor.addFlowProfileToThread({
+      threadID,
+      flowProfile: { ...flowProfile, isPaused: true },
+    });
+
+    while (this.isThreadActive(threadID)) {
+      await this.waitWhileActive(PAUSE_LOOP_MS, threadID);
+    }
+  };
+
+  // starts again with the variables the profile had at the start
+  private prepareRerun = async (
+    initialFlowProfile: IFlowProfile,
+    rerunCount: number,
+  ): Promise<IFlowProfile> => {
+    const { threadID } = initialFlowProfile;
+    const delayMs = RERUN_DELAYS_MS[rerunCount];
+    this.log(
+      LOG_TYPE.WARNING,
+      `profile ${getProfileName(initialFlowProfile)} runs again in ${delayMs / 1000}s (${rerunCount + 1}/${RERUN_DELAYS_MS.length})`,
+      threadID,
+    );
+
+    if (!this.executor.threadManager.shouldKeepBrowser(threadID)) {
+      await this.executor.threadManager.stopThread(threadID);
     }
 
-    // mark all profile completed when use STOP_SCRIPT processor
-    if (
-      flowProfile?.config?.workflowType === WORKFLOW_TYPE.STOP_SCRIPT &&
-      this?.campaign
-    ) {
-      const errUpdateProfile =
-        await campaignProfileDB.updateListCampaignProfile(
-          true,
-          [],
-          { isRunning: false, round: this?.campaign?.numberOfRound },
-          this.campaignId,
-        );
-      if (errUpdateProfile) {
-        return errUpdateProfile;
-      }
-    }
-
-    if (!this.monitor.isRunning) {
-      logEveryWhere({
-        campaignId: this.campaignId,
-        workflowId: this.workflowId,
-        campaignName: this.campaign?.name,
-        workflowName: this.workflow?.name,
-        threadId: threadID,
-        type: LOG_TYPE.INFO,
-        message: `profile ${flowProfile?.profile?.name || EMPTY_STRING} ignore result when workflow is terminated`,
+    if (this.isThreadActive(threadID)) {
+      this.monitor.addFlowProfileToThread({
+        threadID,
+        flowProfile: {
+          ...initialFlowProfile,
+          nextRunTimestamp: Date.now() + delayMs,
+        },
       });
-      await this.stopWorkflow(); // stop Workflow again if it's not stop completely
-      return;
+    }
+    await this.waitWhileActive(delayMs, threadID);
+    return initialFlowProfile;
+  };
+
+  // runs the node of @step, then says what comes next
+  private runStep = async (
+    flowProfile: IFlowProfile,
+    step: NextStep,
+  ): Promise<[IFlowProfile, NextStep]> => {
+    const { nodes, edges, mapExtensionID } = this.graph;
+    const { threadID } = flowProfile;
+    const nodeId = step.nodeId || "";
+    const node = _.find(nodes, { id: nodeId });
+
+    if (node?.type === NODE_TYPE.END_NODE) {
+      return [flowProfile, createEndStep(ProfileOutcome.SUCCESS)];
+    }
+    if (!node || !isNodeReady(node)) {
+      const error = new Error("Processor is disabled or not configured");
+      this.log(
+        LOG_TYPE.ERROR,
+        `${error.message}, Processor name: ${node?.data?.config?.name}`,
+        threadID,
+      );
+      this.monitor.setNodeError({ nodeID: nodeId, error });
+      return [flowProfile, createEndStep(ProfileOutcome.FAILED)];
+    }
+
+    // get extension ID, enhance config for Profile
+    const config = enhanceConfigWithExtensionID(
+      node.data.config,
+      mapExtensionID,
+    );
+    const currentTime = Date.now();
+    let updatedFlowProfile: IFlowProfile = {
+      ...flowProfile,
+      nodeID: nodeId,
+      edgeID: null,
+      nextRunTimestamp: currentTime,
+      config,
+      startTimestamp: currentTime,
+      endTimestamp: null,
+    };
+    if (config.workflowType === WORKFLOW_TYPE.GENERATE_PROFILE) {
+      updatedFlowProfile.lastRunDuration = 0;
+    }
+
+    this.log(
+      LOG_TYPE.INFO,
+      `profile ${getProfileName(flowProfile)} arrives to Processor ${config.workflowType}`,
+      threadID,
+    );
+    this.monitor.addFlowProfileToThread({
+      threadID,
+      flowProfile: updatedFlowProfile,
+    });
+
+    if (config.workflowType === WORKFLOW_TYPE.STOP_SCRIPT) {
+      await this.endRunByNode(flowProfile);
+      return [updatedFlowProfile, createEndStep(ProfileOutcome.SUCCESS)];
+    }
+
+    let error: Error | null = null;
+    [updatedFlowProfile, error] = await this.executeNode(updatedFlowProfile);
+    if (!this.isThreadActive(threadID)) {
+      this.log(
+        LOG_TYPE.INFO,
+        `profile ${getProfileName(flowProfile)} ignore result when thread is terminated`,
+        threadID,
+      );
+      return [updatedFlowProfile, createEndStep(ProfileOutcome.FAILED)];
+    }
+
+    const result = toNodeResult(error);
+    this.reportNodeResult(updatedFlowProfile, result);
+
+    const nextStep = getNextStep(nodes, edges, nodeId, result);
+    updatedFlowProfile = await this.waitAfterNode(updatedFlowProfile, nextStep);
+    return [updatedFlowProfile, nextStep];
+  };
+
+  // waits for a free place on the node, then runs it
+  private executeNode = async (
+    flowProfile: IFlowProfile,
+  ): Promise<[IFlowProfile, Error | null]> => {
+    const { numberOfThread } = this.graph;
+    const { threadID, config, nodeID } = flowProfile;
+    const work = this.mapWork.get(threadID);
+    if (!this.isThreadActive(threadID) || !work) {
+      return [flowProfile, null];
+    }
+
+    const rawConcurrency = (config as any)?.maxConcurrency || numberOfThread;
+    const maxConcurrency = Math.max(
+      1,
+      Math.min(rawConcurrency, numberOfThread),
+    );
+    const { signal } = work.controller;
+    try {
+      const [updatedFlowProfile, error] = await this.nodeSlots.run(
+        nodeID || "",
+        maxConcurrency,
+        signal,
+        (waitOutsideNodeSlot) =>
+          runInNode(
+            {
+              signal,
+              listTransaction: work.listTransaction,
+              mapSecret: work.mapSecret,
+              waitOutsideNodeSlot,
+              logInfo: {
+                campaignId: this.campaignId,
+                workflowId: this.workflowId,
+                campaignName: this.campaign?.name,
+                workflowName: this.workflow?.name,
+                threadId: threadID,
+              },
+            },
+            () =>
+              this.executor.runNode(config?.workflowType || "", flowProfile),
+          ),
+      );
+      return [
+        {
+          ...flowProfile,
+          ...updatedFlowProfile,
+          threadID,
+          endTimestamp: Date.now(),
+        },
+        error,
+      ];
+    } catch (err: any) {
+      if (signal.aborted) {
+        return [flowProfile, null]; // stopped while it waited or worked: runStep ignores the result
+      }
+      throw err;
+    }
+  };
+
+  // "wait" setting of the node. A paused profile and a rerun have their own waiting
+  private waitAfterNode = async (
+    flowProfile: IFlowProfile,
+    nextStep: NextStep,
+  ): Promise<IFlowProfile> => {
+    if (nextStep.type !== StepType.RUN_NODE && nextStep.type !== StepType.END) {
+      return flowProfile;
+    }
+
+    const sleepMs = (flowProfile?.config?.sleep || 0) * 1000;
+    const waitingFlowProfile: IFlowProfile = {
+      ...flowProfile,
+      nodeID: null,
+      edgeID: nextStep.edgeId || null,
+      nextRunTimestamp: Date.now() + sleepMs,
+    };
+    const { threadID } = flowProfile;
+    this.monitor.addFlowProfileToThread({
+      threadID,
+      flowProfile: waitingFlowProfile,
+    });
+    await this.waitWhileActive(sleepMs, threadID);
+    return waitingFlowProfile;
+  };
+
+  // STOP_SCRIPT processor: mark all profiles completed, then stop this run
+  private endRunByNode = async ({ profile }: IFlowProfile) => {
+    if (this.campaign) {
+      const err = await campaignProfileDB.updateListCampaignProfile(
+        true,
+        [],
+        { round: this.campaign?.numberOfRound },
+        this.campaignId,
+      );
+      if (err) {
+        this.log(LOG_TYPE.ERROR, `error occur: ${err?.message}`);
+      }
+    }
+
+    // counted before the run ends: finishProfile() comes too late for it
+    if (profile?.id) {
+      this.mapProfileOutcome.set(profile.id.toString(), ProfileOutcome.SUCCESS);
+    }
+    this.isEndedByNode = true;
+    await this.closeRun();
+  };
+
+  private reportNodeResult = (
+    flowProfile: IFlowProfile,
+    { outcome, error }: NodeResult,
+  ) => {
+    const { threadID } = flowProfile;
+    const nodeID = flowProfile?.nodeID!;
+
+    // "loop done" is not worth a mark on the node. A false condition and a skipped profile are
+    if (error && outcome !== NodeOutcome.LOOP_DONE) {
+      this.monitor.setNodeError({ nodeID, error });
+    }
+    if (error && outcome === NodeOutcome.FAILED) {
+      this.log(LOG_TYPE.ERROR, `error occur: ${error?.message}`, threadID);
+      alertNodeError(flowProfile, error, this.workflow, this.campaign);
+    } else if (error) {
+      this.log(LOG_TYPE.INFO, error.message, threadID);
     }
 
     const runDuration =
       (flowProfile.endTimestamp || 0) - (flowProfile.startTimestamp || 0);
-    this.monitor?.setMinMaxDuration({
-      nodeID: flowProfile?.nodeID!,
-      duration: runDuration,
-    });
-
-    flowProfile = {
-      ...flowProfile,
-      lastRunDuration: runDuration,
-    };
-
-    this.monitor?.addFlowProfileToThread({
-      threadID: threadIDStr,
-      flowProfile,
-    });
+    this.monitor.setMinMaxDuration({ nodeID, duration: runDuration });
+    flowProfile.lastRunDuration = runDuration;
+    this.monitor.addFlowProfileToThread({ threadID, flowProfile });
   };
 
-  private sendMessageTelegram = async (
-    message: string,
-  ): Promise<Error | null> => {
-    const [preference] = await preferenceService.getOnePreference();
-    const err = await telegramBotService.sendMessage(
-      preference?.botTokenTelegram || "",
-      message,
-      preference?.chatIdTelegram?.toString() || "",
-    );
-    return err;
-  };
-
-  private updateProfileWhenCompleted = async (
+  // always called once per profile, whatever happened to it
+  private finishProfile = async (
     flowProfile: IFlowProfile,
-    threadID: string,
+    outcome: ProfileOutcome,
+    mapSecret: Map<string, string>,
   ) => {
-    const { profile, config } = flowProfile;
-    const errorMessage = this.monitor?.mapThreadError[threadID];
-    const hasError =
-      errorMessage && errorMessage?.message !== MESSAGE_TURN_OFF_PROFILE;
+    await this.deletingThread; // the browser may still be closing after "Delete thread"
 
-    if (hasError) {
-      if (config?.onError === NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE) {
-        if (profile?.id) {
-          this.mapProfileOutcome.set(profile.id.toString(), "failed");
-        }
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          threadId: threadID,
-          type: LOG_TYPE.WARNING,
-          message: `profile ${profile?.name || EMPTY_STRING} ignore thread when previous Processor has error, Processor name: ${flowProfile?.config?.name}`,
-        });
-        // failed profile — never saved to session, always increment round immediately
-        await this.updateProfile({
-          id: profile?.id,
-          campaignId: profile?.campaignId,
-          isRunning: false,
-          round: (profile?.round || 0) + 1,
-        });
-      } else if (config?.onError === NODE_ACTION.RERUN_THREAD) {
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          threadId: threadID,
-          type: LOG_TYPE.WARNING,
-          message: `profile ${profile?.name || EMPTY_STRING} stop thread and rerun when previous Processor has error, Processor name:  ${flowProfile?.config?.name}`,
-        });
-        await this.updateProfile({
-          id: profile?.id,
-          campaignId: profile?.campaignId,
-          isRunning: false,
-          round: profile?.round,
-        });
-      } else if (config?.onError === NODE_ACTION.CONTINUE_RUN) {
-        this.monitor.clearThreadError(threadID);
-      }
-    } else if (
-      config?.onSuccess === NODE_ACTION.TERMINATE_THREAD_AND_MARK_DONE
-    ) {
-      if (profile?.id) {
-        this.mapProfileOutcome.set(profile.id.toString(), "success");
-      }
-      logEveryWhere({
-        campaignId: this.campaignId,
-        workflowId: this.workflowId,
-        campaignName: this.campaign?.name,
-        workflowName: this.workflow?.name,
-        threadId: threadID,
-        type: LOG_TYPE.SUCCESS,
-        message: `profile ${profile?.name || EMPTY_STRING} complete, clean up thread`,
-      });
-
-      this.captureOutputsOfProfile(flowProfile);
-
-      if (this.handoffToNext && this.session && profile?.id) {
-        // save surviving FlowProfile to session — defer round increment to session.destroy()
-        this.session.handoffFlowProfile(profile.id, {
-          ...flowProfile,
-          profile: { ...profile, isRunning: false },
-        });
-        await this.updateProfile({
-          id: profile?.id,
-          campaignId: profile?.campaignId,
-          isRunning: false,
-          round: profile?.round, // round NOT incremented here — deferred to session.destroy()
-        });
-      } else {
-        await this.updateProfile({
-          id: profile?.id,
-          campaignId: profile?.campaignId,
-          isRunning: false,
-          round: (profile?.round || 0) + 1, // // update round after completed
-        });
-      }
-    }
-
-    await this.stopThread(threadID); // need to be run at the end
-  };
-
-  private getOutputConfigs = (): IWorkflowOutputConfig[] => {
-    const { nodes = [] } = this.monitor.getWorkflowState();
-    const endNode = nodes.find(
-      (node: INode) => node.type === NODE_TYPE.END_NODE,
-    );
-    return (endNode?.data?.config as any)?.outputs || [];
-  };
-
-  // called when a profile finished without error: read the End node outputs from its variables
-  private captureOutputsOfProfile = (flowProfile: IFlowProfile) => {
-    const listOutputConfig = this.getOutputConfigs();
-    if (listOutputConfig.length === 0) {
+    const { profile, threadID } = flowProfile;
+    const profileId = profile?.id || 0;
+    // Stop already gave the profile back, and a newer run may work on it now
+    if (this.campaignId && !isProfileClaimedBy(profileId, this.runId)) {
       return;
     }
-    const mapValue = resolveProfileOutputs(
-      listOutputConfig,
-      flowProfile?.listVariable || [],
-    );
-    if (!_.isEmpty(mapValue)) {
-      // a profile that runs again overwrites its earlier result: last successful run wins
-      this.mapProfileOutput.set(
-        String(flowProfile?.profile?.id || flowProfile?.threadID),
-        mapValue,
+
+    const profileState = {
+      id: profile?.id,
+      campaignId: profile?.campaignId,
+      isRunning: false,
+    };
+    const isSuccess = outcome === ProfileOutcome.SUCCESS;
+    const isHandedOver = isSuccess && this.handoffToNext && Boolean(profileId);
+    let saveErr: Error | null = null;
+
+    if (outcome === ProfileOutcome.CANCELLED) {
+      saveErr = await this.updateProfile(profileState); // keep the round: the profile did not finish
+    } else {
+      if (profile?.id) {
+        this.mapProfileOutcome.set(profile.id.toString(), outcome);
+      }
+      this.log(
+        outcome === ProfileOutcome.FAILED ? LOG_TYPE.WARNING : LOG_TYPE.SUCCESS,
+        `profile ${getProfileName(flowProfile)} ended: ${outcome}, clean up thread`,
+        threadID,
       );
+      if (isSuccess) {
+        this.outputCollector.add(flowProfile, mapSecret);
+      }
+      if (isHandedOver) {
+        await this.handOverProfile(flowProfile, mapSecret);
+      }
+
+      const round = profile?.round || 0;
+      saveErr = await this.updateProfile({
+        ...profileState,
+        // a handed over profile counts as one round when the pipeline ends, see session.destroy()
+        round: isHandedOver ? round : round + 1,
+      });
+    }
+
+    await this.stopThread(threadID);
+    if (saveErr) {
+      // Keep the profile until the run ends. Its round is still the old one, so this run
+      // would take it again and send its transactions twice
+      this.log(
+        LOG_TYPE.ERROR,
+        `can not save the round of profile ${getProfileName(flowProfile)}: ${saveErr.message}`,
+        threadID,
+      );
+      return;
+    }
+    // at the end: another run may take the profile from here on
+    if (this.campaignId) {
+      releaseProfile(profileId, this.runId);
     }
   };
 
-  private finishOutputsOfRun = (): IWorkflowOutputs | null => {
-    const result = buildWorkflowOutputs(
-      this.getOutputConfigs(),
-      this.mapProfileOutput,
+  // gives the profile and its browser to the session, for the next step of the pipeline
+  private handOverProfile = async (
+    flowProfile: IFlowProfile,
+    mapSecret: Map<string, string>,
+  ) => {
+    const { profile, threadID } = flowProfile;
+    const session = this.session!;
+    const profileId = profile?.id!;
+    session.handoffFlowProfile(
+      profileId,
+      { ...flowProfile, profile: { ...profile, isRunning: false } },
+      mapSecret,
     );
-    // the result holds its own copy, so free the collector now instead of at the next run
-    this.mapProfileOutput.clear();
-    workflowOutputStore.setLast(this.workflowId, this.campaignId, result);
-    return result;
+    moveProfile(profileId, this.runId, session.id);
+
+    const simulator = this.executor.threadManager.takeSimulator(threadID);
+    if (simulator) {
+      session.saveSimulator(profileId, simulator);
+    }
   };
 
   private updateProfile = async (
@@ -936,271 +841,136 @@ export class Workflow {
       return err;
     }
 
-    this.monitor.updateFakeFlowProfile(profile);
+    this.profilePicker.updateTestProfile(profile);
     return null;
   };
 
-  private prepareBeforeRun = async (
-    encryptKey: string,
-  ): Promise<Error | null> => {
-    // get user permission to check whether user can run Node or not (check when run Node)
-    await this.currentInstance.getIsFreeTier();
-    if (this.currentInstance.isFreeTier) {
-      return new Error("Can not run workflow with free tier");
+  private prepareBeforeRun = async (): Promise<Error | null> => {
+    this.monitor.start();
+
+    const licenseErr = await checkLicense();
+    if (licenseErr) {
+      return licenseErr;
     }
 
-    this.monitor.setIsRunning(true);
-    this.encryptKey = encryptKey;
-
-    const [workflowRecord, err] = await workflowDB.getOneWorkflow(
-      this.workflowId,
-    );
-
-    if (err) {
-      return err;
+    const [workflowData, workflowErr] = await this.loadWorkflow();
+    if (workflowErr) {
+      return workflowErr;
     }
-    this.workflow = workflowRecord;
+    this.globalVariables = await loadGlobalVariables();
 
-    const [globalSettingRows] = await settingDB.getListSetting(
-      1,
-      1000,
-      undefined,
-      undefined,
-      SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
-    );
-    this.globalVariables = (globalSettingRows?.data || [])
-      .filter((row) => row.workflowGlobalVariable?.variable)
-      .map((row) => row.workflowGlobalVariable!);
+    const [numberOfThread, profileErr] =
+      await this.prepareProfiles(workflowData);
+    if (profileErr) {
+      return profileErr;
+    }
 
-    const workflowData: IWorkflowData = workflowRecord?.data
-      ? JSON.parse(workflowRecord?.data)
-      : { nodes: [], edges: [] };
+    const [mapExtensionID, extensionErr] = await loadMapExtensionID();
+    if (extensionErr) {
+      return extensionErr;
+    }
+
     const { nodes, edges } = workflowData;
-
-    const concurrencyScale = this.currentInstance.isFreeTier ? 0 : 1;
-    let numberOfThread =
-      (workflowRecord?.numberOfThread || 1) * concurrencyScale;
-    let numberOfRound = workflowRecord?.numberOfRound || 1;
-
-    // if Workflow run inside a Campaign
-    if (this.campaignId) {
-      const [campaign, err] = await campaignDB.getOneCampaign(this.campaignId);
-      if (err) {
-        return err;
-      }
-      this.campaign = campaign;
-      numberOfThread = (campaign?.numberOfThread || 1) * concurrencyScale;
-      numberOfRound = campaign?.numberOfRound || 1;
-
-      const errUpdateProfile =
-        await campaignProfileDB.updateListCampaignProfile(
-          true,
-          [],
-          { isRunning: false },
-          this.campaignId,
-        );
-      if (errUpdateProfile) {
-        return errUpdateProfile;
-      }
-    } else {
-      const startNodeId = getStartNodeId(nodes);
-      const firstNodeId = getNextNodeId(startNodeId, edges, false);
-      const firstNode = nodes.find((node: INode) => node.id === firstNodeId);
-      if (
-        firstNode?.data?.config?.workflowType === WORKFLOW_TYPE.GENERATE_PROFILE
-      ) {
-        const nodeConfig = firstNode?.data
-          ?.config as IGenerateProfileNodeConfig;
-        this.monitor.generateTestFlowProfile(
-          nodeConfig?.listProfile,
-          numberOfRound,
-          nodeConfig?.sleep,
-        );
-      } else {
-        // generate fake profile to run Script
-        this.monitor.generateFakeFlowProfile(
-          numberOfThread,
-          numberOfRound,
-          this.campaignId,
-          this.workflowId,
-        );
-      }
-    }
-
-    const [listExtension, errExtension] =
-      await extensionDB.getListExtensionByName([
-        EXTENSION_NAME_SEARCH[EXTENSION.METAMASK],
-        EXTENSION_NAME_SEARCH[EXTENSION.PHANTOM_WALLET],
-        EXTENSION_NAME_SEARCH[EXTENSION.RABBY_WALLET],
-        EXTENSION_NAME_SEARCH[EXTENSION.MARTIAN_WALLET],
-      ]);
-    if (errExtension) {
-      return errExtension;
-    }
-    const mapExtensionID: { [key: string]: string } = {};
-    Object?.keys(listExtension)?.forEach((extensionNameSearch: string) => {
-      Object.keys(EXTENSION_NAME_SEARCH)?.forEach((extensionKey: string) => {
-        if (EXTENSION_NAME_SEARCH[extensionKey] === extensionNameSearch) {
-          mapExtensionID[extensionKey] = listExtension[extensionNameSearch];
-        }
-      });
-    });
-
-    this.monitor.setWorkflowState({
-      numberOfThread,
-      numberOfRound,
-      mapExtensionID,
-      nodes,
-      edges,
-    });
-
+    this.graph = { mapExtensionID, nodes, edges, numberOfThread };
+    this.outputCollector = new OutputCollector(nodes);
     return null;
+  };
+
+  // loads the workflow and checks that it can run
+  private loadWorkflow = async (): Promise<[IWorkflowData, Error | null]> => {
+    const emptyData: IWorkflowData = { nodes: [], edges: [] };
+    const [workflow, err] = await workflowDB.getOneWorkflow(this.workflowId);
+    if (err) {
+      return [emptyData, err];
+    }
+    this.workflow = workflow;
+
+    const workflowData: IWorkflowData = workflow?.data
+      ? JSON.parse(workflow.data)
+      : emptyData;
+    const { nodes, edges } = workflowData;
+    const issues = checkWorkflow(nodes, edges);
+    if (issues.length > 0) {
+      return [
+        workflowData,
+        new Error(
+          `Workflow is not ready to run: ${formatWorkflowIssues(issues, nodes)}`,
+        ),
+      ];
+    }
+    return [workflowData, null];
+  };
+
+  // makes the profiles ready to be picked. Returns how many threads work on them
+  private prepareProfiles = async (
+    workflowData: IWorkflowData,
+  ): Promise<[number, Error | null]> => {
+    if (!this.campaignId) {
+      const numberOfThread = this.workflow?.numberOfThread || 1;
+      this.profilePicker.setTestProfiles(
+        createTestProfiles(
+          workflowData,
+          numberOfThread,
+          this.workflow?.numberOfRound || 1,
+          this.input,
+        ),
+      );
+      return [numberOfThread, null];
+    }
+
+    const [campaign, campaignErr] = await campaignDB.getOneCampaign(
+      this.campaignId,
+    );
+    if (campaignErr) {
+      return [0, campaignErr];
+    }
+    this.campaign = campaign;
+
+    // stopped while preparing: leave the campaign as it is
+    if (!this.isActive) {
+      return [0, new Error("Workflow was stopped")];
+    }
+    const prepareErr = await prepareCampaignProfiles(this.input);
+    return [campaign?.numberOfThread || 1, prepareErr];
   };
 
   private getNewFlowProfile = async (
     threadID: string,
   ): Promise<IFlowProfile | null> => {
-    const { numberOfRound = 1 } = this.monitor.getWorkflowState();
+    const { session, campaign, workflow, profilePicker } = this;
+    const source = {
+      input: this.input,
+      workflow,
+      campaign,
+      globalVariables: this.globalVariables,
+    };
 
-    // if session has FlowProfiles from previous job — pick from session
-    if (this.session) {
-      let flowProfile: IFlowProfile | null = null;
-      await this.lock.acquire(this.lockKey, async () => {
-        flowProfile = await this.monitor.pickFlowProfileFromSession(
-          this.session!,
-        );
-      });
-
-      if (flowProfile) {
-        const { profile, isSaveProfile, campaignConfig, listVariable } =
-          flowProfile as IFlowProfile;
-        const initialTimestamp = new Date().getTime();
-        return {
-          profile,
-          isSaveProfile,
-          campaignConfig: {
-            ...campaignConfig,
-            workflowId: this.workflowId,
-            campaignId: this.campaignId,
-          },
-          threadID,
-          initialTimestamp,
-          nextRunTimestamp: initialTimestamp,
-          listVariable: applyPreviousOutputs(
-            buildHandoffVariables(
-              listVariable,
-              this.workflow,
-              this.globalVariables,
-            ),
-            this.runId,
-            profile?.id,
-          ),
-          loopCounters: {},
-        };
+    // profiles of the previous job come first
+    if (session) {
+      const handoffFlowProfile = await profilePicker.takeFromSession(session);
+      if (handoffFlowProfile) {
+        return buildHandoffFlowProfile(source, threadID, handoffFlowProfile);
       }
     }
 
-    // if Workflow run inside a Campaign
-    if (this.campaign) {
-      // get new profile from database to run
-      // use @mutex lock to prevent get the same data to run between different thread
-      let profile: ICampaignProfile = {};
-      await this.lock.acquire(this.lockKey, async () => {
-        [profile] = await this.monitor.pickCampaignProfileToRun({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          numberOfRound,
-          encryptKey: this.encryptKey,
-          sortField: {
-            field: this.campaign?.sortField || "",
-            order: this.campaign?.sortOrder || "",
-          },
-          excludeIds: this.session?.getPendingHandoffProfileIds(),
-        });
-      });
-
-      if (_.isEmpty(profile) || !profile) {
-        logEveryWhere({
-          campaignId: this.campaignId,
-          workflowId: this.workflowId,
-          campaignName: this.campaign?.name,
-          workflowName: this.workflow?.name,
-          threadId: threadID,
-          type: LOG_TYPE.WARNING,
-          message: "profile is empty",
-        });
+    if (campaign) {
+      const profile = await profilePicker.takeFromCampaign(
+        campaign,
+        this.input.encryptKey,
+      );
+      if (!profile) {
+        this.log(LOG_TYPE.INFO, "no profile left to run", threadID);
         return null;
       }
-
-      const listVariable = applyPreviousOutputs(
-        getVariableFromProfile(
-          profile,
-          this.campaign,
-          this.workflow,
-          this.globalVariables,
-        ),
-        this.runId,
-        profile?.id,
-      );
-
-      const flowProfile: IFlowProfile = {
-        nodeID: null,
-        listVariable,
-        isSaveProfile: this.campaign?.isSaveProfile,
-        profile,
-        threadID,
-        initialTimestamp: new Date().getTime(),
-        campaignConfig: {
-          isUseProxy: Boolean(this.campaign?.isUseProxy),
-          isUseRandomUserAgent: this.campaign?.isUseRandomUserAgent,
-          userAgentCategory: this.campaign?.userAgentCategory,
-          windowWidth: this.campaign?.windowWidth,
-          windowHeight: this.campaign?.windowHeight,
-          isFullScreen: this.campaign?.isFullScreen,
-          totalScreen: this.campaign?.numberOfThread || 1,
-          numberOfRound: this.campaign?.numberOfRound || 1,
-          workflowId: this.workflowId,
-          campaignId: this.campaignId,
-          isUseBrowser: this.campaign?.isUseBrowser,
-        },
-      };
-
-      return flowProfile;
+      return buildCampaignFlowProfile(source, threadID, profile);
     }
 
-    // if Workflow run without a Campaign
-    let flowProfile: any = null;
-    await this.lock.acquire(this.lockKey, async () => {
-      flowProfile = await this.monitor.getFakeFlowProfileToRun(
-        numberOfRound,
-        this.workflowId,
-        true,
-      );
-    });
-    if (!flowProfile) {
+    const testFlowProfile = await profilePicker.takeTestProfile(
+      workflow?.numberOfRound || 1,
+    );
+    if (!testFlowProfile) {
       return null;
     }
-
-    flowProfile = flowProfile as IFlowProfile;
-    const listVariable = applyPreviousOutputs(
-      getVariableFromProfile(null, null, this.workflow, this.globalVariables),
-      this.runId,
-      flowProfile?.profile?.id,
-    );
-    return {
-      ...flowProfile,
-      listVariable,
-      initialTimestamp: new Date().getTime(),
-      threadID,
-      campaignConfig: {
-        ...flowProfile?.campaignConfig,
-        windowWidth: this.workflow?.windowWidth,
-        windowHeight: this.workflow?.windowHeight,
-        isFullScreen: this.workflow?.isFullScreen,
-        totalScreen: this.workflow?.numberOfThread || 1,
-        numberOfRound: this.workflow?.numberOfRound || 1,
-        isUseBrowser: true,
-      },
-    };
+    return buildTestFlowProfile(source, threadID, testFlowProfile);
   };
 }

@@ -7,7 +7,7 @@ import {
 } from "@/electron/service/campaignProfileCleanup";
 import { ICampaignProfile, ICampaignProfileColumn } from "@/electron/type";
 import { runManager } from "@/electron/simulator/workflow/runManager";
-import { getOpenedProfiles } from "@/electron/simulator/workflow/openedProfiles";
+import { getOpenedProfiles } from "@/electron/simulator/openedProfiles";
 import { workflowDB } from "@/electron/database/workflow";
 import { campaignDB } from "@/electron/database/campaign";
 import { onIpc } from "./helpers";
@@ -185,7 +185,7 @@ export const campaignProfileController = () => {
       } else if (run) {
         const [workflowRecord] = await workflowDB.getOneWorkflow(workflowId!);
         [totalProfile, totalUnFinishedProfile] =
-          run.monitor.checkFakeFlowProfileStatus(
+          run.profilePicker.getTestProfileStatus(
             workflowRecord?.numberOfRound || 0,
           );
       }
