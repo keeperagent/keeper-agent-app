@@ -1,5 +1,4 @@
 import { Page } from "playwright-core";
-import { TelegramClient } from "telegram";
 import {
   ISendTelegramNodeConfig,
   IWorkflowVariable,
@@ -9,23 +8,6 @@ import { getActualValue, processSkipSetting } from "@/electron/simulator/util";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
 
 export class Telegram {
-  private listRunningClient: TelegramClient[];
-
-  constructor() {
-    this.listRunningClient = [];
-  }
-
-  stopAllTelegramClient = async () => {
-    for (let i = 0; i < this.listRunningClient.length; i++) {
-      const client = this.listRunningClient[i];
-      if (client) {
-        await client?.disconnect();
-      }
-    }
-
-    this.listRunningClient = [];
-  };
-
   sendMessage = async (
     page: Page,
     config: ISendTelegramNodeConfig,

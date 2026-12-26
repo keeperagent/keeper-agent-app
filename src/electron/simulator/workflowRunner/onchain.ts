@@ -15,7 +15,6 @@ import {
   IGetPriorityFeeNodeConfig,
   IGetTokenPriceNodeConfig,
   IGetWalletBalanceNodeConfig,
-  INodeEndpoint,
   IWorkflowVariable,
   ISelectChainNodeConfig,
   ISelectTokenNodeConfig,
@@ -27,9 +26,17 @@ import {
   updateVariable,
   processSkipSetting,
   getActualValue,
+  getSecretValue,
+  saveSecret,
   sleep,
   buildAxiosProxy,
 } from "@/electron/simulator/util";
+import {
+  getNodeContext,
+  runInBackground,
+  runOutsideNode,
+  throwIfNodeStopped,
+} from "@/electron/simulator/nodeContext";
 import { ThreadManager } from "./threadManager";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
@@ -59,18 +66,13 @@ import {
   PriceCheckingManager,
 } from "@/electron/simulator/category/pricing/priceChecking";
 import {
-  getPriceCheckingManager,
-  getMarketcapCheckingManager,
-  getSolanaVanityAddressManager,
-} from "@/electron/inject";
-import {
   ICheckMarketcapCondition,
   ICheckMarketcapInput,
   MarketcapCheckingManager,
 } from "@/electron/simulator/category/pricing/marketcapChecking";
 import { EvmTransactionExecutor } from "@/electron/simulator/category/onchain/evmExecuteTransaction";
 import { SolanaTransactionExecutor } from "@/electron/simulator/category/onchain/solanaExecuteTransaction";
-import { SolanaVanityAddressManager } from "@/electron/simulator/category/onchain/vanityAddress/solanaVanityAddress";
+import { SolanaVanityAddress } from "@/electron/simulator/category/onchain/vanityAddress/solanaVanityAddress";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
 
 export class OnChainWorkflow {
@@ -84,7 +86,6 @@ export class OnChainWorkflow {
   private pricing: Pricing;
   private priceCheckingManager: PriceCheckingManager;
   private marketcapCheckingManager: MarketcapCheckingManager;
-  private solanaVanityAddressManager: SolanaVanityAddressManager;
 
   constructor({
     threadManager,
@@ -92,6 +93,8 @@ export class OnChainWorkflow {
     aptosProvider,
     suiProvider,
     solanaProvider,
+    priceCheckingManager,
+    marketcapCheckingManager,
   }: WorkflowRunnerArgs) {
     this.threadManager = threadManager;
     this.evmProvider = evmProvider;
@@ -99,13 +102,12 @@ export class OnChainWorkflow {
     this.suiProvider = suiProvider;
     this.solanaProvider = solanaProvider;
     this.pricing = new Pricing(5000);
-    this.priceCheckingManager = getPriceCheckingManager();
-    this.marketcapCheckingManager = getMarketcapCheckingManager();
+    this.priceCheckingManager = priceCheckingManager;
+    this.marketcapCheckingManager = marketcapCheckingManager;
     this.evmTransactionExecutor = new EvmTransactionExecutor();
     this.solanaTransactionExecutor = new SolanaTransactionExecutor(
       solanaProvider,
     );
-    this.solanaVanityAddressManager = getSolanaVanityAddressManager();
   }
 
   getWalletBalance = async (
@@ -125,12 +127,8 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
       const tokenAddress = getActualValue(
         config?.tokenAddress || "",
@@ -219,12 +217,8 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
       const tokenAddress = getActualValue(
         config?.tokenAddress || "",
@@ -305,15 +299,11 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint, err] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
+      const [listNodeProvider, err] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
       if (err) {
         throw err;
       }
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
 
       const walletAddress = getActualValue(
         config?.walletAddress || "",
@@ -382,17 +372,11 @@ export class OnChainWorkflow {
           continue;
         }
 
-        const [listNodeEndpoint, err] =
-          await nodeEndpointDB.getListNodeEndpointByGroupId(
-            nodeEndpointGroupId,
-          );
+        const [listNodeProvider, err] =
+          await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
         if (err) {
           throw err;
         }
-        const listNodeProvider =
-          listNodeEndpoint
-            ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-            ?.filter((endpoint: string) => Boolean(endpoint)) || [];
         mapListNodeProvider.set(
           Number(option?.nodeEndpointGroupId),
           listNodeProvider,
@@ -462,15 +446,11 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint, err] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
+      const [listNodeProvider, err] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
       if (err) {
         throw err;
       }
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
 
       let gasProvider: EVMProvider | AptosProvider | SuiProvider | null = null;
       if (config?.chainType === CHAIN_TYPE.EVM) {
@@ -532,15 +512,11 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint, err] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
+      const [listNodeProvider, err] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
       if (err) {
         throw err;
       }
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
 
       const listAccount = config?.accounts
         ?.split(",")
@@ -590,11 +566,12 @@ export class OnChainWorkflow {
         return flowProfile;
       }
 
-      const solanaVanityAddress =
-        this.solanaVanityAddressManager.getSolanaVanityAddress(
-          flowProfile.campaignConfig?.campaignId || 0,
-          flowProfile.campaignConfig?.workflowId || 0,
-        );
+      const solanaVanityAddress = new SolanaVanityAddress();
+      throwIfNodeStopped(); // a late node must not start a search that nothing stops
+      getNodeContext()?.signal.addEventListener(
+        "abort",
+        solanaVanityAddress.stop,
+      );
       const [address, privateKey, err] =
         await solanaVanityAddress.generateVanityAddress(
           config?.prefix || "",
@@ -605,15 +582,13 @@ export class OnChainWorkflow {
       if (err) {
         throw err;
       }
+      throwIfNodeStopped();
 
-      let newListVariable = updateVariable(listVariable, {
+      const newListVariable = updateVariable(listVariable, {
         variable: config?.variableToSaveAddress || "",
         value: address,
       });
-      newListVariable = updateVariable(newListVariable, {
-        variable: config?.variableToSavePrivateKey || "",
-        value: privateKey,
-      });
+      saveSecret(config?.variableToSavePrivateKey, privateKey);
 
       const updatedProfile: IFlowProfile = {
         ...flowProfile,
@@ -651,14 +626,10 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const toAddress = getActualValue(config?.toAddress || "", listVariable);
       const tokenAddress = getActualValue(
         config?.tokenAddress || "",
@@ -714,8 +685,8 @@ export class OnChainWorkflow {
       });
 
       if (txHash && walletAddress) {
-        try {
-          await this.recordTransferActivity({
+        runInBackground("recordTransferActivity()", () =>
+          this.recordTransferActivity({
             config,
             tokenType,
             tokenAddress,
@@ -725,12 +696,8 @@ export class OnChainWorkflow {
             toAddress,
             amount,
             flowProfile,
-          });
-        } catch (error: any) {
-          logEveryWhere({
-            message: `recordTransferActivity() error: ${error?.message}`,
-          });
-        }
+          }),
+        );
       }
 
       const newListVariable = updateVariable(listVariable, {
@@ -873,14 +840,10 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const spenderAddress = getActualValue(
         config?.spenderAddress || "",
         listVariable,
@@ -948,14 +911,10 @@ export class OnChainWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
       const gasLimit = getActualValue(config?.gasLimit || "", listVariable);
       const transactionData = getActualValue(
@@ -970,10 +929,6 @@ export class OnChainWorkflow {
       const timeout =
         ((flowProfile?.config as IExecuteTransactionNodeConfig)?.timeout || 0) *
         1000;
-      const logInfo = {
-        campaignId: flowProfile.campaignConfig?.campaignId || 0,
-        workflowId: flowProfile.campaignConfig?.workflowId || 0,
-      };
 
       const resolvedConfig: IExecuteTransactionNodeConfig = {
         ...config,
@@ -993,7 +948,6 @@ export class OnChainWorkflow {
           privateKey,
           listNodeProvider,
           timeout,
-          logInfo,
         );
       } else {
         [txHash, err] =
@@ -1002,7 +956,6 @@ export class OnChainWorkflow {
             listNodeProvider,
             privateKey,
             timeout,
-            logInfo,
           );
       }
 
@@ -1119,11 +1072,8 @@ export class OnChainWorkflow {
         timeFrame: config?.timeFrame || 0,
         proxy: checkTokenPriceProxy,
       };
-      const priceChecking = this.priceCheckingManager.getPriceChecking(
-        input,
-        flowProfile.campaignConfig?.workflowId || 0,
-      );
-      priceChecking.start();
+      const priceChecking = this.priceCheckingManager.getPriceChecking(input);
+      runOutsideNode(priceChecking.start);
       const condition: ICheckTokenPriceCondition = {
         compareCondition: config?.compareCondition || "",
         compareValue: config?.compareValue || 0,
@@ -1188,11 +1138,8 @@ export class OnChainWorkflow {
         proxy: checkMarketcapProxy,
       };
       const marketcapChecking =
-        this.marketcapCheckingManager.getMarketcapChecking(
-          input,
-          flowProfile.campaignConfig?.workflowId || 0,
-        );
-      marketcapChecking.start();
+        this.marketcapCheckingManager.getMarketcapChecking(input);
+      runOutsideNode(marketcapChecking.start);
       const condition: ICheckMarketcapCondition = {
         compareCondition: config?.compareCondition || "",
         compareValue: config?.compareValue || 0,
@@ -1245,28 +1192,20 @@ export class OnChainWorkflow {
       if (processSkipSetting(config, listVariable)) {
         return flowProfile;
       }
-      const campaignId = flowProfile?.campaignConfig?.campaignId || 0;
-      const workflowId = flowProfile?.campaignConfig?.workflowId || 0;
-      const contractSniper = await this.threadManager.getContractSniper(
-        config,
-        true,
-        campaignId,
-        workflowId,
-      );
+      const contractSniper = await this.threadManager.getContractSniper(config);
       if (!contractSniper) {
         throw Error("can not create sniper");
       }
       let result: ISnipeContractResult | null = null;
 
-      // wait until has Event or sniper is stopped
-      while (result === null && contractSniper?.isRunning) {
-        result = await contractSniper?.getOldestResult();
+      // a finished sniper can still have events that no profile took
+      while (result === null) {
+        const { isRunning } = contractSniper;
+        result = await contractSniper.getOldestResult();
+        if (result === null && !isRunning) {
+          throw new Error("Contract sniper ended without a new event");
+        }
         await sleep(1000);
-      }
-
-      if (result === null) {
-        // sniper was stopped before an event was received
-        return flowProfile;
       }
 
       let newListVariable = listVariable;
@@ -1308,14 +1247,9 @@ export class OnChainWorkflow {
       if (!config?.nodeEndpointGroupId) {
         throw Error("Node Provider is missing");
       }
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(
-          config?.nodeEndpointGroupId!,
-        );
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
+        config?.nodeEndpointGroupId!,
+      );
       const contractAddress = getActualValue(
         config?.contractAddress || "",
         listVariable,
@@ -1392,14 +1326,9 @@ export class OnChainWorkflow {
       if (!config?.nodeEndpointGroupId) {
         throw Error("Node Provider is missing");
       }
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(
-          config?.nodeEndpointGroupId!,
-        );
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
+        config?.nodeEndpointGroupId!,
+      );
       const contractAddress = getActualValue(
         config?.contractAddress || "",
         listVariable,
@@ -1422,7 +1351,7 @@ export class OnChainWorkflow {
       const timeout =
         ((flowProfile?.config as IEVMWriteContractNodeConfig)?.timeout || 0) *
         1000;
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const listInput = (config?.listInput || []).map((input: string) =>
         getActualValue(input, listVariable),
       );

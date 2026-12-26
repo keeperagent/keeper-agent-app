@@ -12,19 +12,19 @@ import {
   TOKEN_PROGRAM_ID,
   getMint,
   createTransferCheckedInstruction,
-  getOrCreateAssociatedTokenAccount,
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAssociatedTokenAddress,
   TOKEN_2022_PROGRAM_ID,
   Mint,
 } from "@solana/spl-token";
 import Big from "big.js";
 import { TOKEN_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
-import { ListNodeEndpoint } from "./evm";
 import { sendWithTimeout } from "@/electron/simulator/util";
-import {
-  getKeypairFromPrivateKey,
-  sendSolanaTransactionWithRetry,
-} from "./util";
+import { ListNodeEndpoint } from "./evm";
+import { createSolanaProvider } from "./limitedProvider";
+import { getKeypairFromPrivateKey } from "./util";
+import { sendSolanaTransaction } from "./transaction/solana";
 
 const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
   "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
@@ -111,7 +111,7 @@ export class SolanaProvider {
       return provider;
     }
 
-    provider = new Connection(nodeEndpoint);
+    provider = createSolanaProvider(nodeEndpoint);
     this.provider[this.formatKey(nodeEndpoint)] = provider;
     return provider;
   }
@@ -238,7 +238,7 @@ export class SolanaProvider {
     }
 
     if (metadata === null) {
-      return 0;
+      throw Error(`can not get decimals of token ${tokenAddress}`);
     }
 
     this.mapTokenDecimal[this.formatKey(tokenAddress)] = metadata?.decimals;
@@ -427,48 +427,63 @@ export class SolanaProvider {
       }
       const recipient = new PublicKey(recipientAddress);
 
-      let transaction: Transaction | null = null;
+      const transaction = new Transaction();
+      let extraUnitLimit = 0;
       if (tokenType === TOKEN_TYPE.NATIVE_TOKEN) {
-        const amountToTransfer = new Big(amount).mul(LAMPORTS_PER_SOL);
-        transaction = new Transaction().add(
+        const amountToTransfer = new Big(amount)
+          .mul(LAMPORTS_PER_SOL)
+          .round(0, Big.roundDown);
+        transaction.add(
           SystemProgram.transfer({
             fromPubkey: sender.publicKey,
             toPubkey: recipient,
-            lamports: BigInt(amountToTransfer?.toString()),
+            lamports: BigInt(amountToTransfer.toFixed()),
           }),
         );
       } else {
         const tokenPublicKey = new PublicKey(tokenAddress);
-        const sourceTokenAccount = await getOrCreateAssociatedTokenAccount(
-          provider,
-          sender,
-          tokenPublicKey,
-          sender.publicKey,
-        );
-
-        const recipientTokenAccount = await getOrCreateAssociatedTokenAccount(
-          provider,
-          sender,
-          tokenPublicKey,
-          recipient,
-        );
-
-        const tokenDecimal = await this.getTokenDecimal(tokenAddress, provider);
-        const amountTransfer = new Big(amount).mul(Math.pow(10, tokenDecimal));
-        transaction = new Transaction().add(
-          createTransferCheckedInstruction(
-            sourceTokenAccount.address,
-            tokenPublicKey,
-            recipientTokenAccount.address,
-            sender.publicKey,
-            BigInt(amountTransfer.toString()),
-            tokenDecimal,
+        const mintInfo = await provider.getAccountInfo(tokenPublicKey);
+        const programId = mintInfo?.owner.equals(TOKEN_2022_PROGRAM_ID)
+          ? TOKEN_2022_PROGRAM_ID
+          : TOKEN_PROGRAM_ID;
+        const [sourceTokenAccount, recipientTokenAccount] = await Promise.all(
+          [sender.publicKey, recipient].map((owner) =>
+            getAssociatedTokenAddress(tokenPublicKey, owner, false, programId),
           ),
         );
-      }
 
-      if (transaction === null) {
-        return [null, null, Error("can not build transaction")];
+        const recipientInfo = await provider.getAccountInfo(
+          recipientTokenAccount,
+        );
+        if (!recipientInfo) {
+          extraUnitLimit = 60000;
+          transaction.add(
+            createAssociatedTokenAccountIdempotentInstruction(
+              sender.publicKey,
+              recipientTokenAccount,
+              recipient,
+              tokenPublicKey,
+              programId,
+            ),
+          );
+        }
+
+        const tokenDecimal = await this.getTokenDecimal(tokenAddress, provider);
+        const amountTransfer = new Big(amount)
+          .mul(new Big(10).pow(tokenDecimal))
+          .round(0, Big.roundDown);
+        transaction.add(
+          createTransferCheckedInstruction(
+            sourceTokenAccount,
+            tokenPublicKey,
+            recipientTokenAccount,
+            sender.publicKey,
+            BigInt(amountTransfer.toFixed()),
+            tokenDecimal,
+            [],
+            programId,
+          ),
+        );
       }
 
       let unitLimit = gasLimit ? Number(gasLimit) : 0;
@@ -477,7 +492,7 @@ export class SolanaProvider {
       }
       if (unitLimit) {
         const instruction = ComputeBudgetProgram.setComputeUnitLimit({
-          units: unitLimit,
+          units: unitLimit + extraUnitLimit,
         });
         transaction.add(instruction);
       }
@@ -493,29 +508,25 @@ export class SolanaProvider {
         transaction.add(instruction);
       }
 
-      const { blockhash, lastValidBlockHeight } =
-        await provider.getLatestBlockhash();
-      transaction.recentBlockhash = blockhash;
-      transaction.sign(sender);
-      const transactionBinary = transaction.serialize();
-
-      const signature = await provider.sendRawTransaction(transactionBinary, {
-        maxRetries: 0,
-        skipPreflight: true,
+      const walletAddress = sender.publicKey.toBase58();
+      const { hash, error } = await sendSolanaTransaction({
+        connection: provider,
+        walletAddress,
+        name: "Transfer token",
+        shouldWait: true,
+        timeout,
+        sign: async () => {
+          const { blockhash, lastValidBlockHeight } =
+            await provider.getLatestBlockhash();
+          transaction.recentBlockhash = blockhash;
+          transaction.sign(sender);
+          return {
+            transactionBinary: transaction.serialize(),
+            lastValidBlockHeight,
+          };
+        },
       });
-
-      const confirmErr = await sendSolanaTransactionWithRetry(
-        provider,
-        transactionBinary,
-        signature,
-        blockhash,
-        lastValidBlockHeight,
-      );
-      if (confirmErr) {
-        return [signature, sender.publicKey.toBase58(), confirmErr];
-      }
-
-      return [signature, sender.publicKey.toBase58(), null];
+      return [hash, walletAddress, error];
     } catch (err: any) {
       logEveryWhere({
         message: `Solana transferToken() error: ${err?.message}`,

@@ -51,24 +51,24 @@ const useDeletePipelineExecution = () => {
 };
 
 const useOnExecutionUpdated = (
-  onUpdated: (listExecutionId: number[]) => void,
+  onUpdated: (listPipelineExecutionId: number[]) => void,
 ) => {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const pendingExecutionIds = new Set<number>();
+    const pendingPipelineExecutionIds = new Set<number>();
     const handler = (_event: any, payload: any) => {
-      const executionId = payload?.data?.executionId;
-      if (executionId) {
-        pendingExecutionIds.add(executionId);
+      const pipelineExecutionId = payload?.data?.pipelineExecutionId;
+      if (pipelineExecutionId) {
+        pendingPipelineExecutionIds.add(pipelineExecutionId);
       }
       if (timer) {
         return;
       }
       timer = setTimeout(() => {
         timer = null;
-        const listExecutionId = Array.from(pendingExecutionIds);
-        pendingExecutionIds.clear();
-        onUpdated(listExecutionId);
+        const listPipelineExecutionId = Array.from(pendingPipelineExecutionIds);
+        pendingPipelineExecutionIds.clear();
+        onUpdated(listPipelineExecutionId);
       }, 500);
     };
     const unsubscribe = window?.electron?.on(

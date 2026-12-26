@@ -3,6 +3,7 @@ import CetusClmmSDK, {
   initCetusSDK,
   Pool,
 } from "@cetusprotocol/cetus-sui-clmm-sdk";
+import { limitSuiClient } from "@/electron/simulator/category/onchain/limitedProvider";
 
 type ListNodeEndpoint = {
   listEndpoint: string[];
@@ -10,7 +11,6 @@ type ListNodeEndpoint = {
 };
 
 export class CetusProvider {
-  private mapPool: { [key: string]: Pool } = {};
   private mapListNodeEndpoint: { [key: string]: ListNodeEndpoint } = {};
 
   // generate uniq key from @listNodeEndpoint
@@ -50,6 +50,7 @@ export class CetusProvider {
       network: "mainnet",
       fullNodeUrl: nodeEndpoint,
     });
+    limitSuiClient(cetusSdk.fullClient, nodeEndpoint);
     return cetusSdk;
   };
 
@@ -60,11 +61,6 @@ export class CetusProvider {
     listNodeEndpoint: string[],
   ): Promise<[Pool | null, Error | null]> => {
     try {
-      const cachedPool = this.mapPool[poolAddress];
-      if (cachedPool) {
-        return [cachedPool, null];
-      }
-
       const [client, , errProvider] = this.getNextClient(listNodeEndpoint);
       if (!client) {
         return [null, Error("can not get provider " + errProvider?.message)];
@@ -81,7 +77,6 @@ export class CetusProvider {
         return [null, Error("pool address and token address does not match")];
       }
 
-      this.mapPool[poolAddress] = pool;
       return [pool, null];
     } catch (err: any) {
       return [null, err];

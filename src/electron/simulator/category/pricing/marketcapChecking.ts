@@ -5,6 +5,7 @@ import { ICheckTokenPriceNodeConfig } from "@/electron/type";
 import { COMPARISION_EXPRESSION, PRICE_DATA_SOURCE } from "@/electron/constant";
 import { sleep } from "@/electron/simulator/util";
 import { logEveryWhere } from "@/electron/service/util";
+import { RunResources } from "@/electron/simulator/workflow/runResources";
 
 export type ICheckMarketcapInput = {
   dataSource: string;
@@ -24,57 +25,29 @@ export type ICheckMarketcapCondition = {
 
 export class MarketcapCheckingManager {
   private mapMarketcapChecking: Map<string, MarketcapChecking> = new Map();
-  private mapMarketcapCheckingOfWorkflow: Map<string, MarketcapChecking[]> =
-    new Map();
+
+  constructor(private resources: RunResources) {}
 
   private getKey = (input: ICheckMarketcapInput): string => {
     return `${input.dataSource}_${input.tokenAddress}_${input.coingeckoId}_${input.chainId}_${input.apiTimeout}_${input.poolInterval}_${input.timeFrame}`;
   };
 
-  private getWorkflowKey = (workflowId: number): string => {
-    return workflowId?.toString();
-  };
-
-  getMarketcapChecking = (
-    input: ICheckMarketcapInput,
-    workflowId: number,
-  ): MarketcapChecking => {
+  getMarketcapChecking = (input: ICheckMarketcapInput): MarketcapChecking => {
+    this.resources.assertOpen();
     const key = this.getKey(input);
-    if (!this.mapMarketcapChecking.has(key)) {
-      const marketcapChecking = new MarketcapChecking(input);
+    let marketcapChecking = this.mapMarketcapChecking.get(key);
+    if (!marketcapChecking) {
+      marketcapChecking = new MarketcapChecking(input);
       this.mapMarketcapChecking.set(key, marketcapChecking);
-
-      const workflowAndCampaignKey = this.getWorkflowKey(workflowId);
-      const listMarketcapChecking =
-        this.mapMarketcapCheckingOfWorkflow.get(workflowAndCampaignKey) || [];
-      listMarketcapChecking.push(marketcapChecking);
-      this.mapMarketcapCheckingOfWorkflow.set(
-        workflowAndCampaignKey,
-        listMarketcapChecking,
-      );
+      this.resources.add(marketcapChecking.stop);
     }
-
-    return this.mapMarketcapChecking.get(key)!;
+    return marketcapChecking;
   };
 
-  stop = (input: ICheckMarketcapInput | null, workflowId: number): void => {
-    if (input !== null) {
-      const key = this.getKey(input);
-      if (this.mapMarketcapChecking.has(key)) {
-        this.mapMarketcapChecking.get(key)?.stop();
-        this.mapMarketcapChecking.delete(key);
-      }
-    }
-
-    if (workflowId) {
-      const workflowKey = this.getWorkflowKey(workflowId);
-      const listMarketcapChecking =
-        this.mapMarketcapCheckingOfWorkflow.get(workflowKey) || [];
-      for (const marketcapChecking of listMarketcapChecking) {
-        marketcapChecking.stop();
-      }
-      this.mapMarketcapCheckingOfWorkflow.delete(workflowKey);
-    }
+  findMarketcapChecking = (
+    input: ICheckMarketcapInput,
+  ): MarketcapChecking | undefined => {
+    return this.mapMarketcapChecking.get(this.getKey(input));
   };
 }
 
@@ -140,8 +113,8 @@ export class MarketcapChecking {
     const firstSnapshot = allMarketcap[0];
     const lastSnapshot = allMarketcap[allMarketcap.length - 1];
     const priceAndMarketcap: IPriceAndMarketcap = {
-      price: (lastSnapshot.value as IPriceAndMarketcap)?.marketcap,
-      marketcap: (lastSnapshot.value as IPriceAndMarketcap)?.price,
+      price: (lastSnapshot.value as IPriceAndMarketcap)?.price,
+      marketcap: (lastSnapshot.value as IPriceAndMarketcap)?.marketcap,
     };
 
     // if the time frame is not enough to compare, return false

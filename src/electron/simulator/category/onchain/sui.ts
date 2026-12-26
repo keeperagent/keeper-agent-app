@@ -11,9 +11,11 @@ import { fromHEX } from "@mysten/sui/utils";
 import Big from "big.js";
 import { TOKEN_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
-import { ListNodeEndpoint } from "./evm";
-import { sendWithTimeout } from "@/electron/simulator/util";
 import { TimeoutCache } from "@/electron/service/timeoutCache";
+import { sendWithTimeout } from "@/electron/simulator/util";
+import { createSuiProvider } from "./limitedProvider";
+import { ListNodeEndpoint } from "./evm";
+import { sendSuiTransaction } from "./transaction/sui";
 
 export class SuiProvider {
   private provider: { [key: string]: SuiClient };
@@ -71,9 +73,7 @@ export class SuiProvider {
       return provider;
     }
 
-    provider = new SuiClient({
-      url: nodeEndpoint,
-    });
+    provider = createSuiProvider(nodeEndpoint);
 
     this.provider[this.formatKey(nodeEndpoint)] = provider;
     return provider;
@@ -157,7 +157,9 @@ export class SuiProvider {
       const standardBalance = balanceBigInt.div(new Big(10).pow(SUI_DECIMALS));
       return [standardBalance.toString(), null];
     } catch (error: any) {
-      logEveryWhere({ message: `Sui getNativeBalance() error: ${error?.message}` });
+      logEveryWhere({
+        message: `Sui getNativeBalance() error: ${error?.message}`,
+      });
       return [null, error];
     }
   }
@@ -174,8 +176,11 @@ export class SuiProvider {
       coinType,
     });
 
-    this.mapTokenDecimal[this.formatKey(coinType)] = metadata?.decimals || 0;
-    return metadata?.decimals || 0;
+    if (!metadata) {
+      throw Error(`can not get decimals of token ${coinType}`);
+    }
+    this.mapTokenDecimal[this.formatKey(coinType)] = metadata.decimals;
+    return metadata.decimals;
   }
 
   // Cosmetic only — never blocks a caller on failure. Cached with `in` so a
@@ -231,7 +236,9 @@ export class SuiProvider {
 
       return [standardBalance.toString(), null];
     } catch (error: any) {
-      logEveryWhere({ message: `Sui getTokenBalance() error: ${error?.message}` });
+      logEveryWhere({
+        message: `Sui getTokenBalance() error: ${error?.message}`,
+      });
       return [null, error];
     }
   }
@@ -260,7 +267,9 @@ export class SuiProvider {
         coinType = SUI_TYPE_ARG;
       }
       const decimals = await this.getTokenDecimal(coinType, provider);
-      const amountTransfer = new Big(amount).mul(Math.pow(10, decimals));
+      const amountTransfer = new Big(amount)
+        .mul(new Big(10).pow(decimals))
+        .round(0, Big.roundDown);
 
       const keypair = Ed25519Keypair.fromSecretKey(fromHEX(privateKey));
       const tx = new Transaction();
@@ -269,7 +278,7 @@ export class SuiProvider {
       tx.transferObjects(
         [
           coinWithBalance({
-            balance: BigInt(amountTransfer.toString()),
+            balance: BigInt(amountTransfer.toFixed()),
             type: coinType,
           }),
         ],
@@ -280,16 +289,15 @@ export class SuiProvider {
       if (gasPriceNumber) {
         tx.setGasPrice(gasPriceNumber);
       }
-      const result = await provider.signAndExecuteTransaction({
+      const { hash, error } = await sendSuiTransaction({
+        client: provider,
         signer: keypair,
-        transaction: tx,
-      });
-      await sendWithTimeout(
-        provider.waitForTransaction({ digest: result.digest }),
+        buildTransaction: async () => tx,
+        name: "Transfer token",
+        shouldWait: true,
         timeout,
-      );
-
-      return [result.digest, senderAddress, null];
+      });
+      return [hash, senderAddress, error];
     } catch (err: any) {
       logEveryWhere({ message: `Sui transferToken() error: ${err?.message}` });
       return [null, null, err];

@@ -2,7 +2,8 @@ import { Op } from "sequelize";
 import _ from "lodash";
 import { nodeEndpointDB } from "./nodeEndpoint";
 import { INodeEndpointGroup, IGetListResponse } from "@/electron/type";
-import { NodeEndpointGroupModel } from "./index";
+import { NodeEndpointGroupModel, NodeEndpointModel } from "./index";
+import type { IRpcLimit } from "@/electron/service/limit/rpcLimiter";
 import { logEveryWhere } from "@/electron/service/util";
 import { EVM_CHAIN_ID } from "@/electron/constant";
 
@@ -159,6 +160,29 @@ class NodeEndpointGroupDB {
       return [null, err];
     }
   }
+
+  // the endpoints that have a limit
+  getListRpcLimit = async (): Promise<[IRpcLimit[], Error | null]> => {
+    try {
+      const listGroup: any[] = await NodeEndpointGroupModel.findAll({
+        where: { requestsPerSecond: { [Op.gt]: 0 } },
+        raw: true,
+      });
+      const listEndpoint: any[] = await NodeEndpointModel.findAll({
+        where: { groupId: { [Op.in]: listGroup.map((group) => group.id) } },
+        raw: true,
+      });
+      const mapGroup = _.keyBy(listGroup, "id");
+      const listLimit = listEndpoint.map((nodeEndpoint) => ({
+        endpoint: nodeEndpoint.endpoint || "",
+        requestsPerSecond: mapGroup[nodeEndpoint.groupId].requestsPerSecond,
+      }));
+      return [listLimit, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getListRpcLimit() error: ${err?.message}` });
+      return [[], err];
+    }
+  };
 
   async updateGroupChainId(groupId: number, chainId: number): Promise<void> {
     try {

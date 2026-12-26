@@ -185,8 +185,6 @@ export const SAMPLE_XPATH = "//button[contains(text(), 'Connect Wallet')]";
 export const WORKFLOW_PATHNAME = "/dashboard/workflow";
 export const CAMPAIGN_PATHNAME = "/dashboard/campaign";
 
-export const CLOSE_ALL_PROFILE = "CLOSE_ALL_PROFILE";
-
 export const CAMPAIGN_VIEW_MODE = {
   VIEW_CAMPAIGN: "VIEW_CAMPAIGN",
   VIEW_PROFILE: "VIEW_PROFILE",

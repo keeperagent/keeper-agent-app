@@ -267,9 +267,9 @@ class ScheduleDB {
     }
   };
 
-  getScheduleToRunMultipleTimesPerDay = async (): Promise<
-    [ISchedule | null, Error | null]
-  > => {
+  getScheduleToRunMultipleTimesPerDay = async (
+    excludeIds: number[] = [],
+  ): Promise<[ISchedule | null, Error | null]> => {
     try {
       const currentTime = new Date().getTime();
       const isEvenDay = new Date().getDate() % 2 === 0;
@@ -282,6 +282,7 @@ class ScheduleDB {
             literal(
               `(Schedule.lastEndTime + Schedule.durationBetweenRun * 60000) < ${currentTime}`,
             ),
+            { id: { [Op.notIn]: excludeIds } },
             { isActive: true },
             { isRunning: false },
             { isPaused: false },
@@ -365,35 +366,15 @@ class ScheduleDB {
     }
   };
 
-  getRunningSchedulesToResume = async (): Promise<
-    [ISchedule[] | null, Error | null]
-  > => {
+  // lastEndTime is set too: otherwise a schedule that runs many times per day
+  resetRunning = async (): Promise<void> => {
     try {
-      const listData = await ScheduleModel.findAll({
-        where: {
-          isRunning: true,
-          isActive: true,
-          isPaused: false,
-          [Op.or]: [
-            this.cronDrivenScheduleCondition(),
-            {
-              ...this.isDerivedCronCondition(),
-              repeatPerDay: SCHEDULE_REPEAT_PER_DAY.MANY_TIME_PER_DAY,
-            },
-          ],
-        },
-        include: STEP_INCLUDE,
-        raw: false,
-      });
-      const listSchedule = listData?.map((item: Model<any, any>) =>
-        formatSchedule(item),
+      await ScheduleModel.update(
+        { isRunning: false, lastEndTime: Date.now() },
+        { where: { isRunning: true } },
       );
-      return [listSchedule, null];
     } catch (err: any) {
-      logEveryWhere({
-        message: `getRunningSchedulesToResume() error: ${err?.message}`,
-      });
-      return [null, err];
+      logEveryWhere({ message: `resetRunning() error: ${err?.message}` });
     }
   };
 

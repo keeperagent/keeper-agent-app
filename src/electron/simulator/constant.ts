@@ -1,4 +1,4 @@
-export const TEMP_PROFILENAME = "temp";
+export const TEMP_PROFILE_FOLDER = "temp";
 export const DEFAULT_TIMEOUT = 10000; // 10s
 export const DEFAULT_EXTENSION_TIMEOUT = 35000; // 35s
 export enum NODE_ACTION {

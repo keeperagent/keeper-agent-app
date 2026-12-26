@@ -9,6 +9,7 @@ import ConnectWhatsApp from "./ConnectWhatsApp";
 import ImportDatabase from "./ImportDatabase";
 import ExportDatabase from "./ExportDatabase";
 import Other from "./Other";
+import Limit from "./Limit";
 import AnthropicSetting from "./AnthropicSetting";
 import OpenAISetting from "./OpenAISetting";
 import GeminiSetting from "./GeminiSetting";
@@ -107,6 +108,12 @@ const SettingPage = (props: any) => {
           </Col>
 
           <Col span={7}>
+            <SettingSection label={translate("setting.limits")}>
+              <Limit />
+            </SettingSection>
+
+            <Divider />
+
             <SettingSection label={translate("setting.otherSetting")}>
               <Other />
             </SettingSection>

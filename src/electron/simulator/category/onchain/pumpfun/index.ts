@@ -5,6 +5,7 @@ import {
   LAMPORTS_PER_SOL,
 } from "@solana/web3.js";
 import BN from "bn.js";
+import Big from "big.js";
 import {
   PUMP_SDK,
   OnlinePumpSdk,
@@ -14,7 +15,6 @@ import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
 import { ILaunchTokenPumpfunNodeConfig } from "@/electron/type";
 import { CreateTokenMetadata } from "./types";
 import { getKeypairFromPrivateKey } from "@/electron/simulator/category/onchain/util";
-import { logEveryWhere } from "@/electron/service/util";
 import { getImageBlob, sendTx } from "./util";
 import { uploadTokenMetadata } from "./metadata";
 
@@ -30,6 +30,7 @@ export class Pumpfun {
     privateKey: string,
     listNodeEndpoint: string[],
     config: ILaunchTokenPumpfunNodeConfig,
+    timeout?: number,
   ): Promise<[string | null, string | null, Error | null]> => {
     if (!config?.tokenName) {
       return [null, null, new Error("Token name is required")];
@@ -87,11 +88,13 @@ export class Pumpfun {
       return [null, null, errUpload || new Error("Failed to upload metadata")];
     }
 
-    const buyAmountLamports = config?.buyAmountSol
-      ? BigInt(Number(config?.buyAmountSol) * LAMPORTS_PER_SOL)
-      : 0n;
-
     try {
+      const buyAmountLamports = BigInt(
+        new Big(config?.buyAmountSol || 0)
+          .mul(LAMPORTS_PER_SOL)
+          .round(0, Big.roundDown)
+          .toFixed(),
+      );
       const tx = new Transaction();
 
       if (buyAmountLamports > 0n) {
@@ -139,7 +142,7 @@ export class Pumpfun {
         tx.add(instruction);
       }
 
-      const result = await sendTx(
+      const { hash, error } = await sendTx(
         connection,
         tx,
         sender.publicKey,
@@ -148,23 +151,9 @@ export class Pumpfun {
           unitLimit: config?.unitLimit ? Number(config?.unitLimit) : 0,
           unitPrice: config?.unitPrice ? Number(config?.unitPrice) : 0,
         },
+        timeout,
       );
-      if (!result?.success) {
-        return [
-          null,
-          null,
-          new Error(result?.error?.toString() || "Transaction failed"),
-        ];
-      }
-
-      logEveryWhere({
-        message: `Pump.fun token created, token address: ${tokenMint?.publicKey?.toBase58()}, transaction hash: ${result?.signature}`,
-      });
-      return [
-        result?.signature || null,
-        tokenMint?.publicKey?.toBase58(),
-        null,
-      ];
+      return [hash, tokenMint.publicKey.toBase58(), error];
     } catch (error: any) {
       return [null, null, new Error(error?.message || "Transaction failed")];
     }

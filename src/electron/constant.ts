@@ -997,6 +997,11 @@ export const WALLET_VARIABLE = {
   WALLET_PHRASE: "WALLET_PHRASE",
   WALLET_PRIVATE_KEY: "WALLET_PRIVATE_KEY",
 };
+// never part of the run state, the log or the UI
+export const LIST_WALLET_SECRET: string[] = [
+  WALLET_VARIABLE.WALLET_PHRASE,
+  WALLET_VARIABLE.WALLET_PRIVATE_KEY,
+];
 
 export const SORT_ORDER = {
   DESC: "desc",

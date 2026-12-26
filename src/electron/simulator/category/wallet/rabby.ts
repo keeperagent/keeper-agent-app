@@ -10,12 +10,14 @@ import {
   IRabbyAddNetworkNodeConfig,
 } from "@/electron/type";
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
+import { logEveryWhere } from "@/electron/service/util";
 import {
   sleep,
   processSkipSetting,
   waitAndClickText,
   waitTextAppear,
   getActualValue,
+  getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
 import {
@@ -111,7 +113,7 @@ export class RabbyWallet {
       await inputSeedPhrasePage?.reload();
       await sleep(300);
 
-      const seedPhrase = getActualValue(config?.seedPhrase || "", listVariable);
+      const seedPhrase = getSecretValue(config?.seedPhrase || "", listVariable);
       const listWord = seedPhrase?.split(" ");
 
       for (let i = 0; i < listWord?.length; i++) {
@@ -172,7 +174,7 @@ export class RabbyWallet {
         ?.locator("xpath=//span[contains(text(), 'Next')]")
         .click({ timeout: 5000 });
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       // type "Private Key"
       await tempPage
         ?.locator("#key")
@@ -249,7 +251,10 @@ export class RabbyWallet {
     }
 
     await sleep(1000);
-    await waitAndClickText("Connect", page);
+    const isClicked = await waitAndClickText("Connect", page);
+    if (!isClicked) {
+      throw new Error(`Button "Connect" not found in Rabby popup`);
+    }
 
     return flowProfile;
   };
@@ -264,7 +269,10 @@ export class RabbyWallet {
       return flowProfile;
     }
 
-    await waitAndClickText("Cancel", page);
+    const isClicked = await waitAndClickText("Cancel", page);
+    if (!isClicked) {
+      throw new Error(`Button "Cancel" not found in Rabby popup`);
+    }
     return flowProfile;
   };
 
@@ -379,8 +387,16 @@ export class RabbyWallet {
       } catch {}
     }
 
-    await waitAndClickText(text, page);
-    await waitAndClickText("Confirm", page);
+    const isClicked = await waitAndClickText(text, page);
+    if (!isClicked) {
+      throw new Error(`Button "${text}" not found in Rabby popup`);
+    }
+    const isConfirmed = await waitAndClickText("Confirm", page);
+    if (!isConfirmed) {
+      logEveryWhere({
+        message: `Button "Confirm" not found in Rabby popup after "${text}"`,
+      });
+    }
   };
 
   addNetwork = async (

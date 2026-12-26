@@ -242,9 +242,9 @@ const History = (props: IProps) => {
   }, [fetchList]);
 
   const onExecutionUpdated = useCallback(
-    (listExecutionId: number[]) => {
+    (listPipelineExecutionId: number[]) => {
       fetchList();
-      if (detailId && listExecutionId.includes(detailId)) {
+      if (detailId && listPipelineExecutionId.includes(detailId)) {
         getOnePipelineExecution(detailId);
       }
     },
@@ -529,7 +529,9 @@ const History = (props: IProps) => {
           <ExecutionDetailWrapper>
             <div className="meta">
               <StatusTag status={execution.status} translate={translate} />
-              <span>{execution.pipeline?.name}</span>
+              <span>
+                {execution.pipeline?.name || execution.workflow?.name}
+              </span>
               <span className="sub-text">
                 {execution.startedAt
                   ? formatTimeToDate(execution.startedAt)

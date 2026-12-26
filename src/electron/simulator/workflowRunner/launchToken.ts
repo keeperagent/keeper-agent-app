@@ -2,13 +2,13 @@ import { Page } from "playwright-core";
 import {
   IFlowProfile,
   ILaunchTokenPumpfunNodeConfig,
-  INodeEndpoint,
   IWorkflowVariable,
 } from "@/electron/type";
 import {
   updateVariable,
   processSkipSetting,
   getActualValue,
+  getSecretValue,
 } from "@/electron/simulator/util";
 import { ThreadManager } from "./threadManager";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
@@ -42,14 +42,10 @@ export class LaunchTokenWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const buyAmountSol = getActualValue(
         config?.buyAmountSol || "0",
         listVariable,
@@ -66,7 +62,7 @@ export class LaunchTokenWorkflow {
       const twitter = getActualValue(config?.twitter || "", listVariable);
       const telegram = getActualValue(config?.telegram || "", listVariable);
       const website = getActualValue(config?.website || "", listVariable);
-      const vanityAddressPrivateKey = getActualValue(
+      const vanityAddressPrivateKey = getSecretValue(
         config?.vanityAddressPrivateKey || "",
         listVariable,
       );
@@ -91,6 +87,7 @@ export class LaunchTokenWorkflow {
         privateKey,
         listNodeProvider,
         config,
+        (config?.timeout || 0) * 1000,
       );
       if (err) {
         throw err;

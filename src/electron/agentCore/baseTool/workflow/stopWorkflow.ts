@@ -1,7 +1,7 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { campaignDB } from "@/electron/database/campaign";
-import { workflowManager } from "@/electron/simulator/workflow";
+import { runManager } from "@/electron/simulator/workflow/runManager";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { TOOL_KEYS } from "@/electron/constant";
 
@@ -45,19 +45,17 @@ export const stopWorkflowTool = () =>
         });
       }
 
-      const workflow = await workflowManager.getWorkflow(
-        workflowId,
-        campaignId,
-        0,
+      const stoppedCount = await runManager.stopWhere(
+        (running) =>
+          running.workflowId === workflowId &&
+          running.campaignId === campaignId,
       );
-
-      if (!workflow.monitor.isRunning) {
+      if (stoppedCount === 0) {
         return safeStringify({
           error: `Workflow "${targetWorkflow.name}" is not running on campaign "${campaign.name}"`,
         });
       }
 
-      await workflow.stopWorkflow();
       return safeStringify({
         message: `Workflow "${targetWorkflow.name}" stopped on campaign "${campaign.name}"`,
       });

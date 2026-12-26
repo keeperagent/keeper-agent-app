@@ -22,6 +22,8 @@ export interface IStepRunContext {
   session?: IHandoffSession;
   // true when this job must keep its profiles + browsers alive for the next job
   handoffToNext: boolean;
+  // true when the previous job handed its profiles over to this one
+  isAfterHandoff: boolean;
   previousResult: IStepRunResult | null;
 }
 
@@ -117,6 +119,7 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
       session:
         previousHandoffToNext || currentHandoffToNext ? session : undefined,
       handoffToNext: currentHandoffToNext,
+      isAfterHandoff: previousHandoffToNext,
       previousResult,
     };
 

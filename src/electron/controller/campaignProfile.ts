@@ -6,7 +6,8 @@ import {
   deleteProfileRecordsByIds,
 } from "@/electron/service/campaignProfileCleanup";
 import { ICampaignProfile, ICampaignProfileColumn } from "@/electron/type";
-import { workflowManager } from "@/electron/simulator/workflow";
+import { runManager } from "@/electron/simulator/workflow/runManager";
+import { getOpenedProfiles } from "@/electron/simulator/workflow/openedProfiles";
 import { workflowDB } from "@/electron/database/workflow";
 import { campaignDB } from "@/electron/database/campaign";
 import { onIpc } from "./helpers";
@@ -140,14 +141,7 @@ export const campaignProfileController = () => {
     MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER_RES,
     async (event, payload) => {
       const { flowProfile } = payload;
-      const campaignId = flowProfile?.campaignConfig?.campaignId;
-      const workflow = await workflowManager.getWorkflow(0, campaignId!, 0);
-
-      const [, err] = await workflow.executor.threadManager.getOrCreateThread({
-        flowProfile,
-        openBrowser: true,
-      });
-
+      const err = await getOpenedProfiles().open(flowProfile);
       if (err) {
         event.reply(MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER_RES, {
           code: RESPONSE_CODE.ERROR,
@@ -156,10 +150,6 @@ export const campaignProfileController = () => {
         return;
       }
 
-      workflow.monitor.setProfileIdOpenInBrowser(
-        flowProfile?.profile?.id!,
-        true,
-      );
       event.reply(MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER_RES, {
         code: RESPONSE_CODE.SUCCESS,
       });
@@ -171,20 +161,7 @@ export const campaignProfileController = () => {
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES,
     async (event, payload) => {
       const { flowProfile } = payload;
-      const campaignId = flowProfile?.campaignConfig?.campaignId;
-      const workflow = await workflowManager.getWorkflow(0, campaignId, 0);
-
-      await workflow.executor.threadManager.stopThread(
-        false,
-        flowProfile?.threadID || undefined,
-        campaignId,
-        0,
-      );
-
-      workflow.monitor.setProfileIdOpenInBrowser(
-        flowProfile?.profile?.id!,
-        false,
-      );
+      await getOpenedProfiles().close(flowProfile);
       event.reply(MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES, {
         code: RESPONSE_CODE.SUCCESS,
       });
@@ -199,27 +176,16 @@ export const campaignProfileController = () => {
 
       let totalProfile = 0;
       let totalUnFinishedProfile = 0;
-      let currentRound = 0;
+      const run = runManager.findLatest(workflowId, campaignId);
+      const currentRound = run?.monitor.currentRound || 0;
 
       if (campaignId) {
         [totalProfile, totalUnFinishedProfile] =
           await campaignProfileDB.getCampaignProfileStatus(campaignId);
-        const workflow = await workflowManager.getWorkflow(
-          workflowId || 0,
-          campaignId,
-          0,
-        );
-        currentRound = workflow.monitor.currentRound;
-      } else {
+      } else if (run) {
         const [workflowRecord] = await workflowDB.getOneWorkflow(workflowId!);
-        const workflow = await workflowManager.getWorkflow(
-          workflowId || 0,
-          0,
-          0,
-        );
-        currentRound = workflow.monitor.currentRound;
         [totalProfile, totalUnFinishedProfile] =
-          workflow.monitor.checkFakeFlowProfileStatus(
+          run.monitor.checkFakeFlowProfileStatus(
             workflowRecord?.numberOfRound || 0,
           );
       }

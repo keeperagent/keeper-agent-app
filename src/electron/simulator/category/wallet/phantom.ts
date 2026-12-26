@@ -13,6 +13,7 @@ import {
   processSkipSetting,
   waitAndClickText,
   getActualValue,
+  getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
 
@@ -63,7 +64,7 @@ export class PhantomWallet {
       .click({ timeout: DEFAULT_TIMEOUT });
 
     await sleep(300);
-    const seedPhrase = getActualValue(config?.seedPhrase || "", listVariable);
+    const seedPhrase = getSecretValue(config?.seedPhrase || "", listVariable);
     const password = getActualValue(config?.password || "", listVariable);
     const listWord = seedPhrase?.split(" ");
     for (let i = 0; i < listWord?.length; i++) {

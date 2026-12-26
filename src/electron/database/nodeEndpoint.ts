@@ -84,6 +84,15 @@ class NodeEndpointDB {
     }
   }
 
+  async getListEndpointUrl(groupId: number): Promise<[string[], Error | null]> {
+    const [listNodeEndpoint, err] =
+      await this.getListNodeEndpointByGroupId(groupId);
+    const listUrl = (listNodeEndpoint || [])
+      .map((nodeEndpoint) => nodeEndpoint?.endpoint || "")
+      .filter(Boolean);
+    return [listUrl, err];
+  }
+
   async getOneNodeEndpoint(
     id: number,
   ): Promise<[INodeEndpoint | null, Error | null]> {

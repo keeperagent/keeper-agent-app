@@ -70,6 +70,7 @@ const CustomNode = (props: any) => {
   const { translate } = useTranslation();
   const {
     numberOfFlowProfile,
+    numberOfPausedProfile,
     runningSlots,
     nodeMinMaxDuration,
     data = {},
@@ -404,6 +405,15 @@ const CustomNode = (props: any) => {
                 {runningSlots} {translate("workflow.thread")}
               </div>
             </div>
+
+            {numberOfPausedProfile > 0 && (
+              <div className="item">
+                <div className="label">
+                  {translate("workflow.waitingForYou")}
+                </div>
+                <div className="value">{numberOfPausedProfile}</div>
+              </div>
+            )}
           </div>
 
           {config?.workflowType !== WORKFLOW_TYPE.LOOP ? (
@@ -524,14 +534,19 @@ export default connect(
     const nodeID = ownProps.id || "";
     const mapThread = state?.WorkflowRunner?.mapThread;
     let numberOfFlowProfile = 0;
+    let numberOfPausedProfile = 0;
     Object.values(mapThread).forEach((flowProfile: any) => {
       if (flowProfile?.nodeID === nodeID) {
         numberOfFlowProfile += 1;
+        if (flowProfile?.isPaused) {
+          numberOfPausedProfile += 1;
+        }
       }
     });
 
     return {
       numberOfFlowProfile,
+      numberOfPausedProfile,
       runningSlots: state?.WorkflowRunner?.mapNodeSlots?.[nodeID] || 0,
       nodeMinMaxDuration: state?.WorkflowRunner?.mapMinMaxDuration?.[nodeID],
       nodeError: state?.WorkflowRunner?.mapError?.[nodeID],

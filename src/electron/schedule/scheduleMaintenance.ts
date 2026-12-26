@@ -1,6 +1,8 @@
 import cron from "node-cron";
 import dayjs from "dayjs";
 import { preferenceService } from "@/electron/service/preference";
+import { applyAppLimits } from "@/electron/service/limit/appLimits";
+import { loadRpcLimits } from "@/electron/service/limit/rpcLimitLoader";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { agentTaskExecutionDB } from "@/electron/database/agentTaskExecution";
 import type { IPreference } from "@/electron/type";
@@ -24,6 +26,8 @@ const deleteOldHistory = async (): Promise<void> => {
 export const startScheduleMaintenance = async (): Promise<void> => {
   const [preference] = await preferenceService.getOnePreference();
   currentPreference = preference;
+  applyAppLimits(preference);
+  await loadRpcLimits();
 
   cron.schedule(PREFERENCE_REFRESH_CRON, async () => {
     const [preference] = await preferenceService.getOnePreference();

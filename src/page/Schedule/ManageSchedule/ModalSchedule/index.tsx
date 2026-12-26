@@ -241,8 +241,9 @@ const ModalSchedule = (props: IProps) => {
 
   const isScheduleRunning = useMemo(() => {
     return (
+      Boolean(selectedSchedule?.id) &&
       _.find(listRunningWorkflow, {
-        runId: selectedSchedule?.id,
+        scheduleId: selectedSchedule?.id,
       }) !== undefined
     );
   }, [listRunningWorkflow]);

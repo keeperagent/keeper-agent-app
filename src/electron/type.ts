@@ -30,6 +30,7 @@ import {
   WINDOW_TYPE,
 } from "./constant";
 import { NODE_ACTION } from "./simulator/constant";
+import type { ISimulator } from "./simulator/util";
 
 export enum StepType {
   WORKFLOW = "workflow",
@@ -677,6 +678,7 @@ export type INodeEndpointGroup = {
   note?: string;
   chainType?: string;
   chainId?: number;
+  requestsPerSecond?: number | null;
   totalNodeEndpoint?: number;
   createAt?: number;
   updateAt?: number;
@@ -722,6 +724,7 @@ export type IFlowProfile = {
   endTimestamp?: number | null;
   initialTimestamp?: number;
   lastRunDuration?: number;
+  isPaused?: boolean; // its node failed with "on error" = Pause
   campaignConfig?: CampaignConfig;
   isConditionSuccess?: boolean;
   loopCounters?: { [nodeId: string]: number };
@@ -2584,13 +2587,16 @@ export type IPreference = {
   hideMinimap?: boolean;
   deviceId?: string;
   isChromeDownloaded?: boolean;
+  defaultMaxBrowsers?: number; // based on the RAM, not stored
   isStopAllSchedule?: boolean;
   isStopAllAgentTask?: boolean;
   dayResetJobStatus?: number;
   maxLogAge?: number;
   maxHistoryLogAge?: number;
   customChromePath?: string;
-  maxConcurrentJob?: number;
+  maxConcurrentWorkflows?: number;
+  maxBrowsers?: number; // empty: based on the RAM
+  maxBackgroundAgents?: number;
   openAIApiKey?: string;
   anthropicApiKey?: string;
   googleGeminiApiKey?: string;
@@ -2814,19 +2820,19 @@ export type IPipelineStep = {
 };
 
 export interface IHandoffSession {
+  id: string; // the session's own id. Profiles waiting between two jobs are marked with it, so no other run takes them
   flowProfiles: Map<number, IFlowProfile>; // profileId → FlowProfile surviving from previous job
-  browsers: Map<number, any>; // profileId → open browser instance
-  handoffFlowProfile: (profileId: number, flowProfile: IFlowProfile) => void;
+  handoffFlowProfile: (
+    profileId: number,
+    flowProfile: IFlowProfile,
+    secrets: Map<string, string>, // wallet keys, they are never in a FlowProfile
+  ) => void;
+  takeSecrets: (profileId: number) => Map<string, string> | undefined;
   commitHandoff: () => void; // job ended, profiles it handed off become available to the next job
   destroy: () => Promise<void>; // closes browsers, increments rounds, cleans up
-  // ids staged by handoffFlowProfile but not yet committed — already isRunning:false in DB,
-  // but reserved for the next job, not up for grabs by another thread in the current job
-  getPendingHandoffProfileIds: () => number[];
-}
-
-// extra context a caller can pass to Workflow.runWorkflow
-export interface IRunWorkflowOption {
-  jobId?: number; // job that triggered this run — used to mark the right job completed
+  getNumberOfSimulator: () => number;
+  saveSimulator: (profileId: number, simulator: ISimulator) => void;
+  takeSimulator: (profileId: number) => Promise<ISimulator | null>; // the caller owns the browser now
 }
 
 export enum AgentTaskExecutionStatus {
@@ -2904,6 +2910,13 @@ export type IPipelineExecution = {
   updateAt?: number;
 };
 
+export enum ProfileOutcome {
+  SUCCESS = "SUCCESS",
+  FAILED = "FAILED",
+  SKIPPED = "SKIPPED", // turned off by Random On/Off
+  CANCELLED = "CANCELLED", // the run was stopped
+}
+
 export type IPipelineExecutionStep = {
   id?: number;
   pipelineExecutionId?: number;
@@ -2942,10 +2955,25 @@ export type ColumnConfig = {
 };
 
 export type IRunningWorkflow = {
-  campaignId: number;
+  runId: string; // every run has its own id, also a manual one
+  campaignId: number; // 0 when it runs without a campaign
   workflowId: number;
-  // distinguishes concurrent runs of the same workflow+campaign (manual run, pipeline step, schedule step)
-  runId: number;
+  campaignName?: string;
+  workflowName?: string;
+  startedAt: number;
+  pipelineExecutionId?: number;
+  pipelineId?: number;
+  pipelineStepId?: number;
+  scheduleId?: number;
+  isWaiting?: boolean; // waiting for a free place (in memory), because "Max concurrent workflows" is reached
+  waitingBrowserCount?: number; // profiles that wait for a free browser slot
+  pausedBrowserCount?: number; // paused profiles that keep their browser open for the user
+};
+
+export type IRunCapacity = {
+  usedBrowserCount: number;
+  maxBrowsers: number;
+  maxConcurrentWorkflows: number;
 };
 
 export type IKeyValue = {
@@ -3016,7 +3044,9 @@ export type IGeneralSetting = {
   maxLogAge?: number;
   maxHistoryLogAge?: number;
   customChromePath?: string;
-  maxConcurrentJob?: number;
+  maxConcurrentWorkflows?: number;
+  maxBrowsers?: number; // empty: based on the RAM
+  maxBackgroundAgents?: number;
   isScreenCaptureProtectionOn?: boolean;
 };
 

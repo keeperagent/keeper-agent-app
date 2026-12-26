@@ -62,18 +62,20 @@ export class TelegramWorkflow {
         );
       }
 
-      const telegramSniper = await this.telegramSniperManager.getTelegramSniper(
-        flowProfile.campaignConfig?.campaignId || 0,
-        flowProfile.campaignConfig?.workflowId || 0,
+      const telegramSniper = this.telegramSniperManager.getTelegramSniper(
         config?.botToken,
         config?.chatId,
         config?.profileMode || TELEGRAM_SNIPER_MODE.ONE_EVENT_ONE_PROFILE,
       );
 
       let result: ISnipeTelegramResult | null = null;
-      while (result === null) {
+      while (result === null && telegramSniper.isRunning) {
         result = await telegramSniper.getOldestResult();
         await sleep(1000);
+      }
+      if (result === null) {
+        // the run was stopped, or Telegram refused the bot (wrong token, used somewhere else)
+        throw telegramSniper.error || new Error("Telegram sniper was stopped");
       }
 
       logEveryWhere({

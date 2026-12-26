@@ -1,10 +1,8 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { campaignDB } from "@/electron/database/campaign";
-import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { workflowManager } from "@/electron/simulator/workflow";
 import { RESPONSE_CODE } from "@/electron/constant";
-import { ICampaignProfile, IWorkflowVariable } from "@/electron/type";
+import { IWorkflowVariable } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { PlanState, type ToolContext } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
@@ -56,8 +54,6 @@ export const runWorkflowTool = (toolContext: ToolContext) =>
         });
       }
 
-      /* Prefer the authoritative value from toolContext (passed via secure IPC side-channel or captured by the bridge) over whatever the LLM provides, which may be a redacted placeholder like "[ENCRYPT_KEY]".
-       */
       const resolvedEncryptKey = toolContext.encryptKey || encryptKey || "";
       const resolvedVariables = variables || undefined;
 
@@ -83,39 +79,6 @@ export const runWorkflowTool = (toolContext: ToolContext) =>
         });
       }
 
-      const workflow = await workflowManager.getWorkflow(
-        workflowId,
-        campaignId,
-        0,
-      );
-
-      if (workflow.monitor.isRunning) {
-        return safeStringify({
-          error: `Workflow "${targetWorkflow.name}" is already running on campaign "${campaign.name}"`,
-          code: RESPONSE_CODE.DUPLICATE_ERROR,
-        });
-      }
-
-      const shouldWait = await workflowManager.shouldWaitBeforeRun(campaignId);
-      if (shouldWait) {
-        return safeStringify({
-          error:
-            "Another browser workflow is currently running. Please wait for it to complete.",
-          code: RESPONSE_CODE.OBJECT_EXISTED,
-        });
-      }
-
-      const admission = runCoordinator.canStartWorkflowRun(
-        workflowId,
-        campaignId,
-      );
-      if (!admission.canStart) {
-        return safeStringify({
-          error: admission.reason || "Too many runs in progress right now.",
-          code: RESPONSE_CODE.OBJECT_EXISTED,
-        });
-      }
-
       // Build variable overrides
       let overrideListVariable: IWorkflowVariable[] | undefined;
       if (resolvedVariables && Object.keys(resolvedVariables).length > 0) {
@@ -134,29 +97,33 @@ export const runWorkflowTool = (toolContext: ToolContext) =>
         return safeStringify({ error: RESPONSE_CODE.ERROR });
       }
 
-      // Reset all campaign profiles before running
-      await campaignProfileDB.updateListCampaignProfile(
-        true,
-        [],
-        { isRunning: false, round: 0 } as ICampaignProfile,
-        campaignId,
-      );
-
-      workflowManager.currentInstance.setCurrentIntance(
-        workflowId,
-        campaignId,
-        0,
-      );
-      runCoordinator.reserveWorkflowRun(workflowId, campaignId);
-      workflow
-        .runWorkflow(resolvedEncryptKey, overrideListVariable)
-        .catch(() => {})
-        .finally(() =>
-          runCoordinator.releaseWorkflowRun(workflowId, campaignId),
-        );
+      const { runId, code, reason, isWaiting } =
+        await runCoordinator.startWorkflowRun({
+          workflowId,
+          campaignId,
+          encryptKey: resolvedEncryptKey,
+          overrideListVariable,
+          shouldResetRound: true, // every profile runs again
+        });
+      if (code === RESPONSE_CODE.DUPLICATE_ERROR) {
+        return safeStringify({
+          error: `Workflow "${targetWorkflow.name}" is already running on campaign "${campaign.name}"`,
+          code,
+        });
+      }
+      if (!runId) {
+        return safeStringify({
+          error: reason || "The workflow could not start",
+          code,
+        });
+      }
 
       return safeStringify({
-        message: `Workflow "${targetWorkflow.name}" started on campaign "${campaign.name}"`,
+        message: isWaiting
+          ? `Workflow "${targetWorkflow.name}" waits in the queue for campaign "${campaign.name}". It starts by itself when another workflow ends`
+          : `Workflow "${targetWorkflow.name}" started on campaign "${campaign.name}"`,
+        isWaiting: Boolean(isWaiting),
+        runId,
         workflowId,
         campaignId,
         totalProfiles: campaign.totalProfile || 0,

@@ -1,6 +1,6 @@
 import _ from "lodash";
 import { ethers } from "ethers";
-import { Connection, Keypair } from "@solana/web3.js";
+import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 
 export const convertArgsToAbiTypesEVM = (
@@ -32,6 +32,16 @@ export const convertArgsToAbiTypesEVM = (
   return [listResult, null];
 };
 
+const UINT_PATTERN = /^uint\d*(\[\])*$/;
+
+const parseArrayArg = (arg: string, elementType: string): any => {
+  if (!UINT_PATTERN.test(elementType)) {
+    return JSON.parse(arg);
+  }
+  // JSON.parse rounds big numbers, so put them in quotes first: [123, 45] -> ["123", "45"]
+  return JSON.parse(arg.replace(/([[,\s])(\d+)(?=[\],\s])/g, '$1"$2"'));
+};
+
 const convertSingleArgToAbiType = (
   type: string,
   arg: string,
@@ -50,7 +60,7 @@ const convertSingleArgToAbiType = (
     return [ethers.utils.parseUnits(arg, 0), null]; // Assumes input is in string format representing an integer
   } else if (type?.endsWith("[]")) {
     const elementType = type.slice(0, -2);
-    const arrayArg = JSON.parse(arg);
+    const arrayArg = parseArrayArg(arg, elementType);
     if (!_.isArray(arrayArg)) {
       return [null, Error(`Input must be [${arg}], not ${arg}`)];
     }
@@ -60,7 +70,7 @@ const convertSingleArgToAbiType = (
       const element = arrayArg?.[i];
       const [result, err] = convertSingleArgToAbiType(
         elementType,
-        element?.toString(),
+        typeof element === "string" ? element : JSON.stringify(element),
       );
       if (err) {
         return [null, err];
@@ -71,64 +81,15 @@ const convertSingleArgToAbiType = (
 
     return [listResult, null];
   } else if (type === "bool") {
+    if (arg !== "true" && arg !== "false") {
+      return [null, Error(`Invalid bool: ${arg}, it must be true or false`)];
+    }
     return [arg === "true", null];
   } else if (type === "string") {
     return [arg, null];
   }
 
   return [null, Error(`Unsupported type ${type} with parameter ${arg}`)];
-};
-
-export const sendSolanaTransactionWithRetry = async (
-  provider: Connection,
-  transactionBinary: Uint8Array,
-  signature: string,
-  blockhash: string,
-  lastValidBlockHeight: number,
-): Promise<Error | null> => {
-  let confirmed = false;
-  let confirmationErr: Error | null = null;
-
-  const confirmationPromise = provider
-    .confirmTransaction(
-      { signature, blockhash, lastValidBlockHeight },
-      "confirmed",
-    )
-    .then((result) => {
-      confirmed = true;
-      if (result.value.err) {
-        confirmationErr = Error(result.value.err.toString());
-      }
-    })
-    .catch((err: any) => {
-      confirmationErr = err;
-      confirmed = true;
-    });
-
-  let blockHeight = await provider.getBlockHeight("confirmed");
-  while (!confirmed && blockHeight <= lastValidBlockHeight) {
-    provider
-      .sendRawTransaction(transactionBinary, {
-        maxRetries: 0,
-        skipPreflight: true,
-      })
-      .catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    blockHeight = await provider.getBlockHeight("confirmed");
-  }
-
-  if (!confirmed) {
-    await Promise.race([
-      confirmationPromise,
-      new Promise((resolve) => setTimeout(resolve, 1000)),
-    ]);
-  }
-
-  if (!confirmed) {
-    return Error("Transaction expired — blockhash no longer valid");
-  }
-
-  return confirmationErr;
 };
 
 export const getKeypairFromPrivateKey = (

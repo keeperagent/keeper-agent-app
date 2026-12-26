@@ -2,8 +2,6 @@ import _ from "lodash";
 import {
   AccountAddressInput,
   Aptos,
-  AptosConfig,
-  Network,
   Account,
   Ed25519PrivateKey,
   AccountAddress,
@@ -12,9 +10,11 @@ import {
 } from "@aptos-labs/ts-sdk";
 import Big from "big.js";
 import { TOKEN_TYPE } from "@/electron/constant";
+import { createAptosProvider } from "./limitedProvider";
 import { logEveryWhere } from "@/electron/service/util";
 import { ListNodeEndpoint } from "./evm";
 import { sendWithTimeout } from "@/electron/simulator/util";
+import { sendAptosTransaction } from "./transaction/aptos";
 import { TimeoutCache } from "@/electron/service/timeoutCache";
 
 const APTOS_DECIMALS = 8;
@@ -75,12 +75,7 @@ export class AptosProvider {
       return provider;
     }
 
-    const config = new AptosConfig({
-      fullnode: nodeEndpoint,
-      network: Network.MAINNET,
-    });
-
-    provider = new Aptos(config);
+    provider = createAptosProvider(nodeEndpoint);
     this.provider[this.formatKey(nodeEndpoint)] = provider;
     return provider;
   }
@@ -139,20 +134,8 @@ export class AptosProvider {
     return [balance, null];
   }
 
-  async getAptosAccount(
-    listNodeProvider: string[],
-    accountAddress: AccountAddressInput,
-  ) {
-    try {
-      const [provider, err] = this.getNextProvider(listNodeProvider);
-      if (err || !provider) {
-        return [null, err];
-      }
-      const account = await provider?.getAccountInfo({ accountAddress });
-      return account;
-    } catch {
-      return null;
-    }
+  private isValidAddress(accountAddress: AccountAddressInput): boolean {
+    return AccountAddress.isValid({ input: accountAddress }).valid;
   }
 
   async getNativeBalance(
@@ -161,7 +144,7 @@ export class AptosProvider {
     timeout: number,
   ): Promise<[string | null, Error | null | undefined]> {
     try {
-      if (!this.getAptosAccount(listNodeProvider, accountAddress)) {
+      if (!this.isValidAddress(accountAddress)) {
         return [null, Error("@walletAddress is not Aptos address")];
       }
 
@@ -177,7 +160,9 @@ export class AptosProvider {
       );
       return [standardBalance.toString(), null];
     } catch (error: any) {
-      logEveryWhere({ message: `Aptos getNativeBalance() error: ${error?.message}` });
+      logEveryWhere({
+        message: `Aptos getNativeBalance() error: ${error?.message}`,
+      });
       return [null, error];
     }
   }
@@ -191,8 +176,11 @@ export class AptosProvider {
       assetType: coinType,
     });
 
-    this.mapTokenDecimal[this.formatKey(coinType)] = metadata?.decimals;
-    return metadata?.decimals;
+    if (!Number.isInteger(metadata?.decimals)) {
+      throw Error(`can not get decimals of token ${coinType}`);
+    }
+    this.mapTokenDecimal[this.formatKey(coinType)] = metadata.decimals;
+    return metadata.decimals;
   }
 
   // Cosmetic only — never blocks a caller on failure. Cached with `in` so a
@@ -227,7 +215,7 @@ export class AptosProvider {
     timeout: number,
   ): Promise<[string | null, Error | null]> {
     try {
-      if (!this.getAptosAccount(listNodeProvider, accountAddress)) {
+      if (!this.isValidAddress(accountAddress)) {
         return [null, Error("@walletAddress is not Aptos address")];
       }
 
@@ -250,7 +238,9 @@ export class AptosProvider {
 
       return [standardBalance.toString(), null];
     } catch (error: any) {
-      logEveryWhere({ message: `Aptos getTokenBalance() error: ${error?.message}` });
+      logEveryWhere({
+        message: `Aptos getTokenBalance() error: ${error?.message}`,
+      });
       return [null, error];
     }
   }
@@ -271,7 +261,7 @@ export class AptosProvider {
         return [null, null, err];
       }
 
-      if (!this.getAptosAccount(listNodeEndpoint, recipientAddress)) {
+      if (!this.isValidAddress(recipientAddress)) {
         return [null, null, Error("@recipientAddress is not Aptos address")];
       }
 
@@ -279,40 +269,31 @@ export class AptosProvider {
         coinType = APTOS_COIN;
       }
       const decimals = await this.getTokenDecimal(coinType, provider);
-      const amountTransfer = new Big(amount).mul(Math.pow(10, decimals));
+      const amountTransfer = new Big(amount)
+        .mul(new Big(10).pow(decimals))
+        .round(0, Big.roundDown);
 
       const account = Account.fromPrivateKey({
         privateKey: new Ed25519PrivateKey(privateKey),
       });
-      const transaction = await provider.transferCoinTransaction({
-        sender: account.accountAddress,
-        recipient: AccountAddress.from(recipientAddress),
-        coinType: coinType as MoveStructId,
-        amount: BigInt(amountTransfer.toString()),
-      });
-      const pendingTransaction = await provider.signAndSubmitTransaction({
+      const { hash, error } = await sendAptosTransaction({
+        provider,
         signer: account,
-        transaction,
+        name: "Transfer token",
+        timeout,
+        buildTransaction: () =>
+          provider.transferCoinTransaction({
+            sender: account.accountAddress,
+            recipient: AccountAddress.from(recipientAddress),
+            coinType: coinType as MoveStructId,
+            amount: BigInt(amountTransfer.toFixed()),
+          }),
       });
-      const res = await provider.waitForTransaction({
-        transactionHash: pendingTransaction.hash,
-        options: {
-          timeoutSecs: timeout / 1000,
-          checkSuccess: true,
-          waitForIndexer: true,
-        },
-      });
-      if (res?.success) {
-        return [
-          pendingTransaction.hash,
-          account.accountAddress.toString(),
-          null,
-        ];
-      }
-
-      return [null, null, Error("transaction failed")];
+      return [hash, account.accountAddress.toString(), error];
     } catch (err: any) {
-      logEveryWhere({ message: `Aptos transferToken() error: ${err?.message}` });
+      logEveryWhere({
+        message: `Aptos transferToken() error: ${err?.message}`,
+      });
       return [null, null, err];
     }
   }

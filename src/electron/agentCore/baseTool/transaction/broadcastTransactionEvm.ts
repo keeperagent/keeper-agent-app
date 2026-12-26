@@ -187,11 +187,6 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
 
       const executor = new EvmTransactionExecutor();
 
-      const logInfo = {
-        campaignId: effectiveCampaignId,
-        workflowId: 0,
-      };
-
       logEveryWhere({
         message: `[Agent] Broadcasting EVM transaction for ${wallets.length} wallet(s) on ${chainKey}`,
       });
@@ -221,7 +216,7 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
             listNodeProvider,
             wallet?.privateKey || "",
             CONFIRMATION_TIMEOUT,
-            logInfo,
+            { campaignId: effectiveCampaignId, workflowId: 0 },
           );
 
           results.push({

@@ -1,4 +1,3 @@
-import _ from "lodash";
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { ICampaignProfile, ICampaignProfileColumn } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
@@ -105,14 +104,7 @@ export const campaignProfileSlice = createSlice({
       state: ICampaignProfileState,
       action: PayloadAction<{ [key: number]: boolean }>,
     ) => {
-      if (_.isEmpty(action.payload)) {
-        state.mapOpenProfileId = {};
-      } else {
-        state.mapOpenProfileId = {
-          ...state.mapOpenProfileId,
-          ...action.payload,
-        };
-      }
+      state.mapOpenProfileId = action.payload || {};
     },
     actSetListColumnStats: (
       state: ICampaignProfileState,

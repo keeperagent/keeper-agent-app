@@ -478,7 +478,8 @@ export type IpcResetMasterPasswordPayload = {
 
 // Workflow
 export type IpcTerminateThreadPayload = {
-  threadID: string;
+  runId?: string;
+  threadID?: string; // all threads when empty
   requestId?: string;
   campaignId?: number;
   workflowId?: number;
@@ -492,7 +493,8 @@ export type IpcStartWorkflowPayload = {
 };
 
 export type IpcStopWorkflowPayload = {
-  workflowId: number;
+  runId?: string;
+  workflowId?: number;
   campaignId?: number;
 };
 export type IpcSyncWorkflowPayload = {

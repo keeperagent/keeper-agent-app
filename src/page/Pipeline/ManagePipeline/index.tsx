@@ -460,8 +460,8 @@ const ManagePipeline = (props: any) => {
   const runningCampaignByPipelineId = useMemo(() => {
     const map = new Map<number, number>();
     (listRunningWorkflow || []).forEach((running: IRunningWorkflow) => {
-      if (running.runId) {
-        map.set(running.runId, running.campaignId);
+      if (running.pipelineId) {
+        map.set(running.pipelineId, running.campaignId);
       }
     });
     return map;

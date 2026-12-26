@@ -313,7 +313,7 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
             isNative ? "" : tokenAddress!.trim(),
             new Big(transferAmount).toString(),
             listNodeProvider,
-            15000,
+            90000,
             "",
             "",
           );
@@ -322,7 +322,7 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
             results.push({
               targetWallet: target.address || "",
               amount: transferAmount,
-              txHash: null,
+              txHash,
               error: extractErrorMessage(err),
             });
           } else {

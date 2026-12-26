@@ -6,7 +6,7 @@ import {
   ICetusSwapInput,
   IFlowProfile,
   IJupiterSwapInput,
-  INodeEndpoint,
+  IWalletActivity,
   IWorkflowVariable,
   ISwapCetusNodeConfig,
   ISwapEVMInput,
@@ -19,8 +19,10 @@ import {
   updateVariable,
   processSkipSetting,
   getActualValue,
+  getSecretValue,
   buildAxiosProxy,
 } from "@/electron/simulator/util";
+import { runInBackground } from "@/electron/simulator/nodeContext";
 import { ThreadManager } from "./threadManager";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { UniswapMultichain } from "@/electron/simulator/category/onchain/uniswap";
@@ -42,8 +44,18 @@ import { SwapOnJupiterManager } from "@/electron/simulator/category/onchain/jupi
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
 import { getSolanaProvider } from "@/electron/inject";
 import { recordActivity } from "@/electron/service/walletActivity";
-import { logEveryWhere } from "@/electron/service/util";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
+
+// one activity for each swap that was sent
+const recordSwaps = async (
+  listHash: string[],
+  activity: IWalletActivity,
+  options: { isToken0Native?: boolean; isToken1Native?: boolean },
+): Promise<void> => {
+  for (const txHash of listHash) {
+    await recordActivity({ ...activity, txHash }, options);
+  }
+};
 
 export class SwapWorkflow {
   threadManager: ThreadManager;
@@ -87,14 +99,10 @@ export class SwapWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const gasPrice = getActualValue(
         config?.swapInput?.gasPrice?.toString() || "",
         listVariable,
@@ -134,8 +142,9 @@ export class SwapWorkflow {
         throw Error("can not find DEX");
       }
 
-      let txHash = null;
-      let err = null;
+      let listHash: string[] = [];
+      let txHash: string | null = null;
+      let err: Error | null = null;
       let outputAmount: string | null = null;
       const timeout =
         ((flowProfile?.config as ISwapUniswapNodeConfig)?.timeout || 0) * 1000;
@@ -158,7 +167,7 @@ export class SwapWorkflow {
           },
         );
       } else {
-        err = await swapOnDex.swapLikeBuyBot(
+        [listHash, err] = await swapOnDex.swapLikeBuyBot(
           swapInput,
           privateKey,
           Number(numberOfTrasaction),
@@ -172,9 +181,13 @@ export class SwapWorkflow {
       if (err) {
         throw err;
       }
+      if (txHash) {
+        listHash = [txHash];
+      }
 
-      if (txHash && flowProfile.profile?.wallet?.address) {
-        try {
+      const walletAddress = flowProfile.profile?.wallet?.address;
+      if (listHash.length > 0 && walletAddress) {
+        runInBackground("recordActivity()", async () => {
           const chainKey = getEvmChainKeyFromChainId(swapInput.chainId);
           if (chainKey) {
             const evmProvider = new EVMProvider();
@@ -194,13 +207,13 @@ export class SwapWorkflow {
                     ),
               ]);
 
-            await recordActivity(
+            await recordSwaps(
+              listHash,
               {
                 walletId: flowProfile.profile?.walletId,
                 walletGroupId: flowProfile.profile?.walletGroupId,
-                walletAddress: flowProfile.profile.wallet.address,
+                walletAddress,
                 chain: chainKey,
-                txHash,
                 actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
                 protocol: config?.isUniswap
                   ? WALLET_ACTIVITY_PROTOCOL.UNISWAP
@@ -227,16 +240,12 @@ export class SwapWorkflow {
               },
             );
           }
-        } catch (error: any) {
-          logEveryWhere({
-            message: `recordActivity() error: ${error?.message}`,
-          });
-        }
+        });
       }
 
       const newListVariable = updateVariable(listVariable, {
         variable: config?.variable || "",
-        value: txHash,
+        value: listHash.join(","),
       });
       const updatedProfile: IFlowProfile = {
         ...flowProfile,
@@ -273,14 +282,10 @@ export class SwapWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const gasPrice = getActualValue(
         config?.swapInput?.gasPrice?.toString() || "",
         listVariable,
@@ -307,8 +312,9 @@ export class SwapWorkflow {
       const swapOnKyberswap =
         await this.kyberswapManager.getKyberswap(listNodeProvider);
 
-      let txHash = null;
-      let err = null;
+      let listHash: string[] = [];
+      let txHash: string | null = null;
+      let err: Error | null = null;
       let swapTxData: ISwapTxData | null = null;
       const timeout =
         ((flowProfile?.config as ISwapKyberswapNodeConfig)?.timeout || 0) *
@@ -338,7 +344,7 @@ export class SwapWorkflow {
           proxy,
         );
       } else {
-        err = await swapOnKyberswap.swapLikeBuyBot(
+        [listHash, err] = await swapOnKyberswap.swapLikeBuyBot(
           swapInput,
           privateKey,
           Number(numberOfTrasaction),
@@ -350,9 +356,13 @@ export class SwapWorkflow {
       if (err) {
         throw err;
       }
+      if (txHash) {
+        listHash = [txHash];
+      }
 
-      if (txHash && flowProfile.profile?.wallet?.address) {
-        try {
+      const walletAddress = flowProfile.profile?.wallet?.address;
+      if (listHash.length > 0 && walletAddress) {
+        runInBackground("recordActivity()", async () => {
           const evmProvider = new EVMProvider();
           const [[inputTokenContract], [outputTokenContract]] =
             await Promise.all([
@@ -375,13 +385,13 @@ export class SwapWorkflow {
                 .toString()
             : undefined;
 
-          await recordActivity(
+          await recordSwaps(
+            listHash,
             {
               walletId: flowProfile.profile?.walletId,
               walletGroupId: flowProfile.profile?.walletGroupId,
-              walletAddress: flowProfile.profile.wallet.address,
+              walletAddress,
               chain: swapInput.chainKey,
-              txHash,
               actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
               protocol: WALLET_ACTIVITY_PROTOCOL.KYBERSWAP,
               source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
@@ -407,16 +417,12 @@ export class SwapWorkflow {
               isToken1Native: swapInput.isOutputNativeToken,
             },
           );
-        } catch (error: any) {
-          logEveryWhere({
-            message: `recordActivity() error: ${error?.message}`,
-          });
-        }
+        });
       }
 
       const newListVariable = updateVariable(listVariable, {
         variable: config?.variable || "",
-        value: txHash,
+        value: listHash.join(","),
       });
       const updatedProfile: IFlowProfile = {
         ...flowProfile,
@@ -454,14 +460,10 @@ export class SwapWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const numberOfTrasaction = getActualValue(
         config?.numberOfTrasaction?.toString() || "",
         listVariable,
@@ -480,9 +482,11 @@ export class SwapWorkflow {
       const swapOnJupiter =
         await this.jupiterManager.getSwapOnJupiter(listNodeProvider);
 
-      let txHash = null;
-      let err = null;
+      let listHash: string[] = [];
+      let txHash: string | null = null;
+      let err: Error | null = null;
       let outAmountRaw: string | null = null;
+      const timeout = (config?.timeout || 0) * 1000;
       let swapInput: IJupiterSwapInput = config?.swapInput!;
 
       swapInput = {
@@ -502,14 +506,16 @@ export class SwapWorkflow {
         [txHash, err, outAmountRaw] = await swapOnJupiter.swapNormal(
           swapInput,
           privateKey,
+          timeout,
           jupiterLogInfo,
           jupiterProxy,
         );
       } else {
-        err = await swapOnJupiter.swapLikeBuyBot(
+        [listHash, err] = await swapOnJupiter.swapLikeBuyBot(
           swapInput,
           privateKey,
           Number(numberOfTrasaction),
+          timeout,
           jupiterLogInfo,
           jupiterProxy,
         );
@@ -517,68 +523,76 @@ export class SwapWorkflow {
       if (err) {
         throw err;
       }
+      if (txHash) {
+        listHash = [txHash];
+      }
 
-      if (txHash && flowProfile.profile?.wallet?.address) {
-        const solanaProvider = getSolanaProvider();
-        const [connection] = solanaProvider.getNextProvider(listNodeProvider);
-        if (connection) {
-          const [tokenOutDecimals, token1Symbol, token0Symbol] =
-            await Promise.all([
-              solanaProvider.getTokenDecimal(
-                swapInput.outputTokenAddress,
-                connection,
-              ),
-              solanaProvider.getTokenSymbol(
-                swapInput.outputTokenAddress,
-                connection,
-              ),
-              solanaProvider.getTokenSymbol(
-                swapInput.inputTokenAddress,
-                connection,
-              ),
-            ]);
-          const token1Amount = outAmountRaw
-            ? new Big(outAmountRaw)
-                .div(new Big(10).pow(tokenOutDecimals || 0))
-                .toString()
-            : undefined;
+      const walletAddress = flowProfile.profile?.wallet?.address;
+      if (listHash.length > 0 && walletAddress) {
+        runInBackground("recordActivity()", async () => {
+          const solanaProvider = getSolanaProvider();
+          const [connection] = solanaProvider.getNextProvider(listNodeProvider);
+          if (connection) {
+            const [tokenOutDecimals, token1Symbol, token0Symbol] =
+              await Promise.all([
+                solanaProvider.getTokenDecimal(
+                  swapInput.outputTokenAddress,
+                  connection,
+                ),
+                solanaProvider.getTokenSymbol(
+                  swapInput.outputTokenAddress,
+                  connection,
+                ),
+                solanaProvider.getTokenSymbol(
+                  swapInput.inputTokenAddress,
+                  connection,
+                ),
+              ]);
+            const token1Amount = outAmountRaw
+              ? new Big(outAmountRaw)
+                  .div(new Big(10).pow(tokenOutDecimals || 0))
+                  .toString()
+              : undefined;
 
-          await recordActivity(
-            {
-              walletId: flowProfile.profile?.walletId,
-              walletGroupId: flowProfile.profile?.walletGroupId,
-              walletAddress: flowProfile.profile.wallet.address,
-              chain: "solana",
-              txHash,
-              actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
-              protocol: WALLET_ACTIVITY_PROTOCOL.JUPITER,
-              source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
-              token0Address: swapInput.inputTokenAddress,
-              token0Symbol:
-                token0Symbol ||
-                (swapInput.inputTokenAddress === SOL_MINT_ADDRESS
-                  ? "SOL"
-                  : undefined),
-              token0Amount: amount,
-              token1Address: swapInput.outputTokenAddress,
-              token1Symbol:
-                token1Symbol ||
-                (swapInput.outputTokenAddress === SOL_MINT_ADDRESS
-                  ? "SOL"
-                  : undefined),
-              token1Amount,
-            },
-            {
-              isToken0Native: swapInput.inputTokenAddress === SOL_MINT_ADDRESS,
-              isToken1Native: swapInput.outputTokenAddress === SOL_MINT_ADDRESS,
-            },
-          );
-        }
+            await recordSwaps(
+              listHash,
+              {
+                walletId: flowProfile.profile?.walletId,
+                walletGroupId: flowProfile.profile?.walletGroupId,
+                walletAddress,
+                chain: "solana",
+                actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
+                protocol: WALLET_ACTIVITY_PROTOCOL.JUPITER,
+                source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
+                token0Address: swapInput.inputTokenAddress,
+                token0Symbol:
+                  token0Symbol ||
+                  (swapInput.inputTokenAddress === SOL_MINT_ADDRESS
+                    ? "SOL"
+                    : undefined),
+                token0Amount: amount,
+                token1Address: swapInput.outputTokenAddress,
+                token1Symbol:
+                  token1Symbol ||
+                  (swapInput.outputTokenAddress === SOL_MINT_ADDRESS
+                    ? "SOL"
+                    : undefined),
+                token1Amount,
+              },
+              {
+                isToken0Native:
+                  swapInput.inputTokenAddress === SOL_MINT_ADDRESS,
+                isToken1Native:
+                  swapInput.outputTokenAddress === SOL_MINT_ADDRESS,
+              },
+            );
+          }
+        });
       }
 
       const newListVariable = updateVariable(listVariable, {
         variable: config?.variable || "",
-        value: txHash,
+        value: listHash.join(","),
       });
       const updatedProfile: IFlowProfile = {
         ...flowProfile,
@@ -615,14 +629,10 @@ export class SwapWorkflow {
         throw Error("Node Provider is missing");
       }
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(nodeEndpointGroupId);
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] =
+        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
 
-      const privateKey = getActualValue(config?.privateKey || "", listVariable);
+      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
       const numberOfTrasaction = getActualValue(
         config?.numberOfTrasaction?.toString() || "",
         listVariable,
@@ -645,9 +655,11 @@ export class SwapWorkflow {
       const swapOnCetus =
         await this.cetusManager.getSwapOnCetus(listNodeProvider);
 
-      let txHash = null;
-      let err = null;
+      let listHash: string[] = [];
+      let txHash: string | null = null;
+      let err: Error | null = null;
       let outputAmount: string | null = null;
+      const timeout = (config?.timeout || 0) * 1000;
       let swapInput: ICetusSwapInput = config?.swapInput!;
       let gasPrice = Number(gasPriceStr);
       if (gasPrice < 0) {
@@ -659,63 +671,68 @@ export class SwapWorkflow {
         [txHash, err, outputAmount] = await swapOnCetus.swapNormal(
           swapInput,
           privateKey,
+          timeout,
           {
             campaignId: flowProfile.campaignConfig?.campaignId || 0,
             workflowId: flowProfile.campaignConfig?.workflowId || 0,
           },
         );
       } else {
-        const promise = swapOnCetus.swapLikeBuyBot(
+        [listHash, err] = await swapOnCetus.swapLikeBuyBot(
           swapInput,
           privateKey,
           Number(numberOfTrasaction),
+          timeout,
           {
             campaignId: flowProfile.campaignConfig?.campaignId || 0,
             workflowId: flowProfile.campaignConfig?.workflowId || 0,
           },
         );
-        if (config?.swapInput?.shouldWaitTransactionComfirmed) {
-          err = await promise;
-        }
       }
       if (err) {
         throw err;
       }
+      if (txHash) {
+        listHash = [txHash];
+      }
 
-      if (txHash && flowProfile.profile?.wallet?.address) {
-        await recordActivity(
-          {
-            walletId: flowProfile.profile?.walletId,
-            walletGroupId: flowProfile.profile?.walletGroupId,
-            walletAddress: flowProfile.profile.wallet.address,
-            chain: "sui",
-            txHash,
-            actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
-            protocol: WALLET_ACTIVITY_PROTOCOL.CETUS,
-            source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
-            token0Address: swapInput.inputTokenAddress,
-            token0Symbol:
-              swapInput.inputTokenAddress === SUI_TYPE_ARG
-                ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
-                : undefined,
-            token0Amount: amount,
-            token1Address: swapInput.outputTokenAddress,
-            token1Symbol:
-              swapInput.outputTokenAddress === SUI_TYPE_ARG
-                ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
-                : undefined,
-            token1Amount: outputAmount || undefined,
-          },
-          {
-            isToken0Native: swapInput.inputTokenAddress === SUI_TYPE_ARG,
-            isToken1Native: swapInput.outputTokenAddress === SUI_TYPE_ARG,
-          },
-        );
+      const walletAddress = flowProfile.profile?.wallet?.address;
+      if (listHash.length > 0 && walletAddress) {
+        runInBackground("recordActivity()", async () => {
+          await recordSwaps(
+            listHash,
+            {
+              walletId: flowProfile.profile?.walletId,
+              walletGroupId: flowProfile.profile?.walletGroupId,
+              walletAddress,
+              chain: "sui",
+              actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
+              protocol: WALLET_ACTIVITY_PROTOCOL.CETUS,
+              source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
+              token0Address: swapInput.inputTokenAddress,
+              token0Symbol:
+                swapInput.inputTokenAddress === SUI_TYPE_ARG
+                  ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
+                  : undefined,
+              token0Amount: amount,
+              token1Address: swapInput.outputTokenAddress,
+              token1Symbol:
+                swapInput.outputTokenAddress === SUI_TYPE_ARG
+                  ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
+                  : undefined,
+              token1Amount: outputAmount || undefined,
+            },
+            {
+              isToken0Native: swapInput.inputTokenAddress === SUI_TYPE_ARG,
+              isToken1Native: swapInput.outputTokenAddress === SUI_TYPE_ARG,
+            },
+          );
+        });
       }
 
       const newListVariable = updateVariable(listVariable, {
         variable: config?.variable || "",
-        value: txHash,
+        value: listHash.join(","),
       });
       const updatedProfile: IFlowProfile = {
         ...flowProfile,

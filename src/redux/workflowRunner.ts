@@ -2,6 +2,7 @@ import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { Node, Edge } from "@xyflow/react";
 import {
   IFlowProfile,
+  IRunCapacity,
   IRunningWorkflow,
   IWorkflowVariable,
   ISnipeContractResult,
@@ -33,6 +34,9 @@ export type IWorkflowAgentReferences = {
 };
 
 export type IWorkflowRunnerState = {
+  // the run shown in the editor. It stays after the run ended, so its last messages still arrive.
+  // Use isRunning to know if it still works
+  runId: string | null;
   isRunning: boolean;
   selectedNodeID: string | null;
   selectedEdgeID: string | null;
@@ -71,6 +75,7 @@ export type IWorkflowRunnerState = {
   currentRound: number;
   isSleeping: boolean;
   listRunningWorkflow: IRunningWorkflow[];
+  runCapacity: IRunCapacity | null;
   isModalAnalyzeVariableOpen: boolean;
   selectedVariable: IWorkflowVariable | null;
   isModalPriceCheckingOpen: boolean;
@@ -89,6 +94,7 @@ export const initialFlowData = {
 };
 
 const initialState: IWorkflowRunnerState = {
+  runId: null,
   isRunning: false,
   selectedNodeID: null,
   selectedEdgeID: null,
@@ -120,6 +126,7 @@ const initialState: IWorkflowRunnerState = {
   currentRound: 0,
   isSleeping: false,
   listRunningWorkflow: [],
+  runCapacity: null,
   isModalAnalyzeVariableOpen: false,
   selectedVariable: null,
   priceCheckingData: [],
@@ -135,6 +142,12 @@ export const workflowSlice = createSlice({
       action: PayloadAction<boolean>,
     ) => {
       state.isRunning = action.payload;
+    },
+    actSetRunId: (
+      state: IWorkflowRunnerState,
+      action: PayloadAction<string | null>,
+    ) => {
+      state.runId = action.payload;
     },
     actSetModalOpen: (
       state: IWorkflowRunnerState,
@@ -182,6 +195,12 @@ export const workflowSlice = createSlice({
       state.mapMinMaxDuration = {};
       state.mapThread = {};
       state.mapNodeSlots = {};
+    },
+    actSetMapError: (
+      state: IWorkflowRunnerState,
+      action: PayloadAction<IWorkflowRunnerState["mapError"]>,
+    ) => {
+      state.mapError = action.payload;
     },
     actSetIsFullscreen: (
       state: IWorkflowRunnerState,
@@ -424,6 +443,7 @@ export const workflowSlice = createSlice({
       state: IWorkflowRunnerState,
       action: PayloadAction<IWorkflowRunnerState>,
     ) => {
+      state.runId = action.payload?.runId;
       state.mapThread = action.payload?.mapThread;
       state.mapError = action.payload?.mapError;
       state.mapMinMaxDuration = action.payload?.mapMinMaxDuration;
@@ -446,9 +466,13 @@ export const workflowSlice = createSlice({
     },
     actSetListRunningWorkflow: (
       state: IWorkflowRunnerState,
-      action: PayloadAction<IRunningWorkflow[]>,
+      action: PayloadAction<{
+        list: IRunningWorkflow[];
+        runCapacity: IRunCapacity;
+      }>,
     ) => {
-      state.listRunningWorkflow = action.payload;
+      state.listRunningWorkflow = action.payload.list;
+      state.runCapacity = action.payload.runCapacity;
     },
     actSetModalAnalyzeVariableOpen: (
       state: IWorkflowRunnerState,
@@ -471,7 +495,9 @@ export const {
   actSaveSelectedEdge,
   actCleanThread,
   actSetIsRun,
+  actSetRunId,
   actSetModalPreferenceOpen,
+  actSetMapError,
   actSetIsFullscreen,
   actInitFlowData,
   actSetNodes,

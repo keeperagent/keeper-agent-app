@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { message } from "antd";
 import { uid } from "uid/secure";
@@ -17,7 +16,6 @@ import {
 } from "@/redux/campaignProfile";
 import { actSetCurrentRound } from "@/redux/workflowRunner";
 import { getMoneyString } from "@/service/util";
-import { CLOSE_ALL_PROFILE } from "@/config/constant";
 import { responseManager } from "@/service/responseManager";
 import type { IpcGetListCampaignProfilePayload } from "@/electron/ipcTypes";
 import { useIpcAction } from "./useIpcAction";
@@ -121,7 +119,6 @@ const useUpdateListCampaignProfile = () => {
 };
 
 const useOpenCampaignProfileInBrowser = () => {
-  const [openCampaignProfileId, setCampaignProfileId] = useState<any>(null);
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER,
     MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER_RES,
@@ -136,34 +133,27 @@ const useOpenCampaignProfileInBrowser = () => {
     },
   );
   const openCampaignProfileInBrowser = (flowProfile: IFlowProfile) => {
-    setCampaignProfileId(flowProfile?.profile?.id);
     execute({ flowProfile });
   };
   return {
     openCampaignProfileInBrowser,
     loading,
     isSuccess,
-    openCampaignProfileId,
   };
 };
 
 const useCloseCampaignProfileInBrowser = () => {
-  const [closeCampaignProfileId, setCampaignProfileId] = useState<any>(null);
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER,
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES,
   );
   const closeCampaignProfileInBrowser = (flowProfile?: IFlowProfile) => {
-    setCampaignProfileId(
-      flowProfile ? flowProfile?.profile?.id : CLOSE_ALL_PROFILE,
-    );
     execute({ flowProfile });
   };
   return {
     closeCampaignProfileInBrowser,
     loading,
     isSuccess,
-    closeCampaignProfileId,
   };
 };
 

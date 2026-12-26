@@ -8,7 +8,6 @@ import { uid } from "uid";
 import { EXTENSION_NAME_SEARCH } from "@/electron/constant";
 import { extensionDB } from "@/electron/database/extension";
 import { logEveryWhere } from "@/electron/service/util";
-import { StopSignal } from "@/electron/simulator/stopSignal";
 import { getProfilePath, safeCloseSimulator } from "@/electron/simulator/util";
 import { BaseBrowser } from "@/electron/simulator/workflowRunner/baseBrowser";
 import { checkBrowserUrl } from "./urlPolicy";
@@ -42,11 +41,9 @@ export const isProfileFolderInUse = (profileFolder: string): boolean => {
 const launchBrowser = async (): Promise<
   [LaunchedBrowser | null, Error | null]
 > => {
-  const [simulator, err] = await new BaseBrowser(
-    new StopSignal(),
-  ).createBrowser({
+  const [simulator, err] = await new BaseBrowser().createBrowser({
     profileName: RECORDING_PROFILE,
-    profileKey: PROFILE_KEY,
+    signal: new AbortController().signal, // nobody stops it while it opens
     threadID: PROFILE_KEY,
     profileProxy: { isUseProxy: false },
     windowWidth: WINDOW_WIDTH,

@@ -29,6 +29,10 @@ import {
   processSkipSetting,
   updateVariable,
 } from "@/electron/simulator/util";
+import {
+  getNodeContext,
+  throwIfNodeStopped,
+} from "@/electron/simulator/nodeContext";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
 import { ThreadManager } from "./threadManager";
 
@@ -79,6 +83,7 @@ export class AgentWorkflow {
           config?.size || OPENAI_IMAGE_SIZE.SIZE_1024_1024,
           config?.quality || OPENAI_IMAGE_QUALITY.MEDIUM,
           config?.aspectRatio || GOOGLE_IMAGE_ASPECT_RATIO.SQUARE,
+          getNodeContext()?.signal,
         );
         if (err) {
           throw err;
@@ -144,9 +149,11 @@ export class AgentWorkflow {
 
         let resultValue: any = "";
         try {
+          throwIfNodeStopped();
           const response = await (agent as any).invoke(
             { messages: [new HumanMessage(prompt)] },
             {
+              signal: getNodeContext()?.signal,
               configurable: {
                 thread_id: `workflow_agent_profile_${agentProfileId}_${Date.now()}`,
               },
@@ -239,6 +246,7 @@ export class AgentWorkflow {
         const judgeLlm = await createDebateLLM(config?.judgeAgentProfileId);
 
         const transcript: string[] = [];
+        const callOptions = { signal: getNodeContext()?.signal };
 
         for (let round = 1; round <= rounds; round++) {
           const debateHistoryText =
@@ -247,10 +255,10 @@ export class AgentWorkflow {
               : "";
 
           const agentAContext = `Topic: ${topic}${debateHistoryText}\n\nRound ${round}: Make your argument.`;
-          const agentAResponse = await agentALlm.invoke([
-            new SystemMessage(personaA),
-            new HumanMessage(agentAContext),
-          ]);
+          const agentAResponse = await agentALlm.invoke(
+            [new SystemMessage(personaA), new HumanMessage(agentAContext)],
+            callOptions,
+          );
           const agentAText = normalizeAgentMessageContent(
             agentAResponse.content,
           );
@@ -258,10 +266,10 @@ export class AgentWorkflow {
 
           const updatedHistoryText = `\n\nDebate so far:\n${transcript.join("\n\n")}`;
           const agentBContext = `Topic: ${topic}${updatedHistoryText}\n\nRound ${round}: Make your argument.`;
-          const agentBResponse = await agentBLlm.invoke([
-            new SystemMessage(personaB),
-            new HumanMessage(agentBContext),
-          ]);
+          const agentBResponse = await agentBLlm.invoke(
+            [new SystemMessage(personaB), new HumanMessage(agentBContext)],
+            callOptions,
+          );
           const agentBText = normalizeAgentMessageContent(
             agentBResponse.content,
           );
@@ -270,9 +278,10 @@ export class AgentWorkflow {
 
         const fullTranscript = transcript.join("\n\n");
         const judgeInput = `Topic: ${topic}\n\n${fullTranscript}\n\n${judgePrompt}`;
-        const judgeResponse = await judgeLlm.invoke([
-          new HumanMessage(judgeInput),
-        ]);
+        const judgeResponse = await judgeLlm.invoke(
+          [new HumanMessage(judgeInput)],
+          callOptions,
+        );
         const verdict = normalizeAgentMessageContent(judgeResponse.content);
 
         let output: string;

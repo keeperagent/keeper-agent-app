@@ -10,8 +10,11 @@ import {
   ITransactionConfigEVM,
 } from "@/electron/type";
 import { TimeoutCache } from "@/electron/service/timeoutCache";
-import { EVM_TRANSACTION_TYPE, TOKEN_TYPE } from "@/electron/constant";
+import { TOKEN_TYPE } from "@/electron/constant";
 import { convertArgsToAbiTypesEVM } from "./util";
+import { createEvmProvider } from "./limitedProvider";
+import { sendEvmTransaction } from "./transaction/evm";
+import { estimateEvmGas, getEvmGasFee } from "./transaction/evmGas";
 
 type ERC20Contract = {
   contract: ethers.Contract;
@@ -26,12 +29,14 @@ export type ListNodeEndpoint = {
 
 const nativeTokenDecimal = 18;
 
+const parseGwei = (price?: string): ethers.BigNumber =>
+  ethers.utils.parseUnits(price?.toString() || "0", "gwei");
+
 export class EVMProvider {
   private provider: { [key: string]: ethers.providers.JsonRpcProvider };
   private mapERC20Token: { [key: string]: ERC20Contract };
   private mapERC721Token: { [key: string]: ethers.Contract };
   private mapListNodeEndpoint: { [key: string]: ListNodeEndpoint };
-  private mapChainId: { [key: string]: number };
   private gasPriceCache: TimeoutCache<string>;
 
   constructor() {
@@ -39,7 +44,6 @@ export class EVMProvider {
     this.mapERC20Token = {};
     this.mapERC721Token = {};
     this.mapListNodeEndpoint = {};
-    this.mapChainId = {};
     this.gasPriceCache = new TimeoutCache(5000);
   }
 
@@ -82,7 +86,7 @@ export class EVMProvider {
       return provider;
     }
 
-    provider = new ethers.providers.JsonRpcProvider(nodeEndpoint);
+    provider = createEvmProvider(nodeEndpoint);
     this.provider[this.formatKey(nodeEndpoint)] = provider;
     return provider;
   };
@@ -363,6 +367,10 @@ export class EVMProvider {
       symbol = undefined;
     }
 
+    if (!Number.isInteger(Number(decimal))) {
+      return [null, Error(`can not get decimals of token ${contractAddress}`)];
+    }
+
     const erc20Contract: ERC20Contract = {
       contract,
       decimal: Number(decimal),
@@ -372,6 +380,20 @@ export class EVMProvider {
       erc20Contract;
 
     return [erc20Contract, null];
+  };
+
+  getTokenDecimal = async (
+    listNodeEndpoint: string[],
+    contractAddress: string,
+  ): Promise<number> => {
+    const [tokenContract, err] = await this.getTokenContract(
+      listNodeEndpoint,
+      contractAddress,
+    );
+    if (err || !tokenContract) {
+      throw err || Error(`can not get decimals of token ${contractAddress}`);
+    }
+    return tokenContract.decimal;
   };
 
   private getNFTContract = async (
@@ -454,7 +476,6 @@ export class EVMProvider {
         ];
       }
 
-      let txHash = null;
       let gasPriceValue = ethers.BigNumber.from(0);
       if (gasPrice !== "" && !isNaN(Number(gasPrice))) {
         gasPriceValue = ethers.utils.parseUnits(gasPrice, "gwei");
@@ -464,16 +485,11 @@ export class EVMProvider {
         gasPriceValue = suggestedGasFee.gasPrice || ethers.BigNumber.from(0);
       }
 
-      if (isNativeToken) {
-        const tx = {
-          to: toAddress,
-          value: ethers.utils.parseEther(amount),
-          gasPrice: gasPriceValue,
-        };
-        const txResponse = await wallet.sendTransaction(tx);
-        await txResponse.wait();
-        txHash = txResponse.hash;
-      } else {
+      let request: ethers.providers.TransactionRequest = {
+        to: toAddress,
+        value: isNativeToken ? ethers.utils.parseEther(amount) : undefined,
+      };
+      if (!isNativeToken) {
         const [tokenContract, errToken] = await this.getTokenContract(
           listNodeEndpoint,
           tokenAdrress,
@@ -481,20 +497,21 @@ export class EVMProvider {
         if (errToken || !tokenContract) {
           return [null, null, errToken];
         }
-        const rawAmount = ethers.utils.parseUnits(
-          amount,
-          tokenContract.decimal,
+        const { contract, decimal } = tokenContract;
+        request = await contract.populateTransaction.transfer(
+          toAddress,
+          ethers.utils.parseUnits(amount, decimal),
         );
-        const tx = await tokenContract?.contract
-          ?.connect(wallet)
-          ?.transfer(toAddress, rawAmount, {
-            gasPrice: gasPriceValue,
-          });
-        await sendWithTimeout(tx.wait(), timeout);
-        txHash = tx.hash;
       }
 
-      return [txHash, wallet?.address, null];
+      const { hash, error } = await sendEvmTransaction({
+        wallet,
+        request: { ...request, gasPrice: gasPriceValue },
+        name: "Transfer token",
+        shouldWait: true,
+        timeout,
+      });
+      return [hash, wallet.address, error];
     } catch (err: any) {
       logEveryWhere({ message: `EVM transferToken() error: ${err?.message}` });
       return [null, null, err];
@@ -576,15 +593,19 @@ export class EVMProvider {
         gasPriceValue = suggestedGasFee.gasPrice || ethers.BigNumber.from(0);
       }
 
-      const tx = await contract
-        ?.connect(wallet)
-        ?.approve(spenderAddress, amountToApprove, {
-          gasPrice: gasPriceValue,
-        });
-      await sendWithTimeout(tx.wait(), timeout);
-      const txHash = tx.hash;
-
-      return [txHash, null];
+      const request = await contract.populateTransaction.approve(
+        spenderAddress,
+        amountToApprove,
+      );
+      const { hash, error } = await sendEvmTransaction({
+        wallet,
+        request: { ...request, gasPrice: gasPriceValue },
+        name: isRevoke ? "Revoke token" : "Approve token",
+        shouldWait: true,
+        timeout,
+        isRepeatable: true,
+      });
+      return [hash, error];
     } catch (err: any) {
       logEveryWhere({ message: `EVM approveToken() error: ${err?.message}` });
       return [null, err];
@@ -652,19 +673,6 @@ export class EVMProvider {
     }
   };
 
-  private getChainId = async (
-    provider: ethers.providers.JsonRpcProvider,
-    endpoint: string,
-  ): Promise<number> => {
-    if (this.mapChainId[endpoint] !== undefined) {
-      return this.mapChainId[endpoint];
-    }
-
-    const network = await provider.getNetwork();
-    this.mapChainId[endpoint] = network?.chainId;
-    return this.mapChainId[endpoint];
-  };
-
   writeToContract = async (
     privateKey: string,
     contractAddress: string,
@@ -694,9 +702,8 @@ export class EVMProvider {
         return [null, Error("@method is empty")];
       }
 
-      const [provider, nodeEndpoint, errProvider] =
-        this.getNextProvider(listNodeEndpoint);
-      if (errProvider || !provider || !nodeEndpoint) {
+      const [provider, , errProvider] = this.getNextProvider(listNodeEndpoint);
+      if (errProvider || !provider) {
         return [null, errProvider];
       }
 
@@ -714,45 +721,26 @@ export class EVMProvider {
         convertedArgs || [],
       );
 
-      const isEip1559 =
-        transactionConfig.transactionType === EVM_TRANSACTION_TYPE.EIP_1559;
       const wallet = new ethers.Wallet(privateKey, provider);
-      const zero = ethers.BigNumber.from(0);
-      let gasPrice = ethers.utils.parseUnits(
-        transactionConfig.gasPrice?.toString() || "0",
-        "gwei",
-      );
-      let maxFeePerGas = ethers.utils.parseUnits(
-        transactionConfig.maxFeePerGas?.toString() || "0",
-        "gwei",
-      );
-      let maxPriorityFeePerGas = ethers.utils.parseUnits(
-        transactionConfig.maxPriorityFeePerGas?.toString() || "0",
-        "gwei",
-      );
-      if (!transactionConfig.isUseCustomGasPrice) {
-        const suggestedGasFee = await provider?.getFeeData();
-
-        if (isEip1559) {
-          gasPrice = zero;
-          maxFeePerGas = suggestedGasFee.maxFeePerGas || zero;
-          maxPriorityFeePerGas = suggestedGasFee.maxPriorityFeePerGas || zero;
-        } else {
-          gasPrice = suggestedGasFee.gasPrice || zero;
-          maxFeePerGas = zero;
-          maxPriorityFeePerGas = zero;
-        }
-      }
-      let gasLimit = transactionConfig.gasLimit;
+      const gasFee = await getEvmGasFee(provider, {
+        transactionType: transactionConfig.transactionType,
+        isUseCustomGasPrice: transactionConfig.isUseCustomGasPrice,
+        gasPrice: parseGwei(transactionConfig.gasPrice),
+        maxFeePerGas: parseGwei(transactionConfig.maxFeePerGas),
+        maxPriorityFeePerGas: parseGwei(transactionConfig.maxPriorityFeePerGas),
+      });
+      let gasLimit: ethers.BigNumberish = transactionConfig.gasLimit;
       const transactionValue = ethers.utils.parseEther(
         transactionConfig?.nativeTokenAmount || "0",
       );
-      const [estimatedGasLimit, errorGasLimit] = await this.getGasLimit(
-        callData,
-        wallet?.address,
-        contractAddress,
-        transactionValue.toString(),
+      const [estimatedGasLimit, errorGasLimit] = await estimateEvmGas(
         provider,
+        {
+          to: contractAddress,
+          data: callData,
+          from: wallet?.address,
+          value: transactionValue.toString(),
+        },
       );
       if (errorGasLimit) {
         return [null, errorGasLimit];
@@ -764,62 +752,27 @@ export class EVMProvider {
         gasLimit = estimatedGasLimit;
       }
 
-      const currentNonce = await this.getNonce(wallet?.address, provider);
-      const chainId = await this.getChainId(provider, nodeEndpoint);
       const txRequest: ethers.providers.TransactionRequest = {
         data: callData,
         from: wallet?.address,
         to: contractAddress,
         value: transactionValue,
-        type: isEip1559 ? 2 : 1,
-        gasPrice: isEip1559 ? 0 : gasPrice,
-        maxFeePerGas: isEip1559 ? maxFeePerGas : undefined,
-        maxPriorityFeePerGas: isEip1559 ? maxPriorityFeePerGas : undefined,
-        nonce: currentNonce,
+        ...gasFee,
         gasLimit,
-        chainId,
       };
-      const signedTx = await wallet.signTransaction(txRequest);
-      const tx = await provider.sendTransaction(signedTx);
-      if (!transactionConfig.shouldWaitTransactionComfirmed) {
-        return [tx.hash, null];
-      }
-      await sendWithTimeout(tx.wait(), timeout);
-      return [tx.hash, null];
+      const { hash, error } = await sendEvmTransaction({
+        wallet,
+        request: txRequest,
+        name: `Write to contract ${contractAddress}, method ${method}`,
+        shouldWait: Boolean(transactionConfig.shouldWaitTransactionComfirmed),
+        timeout,
+      });
+      return [hash, error];
     } catch (err: any) {
       logEveryWhere({
         message: `EVM writeToContract() error: ${err?.message}`,
       });
       return [null, err];
     }
-  };
-
-  private getGasLimit = async (
-    transactionData: any,
-    from: string,
-    to: string,
-    value: string,
-    provider: ethers.providers.JsonRpcProvider,
-  ): Promise<[string | null, Error | null]> => {
-    try {
-      const gasEstimate = await provider?.estimateGas({
-        to,
-        data: transactionData,
-        from,
-        value,
-      });
-
-      return [gasEstimate?.toString(), null];
-    } catch (err: any) {
-      return [null, err];
-    }
-  };
-
-  private getNonce = async (
-    walletAddress: string,
-    provider: ethers.providers.JsonRpcProvider,
-  ): Promise<number> => {
-    const currentNonce = await provider?.getTransactionCount(walletAddress);
-    return currentNonce;
   };
 }

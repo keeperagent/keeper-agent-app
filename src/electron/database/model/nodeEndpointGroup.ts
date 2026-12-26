@@ -28,6 +28,10 @@ export default (db: Sequelize) =>
         allowNull: false,
         defaultValue: 0,
       },
+      requestsPerSecond: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
       createAt: { type: DataTypes.INTEGER, allowNull: false },
       updateAt: { type: DataTypes.INTEGER, allowNull: false },
     },

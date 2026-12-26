@@ -1,5 +1,6 @@
 import { nodeEndpointGroupDB } from "@/electron/database/nodeEndpointGroup";
 import { MESSAGE } from "@/electron/constant";
+import { loadRpcLimits } from "@/electron/service/limit/rpcLimitLoader";
 import { onIpc } from "./helpers";
 import type {
   IpcGetListNodeEndpointGroupPayload,
@@ -52,6 +53,7 @@ export const nodeEndpointGroupController = () => {
         });
         return;
       }
+      await loadRpcLimits();
       event.reply(MESSAGE.CREATE_NODE_ENDPOINT_GROUP_RES, {
         data: res,
       });
@@ -71,6 +73,7 @@ export const nodeEndpointGroupController = () => {
         });
         return;
       }
+      await loadRpcLimits();
       event.reply(MESSAGE.UPDATE_NODE_ENDPOINT_GROUP_RES, {
         data: res,
       });
@@ -90,6 +93,7 @@ export const nodeEndpointGroupController = () => {
         });
         return;
       }
+      await loadRpcLimits();
       event.reply(MESSAGE.DELETE_NODE_ENDPOINT_GROUP_RES, {
         data: res,
       });

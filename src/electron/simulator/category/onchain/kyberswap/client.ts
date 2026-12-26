@@ -99,11 +99,7 @@ export class KyberSwapClient {
       return [routeSummary, priceImpact, null];
     } catch (error: any) {
       logEveryWhere({
-        message: `KyberSwap getSwapRoute error: ${JSON.stringify(
-          error,
-          null,
-          2,
-        )}`,
+        message: `KyberSwap getSwapRoute error: status ${error?.response?.status}, ${error?.message}`,
       });
       return [null, null, new Error(error?.message)];
     }
@@ -244,7 +240,7 @@ export class KyberSwapClient {
         routeSummary: routeSummary,
         sender: wallet.address,
         recipient: wallet.address,
-        slippageTolerance: input.slippage * 100, // because slippageTolerance is in bps (1/100 of 1%), input.slippage is in percentage
+        slippageTolerance: Math.round(input.slippage * 100), // because slippageTolerance is in bps (1/100 of 1%), input.slippage is in percentage
         deadline: this.toDeadline(input.dealineInSecond),
         source: "KeeperAgent",
       };
@@ -269,11 +265,7 @@ export class KyberSwapClient {
       return [txData, null];
     } catch (error: any) {
       logEveryWhere({
-        message: `KyberSwap getSwapTxData error: ${JSON.stringify(
-          error,
-          null,
-          2,
-        )}`,
+        message: `KyberSwap getSwapTxData error: status ${error?.response?.status}, ${error?.message}`,
       });
       return [null, new Error(error?.message)];
     }

@@ -168,11 +168,6 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
       const solanaProvider = new SolanaProvider();
       const executor = new SolanaTransactionExecutor(solanaProvider);
 
-      const logInfo = {
-        campaignId: effectiveCampaignId,
-        workflowId: 0,
-      };
-
       logEveryWhere({
         message: `[Agent] Broadcasting Solana transaction for ${wallets.length} wallet(s)`,
       });
@@ -197,7 +192,7 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
             wallet?.privateKey || "",
             listNodeProvider,
             CONFIRMATION_TIMEOUT,
-            logInfo,
+            { campaignId: effectiveCampaignId, workflowId: 0 },
           );
 
           results.push({

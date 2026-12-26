@@ -1,4 +1,4 @@
-import { Modal, Table, Badge, Tooltip, Row } from "antd";
+import { Modal, Table, Badge, Tooltip, Row, Tag } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { useMemo } from "react";
@@ -45,15 +45,21 @@ const renderColumns = (
     title: translate("workflow.nextRun"),
     dataIndex: "nextRunTimestamp",
     width: "25%",
-    render: (value: number) => (
-      <span>
-        <Badge
-          status={value < new Date().getTime() ? "success" : "error"}
-          style={{ marginRight: "0.7rem" }}
-        />
-        <span>{formatTimeToDate(Number(value))}</span>
-      </span>
-    ),
+    render: (value: number, record: IFlowProfile) => {
+      if (record?.isPaused) {
+        return <Tag color="warning">{translate("workflow.waitingForYou")}</Tag>;
+      }
+
+      return (
+        <span>
+          <Badge
+            status={value < new Date().getTime() ? "success" : "error"}
+            style={{ marginRight: "0.7rem" }}
+          />
+          <span>{formatTimeToDate(Number(value))}</span>
+        </span>
+      );
+    },
   },
   {
     title: "Profile",
@@ -93,6 +99,7 @@ const renderColumns = (
 
 type IModalProps = {
   isModalQueueOpen: boolean;
+  runId: string | null;
   actSetModalQueueOpen: (payload: boolean) => void;
   mapThread: {
     [threadID: string]: IFlowProfile;
@@ -107,6 +114,7 @@ const ModalQueueData = (props: IModalProps) => {
   const { translate } = useTranslation();
   const {
     isModalQueueOpen,
+    runId,
     mapThread,
     selectedEdgeID,
     selectedNodeID,
@@ -144,6 +152,7 @@ const ModalQueueData = (props: IModalProps) => {
       selectedWorkflow?.id || 0,
       selectedCampaign?.id || 0,
       threadID,
+      runId,
     );
   };
 
@@ -190,6 +199,7 @@ const ModalQueueData = (props: IModalProps) => {
 export default connect(
   (state: RootState) => ({
     isModalQueueOpen: state?.WorkflowRunner?.isModalQueueOpen,
+    runId: state?.WorkflowRunner?.runId,
     mapThread: state?.WorkflowRunner.mapThread,
     selectedEdgeID: state?.WorkflowRunner.selectedEdgeID,
     selectedNodeID: state?.WorkflowRunner.selectedNodeID,

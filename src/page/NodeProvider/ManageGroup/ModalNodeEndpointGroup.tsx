@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Modal, Form, Input, Select } from "antd";
+import { Modal, Form, Input, InputNumber, Select } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { actSaveSelectedNodeEndpointGroup } from "@/redux/nodeEndpointGroup";
@@ -43,6 +43,7 @@ const ModalNodeEndpointGroup = (props: any) => {
     form.setFieldsValue({
       name: selectedNodeEndpointGroup?.name || "",
       note: selectedNodeEndpointGroup?.note || "",
+      requestsPerSecond: selectedNodeEndpointGroup?.requestsPerSecond,
       chainType: selectedNodeEndpointGroup?.chainType || CHAIN_TYPE.EVM,
     });
   }, [isModalOpen, form, selectedNodeEndpointGroup]);
@@ -72,11 +73,13 @@ const ModalNodeEndpointGroup = (props: any) => {
 
   const onSubmitForm = async () => {
     try {
-      const { name, chainType, note } = await form.validateFields([
-        "name",
-        "note",
-        "chainType",
-      ]);
+      const { name, chainType, note, requestsPerSecond } =
+        await form.validateFields([
+          "name",
+          "note",
+          "chainType",
+          "requestsPerSecond",
+        ]);
       setBtnLoading(true);
 
       if (selectedNodeEndpointGroup) {
@@ -84,13 +87,19 @@ const ModalNodeEndpointGroup = (props: any) => {
           name,
           chainType,
           note,
+          requestsPerSecond: requestsPerSecond || null,
           id: selectedNodeEndpointGroup?.id,
         });
         return;
       }
 
-      createNodeEndpointGroup({ name, chainType, note });
-    } catch { }
+      createNodeEndpointGroup({
+        name,
+        chainType,
+        note,
+        requestsPerSecond: requestsPerSecond || null,
+      });
+    } catch {}
   };
 
   return (
@@ -163,6 +172,21 @@ const ModalNodeEndpointGroup = (props: any) => {
           </Select>
         </Form.Item>
 
+        <Form.Item
+          label={`${translate("nodeProvider.requestsPerSecond")}:`}
+          name="requestsPerSecond"
+          tooltip={translate("nodeProvider.requestsPerSecondTooltip")}
+        >
+          <InputNumber
+            className="custom-input"
+            size="large"
+            min={1}
+            precision={0}
+            placeholder={translate("nodeProvider.noLimit")}
+            style={{ width: "100%" }}
+          />
+        </Form.Item>
+
         <Form.Item label={`${translate("describe")}:`} name="note">
           <TextArea
             placeholder={translate("enterDescribe")}
@@ -182,5 +206,5 @@ export default connect(
   }),
   {
     actSaveSelectedNodeEndpointGroup,
-  }
+  },
 )(ModalNodeEndpointGroup);

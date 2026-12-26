@@ -28,7 +28,7 @@ export class JupiterClient {
         inputMint: input.inputTokenAddress,
         outputMint: input.outputTokenAddress,
         amount: input.amount,
-        slippageBps: input.slippagePercentage * 100,
+        slippageBps: Math.round(input.slippagePercentage * 100),
         dynamicSlippage: input.dynamicSlippage,
       };
       if (this.platformFeeBps > 0 && platformFeeTokenAccount) {
@@ -53,11 +53,7 @@ export class JupiterClient {
       return [response?.data, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `JupiterClient getQuote error: ${JSON.stringify(
-          err,
-          null,
-          2,
-        )}`,
+        message: `JupiterClient getQuote error: status ${err?.response?.status}, ${err?.message}`,
       });
       return [null, err];
     }
@@ -117,11 +113,7 @@ export class JupiterClient {
       return [response?.data, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `JupiterClient buildSwapTransaction error: ${JSON.stringify(
-          err,
-          null,
-          2,
-        )}`,
+        message: `JupiterClient buildSwapTransaction error: status ${err?.response?.status}, ${err?.message}`,
       });
       return [null, err];
     }
