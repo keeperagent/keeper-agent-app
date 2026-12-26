@@ -38,11 +38,11 @@ const toStepInput = (job: IPipelineStep) => ({
   campaignId: job.campaignId || undefined,
 });
 
-export const scheduledAgentRunKey = (executionId: number) =>
-  `${AgentRunType.SCHEDULED_AGENT}:${executionId}`;
+export const scheduledAgentRunKey = (pipelineExecutionId: number) =>
+  `${AgentRunType.SCHEDULED_AGENT}:${pipelineExecutionId}`;
 
 export const runAgentStep = async (
-  executionId: number,
+  pipelineExecutionId: number,
   containerName: string,
   job: IPipelineStep,
   previousResult: IStepRunResult | null,
@@ -52,7 +52,7 @@ export const runAgentStep = async (
   const shouldSkip = await evaluateCondition(job, previousResult);
   if (shouldSkip) {
     const step = await executionHistoryService.skipStep(
-      executionId,
+      pipelineExecutionId,
       toStepInput(job),
       "Condition evaluated to skip",
     );
@@ -60,7 +60,7 @@ export const runAgentStep = async (
   }
 
   const runningStep = await executionHistoryService.startStep(
-    executionId,
+    pipelineExecutionId,
     toStepInput(job),
   );
 
@@ -68,7 +68,7 @@ export const runAgentStep = async (
   try {
     const run = await agentSupervisor.start({
       type: AgentRunType.SCHEDULED_AGENT,
-      key: scheduledAgentRunKey(executionId),
+      key: scheduledAgentRunKey(pipelineExecutionId),
       execute: (runContext) => {
         runSignal = runContext.signal;
         return invokeAgent(
@@ -81,18 +81,22 @@ export const runAgentStep = async (
       },
     });
     const step = runningStep?.id
-      ? await executionHistoryService.finishStep(executionId, runningStep.id, {
-          status: AgentScheduleStatus.SUCCESS,
-          result: run.result,
-          toolCalls: run.toolCalls,
-        })
+      ? await executionHistoryService.finishStep(
+          pipelineExecutionId,
+          runningStep.id,
+          {
+            status: AgentScheduleStatus.SUCCESS,
+            result: run.result,
+            toolCalls: run.toolCalls,
+          },
+        )
       : null;
     return { status: AgentScheduleStatus.SUCCESS, step, result: run.result };
   } catch (err: any) {
     if ((runSignal as AbortSignal | null)?.aborted) {
       const step = runningStep?.id
         ? await executionHistoryService.finishStep(
-            executionId,
+            pipelineExecutionId,
             runningStep.id,
             {
               status: AgentScheduleStatus.INTERRUPTED,
@@ -103,10 +107,14 @@ export const runAgentStep = async (
       return { status: AgentScheduleStatus.INTERRUPTED, step };
     }
     const step = runningStep?.id
-      ? await executionHistoryService.finishStep(executionId, runningStep.id, {
-          status: AgentScheduleStatus.ERROR,
-          errorMessage: err?.message,
-        })
+      ? await executionHistoryService.finishStep(
+          pipelineExecutionId,
+          runningStep.id,
+          {
+            status: AgentScheduleStatus.ERROR,
+            errorMessage: err?.message,
+          },
+        )
       : null;
     await notifyStepFailure(containerName, job, err?.message);
     return { status: AgentScheduleStatus.ERROR, step };

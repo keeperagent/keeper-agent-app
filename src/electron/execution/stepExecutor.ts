@@ -22,6 +22,8 @@ export interface IStepRunContext {
   session?: IHandoffSession;
   // true when this job must keep its profiles + browsers alive for the next job
   handoffToNext: boolean;
+  // true when an earlier workflow job handed its profiles over, and no workflow job took them yet
+  isAfterHandoff: boolean;
   previousResult: IStepRunResult | null;
 }
 
@@ -87,7 +89,9 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
   const orderedSteps = sortStepsByOrder(jobs);
 
   let previousResult: IStepRunResult | null = null;
-  let previousHandoffToNext = false; // did the previous job hand off its session?
+  // Profiles were handed over and wait for the next workflow job. Agent jobs and skipped jobs
+  // do not take them, so they do not change it
+  let isAfterHandoff = false;
 
   for (let jobIndex = 0; jobIndex < orderedSteps.length; jobIndex++) {
     if (option.shouldCancel?.()) {
@@ -107,16 +111,15 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
       }
       // a skipped job counts as unsuccessful, so a chain of dependent jobs is skipped together
       previousResult = { status: AgentScheduleStatus.SKIPPED };
-      previousHandoffToNext = false;
       continue;
     }
 
     option.onStepStart?.(job, jobIndex, orderedSteps.length);
 
     const context: IStepRunContext = {
-      session:
-        previousHandoffToNext || currentHandoffToNext ? session : undefined,
+      session: isAfterHandoff || currentHandoffToNext ? session : undefined,
       handoffToNext: currentHandoffToNext,
+      isAfterHandoff,
       previousResult,
     };
 
@@ -130,7 +133,10 @@ const runJobsInOrder = async (option: IRunScheduleStepsOption) => {
     // profiles this job handed off become available to the next job only now
     session.commitHandoff();
     previousResult = result;
-    previousHandoffToNext = currentHandoffToNext;
+    if (job.type === StepType.WORKFLOW) {
+      // a job that failed early may leave some of them for the next one
+      isAfterHandoff = currentHandoffToNext || session.hasReadyProfile();
+    }
     if (
       job.type === StepType.WORKFLOW &&
       !isUnsuccessfulStatus(result.status)

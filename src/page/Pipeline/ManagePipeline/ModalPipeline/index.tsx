@@ -122,7 +122,9 @@ const ModalPipeline = (props: IProps) => {
 
   const isPipelineRunning = useMemo(() => {
     return (
-      _.find(listRunningWorkflow, { runId: selectedPipeline?.id }) !== undefined
+      Boolean(selectedPipeline?.id) &&
+      _.find(listRunningWorkflow, { pipelineId: selectedPipeline?.id }) !==
+        undefined
     );
   }, [listRunningWorkflow, selectedPipeline]);
 

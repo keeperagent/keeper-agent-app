@@ -200,7 +200,8 @@ const StepEditor = (props: IProps) => {
           />
         )}
 
-        {!isLastStep && (
+        {/* an agent has no profiles to pass on, the ones of the workflow before it go on by themselves */}
+        {!isLastStep && jobType === StepType.WORKFLOW && (
           <HandoffToNextToggle
             checked={Boolean(job.handoffToNext)}
             onChange={onChangeHandoffToNext}

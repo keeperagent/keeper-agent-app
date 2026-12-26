@@ -434,14 +434,14 @@ const getHandoffChainWorkflows = (
 
       for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
         const precedingJob = orderedSteps[cursor];
+        // an agent does not take the profiles, so they go on to the next workflow
+        if (precedingJob.type === StepType.AGENT) {
+          continue;
+        }
         if (!precedingJob.handoffToNext) {
           break;
         }
-        if (
-          precedingJob.type !== StepType.AGENT &&
-          precedingJob.workflowId &&
-          precedingJob.workflow
-        ) {
+        if (precedingJob.workflowId && precedingJob.workflow) {
           chainWorkflowById[precedingJob.workflowId] = precedingJob.workflow;
         }
       }

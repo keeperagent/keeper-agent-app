@@ -28,6 +28,7 @@ export class SimpleAgent {
     size: OPENAI_IMAGE_SIZE,
     quality: OPENAI_IMAGE_QUALITY,
     aspectRatio: GOOGLE_IMAGE_ASPECT_RATIO,
+    signal?: AbortSignal,
   ): Promise<[string | null, Error | null]> => {
     try {
       if (!prompt || !prompt.trim()) {
@@ -51,6 +52,7 @@ export class SimpleAgent {
           apiKey,
           this.config.model || "imagen-3.0-generate-001",
           aspectRatio || GOOGLE_IMAGE_ASPECT_RATIO.SQUARE,
+          signal,
         );
       }
 
@@ -62,6 +64,7 @@ export class SimpleAgent {
           apiKey,
           size,
           quality,
+          signal,
         );
       }
 
@@ -80,6 +83,7 @@ export class SimpleAgent {
     apiKey: string,
     size: OPENAI_IMAGE_SIZE,
     quality: OPENAI_IMAGE_QUALITY,
+    signal?: AbortSignal,
   ): Promise<[string | null, Error | null]> => {
     try {
       const model = new ChatOpenAI({
@@ -90,6 +94,7 @@ export class SimpleAgent {
       });
 
       const response = await model.invoke(prompt, {
+        signal,
         tools: [
           tools.imageGeneration({ size: size as any, quality: quality as any }),
         ],
@@ -125,12 +130,14 @@ export class SimpleAgent {
     apiKey: string,
     model: string,
     aspectRatio: GOOGLE_IMAGE_ASPECT_RATIO,
+    signal?: AbortSignal,
   ): Promise<[string | null, Error | null]> => {
     try {
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:predict?key=${apiKey}`,
         {
           method: "POST",
+          signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             instances: [{ prompt }],

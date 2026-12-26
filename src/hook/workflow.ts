@@ -71,7 +71,8 @@ const useUpdateWorkflow = () => {
   const [loading, setLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const updateWorkflow = async (data: IWorkflow) => {
+  // true only when the workflow is really saved
+  const updateWorkflow = async (data: IWorkflow): Promise<boolean> => {
     setLoading(true);
     setIsSuccess(false);
     const uniqueID = uid(25);
@@ -80,11 +81,13 @@ const useUpdateWorkflow = () => {
       requestId: uniqueID,
     });
 
-    await new Promise<void>((resolve) => {
+    return new Promise<boolean>((resolve) => {
       let unsubscribe: (() => void) | undefined;
       const handler = (_event: any, payload: any) => {
         const { requestId, data, error } = payload;
-        if (requestId !== uniqueID) return;
+        if (requestId !== uniqueID) {
+          return;
+        }
         unsubscribe?.();
         setLoading(false);
         if (error) {
@@ -94,7 +97,7 @@ const useUpdateWorkflow = () => {
           setIsSuccess(true);
           dispatch(actSaveUpdateWorkflow(data));
         }
-        resolve();
+        resolve(!error);
       };
       unsubscribe = window?.electron?.on(MESSAGE.UPDATE_WORKFLOW_RES, handler);
     });

@@ -343,6 +343,17 @@ class PipelineDB {
     }
   };
 
+  resetRunning = async (): Promise<void> => {
+    try {
+      await PipelineModel.update(
+        { isRunning: false },
+        { where: { isRunning: true } },
+      );
+    } catch (err: any) {
+      logEveryWhere({ message: `resetRunning() error: ${err?.message}` });
+    }
+  };
+
   setIsRunning = async (
     pipelineId: number,
     isRunning: boolean,

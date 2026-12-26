@@ -552,6 +552,7 @@ export const swapOnJupiterTool = (
           const [txHash, err, outAmountRaw] = await swapper.swapNormal(
             swapInput,
             wallet?.privateKey || "",
+            90000,
             {
               campaignId: 0,
               workflowId: 0,
@@ -578,10 +579,9 @@ export const swapOnJupiterTool = (
               if (connection) {
                 const [tokenOutDecimals, token1Symbol, token0Symbol] =
                   await Promise.all([
-                    solanaProvider.getTokenDecimal(
-                      swapInput.outputTokenAddress,
-                      connection,
-                    ),
+                    solanaProvider
+                      .getTokenDecimal(swapInput.outputTokenAddress, connection)
+                      .catch(() => null),
                     solanaProvider.getTokenSymbol(
                       swapInput.outputTokenAddress,
                       connection,
@@ -591,11 +591,12 @@ export const swapOnJupiterTool = (
                       connection,
                     ),
                   ]);
-                const token1Amount = outAmountRaw
-                  ? new Big(outAmountRaw)
-                      .div(new Big(10).pow(tokenOutDecimals || 0))
-                      .toString()
-                  : undefined;
+                const token1Amount =
+                  outAmountRaw && tokenOutDecimals !== null
+                    ? new Big(outAmountRaw)
+                        .div(new Big(10).pow(tokenOutDecimals))
+                        .toString()
+                    : undefined;
 
                 await recordActivity(
                   {

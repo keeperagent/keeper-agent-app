@@ -1,19 +1,9 @@
-import {
-  Button,
-  Col,
-  Form,
-  InputNumber,
-  message,
-  Popconfirm,
-  Row,
-  Table,
-} from "antd";
+import { Button, Popconfirm, Table } from "antd";
 import { useEffect, useState } from "react";
 import { connect } from "react-redux";
 import { useTranslation } from "@/hook";
 import { useGetListSetting, useDeleteSetting } from "@/hook/setting";
-import { useUpdatePreference } from "@/hook";
-import { ISetting, IPreference, SETTING_TYPE } from "@/electron/type";
+import { ISetting, SETTING_TYPE } from "@/electron/type";
 import ModalGlobalVariable from "./ModalGlobalVariable";
 import { DeleteButton } from "@/component/Button";
 import { TotalData } from "@/component";
@@ -21,29 +11,22 @@ import { EditIcon } from "@/component/Icon";
 import { formatTimeToDate } from "@/service/util";
 import { settingSelector } from "@/redux/setting";
 import { RootState } from "@/redux/store";
-import { Wrapper, OtherSettingsPanel } from "./style";
+import { Wrapper } from "./style";
 
 interface Props {
   listSetting: ISetting[];
-  preference: IPreference | null;
 }
 
-const WorkflowSetting = ({ listSetting, preference }: Props) => {
+const WorkflowSetting = ({ listSetting }: Props) => {
   const { translate } = useTranslation();
   const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>([]);
   const [isModalOpen, setModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ISetting | null>(null);
-  const [preferenceForm] = Form.useForm();
 
   const { getListSetting, loading: isLoadLoading } = useGetListSetting();
   const { deleteSetting, loading: isDeleteLoading } = useDeleteSetting({
     onSuccess: () => setSelectedRowKeys([]),
   });
-  const {
-    updatePreference,
-    loading: isPreferenceLoading,
-    isSuccess: isPreferenceSuccess,
-  } = useUpdatePreference();
 
   useEffect(() => {
     getListSetting({
@@ -52,18 +35,6 @@ const WorkflowSetting = ({ listSetting, preference }: Props) => {
       type: SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
     });
   }, []);
-
-  useEffect(() => {
-    preferenceForm.setFieldsValue({
-      maxConcurrentJob: preference?.maxConcurrentJob,
-    });
-  }, [preference]);
-
-  useEffect(() => {
-    if (!isPreferenceLoading && isPreferenceSuccess) {
-      message.success(translate("updateSuccess"));
-    }
-  }, [isPreferenceLoading, isPreferenceSuccess]);
 
   const onOpenCreate = () => {
     setSelectedItem(null);
@@ -82,15 +53,6 @@ const WorkflowSetting = ({ listSetting, preference }: Props) => {
 
   const onDelete = () => {
     deleteSetting(selectedRowKeys);
-  };
-
-  const onSavePreference = async () => {
-    try {
-      const { maxConcurrentJob } = await preferenceForm.validateFields([
-        "maxConcurrentJob",
-      ]);
-      await updatePreference({ id: preference?.id, maxConcurrentJob });
-    } catch {}
   };
 
   const onShowTotal = () => {
@@ -150,87 +112,44 @@ const WorkflowSetting = ({ listSetting, preference }: Props) => {
 
   return (
     <Wrapper>
-      <Row gutter={24} align="top">
-        <Col span={16}>
-          <div className="heading">
-            <Button type="primary" size="middle" onClick={onOpenCreate}>
-              {translate("button.create")}
-            </Button>
+      <div className="heading">
+        <Button type="primary" size="middle" onClick={onOpenCreate}>
+          {translate("button.create")}
+        </Button>
 
-            <Popconfirm
-              title={
-                <span style={{ width: "30rem", display: "block" }}>
-                  {translate("confirmDelete")}
-                </span>
-              }
-              onConfirm={onDelete}
-              placement="left"
-              disabled={selectedRowKeys.length === 0}
-            >
-              <span>
-                <DeleteButton
-                  text={translate("button.delete")}
-                  loading={isDeleteLoading}
-                />
-              </span>
-            </Popconfirm>
-          </div>
+        <Popconfirm
+          title={
+            <span style={{ width: "30rem", display: "block" }}>
+              {translate("confirmDelete")}
+            </span>
+          }
+          onConfirm={onDelete}
+          placement="left"
+          disabled={selectedRowKeys.length === 0}
+        >
+          <span>
+            <DeleteButton
+              text={translate("button.delete")}
+              loading={isDeleteLoading}
+            />
+          </span>
+        </Popconfirm>
+      </div>
 
-          <Table
-            rowSelection={{
-              selectedRowKeys,
-              onChange: (keys: any) => setSelectedRowKeys(keys),
-            }}
-            rowKey={(record: ISetting) => record?.id!}
-            dataSource={dataSource}
-            // @ts-ignore
-            columns={columns}
-            loading={isLoadLoading}
-            size="small"
-            pagination={{ showTotal: onShowTotal, size: "small" }}
-            scroll={{ x: 900, y: "60vh" }}
-          />
-        </Col>
-
-        <Col span={8}>
-          <OtherSettingsPanel>
-            <div className="panel-title">
-              {translate("setting.otherSetting")}
-            </div>
-
-            <Form layout="vertical" form={preferenceForm}>
-              <Form.Item
-                label={`${translate("setting.maxConcurrentWorkflow")}:`}
-                name="maxConcurrentJob"
-                rules={[
-                  { required: true, message: translate("form.requiredField") },
-                ]}
-                tooltip={translate("setting.maxConcurrentWorkflowTooltip")}
-              >
-                <InputNumber
-                  className="custom-input"
-                  placeholder={translate(
-                    "setting.maxConcurrentWorkflowPlaceholder",
-                  )}
-                  style={{ width: "100%" }}
-                  min={1}
-                  size="large"
-                />
-              </Form.Item>
-            </Form>
-
-            <Row justify="end">
-              <Button
-                type="primary"
-                onClick={onSavePreference}
-                loading={isPreferenceLoading}
-              >
-                {translate("save")}
-              </Button>
-            </Row>
-          </OtherSettingsPanel>
-        </Col>
-      </Row>
+      <Table
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (keys: any) => setSelectedRowKeys(keys),
+        }}
+        rowKey={(record: ISetting) => record?.id!}
+        dataSource={dataSource}
+        // @ts-ignore
+        columns={columns}
+        loading={isLoadLoading}
+        size="small"
+        pagination={{ showTotal: onShowTotal, size: "small" }}
+        scroll={{ x: 900, y: "60vh" }}
+      />
 
       <ModalGlobalVariable
         isModalOpen={isModalOpen}
@@ -244,7 +163,6 @@ const WorkflowSetting = ({ listSetting, preference }: Props) => {
 
 const mapStateToProps = (state: RootState) => ({
   listSetting: settingSelector(state).listSetting,
-  preference: state?.Preference?.preference,
 });
 
 export default connect(mapStateToProps)(WorkflowSetting);

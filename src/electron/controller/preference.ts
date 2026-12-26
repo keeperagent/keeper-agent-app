@@ -9,6 +9,10 @@ import { claudeCliAuth } from "@/electron/agentCore/claudeCli/claudeCliAuth";
 import { codexCliAuth } from "@/electron/agentCore/codexCli/codexCliAuth";
 import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
 import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
+import {
+  DEFAULT_MAX_CONCURRENT_WORKFLOWS,
+  getDefaultMaxBrowsers,
+} from "@/electron/service/limit/appLimits";
 import { onIpc } from "./helpers";
 import { recreateAllAgents } from "./appAgent";
 
@@ -16,10 +20,10 @@ export const perferenceController = () => {
   ipcMain.on(MESSAGE.INIT_PREFERENCE, async (_event, _payload) => {
     const [preference] = await preferenceService.getOnePreference();
 
-    if (!preference || !preference?.maxConcurrentJob) {
+    if (!preference || !preference?.maxConcurrentWorkflows) {
       await preferenceService.updatePreference({
         nodeBlackList: preference?.nodeBlackList || [],
-        maxConcurrentJob: 30,
+        maxConcurrentWorkflows: DEFAULT_MAX_CONCURRENT_WORKFLOWS,
         maxLogAge: preference?.maxLogAge || 15,
         maxHistoryLogAge: preference?.maxHistoryLogAge || 30,
       });
@@ -36,6 +40,7 @@ export const perferenceController = () => {
         data: {
           ...res,
           isChromeDownloaded: browserDownloader.isChromiumInstalled(),
+          defaultMaxBrowsers: getDefaultMaxBrowsers(),
         },
       });
     },
@@ -60,6 +65,7 @@ export const perferenceController = () => {
         data: {
           ...res,
           isChromeDownloaded: browserDownloader.isChromiumInstalled(),
+          defaultMaxBrowsers: getDefaultMaxBrowsers(),
         },
         requestId,
       });

@@ -2,7 +2,7 @@ import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { campaignDB } from "@/electron/database/campaign";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { workflowManager } from "@/electron/simulator/workflow";
+import { runManager } from "@/electron/simulator/workflow/runManager";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { TOOL_KEYS } from "@/electron/constant";
 
@@ -42,14 +42,11 @@ export const checkWorkflowStatusTool = () =>
       }
       const workflowName = targetWorkflow?.name || `ID ${workflowId}`;
 
-      const workflow = await workflowManager.getWorkflow(
-        workflowId,
-        campaignId,
-        0,
-      );
-
-      const monitorData = workflow.monitor.syncDataToUI();
-      const { isRunning, currentRound, isSleeping } = monitorData;
+      const run = runManager.findLatest(workflowId, campaignId);
+      const isRunning = Boolean(run?.isActive);
+      const { isWaiting, waitingBrowserCount } = run?.getInfo() || {};
+      const currentRound = run?.monitor.currentRound || 0;
+      const isSleeping = Boolean(run?.monitor.syncDataToUI().isSleeping);
 
       const [totalProfile, totalUnFinishedProfile, statusErr] =
         await campaignProfileDB.getCampaignProfileStatus(campaignId);
@@ -65,6 +62,8 @@ export const checkWorkflowStatusTool = () =>
         campaignName: campaign.name,
         workflowName,
         isRunning,
+        isWaitingInQueue: isRunning && Boolean(isWaiting),
+        profilesWaitingForBrowser: waitingBrowserCount || 0,
         currentRound,
         isSleeping,
         totalProfile: totalProfile || 0,

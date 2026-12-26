@@ -16,10 +16,12 @@ import { logEveryWhere } from "@/electron/service/util";
 import { sendToRenderer } from "@/electron/main";
 import { MESSAGE } from "@/electron/constant";
 import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
+import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { createLLM } from "@/electron/agentCore/llm";
 import { codexCliAuth } from "@/electron/agentCore/codexCli/codexCliAuth";
 
 const LLM_MATCH_TIMEOUT_MS = 15_000;
+const DEFAULT_MAX_CONCURRENT_TASKS = 3; // same as in the form of an agent
 
 interface UnassignedDispatchContext {
   preference: IPreference;
@@ -33,6 +35,19 @@ class TaskDispatcher {
   private staleIntervalId: ReturnType<typeof setInterval> | null = null;
   private isDispatching = false;
   private pendingDispatch = false;
+  private isWaitingForSlot = false; // tasks wait because "Max background agents" is reached
+
+  constructor() {
+    agentSupervisor.onBackgroundSlotChanged(() => {
+      if (this.isWaitingForSlot && this.hasFreeSlot()) {
+        this.isWaitingForSlot = false;
+        this.dispatch();
+      }
+    });
+  }
+
+  private hasFreeSlot = (): boolean =>
+    agentSupervisor.hasFreeBackgroundSlot(agentTaskExecutor.getStartingCount());
 
   dispatch = async (): Promise<void> => {
     if (this.isDispatching) {
@@ -109,6 +124,10 @@ class TaskDispatcher {
     for (const task of tasks) {
       if (!task.id) {
         continue;
+      }
+      if (!this.hasFreeSlot()) {
+        this.isWaitingForSlot = true;
+        return;
       }
 
       if (task.assignedAgentId) {
@@ -213,7 +232,13 @@ class TaskDispatcher {
       return;
     }
 
-    const maxConcurrent = chosenAgent.maxConcurrentTasks || 1;
+    if (!this.hasFreeSlot()) {
+      this.isWaitingForSlot = true;
+      return;
+    }
+
+    const maxConcurrent =
+      chosenAgent.maxConcurrentTasks || DEFAULT_MAX_CONCURRENT_TASKS;
     const [runningCount, runningCountErr] =
       await agentTaskDB.countInProgressByAgent(chosenAgent.id);
     if (runningCountErr || runningCount >= maxConcurrent) {
@@ -421,7 +446,7 @@ Use agentId 0 if no agent is suitable. Return only the JSON object, no other tex
 
   private getAgentMaxConcurrent = async (agentId: number): Promise<number> => {
     const [agent] = await agentProfileDB.getOneAgentProfile(agentId);
-    return agent?.maxConcurrentTasks || 1;
+    return agent?.maxConcurrentTasks || DEFAULT_MAX_CONCURRENT_TASKS;
   };
 
   private requeueAndDispatch = async (): Promise<void> => {

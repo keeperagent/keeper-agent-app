@@ -4,6 +4,7 @@ import { IPreference, ILlmSetting, SETTING_TYPE } from "@/electron/type";
 import { settingDB } from "@/electron/database/setting";
 import { logEveryWhere } from "@/electron/service/util";
 import { encryptionService } from "@/electron/service/encrypt";
+import { applyAppLimits } from "@/electron/service/limit/appLimits";
 
 class PreferenceService {
   private readPreference = async (type: string): Promise<any> => {
@@ -134,7 +135,9 @@ class PreferenceService {
         "maxLogAge",
         "maxHistoryLogAge",
         "customChromePath",
-        "maxConcurrentJob",
+        "maxConcurrentWorkflows",
+        "maxBrowsers",
+        "maxBackgroundAgents",
         "isScreenCaptureProtectionOn",
       ];
       if (generalKeys.some((key) => preference[key] !== undefined)) {
@@ -227,7 +230,11 @@ class PreferenceService {
       }
 
       await Promise.all(updates);
-      return await this.getOnePreference();
+      const [updatedPreference, err] = await this.getOnePreference();
+      if (!err) {
+        applyAppLimits(updatedPreference);
+      }
+      return [updatedPreference, err];
     } catch (err: any) {
       logEveryWhere({ message: `updatePreference() error: ${err?.message}` });
       return [null, err];

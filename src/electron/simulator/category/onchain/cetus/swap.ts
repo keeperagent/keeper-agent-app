@@ -9,10 +9,13 @@ import {
   TickMath,
 } from "@cetusprotocol/cetus-sui-clmm-sdk";
 import { ICetusSwapInput } from "@/electron/type";
-import { CetusProvider } from "./provider";
 import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
 import { SuiProvider } from "@/electron/simulator/category/onchain/sui";
+import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
+import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import { sendSuiTransaction } from "@/electron/simulator/category/onchain/transaction/sui";
+import { CetusProvider } from "./provider";
 
 export class SwapOnCetus {
   private listNodeEndpoint: string[];
@@ -29,20 +32,15 @@ export class SwapOnCetus {
     swapInput: ICetusSwapInput,
     privateKey: string,
     numberOfTransaction: number,
+    timeout: number,
     logInfo: IStructuredLogPayload,
-  ): Promise<Error | null> => {
+  ): Promise<[string[], Error | null]> => {
     const startTime = new Date().getTime();
     const wallet = Ed25519Keypair.fromSecretKey(fromHEX(privateKey));
 
-    const listResult: Promise<any>[] = [];
-    for (let i = 0; i < numberOfTransaction; i++) {
-      const resultPromise = this.swap(swapInput, wallet, logInfo);
-      listResult.push(resultPromise);
-    }
-
-    if (swapInput.shouldWaitTransactionComfirmed) {
-      await Promise.all(listResult);
-    }
+    const [listHash, err] = await runManySwaps(numberOfTransaction, () =>
+      this.swap(swapInput, wallet, timeout, logInfo),
+    );
 
     const endTime = new Date().getTime();
     logEveryWhere({
@@ -52,24 +50,25 @@ export class SwapOnCetus {
         (endTime - startTime) / 1000
       } seconds`,
     });
-    return null;
+    return [listHash, err];
   };
 
   swapNormal = async (
     swapInput: ICetusSwapInput,
     privateKey: string,
+    timeout: number,
     logInfo: IStructuredLogPayload,
   ): Promise<[string | null, Error | null, string | null]> => {
     const wallet = Ed25519Keypair.fromSecretKey(fromHEX(privateKey));
-    return this.swap(swapInput, wallet, logInfo);
+    return this.swap(swapInput, wallet, timeout, logInfo);
   };
 
   swap = async (
     swapInput: ICetusSwapInput,
     wallet: Ed25519Keypair,
+    timeout: number,
     logInfo: IStructuredLogPayload,
   ): Promise<[string | null, Error | null, string | null]> => {
-    const startTime = new Date().getTime();
     const {
       poolAddress,
       inputTokenAddress,
@@ -112,12 +111,13 @@ export class SwapOnCetus {
     const byAmountIn = true;
     const slippage = Percentage.fromDecimal(d(slippagePercentage));
     const a2b = inputTokenAddress === pool?.coinTypeA;
+    const inputDecimals = a2b ? decimalsA : decimalsB;
     // Round amount to token decimal precision before converting to raw units
-    const roundedAmount = new Big(amount).toFixed(decimalsA, Big.roundDown);
+    const roundedAmount = new Big(amount).toFixed(inputDecimals, Big.roundDown);
     const amountIn = new Big(roundedAmount)
-      .mul(new Big(Math.pow(10, decimalsA)))
+      .mul(new Big(Math.pow(10, inputDecimals)))
       .round(0, Big.roundDown)
-      .toString();
+      .toFixed();
     const res: any = await client.Swap.preswap({
       pool,
       currentSqrtPrice: pool.current_sqrt_price,
@@ -145,19 +145,15 @@ export class SwapOnCetus {
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,
-      message: `Executing Cetus trade with price impact: ${priceImpact}%, slippage: ${swapInput.priceImpactPercentage}%`,
+      message: `Executing Cetus trade with price impact: ${priceImpact}%, slippage: ${slippagePercentage}%`,
     });
-    if (
-      swapInput.priceImpactPercentage &&
-      priceImpact > swapInput.priceImpactPercentage
-    ) {
-      return [
-        null,
-        Error(
-          `Cetus trade error, price impact is too high, max is ${swapInput.priceImpactPercentage}%, current is ${priceImpact}%`,
-        ),
-        null,
-      ];
+    const priceImpactErr = checkPriceImpact(
+      "Cetus",
+      priceImpact,
+      swapInput.priceImpactPercentage,
+    );
+    if (priceImpactErr) {
+      return [null, priceImpactErr, null];
     }
 
     const toAmount = byAmountIn
@@ -171,40 +167,28 @@ export class SwapOnCetus {
 
     const amountLimit = adjustForSlippage(toAmount, slippage, !byAmountIn);
 
-    const transaction = await client.Swap.createSwapTransactionPayload({
-      pool_id: pool.poolAddress,
-      a2b,
-      by_amount_in: byAmountIn,
-      amount: amount.toString(),
-      amount_limit: amountLimit.toString(),
-      coinTypeA: pool.coinTypeA,
-      coinTypeB: pool.coinTypeB,
+    const { hash, error } = await sendSuiTransaction({
+      client: client.fullClient,
+      signer: wallet,
+      name: "Cetus swap",
+      shouldWait: Boolean(swapInput.shouldWaitTransactionComfirmed),
+      timeout,
+      buildTransaction: async () => {
+        const transaction = await client.Swap.createSwapTransactionPayload({
+          pool_id: pool.poolAddress,
+          a2b,
+          by_amount_in: byAmountIn,
+          amount: amountIn,
+          amount_limit: amountLimit.toString(),
+          coinTypeA: pool.coinTypeA,
+          coinTypeB: pool.coinTypeB,
+        });
+        if (swapInput.gasPrice) {
+          transaction.setGasPrice(swapInput.gasPrice);
+        }
+        return transaction;
+      },
     });
-
-    if (swapInput.gasPrice) {
-      transaction.setGasPrice(swapInput.gasPrice);
-    }
-    const transactionBlockRes =
-      await client.fullClient.signAndExecuteTransaction({
-        transaction,
-        signer: wallet,
-      });
-
-    const txHash = transactionBlockRes?.digest;
-
-    if (!swapInput.shouldWaitTransactionComfirmed) {
-      return [txHash, null, outputAmount];
-    }
-
-    await client.fullClient.waitForTransaction({ digest: txHash });
-    const endTime = new Date().getTime();
-    logEveryWhere({
-      campaignId: logInfo.campaignId,
-      workflowId: logInfo.workflowId,
-      message: `Executing Cetus trade with wallet: ${wallet.toSuiAddress()}, transaction hash: ${txHash} done, take: ${
-        (endTime - startTime) / 1000
-      } seconds`,
-    });
-    return [txHash, null, outputAmount];
+    return [hash, error, outputAmount];
   };
 }

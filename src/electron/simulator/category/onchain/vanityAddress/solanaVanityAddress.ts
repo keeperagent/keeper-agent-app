@@ -2,32 +2,6 @@ import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import { logEveryWhere } from "@/electron/service/util";
 
-export class SolanaVanityAddressManager {
-  private mapSolanaVanityAddress: Map<string, SolanaVanityAddress> = new Map();
-
-  constructor() {
-    this.mapSolanaVanityAddress = new Map();
-  }
-
-  private getKey = (campaignId: number, workflowId: number): string => {
-    return `${campaignId}_${workflowId}`;
-  };
-
-  getSolanaVanityAddress = (
-    campaignId: number = 0,
-    workflowId: number = 0
-  ): SolanaVanityAddress => {
-    const key = this.getKey(campaignId, workflowId);
-    if (this.mapSolanaVanityAddress.has(key)) {
-      return this.mapSolanaVanityAddress.get(key)!;
-    }
-
-    const solanaVanityAddress = new SolanaVanityAddress();
-    this.mapSolanaVanityAddress.set(key, solanaVanityAddress);
-    return solanaVanityAddress;
-  };
-}
-
 export class SolanaVanityAddress {
   private shouldStop: boolean;
   private isRunning: boolean;
@@ -46,7 +20,7 @@ export class SolanaVanityAddress {
   generateVanityAddress = async (
     prefix: string,
     suffix: string,
-    timeout: number
+    timeout: number,
   ): Promise<[string | null, string | null, Error | null]> => {
     try {
       this.shouldStop = false;
@@ -105,7 +79,7 @@ export class SolanaVanityAddress {
           const elapsedMinutes = ((Date.now() - startTime) / 60000).toFixed(2);
           const privateKey = bs58.encode(keypair.secretKey);
           logEveryWhere({
-            message: `generateVanityAddress() success, elapsed ${elapsedMinutes} minutes, address=${address}, privateKey: ${privateKey}`,
+            message: `generateVanityAddress() success, elapsed ${elapsedMinutes} minutes, address=${address}`,
           });
           this.isRunning = false;
           return [address, privateKey, null];
@@ -123,7 +97,9 @@ export class SolanaVanityAddress {
       return [null, null, null];
     } catch (err: any) {
       this.isRunning = false;
-      logEveryWhere({ message: `generateVanityAddress() error: ${err?.message}` });
+      logEveryWhere({
+        message: `generateVanityAddress() error: ${err?.message}`,
+      });
       return [null, null, err];
     }
   };

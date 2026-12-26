@@ -19,15 +19,26 @@ import { registerLaunchTokenHandlers } from "@/electron/simulator/workflowRunner
 import { registerSwapHandlers } from "@/electron/simulator/workflowRunner/swap";
 import { MESSAGE_LOOP_DONE } from "@/electron/simulator/constant";
 import { ILoopNodeConfig } from "@/electron/type";
+import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain/evmContractSniper";
+import { TelegramSniperManager } from "@/electron/simulator/category/social/telegramSniper";
+import { PriceCheckingManager } from "@/electron/simulator/category/pricing/priceChecking";
+import { MarketcapCheckingManager } from "@/electron/simulator/category/pricing/marketcapChecking";
 import { licenseService } from "@/electron/service/licenseService";
-import { workflowManager } from "./index";
 
 export class Executor {
   private handlers = new Map<string, NodeHandler>();
   threadManager: ThreadManager;
+  contractSniperManager: EVMContractSnipperManager;
+  telegramSniperManager: TelegramSniperManager;
+  priceCheckingManager: PriceCheckingManager;
+  marketcapCheckingManager: MarketcapCheckingManager;
 
   constructor(args: WorkflowRunnerArgs) {
     this.threadManager = args.threadManager;
+    this.contractSniperManager = args.evmContractSnipperManager;
+    this.telegramSniperManager = args.telegramSniperManager;
+    this.priceCheckingManager = args.priceCheckingManager;
+    this.marketcapCheckingManager = args.marketcapCheckingManager;
 
     registerBrowserHandlers(this.handlers, args);
     registerOnChainHandlers(this.handlers, args);
@@ -48,25 +59,7 @@ export class Executor {
     );
   }
 
-  private runTask = async (
-    flowProfile: IFlowProfile,
-    handler: (
-      flowProfile: IFlowProfile,
-    ) => Promise<[IFlowProfile | null, Error | null, ...any]>,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const [updatedFlowProfile, err] = await handler(flowProfile);
-
-    return [
-      {
-        ...updatedFlowProfile,
-        threadID: updatedFlowProfile?.threadID!,
-        endTimestamp: new Date().getTime(),
-      },
-      err,
-    ];
-  };
-
-  executeScript = async (
+  runNode = async (
     workflowType: string,
     flowProfile: IFlowProfile,
   ): Promise<[IFlowProfile | null, Error | null]> => {
@@ -102,23 +95,17 @@ export class Executor {
       ];
     }
 
-    if (workflowType === WORKFLOW_TYPE.STOP_SCRIPT) {
-      const { workflowId = 0, campaignId = 0 } =
-        flowProfile?.campaignConfig || {};
-      const workflow = await workflowManager.getWorkflow(
-        workflowId,
-        campaignId,
-        0,
-      );
-      await workflow.stopWorkflow();
+    // it only creates the profiles, which was done before the run started
+    if (workflowType === WORKFLOW_TYPE.GENERATE_PROFILE) {
       return [flowProfile, null];
     }
 
     const handler = this.handlers.get(workflowType);
     if (!handler) {
-      return [flowProfile, null];
+      return [flowProfile, new Error(`No handler for ${workflowType}`)];
     }
 
-    return this.runTask(flowProfile, handler);
+    const [updatedFlowProfile, err] = await handler(flowProfile);
+    return [updatedFlowProfile, err];
   };
 }

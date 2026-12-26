@@ -1,6 +1,6 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
-import { runCoordinator } from "@/electron/schedule/runCoordinator";
+import { runCoordinator } from "@/electron/execution/runCoordinator";
 import { safeStringify } from "@/electron/agentCore/utils";
 import {
   lookupSchedule,
@@ -23,7 +23,7 @@ export const runAgentScheduleNowTool = () =>
         return scheduleNotFoundResponse(err!);
       }
 
-      const outcome = await runCoordinator.runNow(schedule.id!);
+      const outcome = await runCoordinator.startScheduleNow(schedule.id!);
       if (!outcome.started) {
         return safeStringify({
           error: outcome.reason || "Could not start schedule",

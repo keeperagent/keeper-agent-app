@@ -1,7 +1,4 @@
-import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
-import { preferenceService } from "@/electron/service/preference";
-import { logEveryWhere } from "@/electron/service/util";
-import { ISchedule, IPipelineStep } from "@/electron/type";
+import { ISchedule } from "@/electron/type";
 import { SCHEDULE_REPEAT, SCHEDULE_REPEAT_PER_DAY } from "@/electron/constant";
 
 export const toCronExpr = (schedule: ISchedule): string | null => {
@@ -32,31 +29,4 @@ export const shouldRunToday = (repeat: string | undefined): boolean => {
     ? SCHEDULE_REPEAT.EVEN_DAY
     : SCHEDULE_REPEAT.ODD_DAY;
   return repeat === expectedRepeat;
-};
-
-export const notifyStepFailure = async (
-  containerName: string,
-  job: IPipelineStep,
-  errorMessage: string,
-): Promise<void> => {
-  try {
-    if (!job.notifyPlatform) {
-      return;
-    }
-    const [preference] = await preferenceService.getOnePreference();
-    const chatId = preference?.chatIdTelegram?.toString() || "";
-    const botToken = preference?.botTokenTelegram || "";
-    if (!chatId || !botToken) {
-      return;
-    }
-    const msg =
-      `<b>Step Failed</b>\n` +
-      `<b>${containerName}</b>\n` +
-      `<b>Error:</b> ${errorMessage || "Unknown error"}`;
-    await telegramBotService.sendMessage(botToken, msg, chatId);
-  } catch (err: any) {
-    logEveryWhere({
-      message: `notifyStepFailure() error: ${err?.message}`,
-    });
-  }
 };

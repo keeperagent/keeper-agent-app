@@ -2,6 +2,11 @@
 // Always run an agent through `agentSupervisor.start(...)`
 import { MESSAGE } from "@/electron/constant";
 import { sendToRenderer } from "@/electron/main";
+import {
+  getAppLimits,
+  onAppLimitsChanged,
+} from "@/electron/service/limit/appLimits";
+import { SlotPool } from "@/electron/service/limit/slotPool";
 import { AgentRunType, AgentRunStatus, AgentStopReason } from "@/electron/type";
 
 export type AgentRunInfo = {
@@ -33,10 +38,33 @@ type AgentRun = {
   stopCleanup: (() => void) | null;
 };
 
+const LIST_BACKGROUND_TYPE = [
+  AgentRunType.AGENT_TASK,
+  AgentRunType.SCHEDULED_AGENT,
+];
+
 class AgentSupervisor {
   // a stopped run stays here until it has fully ended, so the same chat or
   // task never has two runs at once
   private runs = new Map<string, AgentRun>();
+
+  // chat and the "Run agent" node take no slot
+  private backgroundPool = new SlotPool(
+    () => getAppLimits().maxBackgroundAgents,
+  );
+
+  constructor() {
+    onAppLimitsChanged(this.backgroundPool.refresh);
+  }
+
+  // @startingCount: tasks that were started but have no slot yet. They count as used,
+  // so we don't start more tasks than there are free slots
+  hasFreeBackgroundSlot = (startingCount = 0): boolean =>
+    this.backgroundPool.isFree(startingCount);
+
+  onBackgroundSlotChanged = (listener: () => void): void => {
+    this.backgroundPool.onChange(listener);
+  };
 
   start = async <T>(options: AgentRunOptions<T>): Promise<T> => {
     const { type, key, timeoutMs, execute } = options;
@@ -51,6 +79,12 @@ class AgentSupervisor {
     };
     this.runs.set(key, run);
     this.broadcast();
+
+    const slot = LIST_BACKGROUND_TYPE.includes(type)
+      ? await this.backgroundPool
+          .acquire({ ownerId: key, signal: run.abortController.signal })
+          .catch(() => null)
+      : null;
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     if (timeoutMs) {
@@ -75,6 +109,8 @@ class AgentSupervisor {
     } finally {
       clearTimeout(timeoutId);
       this.runs.delete(key);
+      slot?.release();
+      this.backgroundPool.removeOwner(key);
       this.broadcast();
     }
   };

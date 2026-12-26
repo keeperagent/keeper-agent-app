@@ -1,6 +1,6 @@
 import { MESSAGE } from "@/electron/constant";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
-import { workflowManager } from "@/electron/simulator/workflow";
+import { runManager } from "@/electron/simulator/workflow/runManager";
 import type {
   IpcDeletePayload,
   IpcUpdateStepPayload,
@@ -14,24 +14,11 @@ export const runStepController = () => {
     async (event, payload) => {
       const { data = [] } = payload;
 
-      for (const jobId of data) {
-        const [job] = await pipelineStepDB.getOneStep(jobId);
-        if (!job) {
-          continue;
-        }
-
-        const workflow = await workflowManager.getWorkflow(
-          job?.workflowId!,
-          job?.campaignId!,
-          job?.pipelineId!,
-        );
-        await workflow.stopWorkflow();
-        workflowManager.clearWorkflow(
-          job?.workflowId!,
-          job?.campaignId!,
-          job?.pipelineId!,
-        );
-      }
+      await runManager.stopWhere(
+        (running) =>
+          Boolean(running.pipelineStepId) &&
+          data.includes(running.pipelineStepId!),
+      );
 
       const err = await pipelineStepDB.deleteStep({ id: data });
       event.reply(MESSAGE.DELETE_STEP_RES, {

@@ -26,7 +26,6 @@ import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { RootState } from "@/redux/store";
 import {
-  CLOSE_ALL_PROFILE,
   EMPTY_STRING,
   CAMPAIGN_VIEW_MODE,
   DEFAULT_COLOR_PICKER,
@@ -105,7 +104,6 @@ import {
 } from "@/service/variable";
 import {
   actSaveSelectedCampaignProfile,
-  actSetMapOpenProfileId,
   actSetPageSize,
 } from "@/redux/campaignProfile";
 import {
@@ -380,7 +378,6 @@ type IProps = {
   actSaveSelectedCampaign: (payload: ICampaign | null) => void;
   actShowProfileStatistic: (payload: boolean) => void;
   listRunningWorkflow: IRunningWorkflow[];
-  actSetMapOpenProfileId: (payload: { [key: number]: boolean }) => void;
   actSetPageSize: (payload: number) => void;
   mapOpenProfileId: { [key: number]: boolean };
   listColumnStats: ICampaignProfileColumn[];
@@ -426,18 +423,8 @@ const ManageCampaignProfile = (props: IProps) => {
   const { search, pathname } = location;
   const { campaignId } = qs.parse(search, { ignoreQueryPrefix: true });
 
-  const {
-    openCampaignProfileInBrowser,
-    loading: openSimulatorLoading,
-    openCampaignProfileId,
-    isSuccess: isOpenCampaignProfileSuccess,
-  } = useOpenCampaignProfileInBrowser();
-  const {
-    closeCampaignProfileInBrowser,
-    loading: closeSimulatorLoading,
-    closeCampaignProfileId,
-    isSuccess: isCloseCampaignProfileSuccess,
-  } = useCloseCampaignProfileInBrowser();
+  const { openCampaignProfileInBrowser } = useOpenCampaignProfileInBrowser();
+  const { closeCampaignProfileInBrowser } = useCloseCampaignProfileInBrowser();
   const { getListCampaignProfile, loading: getDataLoading } =
     useGetListCampaignProfile();
   const { getListResourceGroup } = useGetListResourceGroup();
@@ -482,34 +469,17 @@ const ManageCampaignProfile = (props: IProps) => {
   }, [selectedCampaign?.id, selectedWorkflow?.id]);
 
   useEffect(() => {
-    if (isOpenCampaignProfileSuccess || openSimulatorLoading) {
-      props?.actSetMapOpenProfileId({ [openCampaignProfileId]: true });
-    }
-  }, [
-    isOpenCampaignProfileSuccess,
-    openCampaignProfileId,
-    openSimulatorLoading,
-  ]);
-
-  useEffect(() => {
     if (selectedCampaign) {
       getCampaignProfileCalculatedValue(selectedCampaign?.id!);
     }
   }, [selectedCampaign]);
 
+  // which profiles are open in a browser. After this, every change is sent to the page
   useEffect(() => {
-    if (isCloseCampaignProfileSuccess && !closeSimulatorLoading) {
-      if (closeCampaignProfileId === CLOSE_ALL_PROFILE) {
-        props?.actSetMapOpenProfileId({});
-      } else {
-        props?.actSetMapOpenProfileId({ [closeCampaignProfileId]: false });
-      }
+    if (selectedCampaign?.id) {
+      syncWorkflowData(0, selectedCampaign?.id);
     }
-  }, [
-    isCloseCampaignProfileSuccess,
-    closeCampaignProfileId,
-    closeSimulatorLoading,
-  ]);
+  }, [selectedCampaign?.id]);
 
   useEffect(() => {
     if (!shouldRefetch) {
@@ -539,7 +509,6 @@ const ManageCampaignProfile = (props: IProps) => {
   ]);
 
   useEffect(() => {
-    syncWorkflowData(0, selectedCampaign?.id!);
     getListResourceGroup({ page: 1, pageSize: 1000 });
 
     return () => {
@@ -1290,7 +1259,6 @@ export default connect(
   {
     actSaveSelectedCampaignProfile,
     actSaveSelectedCampaign,
-    actSetMapOpenProfileId,
     actShowProfileStatistic,
     actSetPageSize,
   },

@@ -241,7 +241,7 @@ const renderColumns = (
     align: "center",
     render: (_: any, record: ISchedule) => {
       const isWorkflowRunning = Boolean(
-        lodash.find(listRunningWorkflow, { runId: record?.id }),
+        lodash.find(listRunningWorkflow, { scheduleId: record?.id }),
       );
       const lastRunStatus = deriveScheduleLastRunStatus(
         record.recentExecutions || [],

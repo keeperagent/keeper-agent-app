@@ -12,7 +12,9 @@ import {
   CONTRACT_SNIPER_MODE,
 } from "@/electron/constant";
 
-const NODE_TIMEOUT = 10000; // 30s;
+const NODE_TIMEOUT = 10_000;
+const RETRY_DELAY_MS = 1_000; // after an error of the endpoint
+const MIN_WAIT_MS = 200;
 
 // @ContractSniper extract Event and push to @results, other service will read result from @results
 class ContractSniper {
@@ -32,6 +34,7 @@ class ContractSniper {
   private listVariable: string[];
   private shouldStop: boolean;
   isRunning: boolean;
+  isFinished = false; // it read all blocks up to @toBlock
 
   private lock: AsyncLock;
   private lockKey: string;
@@ -100,7 +103,7 @@ class ContractSniper {
     this.currentBlock = this.fromBlock;
     while (!this.shouldStop) {
       const blockTime = await this.getBlockTime();
-      const waitTime = (blockTime / 3) * 1000;
+      const waitTime = Math.max((blockTime / 3) * 1000, MIN_WAIT_MS);
       if (this.latestBlock === null) {
         this.latestBlock = await this.getLastestBlockNumber();
       }
@@ -124,8 +127,14 @@ class ContractSniper {
         await sleep(waitTime);
       }
 
-      await this.monitorBlock(this.currentBlock, toBlock);
+      const err = await this.monitorBlock(this.currentBlock, toBlock);
+      if (err) {
+        await sleep(RETRY_DELAY_MS);
+        continue; // the same blocks again, or their events are lost
+      }
       if (!this.shouldCatchUpLatestBlock() && toBlock === this.toBlock) {
+        this.isFinished = true;
+        this.shouldStop = true; // also ends cronLastestBlock()
         break;
       }
       this.currentBlock = toBlock + 1;
@@ -151,6 +160,7 @@ class ContractSniper {
           this.listNodeEndpoint,
         );
         if (!provider) {
+          await sleep(RETRY_DELAY_MS);
           continue;
         }
 
@@ -167,7 +177,7 @@ class ContractSniper {
         break;
       } catch (err: any) {
         logEveryWhere({ message: `getBlockTime() error: ${err?.message}` });
-        await sleep(100);
+        await sleep(RETRY_DELAY_MS);
       }
     }
 
@@ -187,14 +197,17 @@ class ContractSniper {
           this.listNodeEndpoint,
         );
         if (!provider) {
+          await sleep(RETRY_DELAY_MS);
           continue;
         }
         const blockNumberPromise = provider.getBlockNumber();
         blockNumber = await sendWithTimeout(blockNumberPromise, NODE_TIMEOUT);
         break;
       } catch (err: any) {
-        logEveryWhere({ message: `getLatestBlockNumber() error: ${err?.message}` });
-        await sleep(100);
+        logEveryWhere({
+          message: `getLatestBlockNumber() error: ${err?.message}`,
+        });
+        await sleep(RETRY_DELAY_MS);
       }
     }
 
@@ -205,11 +218,12 @@ class ContractSniper {
     while (!this.shouldStop) {
       this.latestBlock = await this.getLastestBlockNumber();
       if (!this.latestBlock) {
+        await sleep(RETRY_DELAY_MS);
         continue;
       }
 
       const blockTime = await this.getBlockTime();
-      await sleep((blockTime / 3) * 1000);
+      await sleep(Math.max((blockTime / 3) * 1000, MIN_WAIT_MS));
     }
   };
 
@@ -225,7 +239,8 @@ class ContractSniper {
         return Error("can not get provider " + errProvider?.message);
       }
 
-      const topicHash = this.getTopicHash(this.eventAbi);
+      const iface = new ethers.utils.Interface([this.eventAbi]);
+      const topicHash = iface.getEventTopic(Object.keys(iface.events)[0]);
       let filter: ethers.providers.Filter = {
         fromBlock: fromBlock,
         toBlock: toBlock,
@@ -238,10 +253,15 @@ class ContractSniper {
         };
       }
 
-      const listLogs = await provider.getLogs(filter);
-      const iface = new ethers.utils.Interface([this.eventAbi]);
+      const listLogs: ethers.providers.Log[] = await sendWithTimeout(
+        provider.getLogs(filter),
+        NODE_TIMEOUT * 3,
+      );
+      if (this.shouldStop) {
+        return null;
+      }
       const events = listLogs?.map((log) => ({
-        detail: iface.parseLog(log),
+        detail: this.parseLog(iface, log),
         txHash: log.transactionHash,
         contractAddress: log.address?.toLowerCase(),
         logIndex: log.logIndex,
@@ -252,6 +272,9 @@ class ContractSniper {
       });
 
       events.forEach((event) => {
+        if (!event.detail) {
+          return;
+        }
         const result: any = {};
         this.listVariable?.forEach((variable, index) => {
           result[variable] = event?.detail?.args?.[index]?.toString();
@@ -271,22 +294,16 @@ class ContractSniper {
     }
   };
 
-  private getTopicHash = (eventAbi: string): string => {
-    let [eventName, paramsString] = eventAbi.split(/\(|\)/);
-    eventName = eventName?.replace("event", "")?.trim();
-
-    // Split parameters and process each one to get datatype of each parameter
-    const params = paramsString.split(",").map((param) => {
-      const parts = param.trim().split(/\s+/);
-
-      // for example: "address from" => "address"
-      return parts[0];
-    });
-
-    // Construct the signature
-    const eventSignature = `${eventName}(${params.join(",")})`;
-    const topicHash = ethers.utils.id(eventSignature);
-    return topicHash;
+  // another contract can have the same event with other indexed fields: that log cannot be read
+  private parseLog = (
+    iface: ethers.utils.Interface,
+    log: ethers.providers.Log,
+  ): ethers.utils.LogDescription | null => {
+    try {
+      return iface.parseLog(log);
+    } catch {
+      return null;
+    }
   };
 }
 

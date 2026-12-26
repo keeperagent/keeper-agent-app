@@ -5,6 +5,7 @@ import {
   fetchEvmChainId,
 } from "@/electron/service/onchain";
 import { nodeEndpointGroupDB } from "@/electron/database/nodeEndpointGroup";
+import { loadRpcLimits } from "@/electron/service/limit/rpcLimitLoader";
 import { onIpc } from "./helpers";
 import type {
   IpcGetListNodeEndpointPayload,
@@ -51,6 +52,7 @@ export const nodeEndpointController = () => {
     MESSAGE.CREATE_NODE_ENDPOINT_RES,
     async (event, payload) => {
       const err = await nodeEndpointDB.createBulkNodeEndpoint(payload?.data);
+      await loadRpcLimits();
       if (err) {
         event.reply(MESSAGE.CREATE_NODE_ENDPOINT_RES, {
           error: err?.message || "Failed to create node endpoint",
@@ -77,6 +79,7 @@ export const nodeEndpointController = () => {
     MESSAGE.UPDATE_NODE_ENDPOINT_RES,
     async (event, payload) => {
       const [res, err] = await nodeEndpointDB.updateNodeEndpoint(payload?.data);
+      await loadRpcLimits();
       if (err) {
         event.reply(MESSAGE.UPDATE_NODE_ENDPOINT_RES, {
           error: err?.message || "Failed to update node endpoint",
@@ -102,6 +105,7 @@ export const nodeEndpointController = () => {
     MESSAGE.DELETE_NODE_ENDPOINT_RES,
     async (event, payload) => {
       const [res, err] = await nodeEndpointDB.deleteNodeEndpoint(payload?.data);
+      await loadRpcLimits();
       if (err) {
         event.reply(MESSAGE.DELETE_NODE_ENDPOINT_RES, { error: err?.message });
         return;

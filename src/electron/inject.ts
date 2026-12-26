@@ -1,8 +1,5 @@
-import { BaseBrowser } from "./simulator/workflowRunner/baseBrowser";
 import { Executor } from "./simulator/workflow/executor";
-import { Telegram } from "./simulator/category/social/telegram";
 import { RandomOnOff } from "./simulator/category/randomOnOff";
-import { StopSignal } from "./simulator/stopSignal";
 import { EVMProvider } from "./simulator/category/onchain/evm";
 import { AptosProvider } from "./simulator/category/onchain/aptos";
 import { SuiProvider } from "./simulator/category/onchain/sui";
@@ -17,73 +14,21 @@ import { MarketcapCheckingManager } from "./simulator/category/pricing/marketcap
 import { KyberswapManager } from "./simulator/category/onchain/kyberswap";
 import { SwapOnJupiterManager } from "./simulator/category/onchain/jupiter";
 import { Pumpfun } from "./simulator/category/onchain/pumpfun";
-import { SolanaVanityAddressManager } from "./simulator/category/onchain/vanityAddress/solanaVanityAddress";
 import { TelegramSniperManager } from "./simulator/category/social/telegramSniper";
+import { RunResources } from "./simulator/workflow/runResources";
 
-let stopSignal: StopSignal | null = null;
-const getStopSignal = (): StopSignal => {
-  if (stopSignal) {
-    return stopSignal;
-  }
-
-  stopSignal = new StopSignal();
-  return stopSignal;
-};
-
-let baseBrowser: BaseBrowser | null = null;
-const getBaseBrowser = (): BaseBrowser => {
-  if (baseBrowser !== null) {
-    return baseBrowser;
-  }
-
-  const stopSignal = getStopSignal();
-  baseBrowser = new BaseBrowser(stopSignal);
-
-  return baseBrowser;
-};
-
-let telegram: Telegram | null = null;
-const getTelegram = (): Telegram => {
-  if (telegram !== null) {
-    return telegram;
-  }
-
-  telegram = new Telegram();
-  return telegram;
-};
-
-let contractSniperManager: EVMContractSnipperManager | null = null;
-const getContractSniperManager = () => {
-  if (contractSniperManager !== null) {
-    return contractSniperManager;
-  }
-
-  contractSniperManager = new EVMContractSnipperManager();
-  return contractSniperManager;
-};
-
-let telegramSniperManager: TelegramSniperManager | null = null;
-const getTelegramSniperManager = (): TelegramSniperManager => {
-  if (telegramSniperManager !== null) {
-    return telegramSniperManager;
-  }
-
-  telegramSniperManager = new TelegramSniperManager();
-  return telegramSniperManager;
-};
-
-const getNewThreadManager = (): ThreadManager => {
-  const stopSignal = getStopSignal();
-  const baseBrowser = getBaseBrowser();
-
-  const threadManager = new ThreadManager({
-    baseBrowser,
-    stopSignal,
-    evmContractSnipperManager: getContractSniperManager(),
-    solanaVanityAddressManager: getSolanaVanityAddressManager(),
-    telegramSniperManager: getTelegramSniperManager(),
+const getNewThreadManager = (
+  runId: string,
+  resources: RunResources,
+  evmContractSnipperManager = new EVMContractSnipperManager(resources),
+  isOpenedByUser = false,
+): ThreadManager => {
+  return new ThreadManager({
+    runId,
+    resources,
+    evmContractSnipperManager,
+    isOpenedByUser,
   });
-  return threadManager;
 };
 
 let evmProvider: EVMProvider | null = null;
@@ -123,7 +68,7 @@ const getSolanaProvider = (): SolanaProvider => {
   return solanaProvider;
 };
 
-const getNewExecutor = (): Executor => {
+const getNewExecutor = (runId: string, resources: RunResources): Executor => {
   const evmProvider = getEVMProvider();
   const aptosProvider = getAptosProvider();
   const suiProvider = getSuiProvider();
@@ -134,7 +79,12 @@ const getNewExecutor = (): Executor => {
 
   const jupiterManager = new SwapOnJupiterManager();
   const cetusManager = new SwapOnCetusManager();
-  const threadManager = getNewThreadManager();
+  const evmContractSnipperManager = new EVMContractSnipperManager(resources);
+  const threadManager = getNewThreadManager(
+    runId,
+    resources,
+    evmContractSnipperManager,
+  );
   const pumpfun = new Pumpfun();
 
   const executor = new Executor({
@@ -150,52 +100,18 @@ const getNewExecutor = (): Executor => {
     jupiterManager,
     cetusManager,
     randomOnOff: new RandomOnOff(),
-    evmContractSnipperManager: getContractSniperManager(),
-    telegramSniperManager: getTelegramSniperManager(),
+    evmContractSnipperManager,
+    telegramSniperManager: new TelegramSniperManager(resources),
+    priceCheckingManager: new PriceCheckingManager(resources),
+    marketcapCheckingManager: new MarketcapCheckingManager(resources),
     pumpfun,
   });
   return executor;
 };
 
-let priceCheckingManager: PriceCheckingManager | null = null;
-const getPriceCheckingManager = (): PriceCheckingManager => {
-  if (priceCheckingManager !== null) {
-    return priceCheckingManager;
-  }
-
-  priceCheckingManager = new PriceCheckingManager();
-  return priceCheckingManager;
-};
-
-let marketcapCheckingManager: MarketcapCheckingManager | null = null;
-const getMarketcapCheckingManager = (): MarketcapCheckingManager => {
-  if (marketcapCheckingManager !== null) {
-    return marketcapCheckingManager;
-  }
-
-  marketcapCheckingManager = new MarketcapCheckingManager();
-  return marketcapCheckingManager;
-};
-
-let solanaVanityAddressManager: SolanaVanityAddressManager | null = null;
-const getSolanaVanityAddressManager = (): SolanaVanityAddressManager => {
-  if (solanaVanityAddressManager !== null) {
-    return solanaVanityAddressManager;
-  }
-
-  solanaVanityAddressManager = new SolanaVanityAddressManager();
-  return solanaVanityAddressManager;
-};
-
 export {
   getNewExecutor,
-  getBaseBrowser,
-  getTelegram,
   getNewThreadManager,
-  getContractSniperManager,
   getSuiProvider,
-  getPriceCheckingManager,
-  getMarketcapCheckingManager,
   getSolanaProvider,
-  getSolanaVanityAddressManager,
 };

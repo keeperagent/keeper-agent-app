@@ -18,12 +18,16 @@ const formatDate = (timestamp: number): string => {
   return `${year}-${month}-${day} ${hours}:${minutes}`;
 };
 
+const MAX_STOP_RETRY = 5;
+const STOP_RETRY_DELAY_MS = 1_000;
+
 class TelegramSniper {
   private results: ISnipeTelegramResult[];
   private bot: Telegraf | null;
   private chatId: string;
   private shouldStop: boolean;
   isRunning: boolean;
+  error: Error | null = null; // why the bot could not start
   private lock: AsyncLock;
   private lockKey: string;
   private botToken: string;
@@ -33,7 +37,7 @@ class TelegramSniper {
   constructor(
     botToken: string,
     chatId: string,
-    profileMode: TELEGRAM_SNIPER_MODE
+    profileMode: TELEGRAM_SNIPER_MODE,
   ) {
     this.results = [];
     this.bot = null;
@@ -79,15 +83,28 @@ class TelegramSniper {
     });
   };
 
+  // a bot that is still connecting cannot be stopped yet, so try again
+  private stopBot = (bot: Telegraf, retry = MAX_STOP_RETRY) => {
+    try {
+      bot.stop();
+      logEveryWhere({
+        message: `Telegram sniper stopped for chat: ${this.chatId}`,
+      });
+    } catch (err: any) {
+      if (retry > 0) {
+        setTimeout(() => this.stopBot(bot, retry - 1), STOP_RETRY_DELAY_MS);
+        return;
+      }
+      logEveryWhere({
+        message: `Telegram sniper stop() error: ${err?.message}`,
+      });
+    }
+  };
+
   stop = () => {
     this.shouldStop = true;
     if (this.bot) {
-      try {
-        this?.bot?.stop();
-        logEveryWhere({ message: `Telegram sniper stopped for chat: ${this.chatId}` });
-      } catch (err: any) {
-        logEveryWhere({ message: `Telegram sniper stop() error: ${err?.message}` });
-      }
+      this.stopBot(this.bot);
       this.bot = null;
     }
     this.isRunning = false;
@@ -102,9 +119,11 @@ class TelegramSniper {
 
     this.isRunning = true;
     this.shouldStop = false;
+    this.error = null;
 
     try {
-      this.bot = new Telegraf(this.botToken);
+      const bot = new Telegraf(this.botToken);
+      this.bot = bot;
 
       // Normalize chatId - remove @ if present, convert to number if possible
       const normalizedChatId = this.chatId.startsWith("@")
@@ -219,13 +238,20 @@ class TelegramSniper {
       });
 
       // Start polling
-      await this.bot.launch();
+      await bot.launch(() => {
+        if (this.shouldStop) {
+          throw new Error("Telegram sniper was stopped");
+        }
+      });
 
       logEveryWhere({
         message: `Telegram sniper started, listening to chat: ${this.chatId}, startTimestamp: ${this.startTimestamp}`,
       });
     } catch (err: any) {
-      logEveryWhere({ message: `Telegram sniper start() error: ${err?.message}` });
+      logEveryWhere({
+        message: `Telegram sniper start() error: ${err?.message}`,
+      });
+      this.error = err;
       this.isRunning = false;
     }
   };

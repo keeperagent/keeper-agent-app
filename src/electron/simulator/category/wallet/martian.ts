@@ -16,6 +16,7 @@ import {
   processSkipSetting,
   waitAndClickText,
   getActualValue,
+  getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
 
@@ -31,7 +32,7 @@ export class MartianWallet {
       return flowProfile;
     }
 
-    const seedPhrase = getActualValue(config?.seedPhrase || "", listVariable);
+    const seedPhrase = getSecretValue(config?.seedPhrase || "", listVariable);
     const password = getActualValue(config?.password || "", listVariable);
 
     const isAlreadySetUp = await unlockIfAlreadySetUp(

@@ -541,6 +541,12 @@ const Workflow = (props: IProps) => {
 
         let newNode = node;
         const data = node?.data as INodeData;
+        // skips a node without configuration, so it never looks ready
+        const isNotConfigured = data?.config?.status === NODE_STATUS.INVALID;
+        if (isNotConfigured && selectedNodeID === null) {
+          return node;
+        }
+
         const nodeData = {
           ...data,
           config: {

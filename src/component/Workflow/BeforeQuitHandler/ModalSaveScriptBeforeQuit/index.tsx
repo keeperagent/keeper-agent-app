@@ -34,11 +34,15 @@ const ModalSaveWorkflowBeforeQuit = (props: IProps) => {
       edges,
     };
 
-    props?.actSetIsSaved(true);
-    await updateWorkflow({
+    const isWorkflowSaved = await updateWorkflow({
       ...selectedWorkflow,
       data: JSON.stringify(workflowData),
     });
+    if (!isWorkflowSaved) {
+      return;
+    }
+
+    props?.actSetIsSaved(true);
     props?.actSetAlertBeforeQuit(false);
     takePendingNavigation()?.();
   };

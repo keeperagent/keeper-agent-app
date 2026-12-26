@@ -41,16 +41,4 @@ const Wrapper = styled.div`
   }
 `;
 
-const OtherSettingsPanel = styled.div`
-  padding: 1.6rem;
-
-  .panel-title {
-    font-size: 1.1rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-    margin-bottom: 1.6rem;
-  }
-`;
-
-export { Wrapper, OtherSettingsPanel };
+export { Wrapper };

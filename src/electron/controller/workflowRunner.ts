@@ -1,21 +1,17 @@
-import {
-  getContractSniperManager,
-  getMarketcapCheckingManager,
-  getPriceCheckingManager,
-} from "@/electron/inject";
-import { MESSAGE, RESPONSE_CODE } from "@/electron/constant";
+import { MESSAGE } from "@/electron/constant";
 import {
   ICheckTokenPriceNodeConfig,
   IEVMSnipeContractNodeConfig,
-  INodeEndpoint,
   ISnipeContractInput,
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
-import { workflowManager } from "@/electron/simulator/workflow";
-import { runCoordinator } from "@/electron/schedule/runCoordinator";
+import { runManager } from "@/electron/simulator/workflow/runManager";
+import { getOpenedProfiles } from "@/electron/simulator/openedProfiles";
+import { runCoordinator } from "@/electron/execution/runCoordinator";
 import { executeCodeWithVariable } from "@/electron/simulator/util";
 import { ICheckTokenPriceInput } from "@/electron/simulator/category/pricing/priceChecking";
 import { ICheckMarketcapInput } from "@/electron/simulator/category/pricing/marketcapChecking";
+import { buildEventAbi } from "@/electron/simulator/category/onchain/evmContractSniper/eventAbi";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import type {
   IpcTerminateThreadPayload,
@@ -29,18 +25,21 @@ import type {
 } from "@/electron/ipcTypes";
 import { onIpc } from "./helpers";
 
+// the run the UI shows, or the one that works on this workflow + campaign when the UI has no run yet
+const findRun = (runId?: string, workflowId?: number, campaignId?: number) => {
+  return runId
+    ? runManager.get(runId)
+    : runManager.find(workflowId, campaignId);
+};
+
 export const runWorkflowRunnerController = () => {
   onIpc<IpcTerminateThreadPayload>(
     MESSAGE.TERMINATE_THREAD,
     MESSAGE.TERMINATE_THREAD_RES,
     async (event, payload) => {
-      const { threadID, requestId, campaignId, workflowId } = payload;
-      const workflow = await workflowManager.getWorkflow(
-        workflowId || 0,
-        campaignId || 0,
-        0,
-      );
-      await workflow.stopThread(threadID);
+      const { threadID, requestId, runId, campaignId, workflowId } = payload;
+      const run = findRun(runId, workflowId, campaignId);
+      await run?.deleteThread(threadID);
 
       event.reply(MESSAGE.TERMINATE_THREAD_RES, {
         isDone: true,
@@ -59,56 +58,14 @@ export const runWorkflowRunnerController = () => {
         encryptKey = "",
         overrideListVariable,
       } = payload;
-      const workflow = await workflowManager.getWorkflow(
-        workflowId || 0,
-        campaignId,
-        0,
-      );
-
-      if (workflow.monitor.isRunning) {
-        event.reply(MESSAGE.START_WORKFLOW_RES, {
-          code: RESPONSE_CODE.DUPLICATE_ERROR,
+      const { code, runId, reason } =
+        await runCoordinator.startWorkflowManually({
+          workflowId: workflowId || 0,
+          campaignId,
+          encryptKey,
+          overrideListVariable,
         });
-        return;
-      }
-      if (campaignId) {
-        const shouldWait =
-          await workflowManager.shouldWaitBeforeRun(campaignId);
-        if (shouldWait) {
-          event.reply(MESSAGE.START_WORKFLOW_RES, {
-            code: RESPONSE_CODE.OBJECT_EXISTED,
-          });
-          return;
-        }
-      }
-
-      const admission = runCoordinator.canStartWorkflowRun(
-        workflowId || 0,
-        campaignId,
-      );
-      if (!admission.canStart) {
-        event.reply(MESSAGE.START_WORKFLOW_RES, {
-          code: RESPONSE_CODE.OBJECT_EXISTED,
-        });
-        return;
-      }
-
-      workflowManager.currentInstance.setCurrentIntance(
-        workflowId || 0,
-        campaignId,
-        0,
-      );
-      runCoordinator.reserveWorkflowRun(workflowId || 0, campaignId);
-      workflow
-        .runWorkflow(encryptKey, overrideListVariable)
-        .catch(() => {})
-        .finally(() =>
-          runCoordinator.releaseWorkflowRun(workflowId || 0, campaignId),
-        );
-
-      event.reply(MESSAGE.START_WORKFLOW_RES, {
-        code: RESPONSE_CODE.SUCCESS,
-      });
+      event.reply(MESSAGE.START_WORKFLOW_RES, { code, runId, reason });
     },
   );
 
@@ -116,17 +73,11 @@ export const runWorkflowRunnerController = () => {
     MESSAGE.STOP_WORKFLOW,
     MESSAGE.STOP_WORKFLOW_RES,
     async (event, payload) => {
-      const { workflowId, campaignId = 0 } = payload;
-      const workflow = await workflowManager.getWorkflow(
-        workflowId || 0,
-        campaignId,
-        0,
-      );
-      await workflow.stopWorkflow();
-      workflowManager.currentInstance.setCurrentIntance(0, 0, 0);
-      workflowManager.clearWorkflow(workflowId || 0, campaignId, 0);
+      const { runId, workflowId, campaignId } = payload;
+      const run = findRun(runId, workflowId, campaignId);
+      await run?.stopWorkflow();
 
-      event.reply(MESSAGE.STOP_WORKFLOW_RES, {});
+      event.reply(MESSAGE.STOP_WORKFLOW_RES, { runId: run?.runId || runId });
     },
   );
 
@@ -134,7 +85,7 @@ export const runWorkflowRunnerController = () => {
     MESSAGE.STOP_ALL_WORKFLOW,
     MESSAGE.STOP_ALL_WORKFLOW_RES,
     async (event, _payload) => {
-      await workflowManager.stopAllWorkflow();
+      await runManager.stopAll();
       event.reply(MESSAGE.STOP_ALL_WORKFLOW_RES, {});
     },
   );
@@ -143,14 +94,15 @@ export const runWorkflowRunnerController = () => {
     MESSAGE.WORKFLOW_SYNC_DATA_TO_UI,
     MESSAGE.WORKFLOW_SYNC_DATA_TO_UI_RES,
     async (event, payload) => {
-      const { workflowId, campaignId } = payload;
-      const workflow = await workflowManager.getWorkflow(
-        workflowId || 0,
-        campaignId || 0,
-        0,
-      );
-      const data = await workflow.syncDataToUI();
-      event.reply(MESSAGE.WORKFLOW_SYNC_DATA_TO_UI_RES, { data });
+      const { workflowId = 0, campaignId = 0 } = payload;
+      const run = runManager.find(workflowId, campaignId);
+      event.reply(MESSAGE.WORKFLOW_SYNC_DATA_TO_UI_RES, {
+        workflowId,
+        campaignId,
+        // a run in the queue counts as running, so the user can stop it
+        data: run ? { ...run.monitor.syncDataToUI(), isRunning: true } : null,
+        mapOpenProfileId: getOpenedProfiles().getMapOpenProfileId(campaignId),
+      });
     },
   );
 
@@ -158,9 +110,8 @@ export const runWorkflowRunnerController = () => {
     MESSAGE.GET_LIST_RUNNING_WORKFLOW,
     MESSAGE.GET_LIST_RUNNING_WORKFLOW_RES,
     async (event, _payload) => {
-      const data = workflowManager.getRunningWorkflow();
       event.reply(MESSAGE.GET_LIST_RUNNING_WORKFLOW_RES, {
-        data,
+        data: runManager.list(),
       });
     },
   );
@@ -176,25 +127,16 @@ export const runWorkflowRunnerController = () => {
         workflowId = 0,
       } = payload;
 
-      const [listNodeEndpoint] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(
-          config?.nodeEndpointGroupId || 0,
-        );
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-          ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+      const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
+        config?.nodeEndpointGroupId || 0,
+      );
 
-      const contractSniperManager = getContractSniperManager();
       let input: ISnipeContractInput = (config as IEVMSnipeContractNodeConfig)
         ?.input!;
 
       const parsedContractAbi: any[] = JSON.parse(config?.contractAbi || "[]");
-      const eventDetail = parsedContractAbi?.find(
-        (item: any) =>
-          item?.type === "event" && item?.name === config?.eventName,
-      );
-      if (!eventDetail) {
+      const eventAbi = buildEventAbi(parsedContractAbi, config?.eventName);
+      if (!eventAbi) {
         event.reply(MESSAGE.GET_SAMPLE_CONTRACT_SNIPER_RESULT_RES, {
           data: [],
           totalData: 0,
@@ -202,25 +144,15 @@ export const runWorkflowRunnerController = () => {
         return;
       }
 
-      let eventABI = eventDetail?.inputs
-        .map((input: any) => {
-          const indexedFlag = input?.indexed ? "indexed " : ""; // Add "indexed" if true
-          return `${input.internalType} ${indexedFlag}${input.name}`;
-        })
-        .join(", ");
-      eventABI = `event ${eventDetail?.name}(${eventABI})`;
       input = {
         ...input,
-        eventAbi: eventABI,
+        eventAbi,
         listNodeEndpoint: listNodeProvider,
       };
 
-      const contractSniper = await contractSniperManager.getContractSniper(
-        input,
-        false,
-        campaignId,
-        workflowId,
-      );
+      const run = runManager.findLatest(workflowId, campaignId);
+      const contractSniper =
+        run?.executor.contractSniperManager.findContractSniper(input);
       if (!contractSniper) {
         event.reply(MESSAGE.GET_SAMPLE_CONTRACT_SNIPER_RESULT_RES, {
           data: [],
@@ -245,7 +177,6 @@ export const runWorkflowRunnerController = () => {
       let { config } = payload;
       config = config as ICheckTokenPriceNodeConfig;
 
-      const priceCheckingManager = getPriceCheckingManager();
       const input: ICheckTokenPriceInput = {
         dataSource: config?.dataSource || "",
         tokenAddress: config?.tokenAddress || "",
@@ -256,8 +187,14 @@ export const runWorkflowRunnerController = () => {
         timeFrame: config?.timeFrame || 0,
       };
 
-      const priceChecking = priceCheckingManager.getPriceChecking(input, 0);
-      const allData = priceChecking.getAllData();
+      const allData =
+        runManager
+          .listLatest()
+          .map((run) =>
+            run.executor.priceCheckingManager.findPriceChecking(input),
+          )
+          .find(Boolean)
+          ?.getAllData() || [];
 
       event.reply(MESSAGE.GET_PRICE_CHECKING_DATA_RES, {
         data: allData,
@@ -272,7 +209,6 @@ export const runWorkflowRunnerController = () => {
       let { config } = payload;
       config = config as ICheckTokenPriceNodeConfig;
 
-      const marketcapCheckingManager = getMarketcapCheckingManager();
       const input: ICheckMarketcapInput = {
         dataSource: config?.dataSource || "",
         tokenAddress: config?.tokenAddress || "",
@@ -283,11 +219,14 @@ export const runWorkflowRunnerController = () => {
         timeFrame: config?.timeFrame || 0,
       };
 
-      const marketcapChecking = marketcapCheckingManager.getMarketcapChecking(
-        input,
-        0,
-      );
-      const allData = marketcapChecking.getAllData();
+      const allData =
+        runManager
+          .listLatest()
+          .map((run) =>
+            run.executor.marketcapCheckingManager.findMarketcapChecking(input),
+          )
+          .find(Boolean)
+          ?.getAllData() || [];
 
       event.reply(MESSAGE.GET_MARKETCAP_CHECKING_DATA_RES, {
         data: allData,

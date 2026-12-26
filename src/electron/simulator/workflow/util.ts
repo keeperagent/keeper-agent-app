@@ -6,67 +6,21 @@ import {
   INodeConfig,
   IResource,
   IWorkflow,
+  IFlowProfile,
   IWorkflowVariable,
   WorkflowVariableSourceType,
 } from "@/electron/type";
 import {
   EXTENSION,
-  NODE_TYPE,
+  LIST_WALLET_SECRET,
   WORKFLOW_TYPE,
   WALLET_VARIABLE,
 } from "@/electron/constant";
-import { INode, IEdge, EdgeConditionType } from "./common";
 import {
   getCampaignAdditionalColumn,
   getResourceColumn,
 } from "@/service/tableView";
 import { updateVariable } from "@/electron/simulator/util";
-
-const updateItemInList = (indexOfData: number, listData: any[], data?: any) => {
-  const tempListData = [...listData];
-
-  if (indexOfData !== -1) {
-    tempListData.splice(indexOfData, 1, data);
-  }
-
-  return tempListData;
-};
-
-const getStartNodeId = (nodes: INode[]): string => {
-  const startNode = nodes?.find(
-    (node: INode) => node.type === NODE_TYPE.START_NODE,
-  );
-  return startNode?.id || "";
-};
-
-const getNextNodeId = (
-  currentNodeId: string,
-  edges: IEdge[],
-  hasError: boolean,
-): string | null => {
-  const outgoingEdges = edges?.filter(
-    (edge: IEdge) => edge.source === currentNodeId,
-  );
-
-  if (!outgoingEdges?.length) {
-    return null;
-  }
-
-  // if node has typed edges, use conditionType to pick the right one
-  const hasTypedEdges = outgoingEdges.some((edge: IEdge) => edge.conditionType);
-  if (hasTypedEdges) {
-    const conditionType = hasError
-      ? EdgeConditionType.ON_ERROR
-      : EdgeConditionType.ON_SUCCESS;
-    const matchedEdge = outgoingEdges.find(
-      (edge: IEdge) => edge.conditionType === conditionType,
-    );
-    return matchedEdge?.target || null;
-  }
-
-  // single edge with no conditionType — always follow it
-  return outgoingEdges[0]?.target || null;
-};
 
 const WALLET_EXTENSION_BY_WORKFLOW_TYPE: { [workflowType: string]: string } = {
   [WORKFLOW_TYPE.IMPORT_METAMASK_WALLET]: EXTENSION.METAMASK,
@@ -237,10 +191,38 @@ const buildHandoffVariables = (
   );
 };
 
+// Takes the wallet keys out of a profile before it becomes part of the run state, which the UI
+// and the log can see. Only the key fields of a node can read them, see getSecretValue()
+const takeSecrets = (
+  flowProfile: IFlowProfile,
+  carriedSecrets?: Map<string, string>, // from the previous step of the pipeline
+): [IFlowProfile, Map<string, string>] => {
+  const { profile, listVariable = [] } = flowProfile;
+  const mapSecret = new Map<string, string>();
+  listVariable.forEach(({ variable, value }) => {
+    if (LIST_WALLET_SECRET.includes(variable)) {
+      mapSecret.set(variable, value || "");
+    }
+  });
+  carriedSecrets?.forEach((value, name) => mapSecret.set(name, value));
+
+  const cleanFlowProfile: IFlowProfile = {
+    ...flowProfile,
+    listVariable: listVariable.filter(
+      ({ variable }) => !mapSecret.has(variable),
+    ),
+  };
+  if (profile?.wallet) {
+    cleanFlowProfile.profile = {
+      ...profile,
+      wallet: _.omit(profile.wallet, ["phrase", "privateKey"]),
+    };
+  }
+  return [cleanFlowProfile, mapSecret];
+};
+
 export {
-  getStartNodeId,
-  getNextNodeId,
-  updateItemInList,
+  takeSecrets,
   enhanceConfigWithExtensionID,
   getVariableFromProfile,
   buildHandoffVariables,

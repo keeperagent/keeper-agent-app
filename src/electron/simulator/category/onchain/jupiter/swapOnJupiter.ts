@@ -6,10 +6,10 @@ import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
 import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
 import { IJupiterSwapInput } from "@/electron/type";
-import {
-  getKeypairFromPrivateKey,
-  sendSolanaTransactionWithRetry,
-} from "@/electron/simulator/category/onchain/util";
+import { getKeypairFromPrivateKey } from "@/electron/simulator/category/onchain/util";
+import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
+import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import { sendSolanaTransaction } from "@/electron/simulator/category/onchain/transaction/solana";
 import {
   PLATFORM_SOL_WALLET,
   PLATFORM_SWAP_FEE_BPS,
@@ -107,24 +107,19 @@ export class SwapOnJupiter {
     swapInput: IJupiterSwapInput,
     privateKey: string,
     numberOfTransaction: number,
+    timeout: number,
     logInfo: IStructuredLogPayload,
     proxy?: AxiosProxyConfig,
-  ): Promise<Error | null> => {
+  ): Promise<[string[], Error | null]> => {
     const startTime = new Date().getTime();
     const [wallet, errWallet] = getKeypairFromPrivateKey(privateKey);
     if (!wallet || errWallet) {
-      return errWallet;
+      return [[], errWallet];
     }
 
-    const listResult: Promise<any>[] = [];
-    for (let i = 0; i < numberOfTransaction; i++) {
-      const resultPromise = this.swap(swapInput, wallet, logInfo, proxy);
-      listResult.push(resultPromise);
-    }
-
-    if (swapInput.shouldWaitTransactionComfirmed) {
-      await Promise.all(listResult);
-    }
+    const [listHash, err] = await runManySwaps(numberOfTransaction, (index) =>
+      this.swap(swapInput, wallet, timeout, logInfo, proxy, index),
+    );
 
     const endTime = new Date().getTime();
     logEveryWhere({
@@ -134,12 +129,13 @@ export class SwapOnJupiter {
         (endTime - startTime) / 1000
       } seconds`,
     });
-    return null;
+    return [listHash, err];
   };
 
   swapNormal = async (
     swapInput: IJupiterSwapInput,
     privateKey: string,
+    timeout: number,
     logInfo: IStructuredLogPayload,
     proxy?: AxiosProxyConfig,
   ): Promise<[string | null, Error | null, string | null]> => {
@@ -147,14 +143,16 @@ export class SwapOnJupiter {
     if (!wallet || errWallet) {
       return [null, errWallet, null];
     }
-    return this.swap(swapInput, wallet, logInfo, proxy);
+    return this.swap(swapInput, wallet, timeout, logInfo, proxy);
   };
 
   private swap = async (
     swapInput: IJupiterSwapInput,
     wallet: Keypair,
+    timeout: number,
     logInfo: IStructuredLogPayload,
     proxy?: AxiosProxyConfig,
+    swapIndex: number = 0,
   ): Promise<[string | null, Error | null, string | null]> => {
     const [provider, , errProvider] = this.provider.getNextProvider(
       this.listNodeEndpoint,
@@ -183,7 +181,9 @@ export class SwapOnJupiter {
       amount: new Big(swapInput.amount)
         .mul(Math.pow(10, swapInput.inputTokenDecimals))
         .round(0, Big.roundDown)
-        .toString(),
+        // two equal swaps are one transaction for the network, so each one differs by one unit
+        .minus(swapIndex)
+        .toFixed(),
     };
 
     const apiKey = this.getJupiterApiKey();
@@ -229,7 +229,9 @@ export class SwapOnJupiter {
       ];
     }
 
-    const priceImpactPercentage = Math.abs(Number(quote?.priceImpactPct) * 100);
+    const priceImpactPercentage = quote?.priceImpactPct
+      ? Math.abs(Number(quote.priceImpactPct) * 100)
+      : NaN;
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,
@@ -237,14 +239,13 @@ export class SwapOnJupiter {
         quote?.slippageBps / 100
       }%`,
     });
-    if (priceImpactPercentage > swapInput.maxPriceImpactPercentage) {
-      return [
-        null,
-        Error(
-          `Jupiter trade error, price impact is too high, max is ${swapInput.maxPriceImpactPercentage}%, current is ${priceImpactPercentage}%`,
-        ),
-        null,
-      ];
+    const priceImpactErr = checkPriceImpact(
+      "Jupiter",
+      priceImpactPercentage,
+      swapInput.maxPriceImpactPercentage,
+    );
+    if (priceImpactErr) {
+      return [null, priceImpactErr, null];
     }
 
     const [swapResponse, errBuildTx] =
@@ -276,38 +277,20 @@ export class SwapOnJupiter {
       Buffer.from(transactionBase64, "base64") as any,
     );
 
-    transaction.sign([wallet]);
-    const transactionBinary = transaction.serialize();
-    const blockhash = transaction.message.recentBlockhash;
-
-    const startTime = new Date().getTime();
-    const signature = await provider.sendRawTransaction(transactionBinary, {
-      maxRetries: 0,
-      skipPreflight: true,
+    const { hash, error } = await sendSolanaTransaction({
+      connection: provider,
+      walletAddress: wallet.publicKey.toBase58(),
+      name: "Jupiter swap",
+      shouldWait: Boolean(swapInput.shouldWaitTransactionComfirmed),
+      timeout,
+      sign: async () => {
+        transaction.sign([wallet]);
+        return {
+          transactionBinary: transaction.serialize(),
+          lastValidBlockHeight,
+        };
+      },
     });
-    if (!swapInput.shouldWaitTransactionComfirmed) {
-      return [signature, null, quote?.outAmount ?? null];
-    }
-
-    const confirmErr = await sendSolanaTransactionWithRetry(
-      provider,
-      transactionBinary,
-      signature,
-      blockhash,
-      lastValidBlockHeight,
-    );
-    if (confirmErr) {
-      return [signature, confirmErr, quote?.outAmount ?? null];
-    }
-
-    const endTime = new Date().getTime();
-    logEveryWhere({
-      campaignId: logInfo.campaignId,
-      workflowId: logInfo.workflowId,
-      message: `Executing Jupiter trade with wallet: ${wallet.publicKey.toBase58()}, transaction hash: ${signature} done, take: ${
-        (endTime - startTime) / 1000
-      } seconds`,
-    });
-    return [signature, null, quote?.outAmount ?? null];
+    return [hash, error, quote?.outAmount || null];
   };
 }

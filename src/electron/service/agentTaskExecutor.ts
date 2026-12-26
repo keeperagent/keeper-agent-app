@@ -39,6 +39,9 @@ type ToolCallEntry = {
 
 class AgentTaskExecutor {
   private liveToolCalls = new Map<number, ToolCallEntry[]>();
+  private startingTaskIds = new Set<number>(); // claimed, but without a background slot yet
+
+  getStartingCount = (): number => this.startingTaskIds.size;
 
   getLiveToolCalls = (taskId: number): ToolCallEntry[] => {
     return this.liveToolCalls.get(taskId) || [];
@@ -49,11 +52,14 @@ class AgentTaskExecutor {
     agentId: number,
     onComplete?: () => void,
   ): void => {
-    this.runTask(taskId, agentId, onComplete).catch((err) => {
-      logEveryWhere({
-        message: `AgentTaskExecutor: unhandled error for task ${taskId}: ${err?.message}`,
-      });
-    });
+    this.startingTaskIds.add(taskId);
+    this.runTask(taskId, agentId, onComplete)
+      .catch((err) => {
+        logEveryWhere({
+          message: `AgentTaskExecutor: unhandled error for task ${taskId}: ${err?.message}`,
+        });
+      })
+      .finally(() => this.startingTaskIds.delete(taskId));
   };
 
   private runKey = (taskId: number) => `${AgentRunType.AGENT_TASK}:${taskId}`;
@@ -105,8 +111,9 @@ class AgentTaskExecutor {
       type: AgentRunType.AGENT_TASK,
       key: runKey,
       timeoutMs: timeoutMinutes * 60 * 1000,
-      execute: ({ signal }) =>
-        this.runSupervisedTask(
+      execute: ({ signal }) => {
+        this.startingTaskIds.delete(taskId);
+        return this.runSupervisedTask(
           taskId,
           agentId,
           task,
@@ -114,7 +121,8 @@ class AgentTaskExecutor {
           timeoutMinutes,
           signal,
           onComplete,
-        ),
+        );
+      },
     });
   };
 

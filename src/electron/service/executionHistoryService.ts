@@ -1,6 +1,7 @@
 import { redactSecrets } from "@/electron/service/secretGuard";
 import { MESSAGE } from "@/electron/constant";
 import { sendToRenderer } from "@/electron/main";
+import { logEveryWhere } from "@/electron/service/util";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import {
   AgentScheduleStatus,
@@ -133,11 +134,13 @@ export type IFinishExecutionInput = {
 };
 
 class ExecutionHistoryService {
-  private notify = (executionId?: number | null): void => {
-    if (!executionId) {
+  private notify = (pipelineExecutionId?: number | null): void => {
+    if (!pipelineExecutionId) {
       return;
     }
-    sendToRenderer(MESSAGE.EXECUTION_UPDATED, { data: { executionId } });
+    sendToRenderer(MESSAGE.EXECUTION_UPDATED, {
+      data: { pipelineExecutionId },
+    });
   };
 
   startExecution = async (
@@ -161,6 +164,9 @@ class ExecutionHistoryService {
     input: IStartExecutionInput,
     skipReason: string,
   ): Promise<void> => {
+    logEveryWhere({
+      message: `run skipped — ${skipReason}: ${JSON.stringify(input)}`,
+    });
     const now = Date.now();
     const [execution] = await pipelineExecutionDB.createExecution({
       pipelineId: input.pipelineId || null,
@@ -178,10 +184,11 @@ class ExecutionHistoryService {
   };
 
   finishExecution = async (
-    executionId: number,
+    pipelineExecutionId: number,
     input: IFinishExecutionInput = {},
   ): Promise<void> => {
-    const [execution] = await pipelineExecutionDB.getOneExecution(executionId);
+    const [execution] =
+      await pipelineExecutionDB.getOneExecution(pipelineExecutionId);
     const listStep = execution?.listStep || [];
 
     let status = AgentScheduleStatus.SUCCESS;
@@ -210,22 +217,22 @@ class ExecutionHistoryService {
       }
     }
 
-    await pipelineExecutionDB.updateExecution(executionId, {
+    await pipelineExecutionDB.updateExecution(pipelineExecutionId, {
       status,
       errorMessage: errorMessage
         ? toSafeText(errorMessage, MAX_ERROR_LENGTH).text
         : undefined,
       finishedAt: now,
     });
-    this.notify(executionId);
+    this.notify(pipelineExecutionId);
   };
 
   startStep = async (
-    executionId: number,
+    pipelineExecutionId: number,
     input: IStartStepInput,
   ): Promise<IPipelineExecutionStep | null> => {
     const [step] = await pipelineExecutionDB.createStep({
-      pipelineExecutionId: executionId,
+      pipelineExecutionId,
       pipelineStepId: input.pipelineStepId || null,
       stepType: input.stepType,
       workflowId: input.workflowId || null,
@@ -233,12 +240,12 @@ class ExecutionHistoryService {
       status: AgentScheduleStatus.RUNNING,
       startedAt: Date.now(),
     });
-    this.notify(executionId);
+    this.notify(pipelineExecutionId);
     return step;
   };
 
   finishStep = async (
-    executionId: number,
+    pipelineExecutionId: number,
     stepId: number,
     input: IFinishStepInput,
   ): Promise<IPipelineExecutionStep | null> => {
@@ -282,19 +289,19 @@ class ExecutionHistoryService {
       isTruncated,
       finishedAt: Date.now(),
     });
-    this.notify(executionId);
+    this.notify(pipelineExecutionId);
     return step;
   };
 
   failStep = async (
-    executionId: number,
+    pipelineExecutionId: number,
     input: IStartStepInput,
     errorMessage: string,
   ): Promise<IPipelineExecutionStep | null> => {
     const now = Date.now();
     const safe = toSafeText(errorMessage, MAX_ERROR_LENGTH);
     const [step] = await pipelineExecutionDB.createStep({
-      pipelineExecutionId: executionId,
+      pipelineExecutionId,
       pipelineStepId: input.pipelineStepId || null,
       stepType: input.stepType,
       workflowId: input.workflowId || null,
@@ -305,19 +312,19 @@ class ExecutionHistoryService {
       startedAt: now,
       finishedAt: now,
     });
-    this.notify(executionId);
+    this.notify(pipelineExecutionId);
     return step;
   };
 
   // a step the pipeline did not run because its condition said skip
   skipStep = async (
-    executionId: number,
+    pipelineExecutionId: number,
     input: IStartStepInput,
     reason: string,
   ): Promise<IPipelineExecutionStep | null> => {
     const now = Date.now();
     const [step] = await pipelineExecutionDB.createStep({
-      pipelineExecutionId: executionId,
+      pipelineExecutionId,
       pipelineStepId: input.pipelineStepId || null,
       stepType: input.stepType,
       workflowId: input.workflowId || null,
@@ -327,7 +334,7 @@ class ExecutionHistoryService {
       startedAt: now,
       finishedAt: now,
     });
-    this.notify(executionId);
+    this.notify(pipelineExecutionId);
     return step;
   };
 

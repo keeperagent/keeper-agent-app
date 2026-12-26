@@ -380,7 +380,9 @@ const formatSetting = (raw: any): ISetting => {
         maxLogAge: parsed.maxLogAge,
         maxHistoryLogAge: parsed.maxHistoryLogAge,
         customChromePath: parsed.customChromePath,
-        maxConcurrentJob: parsed.maxConcurrentJob,
+        maxConcurrentWorkflows: parsed.maxConcurrentWorkflows,
+        maxBrowsers: parsed.maxBrowsers,
+        maxBackgroundAgents: parsed.maxBackgroundAgents,
         isScreenCaptureProtectionOn: parsed.isScreenCaptureProtectionOn,
       };
       formatedData.generalSetting = generalSetting;

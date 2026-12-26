@@ -2,6 +2,7 @@ import { BrowserContext } from "playwright-core";
 import fs from "fs-extra";
 import _ from "lodash";
 import { preferenceService } from "@/electron/service/preference";
+import { ISlot, SlotPool } from "@/electron/service/limit/slotPool";
 import { logEveryWhere } from "@/electron/service/util";
 import { IProfileProxy } from "@/electron/type";
 import { browserDownloader } from "@/electron/service/browserDownloader";
@@ -15,14 +16,20 @@ import {
   getBaseProfilePath,
   getDeviceSize,
   getProfilePath,
-  sleep,
+  safeCloseSimulator,
 } from "@/electron/simulator/util";
-import { TEMP_PROFILENAME } from "@/electron/simulator/constant";
-import { StopSignal } from "@/electron/simulator/stopSignal";
+import {
+  raceWithSignal,
+  waitWithSignal,
+} from "@/electron/simulator/nodeContext";
 import { chromium } from "@/electron/service/stealthBrowser";
 import { IExtension } from "@/electron/type";
 import { extensionDB } from "@/electron/database/extension";
 import { createBaseProfileExtension } from "@/electron/service/extension";
+
+// a profile has thousands of small files, so many copies at once make each other slow
+const MAX_PARALLEL_COPY = 2;
+const copyPool = new SlotPool(() => MAX_PARALLEL_COPY);
 
 let baseProfileInitPromise: Promise<void> | null = null;
 export const ensureBaseProfile = async (): Promise<void> => {
@@ -55,17 +62,16 @@ export class BaseBrowser {
     [threadID: string]: { x: number; y: number };
   };
   private lastWindowPositionKey: string; // to trigger recaculate window position
-  private stopSignal: StopSignal;
 
-  constructor(stopSignal: StopSignal) {
+  constructor() {
     this.windowPosition = {};
     this.lastWindowPositionKey = "";
-    this.stopSignal = stopSignal;
   }
 
   async createBrowser({
     profileName,
-    profileKey,
+    signal,
+    isTemporary,
     threadID,
     profileProxy,
     userAgent,
@@ -76,7 +82,8 @@ export class BaseBrowser {
     defaultOpenUrl,
   }: {
     profileName: string;
-    profileKey: string;
+    signal: AbortSignal; // when it is aborted, the browser that is opening is closed again
+    isTemporary?: boolean; // the profile folder is made new for each launch
     threadID: string;
     profileProxy: IProfileProxy;
     userAgent?: string;
@@ -88,6 +95,7 @@ export class BaseBrowser {
   }): Promise<[ISimulator | null, Error | null]> {
     let simulator: ISimulator | null = null;
     try {
+      signal.throwIfAborted();
       const args = [
         "--disable-prompt-on-repost",
         "--no-default-browser-check",
@@ -141,12 +149,6 @@ export class BaseBrowser {
 
         args.push(`--proxy-server=${protocol}${ip}:${port}`);
         logEveryWhere({ message: `Creating browser with proxy ${ip}:${port}` });
-
-        // skip if user Stop workflow or Close browser
-        if (this.stopSignal.shouldStop(profileKey)) {
-          this.stopSignal.removeStopSignal(profileKey);
-          return [null, Error(`Browser closed`)];
-        }
       }
 
       const [preference, err] = await preferenceService.getOnePreference();
@@ -168,8 +170,11 @@ export class BaseBrowser {
       }
 
       const profileFolderPath = getProfilePath(profileName);
-      const [err1, isCreateNewFolder] =
-        await this.createProfileFolder(profileFolderPath);
+      const [err1, isCreateNewFolder] = await this.createProfileFolder(
+        profileFolderPath,
+        isTemporary,
+        signal,
+      );
       if (err1) {
         return [null, err1];
       }
@@ -201,17 +206,20 @@ export class BaseBrowser {
         };
       }
 
+      signal.throwIfAborted();
       const browser: BrowserContext = await chromium.launchPersistentContext(
         profileFolderPath,
         contextOptions,
       );
-
-      // close browser again if browser not closed completely
-      if (this.stopSignal.shouldStop(profileKey)) {
-        await browser?.close();
-        this.stopSignal.removeStopSignal(profileKey);
-        return [null, Error(`Browser already closed`)];
-      }
+      // from here on the browser is open, so every error below must close it
+      simulator = {
+        browser,
+        listPage: [],
+        browserProcessId: this.getBrowserProcessId(browser),
+        currentPageIndex: 0, // assign first tab is current page
+        isCreateNewFolder,
+      };
+      signal.throwIfAborted();
 
       const newPage = await browser.newPage();
       const pages = browser.pages();
@@ -221,7 +229,7 @@ export class BaseBrowser {
           await pages[i]?.close();
         }
       }
-      await sleep(300);
+      await waitWithSignal(300, signal);
 
       if (!isFullScreen && windowWidth && windowHeight) {
         await newPage?.setViewportSize({
@@ -231,35 +239,30 @@ export class BaseBrowser {
       }
 
       if (defaultOpenUrl) {
-        await newPage?.goto(defaultOpenUrl);
+        await raceWithSignal(newPage.goto(defaultOpenUrl), signal);
       }
 
-      let browserProcessId: number | null = null;
-      try {
-        // @ts-ignore
-        browserProcessId =
-          (browser as any)._connection?.toImpl?.(browser)?._browser?.options
-            ?.browserProcess?.process?.pid || null;
-      } catch {
-        browserProcessId = null;
-      }
-
-      simulator = {
-        browser: browser,
-        listPage: [newPage],
-        browserProcessId,
-        currentPageIndex: 0, // assign first tab is current page
-        isCreateNewFolder,
-      };
+      signal.throwIfAborted();
+      simulator.listPage = [newPage];
+      return [simulator, null];
     } catch (err: any) {
       logEveryWhere({ message: `createBrowser() error: ${err?.message}` });
+      if (simulator) {
+        await safeCloseSimulator(simulator);
+      }
       return [null, err];
     }
+  }
 
-    if (this.stopSignal.shouldStop(profileKey)) {
-      this.stopSignal.removeStopSignal(profileKey);
+  private getBrowserProcessId(browser: BrowserContext): number | null {
+    try {
+      return (
+        (browser as any)._connection?.toImpl?.(browser)?._browser?.options
+          ?.browserProcess?.process?.pid || null
+      );
+    } catch {
+      return null;
     }
-    return [simulator, null];
   }
 
   getWindowPositionKey(
@@ -272,31 +275,36 @@ export class BaseBrowser {
     return `${screenWidth}-${screenHeight}-${pageWidth}-${pageHeight}-${totalScreen}`;
   }
 
-  async createProfileFolder(
+  private async createProfileFolder(
     profileFolderPath: string,
+    isTemporary: boolean = false,
+    signal?: AbortSignal,
   ): Promise<[Error | null, boolean]> {
+    // a copy that is cut off must never look like a finished profile
+    const copyingPath = `${profileFolderPath}.copying`;
+    let slot: ISlot | null = null;
     try {
-      const isExist = fs.pathExistsSync(profileFolderPath);
-
-      const isTempProfile = profileFolderPath.includes(TEMP_PROFILENAME);
-      if (isExist) {
-        // only remove temp profile folder
-        if (isTempProfile) {
-          fs.rmSync(profileFolderPath, { recursive: true, maxRetries: 15 });
-        } else {
-          return [null, false];
-        }
+      const isExist = await fs.pathExists(profileFolderPath);
+      if (isExist && !isTemporary) {
+        return [null, false];
       }
 
+      slot = await copyPool.acquire({ ownerId: profileFolderPath, signal });
+      if (isExist) {
+        // only remove temp profile folder
+        await fs.rm(profileFolderPath, { recursive: true, maxRetries: 15 });
+      }
       await ensureBaseProfile();
-      fs.copySync(getBaseProfilePath(), profileFolderPath, {
-        overwrite: true,
-        recursive: true,
-      });
-
+      await fs.remove(copyingPath);
+      await fs.copy(getBaseProfilePath(), copyingPath, { overwrite: true });
+      await fs.move(copyingPath, profileFolderPath);
       return [null, true];
     } catch (err: any) {
+      await fs.remove(copyingPath).catch(() => {});
       return [err, false];
+    } finally {
+      slot?.release();
+      copyPool.removeOwner(profileFolderPath);
     }
   }
 }

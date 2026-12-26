@@ -346,6 +346,29 @@ class CampaignProfileDB {
     }
   }
 
+  // without @campaignId it resets every campaign
+  resetRunning = async (
+    campaignId?: number,
+    excludeIds: number[] = [],
+  ): Promise<void> => {
+    try {
+      await CampaignProfileModel.update(
+        { isRunning: false },
+        {
+          where: {
+            isRunning: true,
+            ...(campaignId ? { campaignId } : {}),
+            ...(excludeIds.length > 0
+              ? { id: { [Op.notIn]: excludeIds } }
+              : {}),
+          },
+        },
+      );
+    } catch (err: any) {
+      logEveryWhere({ message: `resetRunning() error: ${err?.message}` });
+    }
+  };
+
   async updateListCampaignProfile(
     resetAll: boolean,
     listID: number[],

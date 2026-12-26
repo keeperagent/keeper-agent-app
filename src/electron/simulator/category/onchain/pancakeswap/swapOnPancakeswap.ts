@@ -1,6 +1,5 @@
 import { ChainId } from "@pancakeswap/chains";
 import { BigNumber, Wallet, ethers } from "ethers";
-import Big from "big.js";
 import {
   CurrencyAmount,
   ERC20Token,
@@ -37,15 +36,28 @@ import { PoolProvider } from "./poolProvider";
 import type { InfinityClPoolData } from "./poolProvider";
 import type { InfinityBinPool as SmartRouterInfinityBinPool } from "@pancakeswap/smart-router";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
-import {
-  TOKEN_TYPE,
-  POOL_TYPE,
-  EVM_TRANSACTION_TYPE,
-} from "@/electron/constant";
+import { POOL_TYPE } from "@/electron/constant";
 import { ERC20_ABI } from "@/electron/simulator/category/onchain/abi/erc20";
 import { ISwapEVMInput } from "@/electron/type";
-import { sendWithTimeout } from "@/electron/simulator/util";
-import { zero } from "@/electron/simulator/category/onchain/uniswap/swapOnUniswap";
+import {
+  approveEvmToken,
+  sendEvmTransaction,
+} from "@/electron/simulator/category/onchain/transaction/evm";
+import {
+  estimateEvmGas,
+  getEvmGasFee,
+  zero,
+} from "@/electron/simulator/category/onchain/transaction/evmGas";
+import {
+  checkSwapAmount,
+  toTokenUnits,
+} from "@/electron/simulator/category/onchain/transaction/evmSwap";
+import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
+import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import {
+  MAX_PERMIT_AMOUNT,
+  PERMIT_LIFETIME_SECOND,
+} from "@/electron/simulator/category/onchain/uniswap/swapOnUniswap";
 import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
 
@@ -64,29 +76,20 @@ export class SwapOnPancakeswap {
     this.poolProvider = new PoolProvider(this.chainId);
   }
 
-  private async getNonce(
-    walletAddress: string,
-    provider: ethers.providers.JsonRpcProvider,
-  ): Promise<number> {
-    const currentNonce = await provider?.getTransactionCount(walletAddress);
-    return currentNonce;
-  }
-
   async swapLikeBuyBot(
     input: ISwapEVMInput,
     privateKey: string,
     numberOfTransaction: number,
     timeout: number,
     logInfo: IStructuredLogPayload,
-  ): Promise<Error | null> {
+  ): Promise<[string[], Error | null]> {
     const startTime = new Date().getTime();
-    const listResult: Promise<any>[] = [];
 
     const [provider, , errProvider] = this.evmProvider.getNextProvider(
       this.listNodeEndpoint,
     );
     if (!provider) {
-      return Error("can not get provider " + errProvider?.message);
+      return [[], Error("can not get provider " + errProvider?.message)];
     }
     const wallet = new ethers.Wallet(privateKey, provider);
     await this.checkApprovalForPermit2Contract(
@@ -94,27 +97,29 @@ export class SwapOnPancakeswap {
       wallet,
       provider,
       timeout,
-      logInfo,
     );
-    const currentNonce = await this.getNonce(wallet?.address, provider);
 
-    for (let i = 0; i < numberOfTransaction; i++) {
-      const nonce = currentNonce! + i;
-      const resultPromise = this.swap(
-        input,
-        wallet,
-        nonce,
-        provider,
-        timeout,
-        i,
-        logInfo,
-      );
-      listResult.push(resultPromise);
-    }
-
-    if (input.shouldWaitTransactionComfirmed) {
-      await Promise.all(listResult);
-    }
+    // the first swap also saves the permission for all of them, so the others wait for it
+    const isFirstAlone = !input.isInputNativeToken;
+    const [listHash, err] = await runManySwaps(
+      numberOfTransaction,
+      (index) => {
+        const isWaiting = isFirstAlone && index === 0;
+        return this.swap(
+          {
+            ...input,
+            shouldWaitTransactionComfirmed:
+              isWaiting || input.shouldWaitTransactionComfirmed,
+          },
+          wallet,
+          provider,
+          timeout,
+          isWaiting ? numberOfTransaction : 1,
+          logInfo,
+        );
+      },
+      isFirstAlone,
+    );
     const endTime = new Date().getTime();
     logEveryWhere({
       campaignId: logInfo.campaignId,
@@ -125,7 +130,7 @@ export class SwapOnPancakeswap {
         (endTime - startTime) / 1000
       } seconds`,
     });
-    return null;
+    return [listHash, err];
   }
 
   async swapNormal(
@@ -151,47 +156,16 @@ export class SwapOnPancakeswap {
       wallet,
       provider,
       timeout,
-      logInfo,
     );
-    const nonce = await this.getNonce(wallet?.address, provider);
-    return this.swap(input, wallet, nonce, provider, timeout, 0, logInfo);
-  }
-
-  private async validateSwap(
-    input: ISwapEVMInput,
-    wallet: ethers.Wallet,
-  ): Promise<Error | null> {
-    if (isNaN(Number(input.amount)) || Number(input.amount) <= 0) {
-      return Error("amount must greater or equal to 0");
-    }
-
-    const [balance, err] = await this.evmProvider.getWalletBalance(
-      this.listNodeEndpoint,
-      input.isInputNativeToken
-        ? TOKEN_TYPE.NATIVE_TOKEN
-        : TOKEN_TYPE.EVM_ERC20_TOKEN,
-      wallet?.address,
-      input.inputTokenAddress,
-      15000,
-    );
-    if (err) {
-      return err;
-    }
-
-    if (Number(balance) < Number(input.amount)) {
-      return Error("not enough balance");
-    }
-
-    return null;
+    return this.swap(input, wallet, provider, timeout, 1, logInfo);
   }
 
   private async swap(
     input: ISwapEVMInput,
     wallet: ethers.Wallet,
-    nonce: number,
     provider: ethers.providers.JsonRpcProvider,
     timeout: number,
-    txIndex: number,
+    numberOfSwap: number, // how many swaps the permission is for
     logInfo: IStructuredLogPayload,
   ): Promise<[string | null, Error | null, string | null]> {
     try {
@@ -211,44 +185,44 @@ export class SwapOnPancakeswap {
         poolType: poolType! as POOL_TYPE,
       };
 
-      const validatedErr = await this.validateSwap(input, wallet);
+      const validatedErr = await checkSwapAmount(
+        this.evmProvider,
+        this.listNodeEndpoint,
+        input,
+        wallet?.address,
+      );
       if (validatedErr) {
         return [null, validatedErr, null];
       }
 
-      const [inputTokenContract] = await this.evmProvider.getTokenContract(
-        [provider.connection.url],
-        input.inputTokenAddress,
-      );
-      input.inputTokenDecimal = inputTokenContract?.decimal || 0;
-      if (input.isInputNativeToken) {
-        input.inputTokenDecimal = Native.onChain(this.chainId).decimals;
-      }
+      input.inputTokenDecimal = input.isInputNativeToken
+        ? Native.onChain(this.chainId).decimals
+        : await this.evmProvider.getTokenDecimal(
+            [provider.connection.url],
+            input.inputTokenAddress,
+          );
 
-      const [outputTokenContract] = await this.evmProvider.getTokenContract(
-        [provider.connection.url],
-        input.outputTokenAddress,
-      );
-      input.outputTokenDecimal = outputTokenContract?.decimal || 0;
-      if (input.isOutputNativeToken) {
-        input.outputTokenDecimal = Native.onChain(this.chainId).decimals;
-      }
+      input.outputTokenDecimal = input.isOutputNativeToken
+        ? Native.onChain(this.chainId).decimals
+        : await this.evmProvider.getTokenDecimal(
+            [provider.connection.url],
+            input.outputTokenAddress,
+          );
 
       const [inputTokenPermit, err] = await this.prepareSwap(
         input,
         wallet,
         provider,
-        txIndex,
+        numberOfSwap,
       );
       if (err) {
         return [null, err, null];
       }
 
-      return this.executeSwap(
+      return await this.executeSwap(
         input,
         wallet,
         inputTokenPermit,
-        nonce,
         timeout,
         logInfo,
       );
@@ -262,7 +236,7 @@ export class SwapOnPancakeswap {
     input: ISwapEVMInput,
     wallet: Wallet,
     provider: ethers.providers.JsonRpcProvider,
-    txIndex: number,
+    numberOfSwap: number, // how many swaps the permission is for
   ): Promise<[Permit2Signature | undefined, Error | null]> {
     if (input.isInputNativeToken) {
       return [undefined, null];
@@ -285,22 +259,23 @@ export class SwapOnPancakeswap {
       getUniversalRouterAddress(this.chainId as any),
     );
 
-    if (permitAmount.eq(0) || new Date().getTime() / 1000 > expiration) {
-      const maxValue = ethers.constants.MaxUint256;
-      let approvalAmount = this.getAmountIn(
-        input.amount,
-        input.inputTokenDecimal,
-      );
-      if (maxValue.lt(approvalAmount)) {
-        approvalAmount = maxValue;
+    const amountIn = toTokenUnits(input.amount, input.inputTokenDecimal);
+    let approvalAmount = amountIn.mul(numberOfSwap);
+    // a permission left from an earlier run must be enough for all swaps, not only for the first
+    if (
+      permitAmount.lt(approvalAmount) ||
+      new Date().getTime() / 1000 > expiration
+    ) {
+      if (approvalAmount.gt(MAX_PERMIT_AMOUNT)) {
+        approvalAmount = MAX_PERMIT_AMOUNT;
       }
 
       const permitSingle: PermitSingle = {
         details: {
           token: input.inputTokenAddress,
           amount: approvalAmount.toString(),
-          expiration: this.toDeadline(input.dealineInSecond),
-          nonce: nonce + txIndex, // use with @txIndex to prevent duplicate @nonce in permit approval
+          expiration: this.toDeadline(PERMIT_LIFETIME_SECOND),
+          nonce,
         },
         spender: getUniversalRouterAddress(this.chainId as any),
         sigDeadline: this.toDeadline(input.dealineInSecond),
@@ -330,7 +305,6 @@ export class SwapOnPancakeswap {
     wallet: ethers.Wallet,
     provider: ethers.providers.JsonRpcProvider,
     timeout: number,
-    logInfo: IStructuredLogPayload,
   ): Promise<[string | null, Error | null]> {
     // do not need approval if input is native token
     if (input.isInputNativeToken) {
@@ -338,6 +312,10 @@ export class SwapOnPancakeswap {
     }
 
     const permit2Address = getPermit2Address(this.chainId as any);
+    if (!permit2Address) {
+      return [null, Error("can not get permit2 address")];
+    }
+
     const inputTokenContract = new ethers.Contract(
       input.inputTokenAddress,
       ERC20_ABI,
@@ -360,17 +338,13 @@ export class SwapOnPancakeswap {
       )
     ) {
       // approve unlimit amount for Permit2 contract
-      const approvalTx = await inputTokenContract.approve(
-        permit2Address,
-        ethers.constants.MaxUint256,
-        { gasPrice },
-      );
-      await sendWithTimeout(approvalTx.wait(), timeout);
-      approvalTxHash = approvalTx.hash;
-      logEveryWhere({
-        campaignId: logInfo.campaignId,
-        workflowId: logInfo.workflowId,
-        message: `Executing Pancakeswap trade with wallet: ${wallet?.address}, approve tx hash: ${approvalTx.hash}`,
+      approvalTxHash = await approveEvmToken({
+        wallet,
+        tokenAddress: input.inputTokenAddress,
+        spenderAddress: permit2Address,
+        gasPrice,
+        name: "Pancakeswap approval",
+        timeout,
       });
     }
 
@@ -400,12 +374,11 @@ export class SwapOnPancakeswap {
     input: ISwapEVMInput,
     wallet: Wallet,
     inputTokenPermit: Permit2Signature | undefined,
-    nonce: number,
     timeout: number,
     logInfo: IStructuredLogPayload,
   ): Promise<[string | null, Error | null, string | null]> {
     const [inputToken, outputToken] = this.getSwapToken(input);
-    const amountIn = this.getAmountIn(input.amount, input.inputTokenDecimal);
+    const amountIn = toTokenUnits(input.amount, input.inputTokenDecimal);
 
     const nativeToken = Native.onChain(this.chainId);
     const tokenUsedAsInput = input.isInputNativeToken
@@ -424,16 +397,8 @@ export class SwapOnPancakeswap {
       inputTokenPermit,
     };
 
-    const [provider, , errProvider] = this.evmProvider.getNextProvider(
-      this.listNodeEndpoint,
-    );
-    if (!provider || errProvider) {
-      return [
-        null,
-        Error("can not get provider " + errProvider?.message),
-        null,
-      ];
-    }
+    // the same endpoint from the quote to the result
+    const provider = wallet.provider as ethers.providers.JsonRpcProvider;
 
     let tradeCommand: SmartRouterTrade<TradeType> | null = null;
     if (input.poolType === POOL_TYPE.PANCAKESWAP_V3_POOL) {
@@ -515,14 +480,13 @@ export class SwapOnPancakeswap {
       workflowId: logInfo.workflowId,
       message: `Execute Pancakeswap trade with price impact: ${priceImpact}%, slippage: ${input.slippage}%`,
     });
-    if (input.priceImpact && priceImpact > input.priceImpact) {
-      return [
-        null,
-        Error(
-          `Pancakeswap trade error, price impact is too high, max is ${input.priceImpact}%, current is ${priceImpact}%`,
-        ),
-        null,
-      ];
+    const priceImpactErr = checkPriceImpact(
+      "Pancakeswap",
+      priceImpact,
+      input.priceImpact,
+    );
+    if (priceImpactErr) {
+      return [null, priceImpactErr, null];
     }
 
     const params = PancakeSwapUniversalRouter.swapERC20CallParameters(
@@ -533,13 +497,12 @@ export class SwapOnPancakeswap {
     const toAddress = getUniversalRouterAddress(this.chainId as any);
     let gasLimit = input.gasLimit;
     const transactionValue = input.isInputNativeToken ? amountIn : zero;
-    const [estimatedGasLimit, errGasLimit] = await this.getGasLimit(
-      params?.calldata,
-      wallet?.address,
-      toAddress,
-      transactionValue.toString(),
-      provider,
-    );
+    const [estimatedGasLimit, errGasLimit] = await estimateEvmGas(provider, {
+      to: toAddress,
+      data: params?.calldata,
+      from: wallet?.address,
+      value: transactionValue.toString(),
+    });
     if (errGasLimit) {
       return [null, errGasLimit, null];
     }
@@ -547,57 +510,26 @@ export class SwapOnPancakeswap {
       gasLimit = estimatedGasLimit;
     }
 
-    const isEip1559 = input.transactionType === EVM_TRANSACTION_TYPE.EIP_1559;
-    let gasPrice = input.gasPrice;
-    let maxFeePerGas = input.maxFeePerGas;
-    let maxPriorityFeePerGas = input.maxPriorityFeePerGas;
-    if (!input.isUseCustomGasPrice) {
-      const suggestedGasFee = await provider?.getFeeData();
-
-      if (isEip1559) {
-        gasPrice = zero;
-        maxFeePerGas = suggestedGasFee.maxFeePerGas || zero;
-        maxPriorityFeePerGas = suggestedGasFee.maxPriorityFeePerGas || zero;
-      } else {
-        gasPrice = suggestedGasFee.gasPrice || zero;
-        maxFeePerGas = zero;
-        maxPriorityFeePerGas = zero;
-      }
-    }
-
+    const gasFee = await getEvmGasFee(provider, input);
     const txRequest: ethers.providers.TransactionRequest = {
       data: params.calldata,
       to: toAddress,
       value: transactionValue,
       from: wallet?.address,
-      type: isEip1559 ? 2 : 1,
-      gasPrice: isEip1559 ? 0 : gasPrice,
-      maxFeePerGas: isEip1559 ? maxFeePerGas : undefined,
-      maxPriorityFeePerGas: isEip1559 ? maxPriorityFeePerGas : undefined,
-      nonce,
+      ...gasFee,
       gasLimit,
     };
 
     const outputAmount = tradeCommand.outputAmount.toExact();
 
-    const startTime = new Date().getTime();
-    const tx = await wallet.sendTransaction(txRequest);
-    if (!input.shouldWaitTransactionComfirmed) {
-      return [tx.hash, null, outputAmount];
-    }
-
-    await sendWithTimeout(tx.wait(), timeout);
-    const endTime = new Date().getTime();
-    logEveryWhere({
-      campaignId: logInfo.campaignId,
-      workflowId: logInfo.workflowId,
-      message: `Executing Pancakeswap trade with wallet: ${
-        wallet?.address
-      }, nonce: ${nonce}, transaction hash: ${tx.hash} done, take: ${
-        (endTime - startTime) / 1000
-      } seconds`,
+    const { hash, error } = await sendEvmTransaction({
+      wallet,
+      request: txRequest,
+      name: "Pancakeswap swap",
+      shouldWait: input.shouldWaitTransactionComfirmed,
+      timeout,
     });
-    return [tx.hash, null, outputAmount];
+    return [hash, error, outputAmount];
   }
 
   private getPancakeV2TradeCommand(
@@ -770,38 +702,8 @@ export class SwapOnPancakeswap {
     return routerTrade;
   }
 
-  private async getGasLimit(
-    transactionData: any,
-    from: string,
-    to: string,
-    value: string,
-    provider: ethers.providers.JsonRpcProvider,
-  ): Promise<[ethers.BigNumber | null, Error | null]> {
-    try {
-      const gasEstimate = await provider?.estimateGas({
-        to,
-        data: transactionData,
-        from,
-        value,
-      });
-
-      return [gasEstimate, null];
-    } catch (error: any) {
-      return [null, error];
-    }
-  }
-
   private toDeadline(expirationInSecond: number) {
     return Math.floor((Date.now() + expirationInSecond * 1000) / 1000);
-  }
-
-  private getAmountIn(amount: string, tokenDecimal: number): ethers.BigNumber {
-    // Round amount to token decimal precision to avoid "fractional component exceeds decimals" error
-    // Use Big.js to avoid floating point precision issues
-    const roundedAmount = new Big(amount).toFixed(tokenDecimal, Big.roundDown);
-
-    const amountIn = ethers.utils.parseUnits(roundedAmount, tokenDecimal);
-    return amountIn;
   }
 
   private createPercentFromString(percentString: string): Percent {

@@ -1,14 +1,12 @@
-import fs from "fs-extra";
 import { BrowserContext, Page } from "playwright-core";
 import UserAgent from "user-agents";
 import { BaseBrowser } from "./baseBrowser";
 import {
   ISimulator,
-  getProfilePath,
-  getProfileNameForThread,
+  getTempProfileName,
+  removeTempProfile,
   sleep,
   processSkipSetting,
-  sendWithTimeout,
   safeCloseSimulator,
 } from "@/electron/simulator/util";
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
@@ -20,103 +18,90 @@ import {
   INodeConfig,
   IEVMSnipeContractNodeConfig,
   ISnipeContractInput,
-  INodeEndpoint,
 } from "@/electron/type";
+import { WINDOW_TYPE, USER_AGENT_CATEGORY } from "@/electron/constant";
 import {
-  WINDOW_TYPE,
-  USER_AGENT_CATEGORY,
-  WORKFLOW_TYPE,
-  TELEGRAM_SNIPER_MODE,
-} from "@/electron/constant";
-import { StopSignal } from "@/electron/simulator/stopSignal";
+  createChildController,
+  getNodeContext,
+  raceWithSignal,
+  runInNode,
+  waitWithSignal,
+} from "@/electron/simulator/nodeContext";
+import {
+  canSendAgain,
+  isTransactionMaybeSent,
+  ITransactionResult,
+} from "@/electron/simulator/category/onchain/transaction/service";
+import { buildEventAbi } from "@/electron/simulator/category/onchain/evmContractSniper/eventAbi";
+import type { ISlot } from "@/electron/service/limit/slotPool";
+import { browserSlotPool } from "@/electron/simulator/browserSlotPool";
 import { logEveryWhere } from "@/electron/service/util";
-import { HandoffSession } from "@/electron/simulator/workflow/handoffSession";
 import { IHandoffSession } from "@/electron/type";
-import { workflowDB } from "@/electron/database/workflow";
 import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain/evmContractSniper";
-import {
-  getMarketcapCheckingManager,
-  getPriceCheckingManager,
-  getTelegram,
-} from "@/electron/inject";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { ContractSniper } from "@/electron/simulator/category/onchain/evmContractSniper/contractSniper";
-import { SolanaVanityAddressManager } from "@/electron/simulator/category/onchain/vanityAddress/solanaVanityAddress";
-import {
-  TelegramSniperManager,
-  TelegramSniper,
-} from "@/electron/simulator/category/social/telegramSniper";
-import { ISnipeTelegramNodeConfig } from "@/electron/type";
+import { RunResources } from "@/electron/simulator/workflow/runResources";
 
-// contain information about a Thread
+// A node hits its timeout, but it already sent a transaction: did it work or not?
+// It gets 15 more seconds to find out. It can not send anything new in this time
+const WAIT_FOR_RESULT_AFTER_TIMEOUT_MS = 15_000;
+
 export type Thread = {
   simulator: ISimulator;
-  flowProfile: IFlowProfile; // current status of data
+  opening: Promise<Error | null> | null; // set while the browser opens
 };
 
-// @ThreadManager class used to manage or initiate each Thread
+// @ThreadManager class owns the browsers of one run
 export class ThreadManager {
   private baseBrowser: BaseBrowser;
   private mapThread: { [threadID: string]: Thread };
-  private stopSignal: StopSignal;
   private evmContractSnipperManager: EVMContractSnipperManager;
-  private solanaVanityAddressManager: SolanaVanityAddressManager;
-  private telegramSniperManager: TelegramSniperManager;
-  private session: HandoffSession | null = null;
+  private runId: string;
+  private numberOfLaunch = 0;
+  private session: IHandoffSession | null = null;
+  readonly resources: RunResources;
+  // browsers the user opens by hand never wait for a free slot
+  private isOpenedByUser: boolean;
 
   constructor({
-    baseBrowser,
-    stopSignal,
+    runId,
+    resources,
     evmContractSnipperManager,
-    solanaVanityAddressManager,
-    telegramSniperManager,
+    isOpenedByUser,
   }: {
-    baseBrowser: BaseBrowser;
-    stopSignal: StopSignal;
+    runId: string;
+    resources: RunResources;
     evmContractSnipperManager: EVMContractSnipperManager;
-    solanaVanityAddressManager: SolanaVanityAddressManager;
-    telegramSniperManager: TelegramSniperManager;
+    isOpenedByUser?: boolean;
   }) {
-    this.baseBrowser = baseBrowser;
+    this.isOpenedByUser = Boolean(isOpenedByUser);
+    this.runId = runId;
+    this.resources = resources;
+    this.baseBrowser = new BaseBrowser();
     this.mapThread = {};
-    this.stopSignal = stopSignal;
     this.evmContractSnipperManager = evmContractSnipperManager;
-    this.solanaVanityAddressManager = solanaVanityAddressManager;
-    this.telegramSniperManager = telegramSniperManager;
   }
 
   setSession = (session: IHandoffSession | null): void => {
-    this.session = session as HandoffSession | null;
+    this.session = session;
   };
 
-  // collect profileId → simulator map for handoffToNext — called before skipping browser close
-  collectSimulatorsForHandoff = (): Map<number, ISimulator> => {
-    const result = new Map<number, ISimulator>();
-    for (const thread of Object.values(this.mapThread)) {
-      const profileId = thread.flowProfile?.profile?.id;
-      if (profileId && thread.simulator?.browser) {
-        result.set(profileId, thread.simulator);
-      }
-    }
-    return result;
+  // takes the browser of a thread out of this run without closing it. The caller owns it now
+  takeSimulator = (threadID: string): ISimulator | null => {
+    const simulator = this.mapThread[threadID]?.simulator;
+    delete this.mapThread[threadID];
+    return simulator?.browser ? simulator : null;
   };
 
-  // clear thread entries WITHOUT closing browsers — used when handing off to next job
-  clearThreadsWithoutClosing = (): void => {
-    this.mapThread = {};
-  };
-
-  // return [@profileName, @profileKey]
-  private getProfileKey(
-    threadID: string,
-    flowProfile?: IFlowProfile,
-  ): [string, string] {
-    let profileName = getProfileNameForThread(threadID);
+  private getProfileName(flowProfile: IFlowProfile): string {
     if (flowProfile?.isSaveProfile) {
-      profileName = flowProfile?.profile?.profileFolder!;
+      return flowProfile?.profile?.profileFolder!;
     }
-    const profileKey = `${profileName}_${flowProfile?.profile?.profileFolder}`;
-    return [profileName, profileKey];
+    this.numberOfLaunch += 1;
+    return getTempProfileName(
+      this.runId,
+      `${flowProfile.threadID}-${this.numberOfLaunch}`,
+    );
   }
 
   getThread = (threadId: string): Thread => {
@@ -127,6 +112,141 @@ export class ThreadManager {
     this.mapThread[threadId] = thread;
   };
 
+  hasBrowser = (threadId: string): boolean => {
+    const simulator = this.mapThread[threadId]?.simulator;
+    return Boolean(simulator?.browser) && !simulator.slot?.isReleased();
+  };
+
+  // a rerun goes on with the browser of the previous job, unless it crashed or was closed
+  shouldKeepBrowser = (threadId: string): boolean => {
+    const simulator = this.mapThread[threadId]?.simulator;
+    return Boolean(simulator?.isFromPreviousJob) && this.hasBrowser(threadId);
+  };
+
+  // waits until a browser slot is free
+  private takeSlot = async (): Promise<ISlot> => {
+    const nodeContext = getNodeContext();
+    const acquire = () =>
+      browserSlotPool.acquire({
+        ownerId: this.runId,
+        isForced: this.isOpenedByUser,
+        signal: nodeContext?.signal,
+      });
+    if (!nodeContext?.waitOutsideNodeSlot || browserSlotPool.isFree()) {
+      return acquire();
+    }
+    return nodeContext.waitOutsideNodeSlot(acquire);
+  };
+
+  private openBrowser = async (
+    thread: Thread,
+    flowProfile: IFlowProfile,
+  ): Promise<Error | null> => {
+    const { threadID, profile } = flowProfile;
+    // an open browser from the previous job (handoffToNext), its pages are as they were
+    const profileId = profile?.id || 0;
+    let simulator = (await this.session?.takeSimulator(profileId)) || null;
+    if (simulator) {
+      simulator.isFromPreviousJob = true;
+    } else {
+      const slot = await this.takeSlot();
+      // its browser had to close: open a new one in the same folder, it is still logged in
+      const keptProfileName = this.session?.takeClosedBrowserFolder(profileId);
+      let err: Error | null = null;
+      try {
+        [simulator, err] = await this.launchBrowser(
+          flowProfile,
+          keptProfileName,
+        );
+      } catch (launchErr: any) {
+        err = launchErr;
+      }
+      if (simulator === null || err) {
+        slot.release();
+        if (keptProfileName) {
+          this.session?.saveClosedBrowserFolder(profileId, keptProfileName); // for the next try
+        }
+        return err || Error("can not open browser");
+      }
+      simulator.isFromPreviousJob = Boolean(keptProfileName);
+      simulator.slot = slot;
+      simulator.browser?.once("close", slot.release); // also when the user closes the window
+    }
+
+    // the thread was stopped while its browser was opening: nobody else will close it
+    if (this.mapThread[threadID] !== thread) {
+      await safeCloseSimulator(simulator);
+      return Error("Browser closed");
+    }
+    thread.simulator = simulator;
+    return null;
+  };
+
+  private launchBrowser = async (
+    flowProfile: IFlowProfile,
+    keptProfileName?: string,
+  ): Promise<[ISimulator | null, Error | null]> => {
+    const { threadID, profile, campaignConfig } = flowProfile;
+    const profileName = keptProfileName || this.getProfileName(flowProfile);
+    const isNewTempProfile = !keptProfileName && !flowProfile?.isSaveProfile;
+
+    // set user agent
+    let userAgent = "";
+    if (campaignConfig?.isUseRandomUserAgent) {
+      if (campaignConfig?.userAgentCategory === USER_AGENT_CATEGORY.MACOS) {
+        userAgent = new UserAgent([
+          /Chrome/,
+          {
+            platform: "MacIntel",
+          },
+        ])
+          ?.random()
+          ?.toString();
+      } else if (
+        campaignConfig?.userAgentCategory === USER_AGENT_CATEGORY.WINDOW
+      ) {
+        userAgent = new UserAgent([
+          /Chrome/,
+          {
+            platform: "Win32",
+          },
+        ])
+          ?.random()
+          .toString();
+      }
+    }
+
+    const profileProxy: IProfileProxy = {
+      isUseProxy: Boolean(campaignConfig?.isUseProxy),
+      proxy: profile?.proxy,
+    };
+
+    const [newSimulator, err] = await this.baseBrowser.createBrowser({
+      profileName,
+      signal: getNodeContext()?.signal || new AbortController().signal,
+      isTemporary: isNewTempProfile,
+      threadID,
+      profileProxy,
+      userAgent,
+      windowWidth: campaignConfig?.windowWidth,
+      windowHeight: campaignConfig?.windowHeight,
+      isFullScreen: campaignConfig?.isFullScreen,
+      totalScreen: campaignConfig?.totalScreen,
+      defaultOpenUrl: campaignConfig?.defaultOpenUrl,
+    });
+    if (newSimulator === null || err) {
+      if (isNewTempProfile) {
+        await removeTempProfile(profileName);
+      }
+      return [null, err];
+    }
+
+    if (isNewTempProfile || keptProfileName) {
+      newSimulator.tempProfileName = profileName;
+    }
+    return [newSimulator, null];
+  };
+
   // @openBrowser: is Node need browser to run
   getOrCreateThread = async ({
     flowProfile,
@@ -135,9 +255,10 @@ export class ThreadManager {
     flowProfile: IFlowProfile;
     openBrowser: boolean;
   }): Promise<[IFlowProfile, Error | null]> => {
-    const { threadID, profile, campaignConfig } = flowProfile;
+    const { threadID } = flowProfile;
 
     try {
+      this.resources.assertOpen(); // a late node must not open a browser after Stop
       if (!this.mapThread?.[threadID]) {
         // assign @page, @browser with null very soon to prevent create too redundant simulator
         this.mapThread[threadID] = {
@@ -148,80 +269,20 @@ export class ThreadManager {
             isCreateNewFolder: false,
             browserProcessId: null,
           },
-          flowProfile,
+          opening: null,
         };
       }
       const thread = this.mapThread?.[threadID];
 
       if (thread?.simulator?.browser === null && openBrowser) {
-        // check session for an existing open browser from previous job (handoffToNext)
-        const sessionSimulator = profile?.id
-          ? this.session?.getSimulator(profile.id) || null
-          : null;
-
-        if (sessionSimulator) {
-          // reuse existing browser, page state preserved
-          if (this.mapThread[threadID] !== undefined) {
-            this.mapThread[threadID].simulator = sessionSimulator;
-          }
-        } else {
-          const [profileName, profileKey] = this.getProfileKey(
-            threadID,
-            flowProfile,
-          );
-
-          // set user agent
-          let userAgent = "";
-          if (campaignConfig?.isUseRandomUserAgent) {
-            if (
-              campaignConfig?.userAgentCategory === USER_AGENT_CATEGORY.MACOS
-            ) {
-              userAgent = new UserAgent([
-                /Chrome/,
-                {
-                  platform: "MacIntel",
-                },
-              ])
-                ?.random()
-                ?.toString();
-            } else if (
-              campaignConfig?.userAgentCategory === USER_AGENT_CATEGORY.WINDOW
-            ) {
-              userAgent = new UserAgent([
-                /Chrome/,
-                {
-                  platform: "Win32",
-                },
-              ])
-                ?.random()
-                .toString();
-            }
-          }
-
-          const profileProxy: IProfileProxy = {
-            isUseProxy: Boolean(campaignConfig?.isUseProxy),
-            proxy: profile?.proxy,
-          };
-
-          const [newSimulator, err] = await this.baseBrowser.createBrowser({
-            profileName,
-            profileKey,
-            threadID,
-            profileProxy,
-            userAgent,
-            windowWidth: campaignConfig?.windowWidth,
-            windowHeight: campaignConfig?.windowHeight,
-            isFullScreen: campaignConfig?.isFullScreen,
-            totalScreen: campaignConfig?.totalScreen,
-            defaultOpenUrl: campaignConfig?.defaultOpenUrl,
-          });
-          if (newSimulator === null || err) {
+        thread.opening = this.openBrowser(thread, flowProfile);
+        try {
+          const err = await thread.opening;
+          if (err) {
             return [flowProfile, err];
           }
-
-          if (this.mapThread[threadID] !== undefined) {
-            this.mapThread[threadID].simulator = newSimulator;
-          }
+        } finally {
+          thread.opening = null;
         }
       }
 
@@ -230,104 +291,31 @@ export class ThreadManager {
       logEveryWhere({
         message: `getOrCreateThread() error: ${err?.message}, threadID: ${threadID}`,
       });
-      return err;
+      return [flowProfile, err];
     }
   };
 
-  private cleanUpThread = async (
-    threadID: string,
-    shouldRemoveFolder: boolean,
-    forceClose: boolean,
-  ): Promise<Error | null> => {
-    try {
-      if (!this.mapThread[threadID]) {
-        return null;
-      }
-
-      const { simulator, flowProfile } = this.mapThread?.[threadID];
-      const [profileName, profileKey] = this.getProfileKey(
-        threadID,
-        flowProfile,
-      );
-      if (forceClose) {
-        this.stopSignal.saveStopSignal(profileKey);
-      }
-
-      if (simulator?.browser || simulator?.browserProcessId) {
-        await safeCloseSimulator(simulator);
-        simulator.browser = null;
-        simulator.browserProcessId = null;
-      }
-
-      if (shouldRemoveFolder) {
-        const tempProfilePath = getProfilePath(profileName);
-        const isExist = fs.pathExistsSync(tempProfilePath);
-        if (isExist) {
-          fs.rmSync(tempProfilePath, { recursive: true, maxRetries: 3 });
-        }
-      }
-
-      delete this.mapThread[threadID];
-      return null;
-    } catch (err: any) {
-      logEveryWhere({ message: `cleanUpThread() error: ${err?.message}` });
-      return err;
+  private cleanUpThread = async (threadID: string): Promise<void> => {
+    const thread = this.mapThread[threadID];
+    if (!thread) {
+      return;
     }
+
+    // first, so a browser that is still opening sees that nobody wants it any more
+    delete this.mapThread[threadID];
+    if (thread.opening) {
+      await thread.opening.catch(() => null); // it closes itself, wait until the profile folder is free
+    }
+    await safeCloseSimulator(thread.simulator);
+    thread.simulator.browser = null;
+    thread.simulator.browserProcessId = null;
   };
 
-  stopThread = async (
-    shouldRemoveFolder: boolean,
-    threadID: string | undefined,
-    campaignId: number = 0,
-    workflowId: number = 0,
-  ): Promise<boolean> => {
-    let isSuccess = false;
-    const isStopAllThread = threadID === undefined;
-
-    try {
-      const listThreadID: any[] = Object.keys(this.mapThread);
-      // clean up when Workflow completed
-      if (isStopAllThread) {
-        const telegram = getTelegram();
-        await telegram.stopAllTelegramClient();
-        await this.stopContractSniper(campaignId, workflowId);
-        await this.stopTelegramSniper(campaignId, workflowId);
-        this.stopSolanaVanityAddress(campaignId, workflowId);
-
-        const priceCheckingManager = getPriceCheckingManager();
-        priceCheckingManager.stop(null, workflowId);
-
-        const marketcapCheckingManager = getMarketcapCheckingManager();
-        marketcapCheckingManager.stop(null, workflowId);
-      }
-
-      const listPromise = [];
-      for (let i = 0; i < listThreadID.length; i++) {
-        if (isStopAllThread || threadID === listThreadID[i]) {
-          const stopPromise = this.cleanUpThread(
-            listThreadID[i],
-            shouldRemoveFolder,
-            isStopAllThread,
-          );
-          if (isStopAllThread) {
-            listPromise.push(stopPromise);
-          } else {
-            await stopPromise;
-          }
-        }
-      }
-
-      if (isStopAllThread) {
-        await Promise.all(listPromise);
-        this.stopSignal.removeAllStopSignal();
-      }
-
-      isSuccess = true;
-    } catch (err: any) {
-      logEveryWhere({ message: `stopThread() error: ${err?.message}` });
-    }
-
-    return isSuccess;
+  // closes the browser of one thread, or all of them without @threadID
+  stopThread = async (threadID?: string): Promise<void> => {
+    const listThreadID =
+      threadID === undefined ? Object.keys(this.mapThread) : [threadID];
+    await Promise.all(listThreadID.map(this.cleanUpThread));
   };
 
   runNormalTask = async <T>({
@@ -419,26 +407,27 @@ export class ThreadManager {
       let taskError: Error | null = null;
 
       while (attempt <= maxRetries) {
+        const listTransaction: ITransactionResult[] = [];
         try {
-          const newFlowProfilePromise = taskFn(
-            page,
-            config,
-            listVariable,
-            flowProfile,
-            browser,
+          newFlowProfile = await this.runAttempt(
+            () => taskFn(page, config, listVariable, flowProfile, browser),
+            listTransaction,
+            timeout,
           );
-          if (timeout) {
-            newFlowProfile = await sendWithTimeout(
-              newFlowProfilePromise,
-              timeout,
-            );
-          } else {
-            newFlowProfile = await newFlowProfilePromise;
-          }
           taskError = null;
           break;
         } catch (retryErr: any) {
           taskError = retryErr;
+          if (getNodeContext()?.signal.aborted) {
+            break; // stopped by the user
+          }
+          if (!canSendAgain(listTransaction)) {
+            logEveryWhere({
+              ...getNodeContext()?.logInfo,
+              message: `runNormalTask ${taskName}() does not retry, a transaction was sent: ${retryErr?.message}`,
+            });
+            break;
+          }
           if (attempt < maxRetries) {
             logEveryWhere({
               message: `runNormalTask ${taskName}() failed (attempt ${attempt + 1}/${maxRetries + 1}), retrying error: ${retryErr?.message}`,
@@ -475,6 +464,58 @@ export class ThreadManager {
         message: `runNormalTask ${taskName}() error: ${err?.message}`,
       });
       return [flowProfile, err];
+    }
+  };
+
+  // One try of a node. When it is over, by a timeout or by Stop, its code can send nothing any more
+  private runAttempt = async <T>(
+    task: () => Promise<T>,
+    listTransaction: ITransactionResult[],
+    timeout?: number,
+  ): Promise<T> => {
+    const nodeContext = getNodeContext();
+    const { controller, removeListener } = createChildController(
+      nodeContext?.signal,
+    );
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (timeout) {
+      timer = setTimeout(() => controller.abort(Error("Timeout")), timeout);
+    }
+
+    const running = runInNode(
+      {
+        signal,
+        listTransaction,
+        logInfo: nodeContext?.logInfo || {},
+        mapSecret: nodeContext?.mapSecret || new Map(),
+        waitOutsideNodeSlot: nodeContext?.waitOutsideNodeSlot,
+      },
+      task,
+    );
+
+    try {
+      return await raceWithSignal(running, signal);
+    } catch (err: any) {
+      const isTimeout = signal.aborted && !nodeContext?.signal.aborted;
+      if (isTimeout && listTransaction.some(isTransactionMaybeSent)) {
+        // it looks for the result one last time. Its answer says more than "Timeout"
+        return await Promise.race([
+          running,
+          waitWithSignal(
+            WAIT_FOR_RESULT_AFTER_TIMEOUT_MS,
+            nodeContext?.signal,
+          ).then(() => {
+            throw err;
+          }),
+        ]);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      removeListener();
+      controller.abort(Error("The processor already ended"));
+      nodeContext?.listTransaction.push(...listTransaction);
     }
   };
 
@@ -553,165 +594,30 @@ export class ThreadManager {
       ];
     } catch (err: any) {
       logEveryWhere({ message: `getExtensionPage() error: ${err?.message}` });
-      return [flowProfile, null, null];
-    }
-  };
-
-  stopContractSniper = async (campaignId: number, workflowId: number) => {
-    this.evmContractSnipperManager.stop(campaignId, workflowId);
-  };
-
-  stopTelegramSniper = async (
-    campaignId: number,
-    workflowId: number,
-  ): Promise<void> => {
-    const [workflow] = await workflowDB.getOneWorkflow(workflowId);
-    const scriptData: { nodes: any[]; edges: any[] } = JSON.parse(
-      workflow?.data || JSON.stringify({ nodes: [], edges: [] }),
-    );
-    const { nodes } = scriptData;
-    for (const node of nodes) {
-      if (node?.data?.config?.workflowType === WORKFLOW_TYPE.SNIPE_TELEGRAM) {
-        const nodeConfig = node?.data?.config as ISnipeTelegramNodeConfig;
-        if (nodeConfig?.botToken && nodeConfig?.chatId) {
-          await this.telegramSniperManager.stopTelegramSniper(
-            campaignId,
-            workflowId,
-            nodeConfig.botToken,
-            nodeConfig.chatId,
-            nodeConfig.profileMode ||
-              TELEGRAM_SNIPER_MODE.ONE_EVENT_ONE_PROFILE,
-          );
-        }
-      }
-    }
-  };
-
-  stopSolanaVanityAddress = (campaignId: number, workflowId: number) => {
-    const solanaVanityAddress =
-      this.solanaVanityAddressManager.getSolanaVanityAddress(
-        campaignId,
-        workflowId,
-      );
-    if (solanaVanityAddress) {
-      solanaVanityAddress.stop();
-    }
-  };
-
-  clearOldestEventFromContractSniper = async (
-    campaignId: number,
-    workflowId: number,
-  ) => {
-    const [workflow] = await workflowDB.getOneWorkflow(workflowId);
-    const scriptData: { nodes: any[]; edges: any[] } = JSON.parse(
-      workflow?.data || JSON.stringify({ nodes: [], edges: [] }),
-    );
-    const { nodes } = scriptData;
-    for (const node of nodes) {
-      if (
-        node?.data?.config?.workflowType === WORKFLOW_TYPE.EVM_SNIPE_CONTRACT
-      ) {
-        const contractSniper = await this.getContractSniper(
-          node?.data?.config as IEVMSnipeContractNodeConfig,
-          false,
-          campaignId,
-          workflowId,
-        );
-        if (contractSniper) {
-          await contractSniper.clearOldestEvent();
-        }
-      }
-    }
-  };
-
-  clearOldestMessageFromTelegramSniper = async (
-    campaignId: number,
-    workflowId: number,
-  ) => {
-    const [workflow] = await workflowDB.getOneWorkflow(workflowId);
-    const scriptData: { nodes: any[]; edges: any[] } = JSON.parse(
-      workflow?.data || JSON.stringify({ nodes: [], edges: [] }),
-    );
-    const { nodes } = scriptData;
-    for (const node of nodes) {
-      if (node?.data?.config?.workflowType === WORKFLOW_TYPE.SNIPE_TELEGRAM) {
-        const telegramSniper = await this.getTelegramSniper(
-          campaignId,
-          workflowId,
-          node?.data?.config as ISnipeTelegramNodeConfig,
-        );
-        if (telegramSniper) {
-          await telegramSniper.clearOldestMessage();
-        }
-      }
+      return [flowProfile, err, null];
     }
   };
 
   getContractSniper = async (
     nodeConfig: IEVMSnipeContractNodeConfig,
-    mustGetRunningSnipper: boolean,
-    campaignId: number,
-    workflowId: number,
   ): Promise<ContractSniper | null> => {
     if (!nodeConfig?.nodeEndpointGroupId) {
       return null;
     }
-    const [listNodeEndpoint] =
-      await nodeEndpointDB.getListNodeEndpointByGroupId(
-        nodeConfig?.nodeEndpointGroupId!,
-      );
-    const listNodeProvider =
-      listNodeEndpoint
-        ?.map((nodeEndpoint: INodeEndpoint) => nodeEndpoint?.endpoint || "")
-        ?.filter((endpoint: string) => Boolean(endpoint)) || [];
+    const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
+      nodeConfig?.nodeEndpointGroupId!,
+    );
     let input = nodeConfig?.input as ISnipeContractInput;
 
     const parsedContractAbi: any[] = JSON.parse(
       nodeConfig?.contractAbi || "[]",
     );
-    const eventDetail = parsedContractAbi?.find(
-      (item: any) =>
-        item?.type === "event" && item?.name === nodeConfig?.eventName,
-    );
-    if (!eventDetail) {
+    const eventAbi = buildEventAbi(parsedContractAbi, nodeConfig?.eventName);
+    if (!eventAbi) {
       throw new Error("Event not found in contract ABI");
     }
-
-    let eventAbi = eventDetail?.inputs
-      .map((input: any) => {
-        const indexedFlag = input?.indexed ? "indexed " : ""; // Add "indexed" if true
-        return `${input.internalType} ${indexedFlag}${input.name}`;
-      })
-      .join(", ");
-    eventAbi = `event ${eventDetail?.name}(${eventAbi})`;
     input = { ...input, eventAbi, listNodeEndpoint: listNodeProvider };
 
-    const contractSniper =
-      await this.evmContractSnipperManager.getContractSniper(
-        input,
-        mustGetRunningSnipper,
-        campaignId,
-        workflowId,
-      );
-    return contractSniper;
-  };
-
-  getTelegramSniper = async (
-    campaignId: number = 0,
-    workflowId: number = 0,
-    nodeConfig: ISnipeTelegramNodeConfig,
-  ): Promise<TelegramSniper | null> => {
-    if (!nodeConfig?.botToken || !nodeConfig?.chatId) {
-      return null;
-    }
-
-    const telegramSniper = await this.telegramSniperManager.getTelegramSniper(
-      campaignId,
-      workflowId,
-      nodeConfig.botToken,
-      nodeConfig.chatId,
-      nodeConfig.profileMode || TELEGRAM_SNIPER_MODE.ONE_EVENT_ONE_PROFILE,
-    );
-    return telegramSniper;
+    return this.evmContractSnipperManager.getContractSniper(input);
   };
 }
