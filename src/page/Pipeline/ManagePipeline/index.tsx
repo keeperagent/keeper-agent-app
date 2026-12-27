@@ -411,7 +411,11 @@ const ManagePipeline = (props: any) => {
     [translate],
   );
 
-  const { getListPipeline, loading: getDataLoading } = useGetListPipeline();
+  const {
+    getListPipeline,
+    loading: getDataLoading,
+    reloadListPipeline,
+  } = useGetListPipeline();
   const {
     isSuccess,
     loading: isDeleteLoading,
@@ -557,7 +561,7 @@ const ManagePipeline = (props: any) => {
   };
 
   const onExecutionUpdated = useCallback(() => {
-    getListPipeline(listQueryRef.current!);
+    reloadListPipeline(listQueryRef.current!);
   }, []);
   useOnExecutionUpdated(onExecutionUpdated);
 

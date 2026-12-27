@@ -81,7 +81,11 @@ const useGetListPipeline = () => {
         dispatch(actSaveGetListPipeline(payload?.data)),
     },
   );
-  return { getListPipeline, loading, isSuccess };
+  // reload after a run changes, without the loading spinner
+  const reloadListPipeline = (payload: IpcGetListPipelinePayload) => {
+    window?.electron?.send(MESSAGE.GET_LIST_PIPELINE, payload);
+  };
+  return { getListPipeline, loading, isSuccess, reloadListPipeline };
 };
 
 const useGetOnePipeline = () => {

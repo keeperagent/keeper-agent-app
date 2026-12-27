@@ -55,7 +55,9 @@ class ScheduleDB {
         listSchedule.map((schedule) => schedule.id!),
       );
     for (const schedule of listSchedule) {
-      schedule.nextRunAt = getScheduleRunAt(schedule) || undefined;
+      // a schedule that is not active never runs
+      schedule.nextRunAt =
+        (schedule.isActive && getScheduleRunAt(schedule)) || undefined;
       schedule.recentExecutions = recentRunMap.get(schedule.id!) || [];
       schedule.lastRun = _.last(schedule.recentExecutions);
     }
@@ -82,7 +84,10 @@ class ScheduleDB {
     });
     const listNext = listSchedule.map((schedule) => ({
       id: schedule.id as number,
-      runAt: schedule.isPaused ? null : getScheduleRunAt(schedule),
+      runAt:
+        schedule.isActive && !schedule.isPaused
+          ? getScheduleRunAt(schedule)
+          : null,
     }));
     const [listWithRun, listWithoutRun] = _.partition(listNext, (next) =>
       Boolean(next.runAt),

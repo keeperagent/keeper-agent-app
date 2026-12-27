@@ -629,6 +629,7 @@ const ManageCampaign = (props: any) => {
   };
 
   const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
+    onSetSelectedRowKeys([]);
     setStatus(value);
     onSetPage(1);
   };

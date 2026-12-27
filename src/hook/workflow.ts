@@ -30,7 +30,11 @@ const useGetListWorkflow = () => {
       },
     );
 
-  return { loading, getListWorkflow };
+  // reload after a run changes, without the loading spinner
+  const reloadListWorkflow = (payload: IpcGetListWorkflowPayload) => {
+    window?.electron?.send(MESSAGE.GET_LIST_WORKFLOW, payload);
+  };
+  return { loading, getListWorkflow, reloadListWorkflow };
 };
 
 const useGetWorkflowStats = () => {

@@ -290,7 +290,11 @@ const ManageWorkflow = (props: any) => {
   const parsedGroupId = Number(group);
   const groupId = Number.isFinite(parsedGroupId) ? parsedGroupId : undefined;
 
-  const { getListWorkflow, loading: getDataLoading } = useGetListWorkflow();
+  const {
+    getListWorkflow,
+    loading: getDataLoading,
+    reloadListWorkflow,
+  } = useGetListWorkflow();
   const { getListWorkflowGroup, loading: isGroupSelectLoading } =
     useGetListWorkflowGroup();
   const {
@@ -455,7 +459,7 @@ const ManageWorkflow = (props: any) => {
 
   // a run started, progressed or finished: reload the list with the current filters
   const onExecutionUpdated = useCallback(() => {
-    getListWorkflow(listQueryRef.current!);
+    reloadListWorkflow(listQueryRef.current!);
   }, []);
   useOnExecutionUpdated(onExecutionUpdated);
 
