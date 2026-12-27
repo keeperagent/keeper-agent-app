@@ -10,7 +10,6 @@ export const renderListWorkflowTooltip = (
   onViewWorkflow: (campaign: ICampaign, workflowId: number) => void,
   listRunningWorkflow: IRunningWorkflow[],
   translate: any,
-  // The button that opens the list
   trigger: JSX.Element,
 ) => {
   const { listWorkflow = [] } = campaign || {};
