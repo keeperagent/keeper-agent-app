@@ -6,7 +6,9 @@ const Wrapper = styled.div`
   margin-top: var(--margin-top);
   max-height: 60rem;
   overflow-y: auto;
-  padding: 0 0.5rem;
+  scrollbar-gutter: stable;
+  margin-right: -1.5rem;
+  padding-right: 1rem;
 `;
 
 const Connector = styled.div`

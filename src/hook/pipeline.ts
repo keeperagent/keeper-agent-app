@@ -16,7 +16,7 @@ import type {
   IpcStopPipelinePayload,
   IpcGetPipelineProgressPayload,
 } from "@/electron/ipcTypes";
-import { IPipeline } from "@/electron/type";
+import { IPipeline, IPipelineStats } from "@/electron/type";
 import { useIpcAction } from "./useIpcAction";
 import { useTranslation } from "./useTranslation";
 
@@ -52,6 +52,20 @@ const useUpdatePipeline = () => {
   );
   const updatePipeline = (data: IPipeline) => execute({ data });
   return { updatePipeline, loading, isSuccess };
+};
+
+const useGetPipelineStats = () => {
+  const [data, setData] = useState<IPipelineStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_PIPELINE_STATS,
+    MESSAGE.GET_PIPELINE_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getPipelineStats = () => execute({});
+
+  return { data, loading, getPipelineStats };
 };
 
 const useGetListPipeline = () => {
@@ -237,5 +251,6 @@ export {
   useRunPipelineNow,
   useStopPipeline,
   useGetPipelineProgress,
+  useGetPipelineStats,
   useGetRunningPipelineIds,
 };

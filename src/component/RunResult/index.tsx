@@ -12,12 +12,14 @@ import {
 } from "@/electron/type";
 import { useTranslation } from "@/hook";
 import { formatTimeToDate } from "@/service/util";
+import RunningTime from "./RunningTime";
 import { RunResultWrapper } from "./style";
 
 type IProps = {
   run?: IRunSummary;
   listRunning: IRunningWorkflow[]; // live runs of this campaign, workflow or pipeline
   isDetail?: boolean; // the expanded row has room for "passed" and how long it took
+  isTitleHidden?: boolean; // the caller shows its own hover info
 };
 
 const BADGE_STATUS: Record<
@@ -33,7 +35,8 @@ const BADGE_STATUS: Record<
   [CAMPAIGN_STATUS.NO_RUN]: "default",
 };
 
-const TEXT_KEY: Record<string, string> = {
+export const RUN_TEXT_KEY: Record<string, string> = {
+  [AgentScheduleStatus.RUNNING]: "running",
   [AgentScheduleStatus.SUCCESS]: "campaign.succeeded",
   [AgentScheduleStatus.ERROR]: "campaign.failed",
   [AgentScheduleStatus.INTERRUPTED]: "campaign.stopped",
@@ -42,7 +45,7 @@ const TEXT_KEY: Record<string, string> = {
 
 // result of one run, e.g. "294/300 · 2 hours ago"
 const RunResult = (props: IProps) => {
-  const { run, listRunning, isDetail } = props;
+  const { run, listRunning, isDetail, isTitleHidden } = props;
   const { translate } = useTranslation();
   const status = getRunStatus(run, listRunning);
   const badge = <Badge status={BADGE_STATUS[status]} />;
@@ -50,7 +53,8 @@ const RunResult = (props: IProps) => {
   if (status === CAMPAIGN_STATUS.WAITING) {
     return (
       <RunResultWrapper>
-        {badge} {translate("campaign.waiting")}
+        {badge}
+        {translate("campaign.waiting")}
       </RunResultWrapper>
     );
   }
@@ -63,10 +67,11 @@ const RunResult = (props: IProps) => {
     const runningSince = longestRun?.startedAt || run?.startedAt || Date.now();
     return (
       <RunResultWrapper>
-        {badge} {translate("running")}
+        {badge}
+        {translate("running")}
         <span className="time">
           {" · "}
-          <Duration duration={Date.now() - runningSince} />
+          <RunningTime startedAt={runningSince} />
         </span>
       </RunResultWrapper>
     );
@@ -79,7 +84,7 @@ const RunResult = (props: IProps) => {
   }
 
   const total = run.profileTotal || 0;
-  let text = translate(TEXT_KEY[run.status || ""]);
+  let text = translate(RUN_TEXT_KEY[run.status || ""]);
   if (total > 0 && status !== CAMPAIGN_STATUS.STOPPED) {
     text = `${run.profileSuccess || 0}/${total}`;
     if (isDetail) {
@@ -89,10 +94,14 @@ const RunResult = (props: IProps) => {
 
   const { startedAt = 0, finishedAt = 0 } = run;
   const listTime = [startedAt, finishedAt].filter(Boolean);
+  const title = isTitleHidden
+    ? undefined
+    : listTime.map(formatTimeToDate).join(" → ");
 
   return (
-    <RunResultWrapper title={listTime.map(formatTimeToDate).join(" → ")}>
-      {badge} {text}
+    <RunResultWrapper title={title}>
+      {badge}
+      {text}
       <span className="time">
         {" · "}
         {dayjs(finishedAt || startedAt).fromNow()}

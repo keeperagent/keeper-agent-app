@@ -10,6 +10,7 @@ import { TabRow } from "@/style/layout";
 import { PipelinePageWrapper } from "./style";
 import ManagePipeline from "./ManagePipeline";
 import History from "./History";
+import PipelineStats from "./PipelineStats";
 
 export const VIEW_MODE = {
   MANAGE_PIPELINE: "MANAGE_PIPELINE",
@@ -39,6 +40,8 @@ const PipelinePage = (props: any) => {
   return (
     <PipelinePageWrapper>
       <title>{translate("sidebar.pipeline")}</title>
+
+      <PipelineStats />
 
       <TabRow>
         <Tabs

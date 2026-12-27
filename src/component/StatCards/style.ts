@@ -248,4 +248,37 @@ const Wrapper = styled.div`
   }
 `;
 
-export { Wrapper, chainColors };
+const TopFailingWrapper = styled.button`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  .step {
+    max-width: 100%;
+    font-size: 1.6rem;
+    line-height: 3.2rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
+  }
+
+  .detail {
+    max-width: 100%;
+  }
+
+  &:hover .step {
+    color: var(--color-text-hover);
+  }
+`;
+
+export { Wrapper, chainColors, TopFailingWrapper };

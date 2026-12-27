@@ -164,6 +164,7 @@ export { useHandleWorkflowUsingTelegram } from "./telegramBot";
 export {
   useCreateSchedule,
   useUpdateSchedule,
+  useGetScheduleStats,
   useGetListSchedule,
   useDeleteSchedule,
   useGetOneSchedule,
@@ -181,6 +182,7 @@ export {
   useRunPipelineNow,
   useStopPipeline,
   useGetPipelineProgress,
+  useGetPipelineStats,
   useGetRunningPipelineIds,
 } from "./pipeline";
 export { useUpdateStep, useDeleteStep } from "./pipelineStep";

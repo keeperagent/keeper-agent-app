@@ -84,13 +84,18 @@ import {
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
-import { PageWrapper, ExpandRowWrapper, ExpandIconWrapper } from "../style";
+import {
+  PageWrapper,
+  LinkHoverWrapper,
+  ExpandRowWrapper,
+  ExpandIconWrapper,
+} from "../style";
 import ModalWorkflow from "../ModalWorkflow";
 import ModalImportWorkflow from "../ModalImportWorkflow";
 import ModalExportWorkflow from "../ModalExportWorkflow";
 import { LIST_VIEW_MODE, VIEW_MODE } from "../constant";
 import WorkflowCard from "./WorkflowCard";
-import { CardViewWrapper, NameWrapper, ViewIconWrapper } from "./style";
+import { CardViewWrapper, ViewIconWrapper } from "./style";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 let searchTimeOut: any = null;
@@ -129,10 +134,9 @@ const renderColumns = (
   },
   {
     title: translate("workflow.name"),
-    dataIndex: "name",
-    width: 360,
+    dataIndex: "name", // no width: it takes all the space that is left
     render: (value: string, record: IWorkflow) => (
-      <NameWrapper onClick={() => onEditWorkflow(record)}>
+      <LinkHoverWrapper onClick={() => onEditWorkflow(record)}>
         <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
@@ -148,7 +152,7 @@ const renderColumns = (
             highlightClassName="highlight"
           />
         </div>
-      </NameWrapper>
+      </LinkHoverWrapper>
     ),
   },
   {
@@ -185,6 +189,7 @@ const renderColumns = (
   },
   {
     title: "",
+    width: 130,
     render: (text: any, record: any) => (
       <IconButtonGroup>
         <IconButton
@@ -748,7 +753,7 @@ const ManageWorkflow = (props: any) => {
               expandIcon: renderExpandIcon,
               columnWidth: 30,
             }}
-            scroll={{ x: 1420, y: tableScrollHeight }}
+            scroll={{ x: 1300, y: tableScrollHeight }}
             loading={getDataLoading}
             onChange={onTableChange}
             size="middle"

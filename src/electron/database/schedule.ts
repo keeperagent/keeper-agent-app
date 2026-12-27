@@ -5,12 +5,15 @@ import {
   IGetListResponse,
   IScheduleStep,
   ISchedule,
-  INextWorkflowRun,
+  INextRun,
+  INextSchedule,
+  IRunningSchedule,
   ISorter,
   ScheduleStepTargetType,
 } from "@/electron/type";
 import {
   CampaignModel,
+  PipelineModel,
   ScheduleStepModel,
   ScheduleModel,
   WorkflowModel,
@@ -47,11 +50,14 @@ class ScheduleDB {
         schedule.listStep || [],
       );
     }
+    const recentRunMap =
+      await pipelineExecutionDB.getRecentExecutionsBySchedule(
+        listSchedule.map((schedule) => schedule.id!),
+      );
     for (const schedule of listSchedule) {
-      const cronExpr = schedule.cronExpr || toCronExpr(schedule);
-      if (cronExpr) {
-        schedule.nextRunAt = computeNextRunAt(cronExpr) || undefined;
-      }
+      schedule.nextRunAt = getScheduleRunAt(schedule) || undefined;
+      schedule.recentExecutions = recentRunMap.get(schedule.id!) || [];
+      schedule.lastRun = _.last(schedule.recentExecutions);
     }
     return listSchedule;
   };
@@ -64,12 +70,54 @@ class ScheduleDB {
     }
   };
 
+  private getPageIdsByNextRun = async (
+    condition: any,
+    sortOrder: string,
+    page: number,
+    pageSize: number,
+  ): Promise<number[]> => {
+    const listSchedule: any[] = await ScheduleModel.findAll({
+      where: condition,
+      raw: true,
+    });
+    const listNext = listSchedule.map((schedule) => ({
+      id: schedule.id as number,
+      runAt: schedule.isPaused ? null : getScheduleRunAt(schedule),
+    }));
+    const [listWithRun, listWithoutRun] = _.partition(listNext, (next) =>
+      Boolean(next.runAt),
+    );
+    const listSorted = _.orderBy(
+      listWithRun,
+      ["runAt"],
+      [sortOrder === "DESC" ? "desc" : "asc"],
+    );
+
+    return [...listSorted, ...listWithoutRun]
+      .slice((page - 1) * pageSize, page * pageSize)
+      .map((next) => next.id);
+  };
+
+  getAllScheduleId = async (): Promise<number[]> => {
+    try {
+      const listRow: any[] = await ScheduleModel.findAll({
+        attributes: ["id"],
+        raw: true,
+      });
+      return listRow.map((row) => row.id);
+    } catch (err: any) {
+      logEveryWhere({ message: `getAllScheduleId() error: ${err?.message}` });
+      return [];
+    }
+  };
+
   getListSchedule = async (
     page: number,
     pageSize: number,
     searchText?: string,
     sortField?: ISorter,
     scheduleId?: number,
+    listMatchId?: number[], // ids that match the status filter
   ): Promise<[IGetListResponse<ISchedule> | null, Error | null]> => {
     try {
       let condition: any = {
@@ -85,11 +133,24 @@ class ScheduleDB {
       if (scheduleId && !isNaN(scheduleId)) {
         condition = { id: scheduleId };
       }
+      if (listMatchId) {
+        condition = {
+          [Op.and]: [condition, { id: { [Op.in]: listMatchId } }],
+        };
+      }
 
       const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";
       const totalDataAwait = ScheduleModel.count({ where: condition });
       let order: any[] = [];
-      if (sortField?.field) {
+      let listPageId: number[] | null = null;
+      if (sortField?.field === "nextRunAt") {
+        listPageId = await this.getPageIdsByNextRun(
+          condition,
+          sortOrder,
+          page,
+          pageSize,
+        );
+      } else if (sortField?.field) {
         order = [[sortField?.field, sortOrder]];
         if (sortField?.field !== "updateAt") {
           order.push(["updateAt", sortOrder]);
@@ -98,8 +159,8 @@ class ScheduleDB {
       const listDataAwait = ScheduleModel.findAll({
         order,
         limit: pageSize,
-        offset: (page - 1) * pageSize,
-        where: condition,
+        offset: listPageId ? 0 : (page - 1) * pageSize,
+        where: listPageId ? { id: { [Op.in]: listPageId } } : condition,
         include: STEP_INCLUDE,
         raw: false,
       });
@@ -113,17 +174,13 @@ class ScheduleDB {
       let listSchedule = listData?.map((item: Model<any, any>) =>
         formatSchedule(item),
       );
+      if (listPageId) {
+        listSchedule = _.sortBy(listSchedule, (schedule) =>
+          listPageId.indexOf(schedule.id!),
+        );
+      }
 
       listSchedule = await this.enrichSchedules(listSchedule);
-
-      const scheduleIds = listSchedule.map(
-        (schedule: ISchedule) => schedule.id!,
-      );
-      const recentExecutionsMap =
-        await pipelineExecutionDB.getRecentExecutionsBySchedule(scheduleIds);
-      for (const schedule of listSchedule) {
-        schedule.recentExecutions = recentExecutionsMap.get(schedule.id!) || [];
-      }
 
       return [
         { data: listSchedule, totalData, page, pageSize, totalPage },
@@ -446,10 +503,10 @@ class ScheduleDB {
     }
   };
 
-  // the schedule that will start a workflow first, null when there is none
-  getNextWorkflowRun = async (): Promise<
-    [INextWorkflowRun | null, Error | null]
-  > => {
+  // the schedule that will start a workflow or a pipeline first, null when there is none
+  getNextRun = async (
+    targetType: ScheduleStepTargetType,
+  ): Promise<[INextRun | null, Error | null]> => {
     try {
       const listSchedule: any[] = await ScheduleModel.findAll({
         where: { isActive: true, isPaused: { [Op.not]: true } },
@@ -458,25 +515,29 @@ class ScheduleDB {
       const listStep: any[] = await ScheduleStepModel.findAll({
         where: {
           scheduleId: { [Op.in]: listSchedule.map((schedule) => schedule.id) },
-          targetType: ScheduleStepTargetType.WORKFLOW,
+          targetType,
           isEnabled: true,
         },
         order: [["order", "ASC"]],
         raw: true,
       });
-      const listWorkflow: any[] = await WorkflowModel.findAll({
+      const targetQuery = {
         where: { id: { [Op.in]: listStep.map((step) => step.targetId) } },
         attributes: ["id", "name"],
         raw: true,
-      });
+      };
+      const listTarget: any[] =
+        targetType === ScheduleStepTargetType.PIPELINE
+          ? await PipelineModel.findAll(targetQuery)
+          : await WorkflowModel.findAll(targetQuery);
 
-      let nextRun: INextWorkflowRun | null = null;
+      let nextRun: INextRun | null = null;
       listSchedule.forEach((schedule) => {
-        const workflow = listStep
+        const target = listStep
           .filter((step) => step.scheduleId === schedule.id)
-          .map((step) => listWorkflow.find((item) => item.id === step.targetId))
+          .map((step) => listTarget.find((item) => item.id === step.targetId))
           .find(Boolean);
-        if (!workflow) {
+        if (!target) {
           return;
         }
 
@@ -484,8 +545,8 @@ class ScheduleDB {
         if (runAt && (!nextRun || runAt < nextRun.runAt)) {
           nextRun = {
             runAt,
-            workflowId: workflow.id,
-            workflowName: workflow.name || "",
+            targetId: target.id,
+            targetName: target.name || "",
             scheduleId: schedule.id,
             scheduleName: schedule.name || "",
           };
@@ -493,8 +554,76 @@ class ScheduleDB {
       });
       return [nextRun, null];
     } catch (err: any) {
-      logEveryWhere({ message: `getNextWorkflowRun() error: ${err?.message}` });
+      logEveryWhere({ message: `getNextRun() error: ${err?.message}` });
       return [null, err];
+    }
+  };
+
+  getNextSchedule = async (): Promise<[INextSchedule | null, Error | null]> => {
+    try {
+      const [listSchedule, listStep]: any[][] = await Promise.all([
+        ScheduleModel.findAll({
+          where: { isActive: true, isPaused: { [Op.not]: true } },
+          raw: true,
+        }),
+        ScheduleStepModel.findAll({
+          where: { isEnabled: true },
+          attributes: ["scheduleId"],
+          raw: true,
+        }),
+      ]);
+
+      const listNext: INextSchedule[] = [];
+      listSchedule.forEach((schedule) => {
+        const runAt = getScheduleRunAt(schedule);
+        if (runAt && _.some(listStep, { scheduleId: schedule.id })) {
+          listNext.push({
+            runAt,
+            scheduleId: schedule.id,
+            scheduleName: schedule.name || "",
+          });
+        }
+      });
+
+      return [_.minBy(listNext, "runAt") || null, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getNextSchedule() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
+
+  countPausedSchedule = async (): Promise<number> => {
+    try {
+      return await ScheduleModel.count({ where: { isPaused: true } });
+    } catch (err: any) {
+      logEveryWhere({
+        message: `countPausedSchedule() error: ${err?.message}`,
+      });
+      return 0;
+    }
+  };
+
+  getListRunningSchedule = async (
+    listScheduleId: number[],
+  ): Promise<Omit<IRunningSchedule, "isWaiting">[]> => {
+    try {
+      const listSchedule: any[] = await ScheduleModel.findAll({
+        where: { id: { [Op.in]: listScheduleId } },
+        attributes: ["id", "name", "lastStartedAt"],
+        order: [["lastStartedAt", "ASC"]],
+        raw: true,
+      });
+
+      return listSchedule.map((schedule) => ({
+        scheduleId: schedule.id,
+        scheduleName: schedule.name || "",
+        startedAt: schedule.lastStartedAt || Date.now(),
+      }));
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListRunningSchedule() error: ${err?.message}`,
+      });
+      return [];
     }
   };
 }

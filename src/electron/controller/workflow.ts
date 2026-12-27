@@ -5,7 +5,7 @@ import { campaignDB } from "@/electron/database/campaign";
 import { MESSAGE } from "@/electron/constant";
 import { exportWorkflow, importWorkflow } from "@/electron/service/workflow";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
-import { ICampaign, IWorkflow } from "@/electron/type";
+import { ICampaign, IWorkflow, ScheduleStepTargetType } from "@/electron/type";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { scheduleDB } from "@/electron/database/schedule";
 import {
@@ -49,7 +49,9 @@ export const runWorkflowController = () => {
       const [preference] = await preferenceService.getOnePreference();
       const [runStats, statsError] =
         await pipelineExecutionDB.getWorkflowRunStats();
-      const [nextRun, nextRunError] = await scheduleDB.getNextWorkflowRun();
+      const [nextRun, nextRunError] = await scheduleDB.getNextRun(
+        ScheduleStepTargetType.WORKFLOW,
+      );
       const error = statsError || nextRunError;
       if (!runStats || error) {
         event.reply(MESSAGE.GET_WORKFLOW_STATS_RES, {

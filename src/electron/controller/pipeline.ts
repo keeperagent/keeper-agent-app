@@ -2,7 +2,14 @@ import { pipelineDB } from "@/electron/database/pipeline";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { MESSAGE } from "@/electron/constant";
 import { runCoordinator } from "@/electron/execution/runCoordinator";
-import { PipelineExecutionTrigger } from "@/electron/type";
+import { scheduleDB } from "@/electron/database/schedule";
+import { preferenceService } from "@/electron/service/preference";
+import { runManager } from "@/electron/simulator/workflow/runManager";
+import {
+  IRunningPipeline,
+  PipelineExecutionTrigger,
+  ScheduleStepTargetType,
+} from "@/electron/type";
 import type {
   IpcGetListPipelinePayload,
   IpcGetOnePipelinePayload,
@@ -14,14 +21,75 @@ import type {
   IpcGetPipelineProgressPayload,
   IpcDeletePayload,
 } from "@/electron/ipcTypes";
+import { findPipelineIdsByStatus } from "@/electron/service/lastRun";
 import { onIpc } from "./helpers";
 
+const getListRunningPipeline = async (): Promise<IRunningPipeline[]> => {
+  const [listExecution] =
+    await pipelineExecutionDB.getRunningPipelineExecutions();
+  const listRunningWorkflow = runManager.list();
+
+  return listExecution.map((execution) => {
+    const progress = runCoordinator.getPipelineProgress(
+      execution.pipelineId!,
+      execution.campaignId || 0,
+    );
+    return {
+      pipelineExecutionId: execution.id!,
+      pipelineId: execution.pipelineId!,
+      pipelineName: execution.pipeline?.name || "",
+      startedAt: execution.startedAt || 0,
+      stepIndex: progress?.stepIndex,
+      totalSteps: progress?.totalSteps,
+      isWaiting: listRunningWorkflow.some(
+        (running) =>
+          running.pipelineExecutionId === execution.id &&
+          Boolean(running.isWaiting),
+      ),
+    };
+  });
+};
+
 export const runPipelineController = () => {
+  onIpc(
+    MESSAGE.GET_PIPELINE_STATS,
+    MESSAGE.GET_PIPELINE_STATS_RES,
+    async (event, _payload) => {
+      const [preference] = await preferenceService.getOnePreference();
+      const [runStats, statsError] =
+        await pipelineExecutionDB.getPipelineRunStats();
+      const [nextRun, nextRunError] = await scheduleDB.getNextRun(
+        ScheduleStepTargetType.PIPELINE,
+      );
+      const error = statsError || nextRunError;
+      if (!runStats || error) {
+        event.reply(MESSAGE.GET_PIPELINE_STATS_RES, {
+          error: error?.message || "Can not get pipeline stats",
+        });
+        return;
+      }
+
+      const listRunning = await getListRunningPipeline();
+      event.reply(MESSAGE.GET_PIPELINE_STATS_RES, {
+        data: {
+          ...runStats,
+          listRunning,
+          nextRun,
+          isScheduleStopped: Boolean(preference?.isStopAllSchedule),
+        },
+      });
+    },
+  );
+
   onIpc<IpcGetListPipelinePayload>(
     MESSAGE.GET_LIST_PIPELINE,
     MESSAGE.GET_LIST_PIPELINE_RES,
     async (event, payload) => {
-      const { page, pageSize, searchText, sortBy, workflowId } = payload;
+      const { page, pageSize, searchText, sortBy, workflowId, status } =
+        payload;
+      const listMatchId = status
+        ? await findPipelineIdsByStatus(status)
+        : undefined;
 
       const [res] = await pipelineDB.getListPipeline(
         page,
@@ -29,6 +97,7 @@ export const runPipelineController = () => {
         searchText,
         sortBy,
         workflowId,
+        listMatchId,
       );
 
       event.reply(MESSAGE.GET_LIST_PIPELINE_RES, {

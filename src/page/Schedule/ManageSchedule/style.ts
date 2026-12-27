@@ -15,57 +15,19 @@ const Wrapper = styled.div`
     flex-direction: column;
     gap: 0.2rem;
 
-    .cron-human {
-      font-size: 1.1rem;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-    }
     .repeat-label {
       font-size: 1.1rem;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
     }
-
-    .next-run {
-      font-size: 1.1rem;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-    }
   }
 
-  .active-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-
-    .last-run-row {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-
-      .last-run-time {
-        font-size: 1rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-        white-space: nowrap;
-      }
-    }
-
-    .run-history {
-      display: flex;
-      align-items: center;
-      gap: 0.25rem;
-
-      .history-dot {
-        display: inline-block;
-        width: 0.9rem;
-        height: 0.9rem;
-        border-radius: 0.1rem;
-        flex-shrink: 0;
-        cursor: default;
-      }
-    }
+  .no-run {
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 
   .heading {
     width: 100%;
+    margin-top: 1rem;
     margin-bottom: var(--margin-bottom-large);
     display: flex;
     align-items: center;
@@ -157,21 +119,19 @@ const ExpandRowWrapper = styled.div`
 
   .date {
     display: flex;
+    flex-wrap: wrap;
     margin-bottom: var(--margin-bottom);
+    font-size: 1.2rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
 
     .item {
-      margin-right: 3rem;
+      display: flex;
+      gap: 0.6rem;
+    }
 
-      .label {
-        font-weight: 600;
-        font-size: 1.2rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-
-      .value {
-        font-size: 1.2rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
+    .item:not(:last-child)::after {
+      content: "·";
+      margin-right: 0.6rem;
     }
   }
 `;

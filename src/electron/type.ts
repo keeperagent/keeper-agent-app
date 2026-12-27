@@ -2790,7 +2790,8 @@ export type ISchedule = {
   cronExpr?: string;
   isPaused?: boolean;
   lastStartedAt?: number;
-  nextRunAt?: number; // computed from cronExpr, not stored in DB
+  nextRunAt?: number; // when it runs next, not stored in DB
+  lastRun?: IRunSummary; // newest of recentExecutions, not stored in DB
   recentExecutions?: IPipelineExecution[]; // last N executions, not stored in DB
 };
 
@@ -2805,8 +2806,8 @@ export type IPipeline = {
   note?: string;
   isRunning?: boolean;
   lastStartedAt?: number;
-  lastRunAt?: number; // latest PipelineExecution.startedAt for this pipeline, not stored on the row
-  lastRun?: IRunSummary; // latest run on a given campaign, only set on Campaign.listPipeline
+  lastRun?: IRunSummary; // latest run on any campaign, on Campaign.listPipeline: latest run on that campaign
+  recentExecutions?: IPipelineExecution[]; // last N executions, oldest first, not stored in DB
   listStep?: IPipelineStep[];
   listSchedule?: ISchedule[]; // schedules that target this pipeline, not stored on the row
   listCampaign?: ICampaign[]; // campaigns this pipeline is linked to (id, name, note only), not stored on the row
@@ -2914,8 +2915,8 @@ export type IRunSummary = {
   finishedAt?: number;
   result?: string;
   errorMessage?: string;
-  profileTotal?: number;
-  profileSuccess?: number;
+  profileTotal?: number | null; // null when the step has no profiles, e.g. an agent step
+  profileSuccess?: number | null;
 };
 
 export enum PipelineExecutionTrigger {
@@ -2948,22 +2949,86 @@ export type IPipelineExecution = {
   updateAt?: number;
 };
 
-export type INextWorkflowRun = {
+// the next workflow or pipeline a schedule will start
+export type INextRun = {
   runAt: number;
-  workflowId: number;
-  workflowName: string;
+  targetId: number;
+  targetName: string;
   scheduleId: number;
   scheduleName: string;
 };
 
+export type IRunDay = { date: number; success: number; failed: number };
+
 export type IWorkflowRunStats = {
-  listDay: { date: number; success: number; failed: number }[];
+  listDay: IRunDay[];
   profileTotal: number;
   profileSuccess: number;
 };
 
 export type IWorkflowStats = IWorkflowRunStats & {
-  nextRun: INextWorkflowRun | null;
+  nextRun: INextRun | null;
+  isScheduleStopped: boolean;
+};
+
+export type IFailingSchedule = {
+  scheduleId: number;
+  scheduleName: string;
+  failed: number;
+  total: number;
+};
+
+export type IScheduleRunStats = {
+  listDay: IRunDay[];
+  failingSchedule: IFailingSchedule | null; // the schedule that failed most in the last 7 days
+};
+
+export type IRunningSchedule = {
+  scheduleId: number;
+  scheduleName: string;
+  startedAt: number;
+  isWaiting: boolean; // its workflow waits in the queue
+};
+
+export type INextSchedule = {
+  runAt: number;
+  scheduleId: number;
+  scheduleName: string;
+};
+
+export type IScheduleStats = IScheduleRunStats & {
+  listRunning: IRunningSchedule[];
+  nextSchedule: INextSchedule | null;
+  pausedCount: number;
+  isScheduleStopped: boolean;
+};
+
+export type IFailingStep = {
+  pipelineId: number;
+  pipelineName: string;
+  stepName: string; // workflow name or the prompt of an agent step
+  failed: number;
+  total: number;
+};
+
+export type IPipelineRunStats = {
+  listDay: IRunDay[];
+  failingStep: IFailingStep | null; // the step that failed most in the last 7 days
+};
+
+export type IRunningPipeline = {
+  pipelineExecutionId: number;
+  pipelineId: number;
+  pipelineName: string;
+  startedAt: number;
+  stepIndex?: number;
+  totalSteps?: number;
+  isWaiting: boolean; // its workflow waits in the queue
+};
+
+export type IPipelineStats = IPipelineRunStats & {
+  listRunning: IRunningPipeline[];
+  nextRun: INextRun | null;
   isScheduleStopped: boolean;
 };
 

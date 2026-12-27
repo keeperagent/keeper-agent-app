@@ -134,8 +134,7 @@ const renderColumns = (
   },
   {
     title: translate("campaign.name"),
-    dataIndex: "name",
-    width: 300,
+    dataIndex: "name", // no width: it takes all the space that is left
     render: (value: string, record: ICampaign) => (
       <LinkHoverWrapper onClick={() => onViewProfile(record)}>
         <div className="name" onMouseEnter={onShowFullText}>
@@ -190,6 +189,7 @@ const renderColumns = (
   },
   {
     title: "",
+    width: 160,
     render: (text: any, record: ICampaign) => (
       <IconButtonGroup>
         <IconButton
@@ -780,7 +780,7 @@ const ManageCampaign = (props: any) => {
             expandedRowKeys,
             columnWidth: 30,
           }}
-          scroll={{ x: 1290, y: tableScrollHeight }}
+          scroll={{ x: 1250, y: tableScrollHeight }}
           loading={getDataLoading}
           onChange={onTableChange}
           size="middle"

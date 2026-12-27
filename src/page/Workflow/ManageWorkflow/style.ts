@@ -1,5 +1,4 @@
 import styled from "styled-components";
-import { LinkHoverWrapper } from "../style";
 
 const CardViewWrapper = styled.div`
   width: 100%;
@@ -30,14 +29,4 @@ const ViewIconWrapper = styled.span`
   }
 `;
 
-const NameWrapper = styled(LinkHoverWrapper)`
-  .name,
-  .note {
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-`;
-
-export { CardViewWrapper, ViewIconWrapper, NameWrapper };
+export { CardViewWrapper, ViewIconWrapper };

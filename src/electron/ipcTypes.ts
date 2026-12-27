@@ -349,6 +349,7 @@ export type IpcUpdateNodeEndpointGroupPayload = {
 export type IpcGetListSchedulePayload = IpcPagePayload & {
   sortBy?: ISorter;
   scheduleId?: number;
+  status?: CAMPAIGN_STATUS;
 };
 
 export type IpcGetOneSchedulePayload = {
@@ -366,6 +367,7 @@ export type IpcGetListPipelinePayload = IpcPagePayload & {
   sortBy?: ISorter;
   pipelineId?: number;
   workflowId?: number;
+  status?: CAMPAIGN_STATUS;
 };
 export type IpcGetOnePipelinePayload = {
   pipelineId: number;

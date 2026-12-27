@@ -1,6 +1,8 @@
 import _ from "lodash";
 import { campaignDB } from "@/electron/database/campaign";
 import { workflowDB } from "@/electron/database/workflow";
+import { pipelineDB } from "@/electron/database/pipeline";
+import { scheduleDB } from "@/electron/database/schedule";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { runManager } from "@/electron/simulator/workflow/runManager";
 import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
@@ -122,4 +124,37 @@ export const findWorkflowIdsByRun = async (
     listRunning: runningByWorkflow[id] || [],
   }));
   return filterAndSortByRun(listItem, status, sortField);
+};
+
+const findIdsByStatus = async (
+  column: "pipelineId" | "scheduleId",
+  listId: number[],
+  status: CAMPAIGN_STATUS,
+): Promise<number[]> => {
+  const mapLastRun = await pipelineExecutionDB.getLatestExecution(
+    column,
+    listId,
+  );
+  const mapRunning = _.groupBy(runManager.list(), column);
+  const listItem = listId.map((id) => ({
+    id,
+    lastRun: mapLastRun.get(id),
+    listRunning: mapRunning[id] || [],
+  }));
+
+  return filterAndSortByRun(listItem, status);
+};
+
+export const findPipelineIdsByStatus = async (
+  status: CAMPAIGN_STATUS,
+): Promise<number[]> => {
+  const listPipelineId = await pipelineDB.getAllPipelineId();
+  return findIdsByStatus("pipelineId", listPipelineId, status);
+};
+
+export const findScheduleIdsByStatus = async (
+  status: CAMPAIGN_STATUS,
+): Promise<number[]> => {
+  const listScheduleId = await scheduleDB.getAllScheduleId();
+  return findIdsByStatus("scheduleId", listScheduleId, status);
 };

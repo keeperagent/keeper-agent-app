@@ -8,6 +8,8 @@ type IProps = {
   value?: CAMPAIGN_STATUS;
   onChange: (value?: CAMPAIGN_STATUS) => void;
   style?: CSSProperties;
+  listHidden?: CAMPAIGN_STATUS[]; // e.g. a pipeline run has no profile count, so it is never SOME_FAILED
+  passedText?: string; // the word the "Last run" column uses, "Passed" by default
 };
 
 const LIST_STATUS_OPTION = [
@@ -44,23 +46,26 @@ const LIST_STATUS_OPTION = [
   },
 ];
 
-// filter by the result of the last run, the dots match the ones of <RunResult>
 const RunStatusSelect = (props: IProps) => {
-  const { value, onChange, style } = props;
+  const { value, onChange, style, listHidden, passedText } = props;
   const { translate } = useTranslation();
 
   const listStatus = useMemo(
     () =>
-      LIST_STATUS_OPTION.map(({ value: status, dotType, textKey }) => ({
+      LIST_STATUS_OPTION.filter(
+        ({ value: status }) => !listHidden?.includes(status),
+      ).map(({ value: status, dotType, textKey }) => ({
         value: status,
         label: (
           <StatusLabelWrapper>
             <span className={`dot ${dotType}`} />
-            {translate(textKey)}
+            {status === CAMPAIGN_STATUS.PASSED && passedText
+              ? passedText
+              : translate(textKey)}
           </StatusLabelWrapper>
         ),
       })),
-    [translate],
+    [translate, listHidden, passedText],
   );
 
   return (

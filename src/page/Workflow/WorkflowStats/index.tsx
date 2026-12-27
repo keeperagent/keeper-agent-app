@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
-import dayjs from "dayjs";
 import { Dropdown } from "antd";
 import { AnimatedNumber } from "@/component";
 import {
@@ -17,6 +16,7 @@ import { EMPTY_STRING } from "@/config/constant";
 import { OptionWrapper } from "@/page/Campaign/CampaignView/style";
 import { Wrapper } from "@/component/StatCards/style";
 import Duration from "@/component/StatCards/Duration";
+import RunBars, { countRun } from "@/component/StatCards/RunBars";
 
 const REFRESH_TIME_MS = 30_000;
 
@@ -53,13 +53,7 @@ const WorkflowStats = (props: IProps) => {
   }, []);
 
   const listDay = data?.listDay || [];
-  const successTotal = listDay.reduce((total, day) => total + day.success, 0);
-  const failedTotal = listDay.reduce((total, day) => total + day.failed, 0);
-  const runTotal = successTotal + failedTotal;
-  const maxDayTotal = Math.max(
-    1,
-    ...listDay.map((day) => day.success + day.failed),
-  );
+  const runTotal = countRun(listDay);
 
   const profileTotal = data?.profileTotal || 0;
   const profileSuccess = data?.profileSuccess || 0;
@@ -101,7 +95,7 @@ const WorkflowStats = (props: IProps) => {
     if (!data?.nextRun) {
       return translate("workflow.stats.noSchedule");
     }
-    return `${data.nextRun.workflowName} · ${data.nextRun.scheduleName}`;
+    return `${data.nextRun.targetName} · ${data.nextRun.scheduleName}`;
   };
   const hasNextRun = Boolean(data?.nextRun) && !data?.isScheduleStopped;
 
@@ -116,42 +110,7 @@ const WorkflowStats = (props: IProps) => {
           <AnimatedNumber value={runTotal} />
         </div>
 
-        {runTotal > 0 && (
-          <div className="chart-row">
-            <div className="bars">
-              {listDay.map((day) => (
-                <div
-                  key={day.date}
-                  className="bar"
-                  title={`${dayjs(day.date).format("DD/MM")}: ${day.success} ${translate("workflow.stats.passed")}, ${day.failed} ${translate("workflow.stats.failed")}`}
-                >
-                  {day.failed > 0 && (
-                    <span
-                      className="failed"
-                      style={{ height: `${(day.failed / maxDayTotal) * 100}%` }}
-                    />
-                  )}
-                  {day.success > 0 && (
-                    <span
-                      className="success"
-                      style={{
-                        height: `${(day.success / maxDayTotal) * 100}%`,
-                      }}
-                    />
-                  )}
-                  {day.success + day.failed === 0 && (
-                    <span className="empty-bar" />
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <span className="rate">
-              {Math.floor((successTotal / runTotal) * 100)}%{" "}
-              {translate("workflow.stats.passed")}
-            </span>
-          </div>
-        )}
+        <RunBars listDay={listDay} />
       </div>
 
       <div className="card">
@@ -234,7 +193,7 @@ const WorkflowStats = (props: IProps) => {
             type="button"
             className="detail link"
             title={getNextRunText()}
-            onClick={() => onOpenWorkflow(data?.nextRun?.workflowId)}
+            onClick={() => onOpenWorkflow(data?.nextRun?.targetId)}
           >
             {getNextRunText()}
           </button>

@@ -1,4 +1,12 @@
-import { useEffect, useState, useMemo, ComponentType } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  ComponentType,
+} from "react";
+import _ from "lodash";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import {
   Button,
@@ -19,6 +27,7 @@ import {
   ISorter,
   IRunningWorkflow,
 } from "@/electron/type";
+import type { IpcGetListPipelinePayload } from "@/electron/ipcTypes";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton, IconButton } from "@/component/Button";
 import TabAction from "@/component/TabAction";
@@ -27,7 +36,11 @@ import {
   TotalData,
   AnimatedNumber,
   ListItemCell,
+  RunResult,
+  RecentRuns,
+  RunStatusSelect,
 } from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import { RootState } from "@/redux/store";
 import {
   actSetModalOpen,
@@ -45,6 +58,7 @@ import {
   useStopPipeline,
   useOpenPipelineById,
   useGetPipelineProgress,
+  useOnExecutionUpdated,
   useTranslation,
 } from "@/hook";
 import {
@@ -65,7 +79,7 @@ import {
   TABLE_PAGE_OPTION,
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
-import { SORT_ORDER } from "@/electron/constant";
+import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
 import {
   PageWrapper,
   LinkHoverWrapper,
@@ -77,6 +91,8 @@ import ModalRunPipeline from "./ModalRunPipeline";
 import StepChain from "./StepChain";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
+const LIST_HIDDEN_STATUS = [CAMPAIGN_STATUS.SOME_FAILED];
+
 let searchTimeOut: any = null;
 
 const TABLE_VIEW_MODE = {
@@ -91,6 +107,7 @@ const renderColumns = (
   onStopPipeline: (pipeline: IPipeline, campaignId: number) => void,
   onViewLog: (pipeline: IPipeline) => void,
   runningCampaignByPipelineId: Map<number, number>,
+  listRunningWorkflow: IRunningWorkflow[],
   searchText: string,
   translate: any,
   locale: string,
@@ -102,11 +119,10 @@ const renderColumns = (
   },
   {
     title: translate("pipeline.name"),
-    dataIndex: "name",
-    width: 360,
+    dataIndex: "name", // no width: it takes all the space that is left
     render: (value: string, record: IPipeline) => (
       <LinkHoverWrapper onClick={() => onEditPipeline(record)}>
-        <div className="name">
+        <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
             searchWords={[searchText]}
@@ -114,9 +130,9 @@ const renderColumns = (
           />
         </div>
 
-        <div className="note">
+        <div className="note" onMouseEnter={onShowFullText}>
           <Highlighter
-            textToHighlight={trimText(record?.note || "", 70)}
+            textToHighlight={record?.note || ""}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />
@@ -127,7 +143,7 @@ const renderColumns = (
   {
     title: translate("pipeline.stepCount"),
     dataIndex: "listStep",
-    width: 100,
+    width: 80,
     align: "center",
     render: (listStep: any[]) => (
       <AnimatedNumber value={listStep?.length || 0} />
@@ -136,7 +152,7 @@ const renderColumns = (
   {
     title: translate("usedBySchedule"),
     dataIndex: "listSchedule",
-    width: 220,
+    width: 190,
     render: (_value: unknown, record: IPipeline) => (
       <ListItemCell
         listItem={(record?.listSchedule || []).map((schedule) => ({
@@ -150,13 +166,29 @@ const renderColumns = (
   },
   {
     title: translate("pipeline.lastRun"),
-    dataIndex: "lastRunAt",
-    width: 210,
-    render: (value: number) =>
-      value ? formatTime(Number(value), locale) : EMPTY_STRING,
+    dataIndex: "lastRun",
+    width: 220,
+    render: (_value: unknown, record: IPipeline) => (
+      <RunResult
+        run={record?.lastRun}
+        listRunning={_.filter(listRunningWorkflow, { pipelineId: record?.id })}
+      />
+    ),
+  },
+  {
+    title: translate("pipeline.recentRuns"),
+    dataIndex: "recentExecutions",
+    width: 140,
+    render: (_value: unknown, record: IPipeline) => (
+      <RecentRuns
+        listExecution={record?.recentExecutions || []}
+        onClick={() => onViewLog(record)}
+      />
+    ),
   },
   {
     title: "",
+    width: 160,
     render: (text: any, record: IPipeline) => {
       const runningCampaignId = runningCampaignByPipelineId.get(record?.id!);
       const isRunning = runningCampaignId !== undefined;
@@ -350,6 +382,7 @@ const ManagePipeline = (props: any) => {
     ignoreQueryPrefix: true,
   });
   const [page, onSetPage] = useState(1);
+  const [status, setStatus] = useState<CAMPAIGN_STATUS | undefined>(undefined);
   const [searchText, onSetSearchText] = useState("");
   const [isRunModalOpen, setRunModalOpen] = useState(false);
   const [pipelineToRun, setPipelineToRun] = useState<IPipeline | null>(null);
@@ -504,9 +537,29 @@ const ManagePipeline = (props: any) => {
   useEffect(() => {
     clearTimeout(searchTimeOut);
     searchTimeOut = setTimeout(() => {
-      getListPipeline({ page, pageSize, searchText, sortBy: sortField });
+      getListPipeline({
+        page,
+        pageSize,
+        searchText,
+        sortBy: sortField,
+        status,
+      });
     }, 200);
-  }, [searchText, page, pageSize, sortField]);
+  }, [searchText, page, pageSize, sortField, status]);
+
+  const listQueryRef = useRef<IpcGetListPipelinePayload | null>(null);
+  listQueryRef.current = {
+    page,
+    pageSize,
+    searchText,
+    sortBy: sortField,
+    status,
+  };
+
+  const onExecutionUpdated = useCallback(() => {
+    getListPipeline(listQueryRef.current!);
+  }, []);
+  useOnExecutionUpdated(onExecutionUpdated);
 
   useEffect(() => {
     if (getDataLoading && shouldRefetch) {
@@ -516,9 +569,15 @@ const ManagePipeline = (props: any) => {
 
   useEffect(() => {
     if (shouldRefetch) {
-      getListPipeline({ page, pageSize, searchText, sortBy: sortField });
+      getListPipeline({
+        page,
+        pageSize,
+        searchText,
+        sortBy: sortField,
+        status,
+      });
     }
-  }, [page, pageSize, searchText, sortField, shouldRefetch]);
+  }, [page, pageSize, searchText, sortField, status, shouldRefetch]);
 
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
@@ -537,6 +596,12 @@ const ManagePipeline = (props: any) => {
     }
   }, [isModalOpen]);
 
+  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
+    onSetSelectedRowKeys([]);
+    setStatus(value);
+    onSetPage(1);
+  };
+
   const onChangeSortField = (value: string) => {
     props?.actSetSortField({ field: value } as ISorter);
   };
@@ -549,13 +614,14 @@ const ManagePipeline = (props: any) => {
     props?.actSetTableViewMode(value?.toString());
   };
 
+  const pipelineIdKey = _.map(dataSource, "id").join(",");
   useEffect(() => {
     if (tableViewMode === TABLE_VIEW_MODE.COLLAPSE_ROW) {
       setExpandedRowKeys([]);
     } else if (tableViewMode === TABLE_VIEW_MODE.EXPAND_ROW) {
       setExpandedRowKeys(dataSource?.map((data: any) => data?.id!) || []);
     }
-  }, [tableViewMode, dataSource]);
+  }, [tableViewMode, pipelineIdKey]);
 
   const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
     return expanded ? (
@@ -610,6 +676,14 @@ const ManagePipeline = (props: any) => {
           onChange={onChangeViewMode}
           size="large"
           style={{ marginLeft: "var(--margin-left)" }}
+        />
+
+        <RunStatusSelect
+          value={status}
+          onChange={onChangeStatus}
+          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
+          listHidden={LIST_HIDDEN_STATUS}
+          passedText={translate("campaign.succeeded")}
         />
 
         <Select
@@ -682,6 +756,7 @@ const ManagePipeline = (props: any) => {
           onStopPipeline,
           onViewLog,
           runningCampaignByPipelineId,
+          listRunningWorkflow,
           searchText,
           translate,
           locale,
@@ -703,7 +778,7 @@ const ManagePipeline = (props: any) => {
           expandedRowKeys,
           onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as number[]),
         }}
-        scroll={{ x: 1400, y: 700 }}
+        scroll={{ x: 1200, y: 700 }}
         loading={getDataLoading}
         onChange={onTableChange}
         size="middle"

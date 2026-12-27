@@ -11,7 +11,10 @@ const useIsTruncated = <T extends HTMLElement>(
     if (!element) {
       return;
     }
-    setIsTruncated(element.scrollWidth > element.clientWidth);
+    setIsTruncated(
+      element.scrollWidth > element.clientWidth ||
+        element.scrollHeight > element.clientHeight + 1,
+    );
   }, deps);
 
   return [ref, isTruncated];

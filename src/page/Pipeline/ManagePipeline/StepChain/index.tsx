@@ -3,10 +3,10 @@ import { Tooltip } from "antd";
 import { connect } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useTranslation, useIsTruncated, useLastInRowIndices } from "@/hook";
-import { Status, StepRunInfo } from "@/component";
+import { RunResult, Status, StepRunInfo } from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import { RootState } from "@/redux/store";
 import { IAgentProfile, IPipelineStep, StepType } from "@/electron/type";
-import { trimText } from "@/service/util";
 import { EMPTY_STRING } from "@/config/constant";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import {
@@ -47,7 +47,6 @@ const PipelineStepCard = ({
 }: ICardProps) => {
   const { translate } = useTranslation();
   const navigate = useNavigate();
-  const [nameRef, isNameTruncated] = useIsTruncated<HTMLDivElement>();
 
   const onViewWorkflow = (workflowId?: number) => {
     if (!workflowId) {
@@ -61,8 +60,9 @@ const PipelineStepCard = ({
   const isCurrentStep = Boolean(currentStepId && step.id === currentStepId);
   const name =
     stepType === StepType.AGENT
-      ? trimText(step.prompt || EMPTY_STRING, 40)
+      ? step.prompt || EMPTY_STRING
       : step.workflow?.name || EMPTY_STRING;
+  const [nameRef, isNameTruncated] = useIsTruncated<HTMLDivElement>([name]);
 
   const agentProfile = step.agentProfileId
     ? listAgentProfile?.find((profile) => profile.id === step.agentProfileId) ||
@@ -93,7 +93,14 @@ const PipelineStepCard = ({
       <div className="top">
         <div className="order">{index + 1}</div>
         <div className="right-group">
-          <StepRunInfo lastLog={step.lastLog} />
+          {stepType === StepType.AGENT && (
+            <ProviderBadge>
+              <img src={currentProvider.icon} alt={currentProvider.label} />
+              <span onMouseEnter={onShowFullText}>
+                {agentProfile?.name || currentProvider.label}
+              </span>
+            </ProviderBadge>
+          )}
 
           <Status
             content={
@@ -111,12 +118,17 @@ const PipelineStepCard = ({
       )}
       {isNameTruncated ? <Tooltip title={name}>{nameEl}</Tooltip> : nameEl}
 
-      {stepType === StepType.AGENT && (
-        <ProviderBadge>
-          <img src={currentProvider.icon} alt={currentProvider.label} />
-          <span>{agentProfile?.name || currentProvider.label}</span>
-        </ProviderBadge>
-      )}
+      <div className="last-run">
+        {step.lastLog ? (
+          <StepRunInfo lastLog={step.lastLog}>
+            <span>
+              <RunResult run={step.lastLog} listRunning={[]} isTitleHidden />
+            </span>
+          </StepRunInfo>
+        ) : (
+          EMPTY_STRING
+        )}
+      </div>
     </StepCard>
   );
 };

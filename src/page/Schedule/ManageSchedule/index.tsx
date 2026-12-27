@@ -2,6 +2,7 @@ import lodash from "lodash";
 import cronstrue from "cronstrue";
 import {
   Fragment,
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -16,7 +17,6 @@ import {
   Segmented,
   Switch,
   message,
-  Badge,
   Tooltip,
   Select,
 } from "antd";
@@ -25,9 +25,21 @@ import qs from "qs";
 import dayjs from "dayjs";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
-import { SCHEDULE_REPEAT, SORT_ORDER } from "@/electron/constant";
+import {
+  CAMPAIGN_STATUS,
+  SCHEDULE_REPEAT,
+  SORT_ORDER,
+} from "@/electron/constant";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
-import { SearchInput, TotalData, AnimatedNumber } from "@/component";
+import {
+  SearchInput,
+  TotalData,
+  AnimatedNumber,
+  RunResult,
+  RecentRuns,
+  RunStatusSelect,
+} from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import { actSetPageName } from "@/redux/layout";
 import { actSetPageSize } from "@/redux/schedule";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
@@ -43,13 +55,10 @@ import {
   useStopAllWorkflow,
   useRunScheduleNow,
   useGetRunningAgentSchedule,
+  useOnExecutionUpdated,
 } from "@/hook";
-import {
-  AgentScheduleStatus,
-  IPipelineExecution,
-  IRunningWorkflow,
-  ISchedule,
-} from "@/electron/type";
+import type { IpcGetListSchedulePayload } from "@/electron/ipcTypes";
+import { IRunningWorkflow, ISchedule } from "@/electron/type";
 import {
   EditIcon,
   DownArrowIcon,
@@ -73,7 +82,11 @@ import {
   formatDurationBetween,
   formatTimeToDate,
 } from "@/service/util";
-import { TABLE_PAGE_OPTION, PAGE_SIZE_CHANGER } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import ModalSchedule from "./ModalSchedule";
 import CalendarView from "./CalendarView";
 import StepChain from "./StepChain";
@@ -115,33 +128,6 @@ const getRepeatationLabel = (value: string, translate: any) => {
   return mapValue[value];
 };
 
-const historyColorMap: Record<string, string> = {
-  [AgentScheduleStatus.SUCCESS]: "var(--color-success)",
-  [AgentScheduleStatus.ERROR]: "var(--color-error)",
-  [AgentScheduleStatus.INTERRUPTED]: "var(--color-error)",
-  [AgentScheduleStatus.RUNNING]: "var(--color-blue)",
-};
-
-const deriveScheduleLastRunTime = (
-  recentExecutions: IPipelineExecution[],
-): number | null => {
-  const timestamps = recentExecutions
-    .map((execution) => execution.createAt)
-    .filter(Boolean) as number[];
-
-  return timestamps.length ? Math.max(...timestamps) : null;
-};
-
-const deriveScheduleLastRunStatus = (
-  recentExecutions: IPipelineExecution[],
-): AgentScheduleStatus | null => {
-  const latest = lodash.maxBy(
-    recentExecutions,
-    (execution) => execution.createAt || 0,
-  );
-  return (latest?.status as AgentScheduleStatus) || null;
-};
-
 const renderColumns = (
   onToggleActiveStatus: (scheduleId: number, isPaused: boolean) => void,
   onEditSchedule: (scheduleJob: ISchedule) => void,
@@ -152,6 +138,7 @@ const renderColumns = (
   searchText: string,
   onRunScheduleNow: (scheduleId: number) => void,
   runningAgentScheduleIds: number[],
+  isStopAllSchedule: boolean,
 ) => [
   {
     title: translate("indexTable"),
@@ -160,13 +147,12 @@ const renderColumns = (
   },
   {
     title: translate("name"),
-    dataIndex: "name",
-    width: 450,
+    dataIndex: "name", // no width: it takes all the space that is left
     render: (_: any, schedule: ISchedule) => {
       return (
         <ScheduleNameWrapper onClick={() => onEditSchedule(schedule)}>
           <div className="name">
-            <span className="name-text">
+            <span className="name-text" onMouseEnter={onShowFullText}>
               <Highlighter
                 textToHighlight={schedule?.name || ""}
                 searchWords={[searchText]}
@@ -174,7 +160,7 @@ const renderColumns = (
               />
             </span>
           </div>
-          <div className="note">
+          <div className="note" onMouseEnter={onShowFullText}>
             <Highlighter
               textToHighlight={schedule?.note || ""}
               searchWords={[searchText]}
@@ -189,7 +175,7 @@ const renderColumns = (
   {
     title: translate("schedule.steps"),
     dataIndex: "listStep",
-    width: 100,
+    width: 80,
     align: "center",
     render: (listStep: any[]) => (
       <AnimatedNumber value={listStep?.length || 0} />
@@ -198,7 +184,7 @@ const renderColumns = (
   {
     title: translate("schedule.scheduleColumn"),
     dataIndex: "schedule",
-    width: 210,
+    width: 180,
     render: (_: any, record: ISchedule) => {
       if (record.cronExpr) {
         let humanReadable = "";
@@ -208,16 +194,7 @@ const renderColumns = (
 
         return (
           <div className="schedule-cell">
-            {humanReadable && (
-              <span className="cron-human">{humanReadable}</span>
-            )}
-
-            {record.nextRunAt && (
-              <span className="next-run">
-                {translate("schedule.nextRun")}:{" "}
-                {dayjs(record.nextRunAt).fromNow()}
-              </span>
-            )}
+            {humanReadable && <span>{humanReadable}</span>}
           </div>
         );
       }
@@ -226,7 +203,7 @@ const renderColumns = (
 
       return (
         <div className="schedule-cell">
-          <span className="cron-human">{dayjs(date).format("hh:mm a")}</span>
+          <span>{dayjs(date).format("hh:mm a")}</span>
           <span className="repeat-label">
             {getRepeatationLabel(record.repeat || "", translate)}
           </span>
@@ -235,79 +212,51 @@ const renderColumns = (
     },
   },
   {
-    title: translate("schedule.lastStatus"),
-    dataIndex: "lastStatus",
-    width: 180,
-    align: "center",
-    render: (_: any, record: ISchedule) => {
-      const isWorkflowRunning = Boolean(
-        lodash.find(listRunningWorkflow, { scheduleId: record?.id }),
-      );
-      const lastRunStatus = deriveScheduleLastRunStatus(
-        record.recentExecutions || [],
-      );
-      const lastRunTime = deriveScheduleLastRunTime(
-        record.recentExecutions || [],
-      );
-      const lastRunBadgeStatusMap: Record<string, any> = {
-        [AgentScheduleStatus.SUCCESS]: "success",
-        [AgentScheduleStatus.ERROR]: "error",
-        [AgentScheduleStatus.RUNNING]: "processing",
-      };
-
+    title: translate("schedule.nextRun"),
+    dataIndex: "nextRunAt",
+    width: 150,
+    render: (nextRunAt: number, record: ISchedule) => {
+      if (record?.isPaused || isStopAllSchedule) {
+        return <span className="no-run">{translate("paused")}</span>;
+      }
+      if (!nextRunAt) {
+        return <span className="no-run">{EMPTY_STRING}</span>;
+      }
       return (
-        <div className="active-cell">
-          {(isWorkflowRunning || lastRunStatus) && (
-            <Tooltip
-              title={`${translate("schedule.lastStatus")}: ${isWorkflowRunning ? translate("running") : lastRunStatus}`}
-            >
-              <div className="last-run-row">
-                <Badge
-                  status={
-                    isWorkflowRunning
-                      ? "processing"
-                      : lastRunBadgeStatusMap[lastRunStatus || ""] || "default"
-                  }
-                />
-
-                <span className="last-run-time">
-                  {lastRunTime
-                    ? formatTime(lastRunTime, locale)
-                    : translate("running")}
-                </span>
-              </div>
-            </Tooltip>
-          )}
-
-          {(record.recentExecutions || []).length > 0 && (
-            <div className="run-history">
-              {(record.recentExecutions || []).map(
-                (log: IPipelineExecution, i: number) => (
-                  <Tooltip
-                    key={i}
-                    title={`${log.status || ""}${log.createAt ? ` · ${formatTime(log.createAt, locale)}` : ""}`}
-                  >
-                    <span
-                      className="history-dot"
-                      style={{
-                        backgroundColor:
-                          historyColorMap[log.status || ""] ||
-                          "var(--color-gray)",
-                      }}
-                    />
-                  </Tooltip>
-                ),
-              )}
-            </div>
-          )}
-        </div>
+        <span title={formatTimeToDate(nextRunAt)}>
+          {dayjs(nextRunAt).fromNow()}
+        </span>
       );
     },
   },
   {
+    title: translate("pipeline.lastRun"),
+    dataIndex: "lastRun",
+    width: 220,
+    render: (_: any, record: ISchedule) => (
+      <RunResult
+        run={record?.lastRun}
+        listRunning={lodash.filter(listRunningWorkflow, {
+          scheduleId: record?.id,
+        })}
+      />
+    ),
+  },
+  {
+    title: translate("pipeline.recentRuns"),
+    dataIndex: "recentExecutions",
+    width: 140,
+    render: (_: any, record: ISchedule) => (
+      <RecentRuns
+        listExecution={record?.recentExecutions || []}
+        onClick={() => onViewLog(record?.id!)}
+      />
+    ),
+  },
+  {
     title: translate("schedule.active"),
     dataIndex: "isPaused",
-    width: 110,
+    width: 90,
     align: "center",
     render: (isPaused: boolean, record: ISchedule) => (
       <Switch
@@ -321,6 +270,7 @@ const renderColumns = (
   },
   {
     title: "",
+    width: 130,
     render: (_: any, record: ISchedule) => {
       const isRunning = runningAgentScheduleIds.includes(record?.id!);
 
@@ -370,6 +320,7 @@ const ManageSchedule = (props: any) => {
 
   const { translate, locale } = useTranslation();
   const [page, onSetPage] = useState(1);
+  const [status, setStatus] = useState<CAMPAIGN_STATUS | undefined>(undefined);
   const [searchText, onSetSearchText] = useState("");
   const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
@@ -414,6 +365,7 @@ const ManageSchedule = (props: any) => {
         searchText,
         sortBy: sortField,
         scheduleId: scheduleId ? Number(scheduleId) : undefined,
+        status,
       });
     }, 200);
 
@@ -425,6 +377,7 @@ const ManageSchedule = (props: any) => {
         searchText,
         sortBy: sortField,
         scheduleId: scheduleId ? Number(scheduleId) : undefined,
+        status,
       });
     }, 10000);
 
@@ -432,7 +385,22 @@ const ManageSchedule = (props: any) => {
       clearTimeout(searchTimeOut);
       clearInterval(getDataIntervalRef.current);
     };
-  }, [page, pageSize, searchText, sortField, scheduleId]);
+  }, [page, pageSize, searchText, sortField, scheduleId, status]);
+
+  const listQueryRef = useRef<IpcGetListSchedulePayload | null>(null);
+  listQueryRef.current = {
+    page,
+    pageSize,
+    searchText,
+    sortBy: sortField,
+    scheduleId: scheduleId ? Number(scheduleId) : undefined,
+    status,
+  };
+
+  const onExecutionUpdated = useCallback(() => {
+    getListSchedule(listQueryRef.current!);
+  }, []);
+  useOnExecutionUpdated(onExecutionUpdated);
 
   useEffect(() => {
     setTimeout(() => {
@@ -461,14 +429,28 @@ const ManageSchedule = (props: any) => {
 
   useEffect(() => {
     if (!isDeleteLoading && isDeleteSuccess) {
-      getListSchedule({ page, pageSize, searchText, sortBy: sortField });
+      getListSchedule({
+        page,
+        pageSize,
+        searchText,
+        sortBy: sortField,
+        status,
+      });
       onSetSelectedRowKeys([]);
 
       setTimeout(() => {
         setBtnLoading(false);
       }, 3000);
     }
-  }, [isDeleteLoading, isDeleteSuccess, page, pageSize, searchText, sortField]);
+  }, [
+    isDeleteLoading,
+    isDeleteSuccess,
+    page,
+    pageSize,
+    searchText,
+    sortField,
+    status,
+  ]);
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -605,13 +587,14 @@ const ManageSchedule = (props: any) => {
     props?.actSetTableViewMode(value?.toString());
   };
 
+  const scheduleIdKey = lodash.map(dataSource, "id").join(",");
   useEffect(() => {
     if (tableViewMode === TABLE_VIEW_MODE.COLLAPSE_ROW) {
       setExpanedRowKeys([]);
     } else if (tableViewMode === TABLE_VIEW_MODE.EXPAND_ROW) {
       setExpanedRowKeys(dataSource?.map((data: any) => data?.id!) || []);
     }
-  }, [tableViewMode, dataSource]);
+  }, [tableViewMode, scheduleIdKey]);
 
   const handleExpand = (expanded: boolean, record: any) => {
     setExpanedRowKeys(
@@ -661,6 +644,10 @@ const ManageSchedule = (props: any) => {
 
   const listSortField = [
     {
+      label: translate("schedule.nextRun"),
+      value: "nextRunAt",
+    },
+    {
       label: translate("createdAt"),
       value: "createAt",
     },
@@ -671,14 +658,6 @@ const ManageSchedule = (props: any) => {
     {
       label: translate("running"),
       value: "isRunning",
-    },
-    {
-      label: translate("schedule.repeatMode"),
-      value: "repeat",
-    },
-    {
-      label: translate("schedule.startTime"),
-      value: "startTime",
     },
   ];
 
@@ -695,6 +674,12 @@ const ManageSchedule = (props: any) => {
     ],
     [translate],
   );
+
+  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
+    onSetSelectedRowKeys([]);
+    setStatus(value);
+    onSetPage(1);
+  };
 
   const onChangeSortField = (value: string) => {
     props?.actSetSortField({
@@ -719,7 +704,7 @@ const ManageSchedule = (props: any) => {
           onChange={onSetSearchText}
           value={searchText}
           placeholder={translate("button.search")}
-          style={{ marginRight: "var(--margin-right)", width: "30rem" }}
+          style={{ marginRight: "var(--margin-right)", width: "24rem" }}
         />
 
         <Segmented
@@ -752,6 +737,13 @@ const ManageSchedule = (props: any) => {
           value={tableViewMode}
           onChange={onChangeViewMode}
           size="large"
+        />
+
+        <RunStatusSelect
+          value={status}
+          onChange={onChangeStatus}
+          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
+          passedText={translate("campaign.succeeded")}
         />
 
         <Select
@@ -851,6 +843,7 @@ const ManageSchedule = (props: any) => {
             searchText,
             handleRunScheduleNow,
             runningAgentScheduleIds || [],
+            Boolean(preference?.isStopAllSchedule),
           )}
           pagination={{
             total: totalData,

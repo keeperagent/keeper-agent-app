@@ -112,7 +112,9 @@ const StepCard = styled.div`
   border-radius: 0.5rem;
   padding: 1.2rem 1.6rem;
   width: 25rem;
-  height: 13rem;
+  height: 12rem;
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
 
@@ -151,14 +153,10 @@ const StepCard = styled.div`
     font-weight: 500;
   }
 
-  .label {
-    font-size: 1rem;
-    margin-top: 0.4rem;
+  .last-run {
+    margin-top: auto;
+    font-size: 1.1rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-    &:first-of-type {
-      margin-top: 0;
-    }
   }
 
   .name {
@@ -179,16 +177,19 @@ const StepCard = styled.div`
   }
 
   .campaign {
-    font-size: 1.2rem;
-    font-weight: 500;
+    margin-top: 0.2rem;
+    font-size: 1.1rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 100%;
-    cursor: pointer;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
 
-    &:hover {
-      color: var(--color-text-hover);
+    .campaign-name {
+      cursor: pointer;
+
+      &:hover {
+        color: var(--color-text-hover);
+      }
     }
   }
 `;

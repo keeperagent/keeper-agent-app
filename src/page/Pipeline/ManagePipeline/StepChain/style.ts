@@ -112,7 +112,9 @@ const StepCard = styled.div`
   border-radius: 0.5rem;
   padding: 1.2rem 1.6rem;
   width: 25rem;
-  height: 10rem;
+  height: 12rem;
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
   transition: border-color 0.15s ease;
@@ -133,6 +135,7 @@ const StepCard = styled.div`
     margin-bottom: 0.6rem;
 
     .right-group {
+      min-width: 0;
       display: flex;
       align-items: center;
       gap: 0.6rem;
@@ -154,6 +157,12 @@ const StepCard = styled.div`
     align-items: center;
     font-size: 1rem;
     font-weight: 500;
+  }
+
+  .last-run {
+    margin-top: auto;
+    font-size: 1.1rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 
   .label {
@@ -183,7 +192,12 @@ const StepCard = styled.div`
     }
 
     &.prompt {
-      font-size: 1rem;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      flex-shrink: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
       font-weight: 400;
     }
   }
@@ -192,11 +206,10 @@ const StepCard = styled.div`
 const ProviderBadge = styled.div`
   display: inline-flex;
   align-items: center;
-  margin-top: 0.5rem;
-  padding: 0.2rem 0.7rem;
+  min-width: 0;
+  padding: 0.1rem 0.7rem;
   border-radius: 2rem;
   border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  width: fit-content;
 
   img {
     width: 1.2rem;
@@ -204,9 +217,13 @@ const ProviderBadge = styled.div`
     border-radius: 50%;
     object-fit: cover;
     margin-right: 0.6rem;
+    flex-shrink: 0;
   }
 
   span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 1.1rem;
     font-weight: 500;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};

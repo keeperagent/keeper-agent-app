@@ -5,6 +5,7 @@ import { actSetPageName } from "@/redux/layout";
 import { useTranslation } from "@/hook";
 import { SchedulePageWrapper } from "./style";
 import ManageSchedule from "./ManageSchedule";
+import ScheduleStats from "./ScheduleStats";
 
 const SchedulePage = (props: any) => {
   const { translate } = useTranslation();
@@ -17,6 +18,7 @@ const SchedulePage = (props: any) => {
     <SchedulePageWrapper>
       <title>{translate("sidebar.schedule")}</title>
 
+      <ScheduleStats />
       <ManageSchedule />
     </SchedulePageWrapper>
   );
