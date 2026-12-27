@@ -459,6 +459,46 @@ class PipelineExecutionDB {
     }
   };
 
+  // latest runs of workflows, newest first. A workflow runs as a pipeline step or by itself
+  private findLatestWorkflowRuns = async (
+    groupColumns: string[],
+    filters: { [column: string]: number[] },
+  ): Promise<(IPipelineExecutionStep & IPipelineExecution)[]> => {
+    const [listStepRow, listDirectRow]: any[][] = await Promise.all([
+      PipelineExecutionStepModel.findAll({
+        where: {
+          stepType: StepType.WORKFLOW,
+          id: {
+            [Op.in]: latestRowIds(
+              PipelineExecutionStepModel,
+              groupColumns,
+              filters,
+            ),
+          },
+        },
+        attributes: LIGHT_STEP_ATTRIBUTES,
+        raw: false,
+      }),
+      PipelineExecutionModel.findAll({
+        where: {
+          pipelineId: { [Op.is]: null },
+          id: {
+            [Op.in]: latestRowIds(
+              PipelineExecutionModel,
+              groupColumns,
+              filters,
+            ),
+          },
+        },
+        raw: false,
+      }),
+    ]);
+    const listRun = [...listStepRow, ...listDirectRow].map(
+      (row) => row.toJSON() as IPipelineExecutionStep & IPipelineExecution,
+    );
+    return _.orderBy(listRun, ["startedAt"], ["desc"]);
+  };
+
   // latest run of a workflow on a campaign — key is `${campaignId}:${workflowId}`
   getLatestWorkflowRunByCampaign = async (
     listCampaignId: number[],
@@ -468,41 +508,12 @@ class PipelineExecutionDB {
       if (!listCampaignId.length || !listWorkflowId.length) {
         return new Map();
       }
-      const [listStepRow, listDirectRow]: any[][] = await Promise.all([
-        PipelineExecutionStepModel.findAll({
-          where: {
-            stepType: StepType.WORKFLOW,
-            id: {
-              [Op.in]: latestRowIds(
-                PipelineExecutionStepModel,
-                ["campaignId", "workflowId"],
-                { campaignId: listCampaignId, workflowId: listWorkflowId },
-              ),
-            },
-          },
-          attributes: LIGHT_STEP_ATTRIBUTES,
-          raw: false,
-        }),
-        PipelineExecutionModel.findAll({
-          where: {
-            pipelineId: { [Op.is]: null },
-            id: {
-              [Op.in]: latestRowIds(
-                PipelineExecutionModel,
-                ["campaignId", "workflowId"],
-                { campaignId: listCampaignId, workflowId: listWorkflowId },
-              ),
-            },
-          },
-          raw: false,
-        }),
-      ]);
-
-      const result = new Map<string, IRunSummary>();
-      const listRun = [...listStepRow, ...listDirectRow].map(
-        (row) => row.toJSON() as IPipelineExecutionStep & IPipelineExecution,
+      const listRun = await this.findLatestWorkflowRuns(
+        ["campaignId", "workflowId"],
+        { campaignId: listCampaignId, workflowId: listWorkflowId },
       );
-      for (const run of _.orderBy(listRun, ["startedAt"], ["desc"])) {
+      const result = new Map<string, IRunSummary>();
+      for (const run of listRun) {
         const key = `${run.campaignId}:${run.workflowId}`;
         if (!result.has(key)) {
           result.set(key, run);
@@ -512,6 +523,32 @@ class PipelineExecutionDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getLatestWorkflowRunByCampaign() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  };
+
+  // latest run of a workflow, with any campaign or without one — key is workflowId
+  getLatestWorkflowRun = async (
+    listWorkflowId: number[],
+  ): Promise<Map<number, IRunSummary>> => {
+    try {
+      if (!listWorkflowId.length) {
+        return new Map();
+      }
+      const listRun = await this.findLatestWorkflowRuns(["workflowId"], {
+        workflowId: listWorkflowId,
+      });
+      const result = new Map<number, IRunSummary>();
+      for (const run of listRun) {
+        if (!result.has(run.workflowId!)) {
+          result.set(run.workflowId!, run);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestWorkflowRun() error: ${err?.message}`,
       });
       return new Map();
     }

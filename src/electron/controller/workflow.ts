@@ -8,6 +8,10 @@ import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { ICampaign, IWorkflow } from "@/electron/type";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { scheduleDB } from "@/electron/database/schedule";
+import {
+  SORT_BY_LAST_RUN,
+  findWorkflowIdsByRun,
+} from "@/electron/service/lastRun";
 import { preferenceService } from "@/electron/service/preference";
 import type {
   IpcGetListWorkflowPayload,
@@ -68,13 +72,21 @@ export const runWorkflowController = () => {
     MESSAGE.GET_LIST_WORKFLOW,
     MESSAGE.GET_LIST_WORKFLOW_RES,
     async (event, payload) => {
-      const { page, pageSize, searchText, sortField, groupId } = payload;
+      const { page, pageSize, searchText, sortField, groupId, status } =
+        payload;
+      const isSortByLastRun = sortField?.field === SORT_BY_LAST_RUN;
+      const listMatchId =
+        status || isSortByLastRun
+          ? await findWorkflowIdsByRun(status, sortField)
+          : undefined;
       let [res] = await workflowDB.getListWorkflow(
         page,
         pageSize,
         searchText,
         sortField,
         groupId,
+        listMatchId,
+        isSortByLastRun,
       );
 
       const listWorkflow = res?.data || [];
@@ -82,6 +94,8 @@ export const runWorkflowController = () => {
         listWorkflow?.map((workflow: IWorkflow) => workflow?.id!) || [];
       const [listCampaign] =
         await campaignDB.getListCampaignByWorkflowId(listWorkflowId);
+      const mapLastRun =
+        await pipelineExecutionDB.getLatestWorkflowRun(listWorkflowId);
       listWorkflow?.forEach((workflow: IWorkflow) => {
         let listCampaignUseWorkflow: ICampaign[] = [];
         listCampaign?.forEach((campaign: ICampaign) => {
@@ -96,6 +110,7 @@ export const runWorkflowController = () => {
         listCampaignUseWorkflow = _.sortBy(listCampaignUseWorkflow, "createAt");
 
         workflow.listCampaign = listCampaignUseWorkflow;
+        workflow.lastRun = mapLastRun.get(workflow.id!);
       });
 
       res = {
@@ -174,6 +189,10 @@ export const runWorkflowController = () => {
       });
       listCampaignUseWorkflow = _.sortBy(listCampaignUseWorkflow, "createAt");
       updatedWorkflow.listCampaign = listCampaignUseWorkflow;
+      const mapLastRun = await pipelineExecutionDB.getLatestWorkflowRun([
+        updatedWorkflow.id!,
+      ]);
+      updatedWorkflow.lastRun = mapLastRun.get(updatedWorkflow.id!);
 
       event.reply(MESSAGE.UPDATE_WORKFLOW_RES, {
         data: updatedWorkflow,

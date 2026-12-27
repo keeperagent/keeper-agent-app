@@ -1,10 +1,16 @@
 import _ from "lodash";
 import { campaignDB } from "@/electron/database/campaign";
+import { workflowDB } from "@/electron/database/workflow";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { runManager } from "@/electron/simulator/workflow/runManager";
 import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
 import { getRunStatus } from "@/electron/runStatus";
-import { ICampaign, IRunSummary, ISorter } from "@/electron/type";
+import {
+  ICampaign,
+  IRunningWorkflow,
+  IRunSummary,
+  ISorter,
+} from "@/electron/type";
 
 export const SORT_BY_LAST_RUN = "lastRun";
 
@@ -59,7 +65,33 @@ export const loadLastRuns = async (listCampaign: ICampaignTarget[]) => {
   return { ofWorkflow, ofPipeline, ofCampaign };
 };
 
-// ids of the campaigns to show, in the order to show them
+type IRunItem = {
+  id: number;
+  lastRun?: IRunSummary;
+  listRunning: IRunningWorkflow[];
+};
+
+// ids of the items with this status, in the order to show them
+const filterAndSortByRun = (
+  listItem: IRunItem[],
+  status?: CAMPAIGN_STATUS,
+  sortField?: ISorter,
+): number[] => {
+  const listMatch = listItem.filter(
+    ({ lastRun, listRunning }) =>
+      !status || getRunStatus(lastRun, listRunning) === status,
+  );
+
+  // newest first unless "Ascending" is picked. Items without a run always come last
+  const [listWithRun, listWithoutRun] = _.partition(listMatch, "lastRun");
+  const listSorted = _.orderBy(
+    listWithRun,
+    [({ lastRun }) => lastRun?.startedAt || 0],
+    [sortField?.order === SORT_ORDER.ASC ? "asc" : "desc"],
+  );
+  return [...listSorted, ...listWithoutRun].map(({ id }) => id);
+};
+
 export const findCampaignIdsByRun = async (
   status?: CAMPAIGN_STATUS,
   sortField?: ISorter,
@@ -67,21 +99,27 @@ export const findCampaignIdsByRun = async (
   const [listCampaign] = await campaignDB.getListCampaignSummary();
   const lastRuns = await loadLastRuns(listCampaign);
   const runningByCampaign = _.groupBy(runManager.list(), "campaignId");
+  const listItem = listCampaign.map((campaign) => ({
+    id: campaign.id,
+    lastRun: lastRuns.ofCampaign(campaign),
+    listRunning: runningByCampaign[campaign.id] || [],
+  }));
+  return filterAndSortByRun(listItem, status, sortField);
+};
 
-  const listMatch = listCampaign
-    .map((campaign) => ({ campaign, lastRun: lastRuns.ofCampaign(campaign) }))
-    .filter(
-      ({ campaign, lastRun }) =>
-        !status ||
-        getRunStatus(lastRun, runningByCampaign[campaign.id] || []) === status,
-    );
-
-  // newest first unless "Ascending" is picked. Campaigns without a run always come last
-  const [listWithRun, listWithoutRun] = _.partition(listMatch, "lastRun");
-  const listSorted = _.orderBy(
-    listWithRun,
-    [({ lastRun }) => lastRun?.startedAt || 0],
-    [sortField?.order === SORT_ORDER.ASC ? "asc" : "desc"],
+export const findWorkflowIdsByRun = async (
+  status?: CAMPAIGN_STATUS,
+  sortField?: ISorter,
+): Promise<number[]> => {
+  const [listWorkflow] = await workflowDB.getWorkflowNames();
+  const mapLastRun = await pipelineExecutionDB.getLatestWorkflowRun(
+    listWorkflow.map((workflow) => workflow.id),
   );
-  return [...listSorted, ...listWithoutRun].map(({ campaign }) => campaign.id);
+  const runningByWorkflow = _.groupBy(runManager.list(), "workflowId");
+  const listItem = listWorkflow.map(({ id }) => ({
+    id,
+    lastRun: mapLastRun.get(id),
+    listRunning: runningByWorkflow[id] || [],
+  }));
+  return filterAndSortByRun(listItem, status, sortField);
 };

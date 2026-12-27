@@ -23,9 +23,11 @@ class WorkflowDB {
     searchText?: string,
     sortField?: ISorter,
     groupId?: number,
+    listMatchId?: number[], // only these workflows
+    isKeepIdOrder?: boolean, // return them in the order of listMatchId
   ): Promise<[IGetListResponse<IWorkflow> | null, Error | null]> {
     try {
-      const condition = {
+      const condition: any = {
         [Op.and]: [
           searchText
             ? {
@@ -38,6 +40,23 @@ class WorkflowDB {
           groupId ? { groupId } : {},
         ],
       };
+      if (listMatchId) {
+        condition.id = { [Op.in]: listMatchId };
+      }
+
+      // the database can not sort by our order, so pick the ids of this page first
+      let listPageId: number[] | null = null;
+      if (listMatchId && isKeepIdOrder) {
+        const listMatch: any[] = await WorkflowModel.findAll({
+          where: condition,
+          attributes: ["id"],
+          raw: true,
+        });
+        const setFoundId = new Set(listMatch.map((workflow) => workflow.id));
+        listPageId = listMatchId
+          .filter((id) => setFoundId.has(id))
+          .slice((page - 1) * pageSize, page * pageSize);
+      }
 
       const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";
       const totalDataAwait = WorkflowModel.count({ where: condition });
@@ -49,8 +68,8 @@ class WorkflowDB {
           sortField?.field === "createAt" ? ["createAt", sortOrder] : [],
         ].filter((pair: string[]) => pair?.length > 0) as any,
         limit: pageSize,
-        offset: (page - 1) * pageSize,
-        where: condition,
+        offset: listPageId ? 0 : (page - 1) * pageSize,
+        where: listPageId ? { id: { [Op.in]: listPageId } } : condition,
         include: [
           {
             model: WorkflowGroupModel,
@@ -67,6 +86,11 @@ class WorkflowDB {
       ]);
       const totalPage = Math.ceil(totalData / Number(pageSize));
       listData = listData?.map((item: Model<any, any>) => formatWorkflow(item));
+      if (listPageId) {
+        listData = _.sortBy(listData, (workflow: IWorkflow) =>
+          listPageId.indexOf(workflow.id!),
+        );
+      }
 
       return [{ data: listData, totalData, page, pageSize, totalPage }, null];
     } catch (err: any) {

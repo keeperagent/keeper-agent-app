@@ -122,6 +122,7 @@ export type IpcGetWalletGroupDependencyPayload = {
 // Workflow
 export type IpcGetListWorkflowPayload = IpcSortedPagePayload & {
   groupId?: number;
+  status?: CAMPAIGN_STATUS;
 };
 export type IpcCreateWorkflowPayload = {
   requestId?: string;

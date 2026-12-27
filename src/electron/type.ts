@@ -266,7 +266,7 @@ export type IWorkflow = {
   isFullScreen?: boolean;
   color?: string;
   listCampaign?: ICampaign[];
-  lastRun?: IRunSummary; // latest run on a given campaign, only set on Campaign.listWorkflow
+  lastRun?: IRunSummary; // latest run on any campaign, on Campaign.listWorkflow: latest run on that campaign
   createAt?: number;
   updateAt?: number;
   listVariable?: IWorkflowVariable[];

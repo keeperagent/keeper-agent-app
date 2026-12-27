@@ -33,6 +33,8 @@ import {
   TotalData,
   ModalCampaign,
   AnimatedNumber,
+  RunResult,
+  RunStatusSelect,
 } from "@/component";
 import { RootState } from "@/redux/store";
 import {
@@ -77,7 +79,6 @@ import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
 import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
 import ListItemCell, { onShowFullText } from "@/component/ListItemCell";
 import {
-  StatusLabelWrapper,
   PageWrapper,
   ExpandRowWrapper,
   ExpandIconWrapper,
@@ -87,7 +88,6 @@ import {
 } from "./style";
 import ModalDeleteProfile from "../ModalDeleteProfile";
 import CampaignStats from "../CampaignStats";
-import RunResult from "./RunResult";
 import { getListRunTarget, renderListWorkflowTooltip } from "./util";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
@@ -98,40 +98,6 @@ const TABLE_VIEW_MODE = {
   EXPAND_ROW: "EXPAND_ROW",
   COLLAPSE_ROW: "COLLAPSE_ROW",
 };
-
-const LIST_STATUS_OPTION = [
-  { value: CAMPAIGN_STATUS.RUNNING, dotType: "running", textKey: "running" },
-  {
-    value: CAMPAIGN_STATUS.WAITING,
-    dotType: "neutral",
-    textKey: "campaign.waiting",
-  },
-  {
-    value: CAMPAIGN_STATUS.PASSED,
-    dotType: "passed",
-    textKey: "campaign.allPassed",
-  },
-  {
-    value: CAMPAIGN_STATUS.SOME_FAILED,
-    dotType: "some-failed",
-    textKey: "campaign.someFailed",
-  },
-  {
-    value: CAMPAIGN_STATUS.FAILED,
-    dotType: "failed",
-    textKey: "campaign.failed",
-  },
-  {
-    value: CAMPAIGN_STATUS.STOPPED,
-    dotType: "neutral",
-    textKey: "campaign.stopped",
-  },
-  {
-    value: CAMPAIGN_STATUS.NO_RUN,
-    dotType: "empty",
-    textKey: "campaign.noRun",
-  },
-];
 
 const renderColumns = (
   onEditCampaign: (campaign: ICampaign, step: number) => void,
@@ -317,20 +283,6 @@ const ManageCampaign = (props: any) => {
         value: "updateAt",
       },
     ],
-    [translate],
-  );
-
-  const listStatus = useMemo(
-    () =>
-      LIST_STATUS_OPTION.map(({ value, dotType, textKey }) => ({
-        value,
-        label: (
-          <StatusLabelWrapper>
-            <span className={`dot ${dotType}`} />
-            {translate(textKey)}
-          </StatusLabelWrapper>
-        ),
-      })),
     [translate],
   );
 
@@ -703,16 +655,10 @@ const ManageCampaign = (props: any) => {
           style={{ width: "30rem" }}
         />
 
-        <Select
-          className="custom-select"
-          placeholder={translate("status")}
-          allowClear
-          size="large"
-          options={listStatus}
-          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
-          listHeight={320}
-          value={status || null}
+        <RunStatusSelect
+          value={status}
           onChange={onChangeStatus}
+          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
         />
 
         <Select

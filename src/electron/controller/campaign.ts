@@ -30,7 +30,7 @@ import {
   SORT_BY_LAST_RUN,
   findCampaignIdsByRun,
   loadLastRuns,
-} from "@/electron/service/campaignLastRun";
+} from "@/electron/service/lastRun";
 import { onIpc } from "./helpers";
 import type {
   IpcCreateCampaignPayload,
@@ -44,6 +44,23 @@ import type {
 } from "@/electron/ipcTypes";
 
 const ACTIVE_CAMPAIGN_DAYS = 7;
+
+// the last run of each campaign, and of each workflow and pipeline in it
+const addLastRuns = async (listCampaign: ICampaign[]): Promise<ICampaign[]> => {
+  const lastRuns = await loadLastRuns(listCampaign);
+  return listCampaign.map((campaign) => ({
+    ...campaign,
+    listPipeline: campaign?.listPipeline?.map((pipeline: IPipeline) => ({
+      ...pipeline,
+      lastRun: lastRuns.ofPipeline(campaign.id!, pipeline.id!),
+    })),
+    listWorkflow: campaign?.listWorkflow?.map((workflow: IWorkflow) => ({
+      ...workflow,
+      lastRun: lastRuns.ofWorkflow(campaign.id!, workflow.id!),
+    })),
+    lastRun: lastRuns.ofCampaign(campaign),
+  }));
+};
 
 export const campaignController = () => {
   onIpc(
@@ -102,20 +119,7 @@ export const campaignController = () => {
         isSortByLastRun,
       );
 
-      const lastRuns = await loadLastRuns(res?.data || []);
-      const listCampaign = (res?.data || []).map((campaign: ICampaign) => ({
-        ...campaign,
-        listPipeline: campaign?.listPipeline?.map((pipeline: IPipeline) => ({
-          ...pipeline,
-          lastRun: lastRuns.ofPipeline(campaign.id!, pipeline.id!),
-        })),
-        listWorkflow: campaign?.listWorkflow?.map((workflow: IWorkflow) => ({
-          ...workflow,
-          lastRun: lastRuns.ofWorkflow(campaign.id!, workflow.id!),
-        })),
-        lastRun: lastRuns.ofCampaign(campaign),
-      }));
-
+      const listCampaign = await addLastRuns(res?.data || []);
       event.reply(MESSAGE.GET_LIST_CAMPAIGN_RES, {
         data: { ...res, data: listCampaign },
       });
@@ -235,8 +239,10 @@ export const campaignController = () => {
         );
       }
 
+      // the table replaces the row with this reply, without the last run its column goes blank
+      const [updatedCampaign] = await addLastRuns(res ? [res] : []);
       event.reply(MESSAGE.UPDATE_CAMPAIGN_RES, {
-        data: res,
+        data: updatedCampaign,
       });
     },
   );
