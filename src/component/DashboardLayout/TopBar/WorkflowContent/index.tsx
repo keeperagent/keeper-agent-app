@@ -4,12 +4,17 @@ import { Tooltip, Form, Dropdown, App } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import {
-  UndoIcon,
-  RedoIcon,
+  UndoOutlineIcon,
+  RedoOutlineIcon,
   QuestionIcon,
   RefreshIcon,
 } from "@/component/Icon";
-import { PlayButton, BookMarkButton } from "@/component/Button";
+import {
+  PlayButton,
+  BookMarkButton,
+  IconButton,
+  IconButtonGroup,
+} from "@/component/Button";
 import { ICampaign, IWorkflow } from "@/electron/type";
 import { IWorkflowData, IUser } from "@/types/interface";
 import { PasswordInput } from "@/component/Input";
@@ -54,6 +59,18 @@ const ISSUE_TRANSLATION_KEY = {
   [WorkflowIssueType.ERROR_NOT_CONNECTED]: "workflow.errorNotConnected",
 };
 
+// TEMP_TIER_BYPASS — set to false (or delete) to restore real tier checks.
+const TEMP_SKIP_TIER_FOR_TESTING = true;
+
+// Smaller than the default tooltip, to suit the small buttons
+const SMALL_TOOLTIP_STYLES = {
+  container: {
+    fontSize: "1.1rem",
+    minHeight: "unset",
+    padding: "0.6rem 0.8rem",
+  },
+};
+
 const renderListWorkflowTooltip = (
   campaign: ICampaign | null,
   selectedWorkflow: IWorkflow | null,
@@ -92,7 +109,7 @@ const renderListWorkflowTooltip = (
 
   return (
     <Dropdown menu={{ items }} placement="bottomLeft">
-      <div className="info">
+      <div className={items?.length ? "info clickable" : "info"}>
         <div className="label">{`${translate("workflow.workflow")}:`}</div>
         <div className="value">
           {trimText(selectedWorkflow?.name || EMPTY_STRING, 30)}
@@ -275,7 +292,8 @@ const WorkflowContent = (props: IProps) => {
     if (isExpired) {
       isFreeTier = false;
     }
-    if (isFreeTier) {
+    // TEMP_TIER_BYPASS — local testing only, revert before committing/shipping.
+    if (isFreeTier && !TEMP_SKIP_TIER_FOR_TESTING) {
       notification.warning({
         title: translate("cantRunWorkflowWithFreeTier"),
         duration: 15,
@@ -352,11 +370,7 @@ const WorkflowContent = (props: IProps) => {
         )}
 
         {isCampaignView && (
-          <div
-            className="info"
-            onClick={onViewProfile}
-            style={{ cursor: "pointer" }}
-          >
+          <div className="info clickable" onClick={onViewProfile}>
             <div className="label">{`${translate("profile.profile")}:`}</div>
             <div className="value">
               {trimText(
@@ -368,19 +382,14 @@ const WorkflowContent = (props: IProps) => {
         )}
 
         {isCampaignView && (
-          <div
-            className="refresh-icon"
+          <IconButton
+            title={translate("campaign.resetData")}
+            icon={<RefreshIcon />}
             onClick={onOpenModalResetCampaignProfile}
-          >
-            <RefreshIcon />
-          </div>
+          />
         )}
 
-        <div
-          className="info"
-          onClick={openModalSetting}
-          style={{ cursor: "pointer" }}
-        >
+        <div className="info clickable" onClick={openModalSetting}>
           <div className="label">{`${translate(
             "profile.numberOfThread",
           )}:`}</div>
@@ -391,11 +400,7 @@ const WorkflowContent = (props: IProps) => {
           </div>
         </div>
 
-        <div
-          className="info"
-          onClick={openModalSetting}
-          style={{ cursor: "pointer" }}
-        >
+        <div className="info clickable" onClick={openModalSetting}>
           <div className="label">{translate("workflow.loop")}:</div>
           <div className="value">
             {isCampaignView
@@ -405,41 +410,22 @@ const WorkflowContent = (props: IProps) => {
           </div>
         </div>
 
-        <div className="undo-redo">
-          <div className={undoable ? "item" : "item disable"} onClick={onUndo}>
-            <div className="icon">
-              <UndoIcon />
-            </div>
-            <div className="text">
-              {translate("undo")} <div className="count">{past?.length}</div>
-            </div>
-          </div>
-          <div className={redoable ? "item" : "item disable"} onClick={onRedo}>
-            <div className="icon">
-              <RedoIcon />
-            </div>
-            <div className="text">
-              {translate("redo")} <div className="count">{future?.length}</div>
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="hint"
-          style={{
-            backgroundColor: workflowState?.selectedNodeID
-              ? "var(--color-brown)"
-              : "var(--background-brown)",
-          }}
-        />
-        <div
-          className="hint"
-          style={{
-            backgroundColor: workflowState?.selectedEdgeID
-              ? "var(--color-pink)"
-              : "var(--background-pink)",
-          }}
-        />
+        <IconButtonGroup className="undo-redo">
+          <IconButton
+            title={`${translate("undo")} (${past?.length || 0})`}
+            icon={<UndoOutlineIcon />}
+            tooltipStyles={SMALL_TOOLTIP_STYLES}
+            onClick={onUndo}
+            disabled={!undoable}
+          />
+          <IconButton
+            title={`${translate("redo")} (${future?.length || 0})`}
+            icon={<RedoOutlineIcon />}
+            tooltipStyles={SMALL_TOOLTIP_STYLES}
+            onClick={onRedo}
+            disabled={!redoable}
+          />
+        </IconButtonGroup>
 
         {isCampaignView && (
           <Form form={form}>

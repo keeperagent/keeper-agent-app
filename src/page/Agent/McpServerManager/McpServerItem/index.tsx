@@ -1,9 +1,10 @@
-import { Button, Popconfirm, Switch, Tooltip } from "antd";
+import { Popconfirm, Switch, Tooltip } from "antd";
 import { IMcpServer, MCPServerStatus } from "@/electron/type";
 import Status from "@/component/Status";
 import { AnimatedNumber } from "@/component";
 import { formatTime } from "@/service/util";
 import { useTranslation } from "@/hook/useTranslation";
+import { OutlineButton } from "@/component/Button";
 import { Wrapper } from "./style";
 
 type IMcpServerItemProps = {
@@ -96,20 +97,19 @@ const McpServerItem = (props: IMcpServerItemProps) => {
 
         <div className="item-actions">
           {showToolCount && (
-            <Button
-              size="small"
+            <OutlineButton
+              text={translate("agent.tools")}
               onClick={(e) => {
                 e.stopPropagation();
                 onViewTools(item);
               }}
-            >
-              {translate("tools")}
-            </Button>
+            />
           )}
 
-          <Button size="small" onClick={() => onEdit(item)}>
-            {translate("button.edit")}
-          </Button>
+          <OutlineButton
+            text={translate("button.edit")}
+            onClick={() => onEdit(item)}
+          />
 
           <Popconfirm
             title={translate("agent.deleteMcpServer")}
@@ -117,9 +117,11 @@ const McpServerItem = (props: IMcpServerItemProps) => {
             okText={translate("yes")}
             cancelText={translate("no")}
           >
-            <Button size="small" danger onClick={(e) => e.stopPropagation()}>
-              {translate("button.delete")}
-            </Button>
+            <OutlineButton
+              variant="danger"
+              text={translate("button.delete")}
+              onClick={(e) => e.stopPropagation()}
+            />
           </Popconfirm>
         </div>
       </div>

@@ -8,6 +8,7 @@ import { actSetPageName } from "@/redux/layout";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import { useGetOneWorkflow, useTranslation } from "@/hook";
 import { Workflow } from "@/component";
+import { TabRow } from "@/style/layout";
 import { WorkflowPageWrapper } from "./style";
 import { VIEW_MODE } from "./constant";
 import ManageWorkflow from "./ManageWorkflow";
@@ -16,12 +17,16 @@ import WorkflowGroup from "./WorkflowGroup";
 const WorkflowPage = (props: any) => {
   const { translate } = useTranslation();
   const [viewMode, setViewMode] = useState(VIEW_MODE.WORKFLOW);
+  const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const location = useLocation();
   const { search } = location;
   const { mode, group, workflowId } = qs.parse(search, {
     ignoreQueryPrefix: true,
   });
   const navigate = useNavigate();
+  const isCardPage = props?.isCardView && viewMode !== VIEW_MODE.WORKFLOW_GROUP;
   const { getOneWorkflow } = useGetOneWorkflow();
 
   useEffect(() => {
@@ -53,10 +58,10 @@ const WorkflowPage = (props: any) => {
   }
 
   return (
-    <WorkflowPageWrapper>
+    <WorkflowPageWrapper className={isCardPage ? "scroll-page" : ""}>
       <title>{translate("sidebar.workflow")}</title>
 
-      <div className="tab">
+      <TabRow>
         <Tabs
           activeKey={viewMode}
           items={[
@@ -71,20 +76,25 @@ const WorkflowPage = (props: any) => {
           ]}
           onChange={onChangeViewMode}
         />
-      </div>
+
+        <div className="tab-action" ref={setActionContainer} />
+      </TabRow>
 
       <div className="tab-content">
         {viewMode === VIEW_MODE.WORKFLOW_GROUP ? (
-          <WorkflowGroup />
+          <WorkflowGroup actionContainer={actionContainer} />
         ) : (
-          <ManageWorkflow />
+          <ManageWorkflow actionContainer={actionContainer} />
         )}
       </div>
     </WorkflowPageWrapper>
   );
 };
 
-export default connect((_state: RootState) => ({}), {
-  actSetPageName,
-  actSaveSelectedWorkflow,
-})(WorkflowPage);
+export default connect(
+  (state: RootState) => ({ isCardView: state?.Workflow?.isCardView }),
+  {
+    actSetPageName,
+    actSaveSelectedWorkflow,
+  },
+)(WorkflowPage);

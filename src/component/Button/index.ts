@@ -5,6 +5,9 @@ import StopButton from "./StopButton";
 import BookMarkButton from "./BookMarkButton";
 import PrimaryButton from "./PrimaryButton";
 import GoogleAuthButton from "./GoogleAuthButton";
+import OutlineButton from "./OutlineButton";
+import IconButton from "./IconButton";
+import { IconButtonGroup } from "./IconButton/style";
 
 export {
   DeleteButton,
@@ -14,4 +17,7 @@ export {
   BookMarkButton,
   PrimaryButton,
   GoogleAuthButton,
+  OutlineButton,
+  IconButton,
+  IconButtonGroup,
 };

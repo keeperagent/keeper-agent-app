@@ -31,6 +31,7 @@ import {
   DEFAULT_COLOR_PICKER,
   TABLE_PAGE_OPTION,
   COLORS,
+  PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import {
   DownArrowIcon,
@@ -112,7 +113,12 @@ import {
 } from "@/redux/campaign";
 import chromiumImg from "@/asset/chromium.png";
 import ModalResetCampaignProfile from "@/component/ModalResetCampaignProfile";
-import { DeleteButton, UploadButton } from "@/component/Button";
+import {
+  DeleteButton,
+  UploadButton,
+  IconButton,
+  IconButtonGroup,
+} from "@/component/Button";
 import ModalConfig from "./ModalConfig";
 import ModalProfileName from "./ModalProfileName";
 import ModalDeleteProfile from "../ModalDeleteProfile";
@@ -649,7 +655,7 @@ const ManageCampaignProfile = (props: IProps) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -1141,32 +1147,34 @@ const ManageCampaignProfile = (props: IProps) => {
           </span>
         </Tooltip>
 
-        <Tooltip title={translate("campaign.configSubColumn")}>
-          <div className="setting" onClick={onOpenModal}>
-            <SettingIcon />
-          </div>
-        </Tooltip>
-
-        <Tooltip title={translate("campaign.calculateTotalColumn")}>
-          <div className="calculator" onClick={onOpenModalCalculate}>
-            <CalculatorIcon />
-          </div>
-        </Tooltip>
-
-        {renderListWorkflowTooltip(
-          selectedCampaign!,
-          onViewWorkflow,
-          listRunningWorkflow,
-          <ScriptIcon />,
-          translate,
-          "calculator script-icon",
-        )}
-
-        <Tooltip title={translate("campaign.syncProfile")}>
-          <div className="calculator" onClick={onSyncCampaignProfile}>
-            <ReloadIcon />
-          </div>
-        </Tooltip>
+        <IconButtonGroup className="tool-group">
+          <IconButton
+            title={translate("campaign.configSubColumn")}
+            icon={<SettingIcon />}
+            onClick={onOpenModal}
+          />
+          <IconButton
+            title={translate("campaign.calculateTotalColumn")}
+            icon={<CalculatorIcon />}
+            onClick={onOpenModalCalculate}
+          />
+          {renderListWorkflowTooltip(
+            selectedCampaign!,
+            onViewWorkflow,
+            listRunningWorkflow,
+            translate,
+            <IconButton
+              title={translate("campaign.viewWorkflow")}
+              icon={<ScriptIcon />}
+              disabled={!selectedCampaign?.listWorkflow?.length}
+            />,
+          )}
+          <IconButton
+            title={translate("campaign.syncProfile")}
+            icon={<ReloadIcon />}
+            onClick={onSyncCampaignProfile}
+          />
+        </IconButtonGroup>
       </StatisticWrapper>
 
       <TableSectionWrapper ref={tableSectionRef}>
@@ -1196,7 +1204,7 @@ const ManageCampaignProfile = (props: IProps) => {
             pageSize,
             pageSizeOptions: TABLE_PAGE_OPTION,
             current: page,
-            showSizeChanger: true,
+            showSizeChanger: PAGE_SIZE_CHANGER,
             size: "small",
             showTotal: onShowTotalData,
             locale: { items_per_page: `/ ${translate("page")}` },
@@ -1211,7 +1219,6 @@ const ManageCampaignProfile = (props: IProps) => {
           loading={getDataLoading || isStaleData}
           onChange={onTableChange}
           size="middle"
-          bordered
         />
       </TableSectionWrapper>
 

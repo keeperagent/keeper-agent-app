@@ -361,41 +361,8 @@ const StatisticWrapper = styled.div`
     }
   }
 
-  .setting,
-  .calculator {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  .tool-group {
     margin-left: var(--margin-left);
-    cursor: pointer;
-    background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBgInput};
-    border-radius: 3px;
-    padding: 0.6rem 0.8rem;
-
-    svg {
-      width: 1.5rem;
-      height: 1.5rem;
-      min-width: 1.5rem;
-      min-height: 1.5rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-    }
-
-    &:hover {
-      svg {
-        fill: var(--color-text-hover);
-      }
-    }
-
-    &.script-icon {
-      svg {
-        width: 1.5rem;
-        height: 1.5rem;
-        min-width: 1.5rem;
-        min-height: 1.5rem;
-        padding: 0;
-        transform: none;
-      }
-    }
   }
 `;
 

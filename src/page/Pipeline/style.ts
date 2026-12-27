@@ -8,12 +8,6 @@ const PipelinePageWrapper = styled.div`
   justify-content: flex-start;
   align-items: center;
   font-size: 1.6rem;
-
-  .tab {
-    display: flex;
-    justify-content: flex-start;
-    width: 100%;
-  }
 `;
 
 export { PipelinePageWrapper };

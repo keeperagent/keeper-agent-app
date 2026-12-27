@@ -6,6 +6,7 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { actSetPageName } from "@/redux/layout";
 import { useTranslation } from "@/hook";
+import { TabRow } from "@/style/layout";
 import ResourceGroup from "./ResourceGroup";
 import ManageResource from "./ManageResource";
 import { PageWrapper } from "./style";
@@ -14,6 +15,9 @@ import { VIEW_MODE } from "./constant";
 const WalletPage = (props: any) => {
   const { translate } = useTranslation();
   const [viewMode, setViewMode] = useState(VIEW_MODE.RESOURCE_GROUP);
+  const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const location = useLocation();
   const { search } = location;
   const { mode, groupID } = qs.parse(search, { ignoreQueryPrefix: true });
@@ -39,7 +43,7 @@ const WalletPage = (props: any) => {
     <PageWrapper>
       <title>{translate("sidebar.resources")}</title>
 
-      <div className="tab">
+      <TabRow>
         <Tabs
           activeKey={viewMode}
           items={[
@@ -54,13 +58,15 @@ const WalletPage = (props: any) => {
           ]}
           onChange={onChangeViewMode}
         />
-      </div>
+
+        <div className="tab-action" ref={setActionContainer} />
+      </TabRow>
 
       <div className="tab-content">
         {viewMode === VIEW_MODE.RESOURCE ? (
-          <ManageResource />
+          <ManageResource actionContainer={actionContainer} />
         ) : (
-          <ResourceGroup />
+          <ResourceGroup actionContainer={actionContainer} />
         )}
       </div>
     </PageWrapper>

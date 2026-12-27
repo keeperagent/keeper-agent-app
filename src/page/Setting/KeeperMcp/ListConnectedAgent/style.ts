@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardBaseStyle } from "@/style/card";
 
 export const ListConnectedAgentRoot = styled.div`
   .section-wrapper {
@@ -42,24 +43,8 @@ export const ListConnectedAgentRoot = styled.div`
     align-items: center;
     gap: 1rem;
     padding: 1rem 1.2rem;
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-    border-radius: 0.6rem;
-    background: ${({ theme }: { theme: ITheme }) => theme.colorBgUserMessage};
+    ${cardBaseStyle}
     margin-top: 0.7rem;
-    transition:
-      border-color 0.15s ease,
-      border-style 0.15s ease;
-
-    &:hover {
-      border-color: var(--color-primary);
-      border-style: dashed;
-
-      .connection-info {
-        .connection-name {
-          color: var(--color-text-hover);
-        }
-      }
-    }
 
     .connection-dot {
       width: 1rem;
@@ -77,7 +62,6 @@ export const ListConnectedAgentRoot = styled.div`
         font-weight: 600;
         color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
         margin-bottom: 0.5rem;
-        transition: color 0.15s ease;
 
         .session-count {
           font-size: 1rem;

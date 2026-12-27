@@ -1,11 +1,11 @@
 import { useState, useEffect, ComponentType } from "react";
-import { Table, PaginationProps, Button, Tooltip, Popconfirm } from "antd";
+import { Table, PaginationProps, Button, Popconfirm } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { formatTime, trimText } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, EyeOpenIcon } from "@/component/Icon";
 import { TotalData, AnimatedNumber } from "@/component";
@@ -17,7 +17,11 @@ import {
 import { actSaveSelectedStaticProxyGroup } from "@/redux/staticProxyGroup";
 import { actSetPageSize } from "@/redux/staticProxyGroup";
 import { IStaticProxyGroup } from "@/electron/type";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import ModalProxyIpGroup from "./ModalProxyIpGroup";
 import { PageWrapper, LinkHoverWrapper } from "./style";
 
@@ -75,15 +79,18 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: IStaticProxyGroup) => (
-      <div className="list-icon">
-        <Tooltip title={translate("view")}>
-          <div className="icon" onClick={() => onViewGroup(record?.id!)}>
-            <EyeOpenIcon />
-          </div>
-        </Tooltip>
-
-        <EditIcon onClick={() => onEditStaticProxyGroup(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("view")}
+          icon={<EyeOpenIcon />}
+          onClick={() => onViewGroup(record?.id!)}
+        />
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditStaticProxyGroup(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -162,7 +169,7 @@ const StaticProxyGroupList = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -245,7 +252,7 @@ const StaticProxyGroupList = (props: any) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },

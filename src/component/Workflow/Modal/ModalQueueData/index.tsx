@@ -1,9 +1,10 @@
-import { Modal, Table, Badge, Tooltip, Row, Tag } from "antd";
+import { Modal, Table, Badge, Row, Tag } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { useMemo } from "react";
 import { RootState } from "@/redux/store";
 import { actSetModalQueueOpen } from "@/redux/workflowRunner";
+import { IconButton, IconButtonGroup } from "@/component/Button";
 import { TrashBoldIcon } from "@/component/Icon";
 import { DeleteButton } from "@/component/Button";
 import { useTranslation, useStopThread } from "@/hook";
@@ -81,17 +82,14 @@ const renderColumns = (
     align: "center",
     render: (value: any, record: IFlowProfile) => {
       return (
-        <div className="list-icon">
-          <Tooltip title={translate("workflow.deleteThread")}>
-            <span
-              className="icon"
-              style={{ marginLeft: "0.7rem" }}
-              onClick={() => onCleanQueue(record?.threadID?.toString())}
-            >
-              <TrashBoldIcon />
-            </span>
-          </Tooltip>
-        </div>
+        <IconButtonGroup>
+          <IconButton
+            title={translate("workflow.deleteThread")}
+            icon={<TrashBoldIcon />}
+            onClick={() => onCleanQueue(record?.threadID?.toString())}
+            className="danger"
+          />
+        </IconButtonGroup>
       );
     },
   },

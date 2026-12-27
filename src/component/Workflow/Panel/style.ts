@@ -50,54 +50,8 @@ const PanelWrapper = styled.div`
       }
     }
 
-    .zoom-icon {
-      cursor: pointer;
+    .tool-group {
       margin-left: auto;
-
-      span {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-      }
-
-      &:hover {
-        svg {
-          fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-        }
-      }
-
-      svg {
-        height: 1.5rem;
-        width: 1.5rem;
-        min-width: 1.5rem;
-        min-height: 1.5rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-    }
-
-    .setting {
-      cursor: pointer;
-      margin-left: var(--margin-left);
-
-      span {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-      }
-
-      &:hover {
-        svg {
-          fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-        }
-      }
-
-      svg {
-        height: 1.5rem;
-        width: 1.5rem;
-        min-width: 1.5rem;
-        min-height: 1.5rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
     }
   }
 

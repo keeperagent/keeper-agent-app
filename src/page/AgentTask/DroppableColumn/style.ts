@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardBaseStyle } from "@/style/card";
 
 export const ColumnWrapper = styled.div<{
   isDragOver?: boolean;
@@ -9,12 +10,12 @@ export const ColumnWrapper = styled.div<{
   min-height: 12rem;
   display: flex;
   flex-direction: column;
-  background: ${({ theme }: { theme: ITheme }) => theme.colorBgUserMessage};
-  border-radius: var(--border-radius);
+  ${cardBaseStyle}
   overflow: hidden;
-  border: 1px solid
-    ${(props) =>
-      props.isDragOver ? props.theme.colorPrimary : props.theme.colorBorder};
+  border-color: ${(props) =>
+    props.isDragOver
+      ? props.theme.colorPrimary
+      : props.theme.colorBorderSubtle};
   box-shadow: ${(props) =>
     props.isDragOver ? `0 0 0 3px ${props.theme.colorPrimary}25` : "none"};
   opacity: ${(props) => (props.isInvalidTarget ? 0.4 : 1)};
@@ -27,11 +28,10 @@ export const ColumnWrapper = styled.div<{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.9rem 0.8rem;
-    background: ${({ theme }: { theme: ITheme }) => theme.colorBgTag};
+    padding: 0.9rem 1.2rem 0.9rem 1.9rem;
     flex-shrink: 0;
     border-bottom: 1px solid
-      ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+      ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
   }
 
   .column-title-group {

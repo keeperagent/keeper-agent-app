@@ -35,7 +35,7 @@ import {
   formatDurationBetween,
   trimText,
 } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import {
   SearchInput,
   TotalData,
@@ -66,7 +66,7 @@ import {
   MixIcon,
   DownArrowIcon,
   UpArrowIcon,
-  PlayIcon,
+  PlayOutlineIcon,
   ExpandLineIcon,
   CollapseLineIcon,
   LookupIcon,
@@ -77,12 +77,12 @@ import {
   TABLE_PAGE_OPTION,
   DEFAULT_COLOR_PICKER,
   COLORS,
+  PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
 import {
   PageWrapper,
-  IconHighlightWrapper,
   ExpandRowWrapper,
   ExpandIconWrapper,
   OptionWrapper,
@@ -179,24 +179,31 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: ICampaign) => (
-      <div className="list-icon">
-        <Tooltip title={translate("campaign.viewProfile")}>
-          <IconHighlightWrapper onClick={() => onViewProfile(record)}>
-            <MixIcon />
-          </IconHighlightWrapper>
-        </Tooltip>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("campaign.viewProfile")}
+          icon={<MixIcon />}
+          onClick={() => onViewProfile(record)}
+        />
 
         {renderListWorkflowTooltip(
           record,
           onViewWorkflow,
           listRunningWorkflow,
-          <ScriptIcon />,
           translate,
-          "",
+          <IconButton
+            title={translate("campaign.viewWorkflow")}
+            icon={<ScriptIcon />}
+            disabled={!record?.listWorkflow?.length}
+          />,
         )}
 
-        <EditIcon onClick={() => onEditCampaign(record, 0)} />
-      </div>
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditCampaign(record, 0)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -316,7 +323,7 @@ const ManageCampaign = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -418,14 +425,12 @@ const ManageCampaign = (props: any) => {
 
     return (
       <div className="value script" key={pipeline?.id}>
-        <Tooltip title={translate("campaign.runPipeline")}>
-          <IconHighlightWrapper
-            style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
-            onClick={() => onRunPipeline(campaign, pipeline)}
-          >
-            <PlayIcon />
-          </IconHighlightWrapper>
-        </Tooltip>
+        <IconButton
+          style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
+          title={translate("campaign.runPipeline")}
+          icon={<PlayOutlineIcon />}
+          onClick={() => onRunPipeline(campaign, pipeline)}
+        />
 
         <OptionWrapper
           className="detail"
@@ -470,18 +475,16 @@ const ManageCampaign = (props: any) => {
           </div>
         </div>
 
-        <Tooltip title={translate("pipelineHistory.viewHistory")}>
-          <IconHighlightWrapper
-            style={{ marginLeft: "0.7rem", marginTop: "0.3rem" }}
-            onClick={() =>
-              navigate(
-                `/dashboard/pipeline?mode=HISTORY&pipelineId=${pipeline?.id}&campaignId=${campaign?.id}`,
-              )
-            }
-          >
-            <LookupIcon />
-          </IconHighlightWrapper>
-        </Tooltip>
+        <IconButton
+          style={{ marginLeft: "0.7rem", marginTop: "0.3rem" }}
+          title={translate("pipelineHistory.viewHistory")}
+          icon={<LookupIcon />}
+          onClick={() =>
+            navigate(
+              `/dashboard/pipeline?mode=HISTORY&pipelineId=${pipeline?.id}&campaignId=${campaign?.id}`,
+            )
+          }
+        />
       </div>
     );
   };
@@ -493,14 +496,12 @@ const ManageCampaign = (props: any) => {
           <div className="item">
             <div className="label">{`${translate("profile.profile")}:`}</div>
             <div className="value">
-              <Tooltip title={translate("campaign.viewProfile")}>
-                <IconHighlightWrapper
-                  style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
-                  onClick={() => onViewProfile(campaign)}
-                >
-                  <MixIcon />
-                </IconHighlightWrapper>
-              </Tooltip>
+              <IconButton
+                style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
+                title={translate("campaign.viewProfile")}
+                icon={<MixIcon />}
+                onClick={() => onViewProfile(campaign)}
+              />
 
               <OptionWrapper onClick={() => onViewProfile(campaign)}>
                 <div className="name">{campaign?.profileGroup?.name}</div>
@@ -518,14 +519,12 @@ const ManageCampaign = (props: any) => {
               {campaign?.listWorkflow?.map(
                 (workflow: IWorkflow, index: number) => (
                   <div className="value script" key={index}>
-                    <Tooltip title={translate("campaign.viewWorkflow")}>
-                      <IconHighlightWrapper
-                        style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
-                        onClick={() => onViewWorkflow(campaign, workflow?.id!)}
-                      >
-                        <ScriptIcon />
-                      </IconHighlightWrapper>
-                    </Tooltip>
+                    <IconButton
+                      style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
+                      title={translate("campaign.viewWorkflow")}
+                      icon={<ScriptIcon />}
+                      onClick={() => onViewWorkflow(campaign, workflow?.id!)}
+                    />
 
                     <OptionWrapper className="detail">
                       <div
@@ -777,7 +776,7 @@ const ManageCampaign = (props: any) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },

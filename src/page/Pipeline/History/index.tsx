@@ -25,10 +25,15 @@ import {
   useTranslation,
 } from "@/hook";
 import { SearchInput, TotalData } from "@/component";
+import TabAction from "@/component/TabAction";
 import { DeleteButton } from "@/component/Button";
 import { SettingIcon } from "@/component/Icon";
 import StoredToolCalls from "@/component/StoredToolCalls";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import { formatDurationBetween, formatTimeToDate } from "@/service/util";
 import {
   AgentScheduleStatus,
@@ -156,13 +161,15 @@ type IProps = {
   totalData: number;
   pageSize: number;
   listPipeline: IPipeline[];
+  actionContainer: HTMLElement | null;
   actSetPipelineExecutionPageSize: (pageSize: number) => void;
 };
 
 let searchTimeOut: any;
 
 const History = (props: IProps) => {
-  const { listExecution, totalData, pageSize, listPipeline } = props;
+  const { listExecution, totalData, pageSize, listPipeline, actionContainer } =
+    props;
   const { translate } = useTranslation();
   const [page, setPage] = useState(1);
   const [searchText, setSearchText] = useState("");
@@ -389,7 +396,7 @@ const History = (props: IProps) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys.length > 0) {
       text += `. ${selectedRowKeys.length} ${translate("data")} ${translate("selected")}`;
     }
@@ -472,7 +479,9 @@ const History = (props: IProps) => {
             <SettingIcon />
           </div>
         </Tooltip>
+      </div>
 
+      <TabAction container={actionContainer}>
         <Popconfirm
           title={
             <span style={{ width: "30rem", display: "block" }}>
@@ -490,7 +499,7 @@ const History = (props: IProps) => {
             />
           </span>
         </Popconfirm>
-      </div>
+      </TabAction>
 
       <Table
         rowSelection={{
@@ -506,7 +515,7 @@ const History = (props: IProps) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },

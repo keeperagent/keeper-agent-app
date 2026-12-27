@@ -1,21 +1,17 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardStyle } from "@/style/card";
 
 export const Wrapper = styled.div`
   position: relative;
   display: flex;
   flex-direction: column;
   padding: 0;
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  ${cardStyle}
   cursor: pointer;
-  border-radius: var(--border-radius);
   overflow: hidden;
-  background: ${({ theme }: { theme: ITheme }) => theme.colorBgCard};
-  transition: border-color 0.15s ease;
 
   &:hover {
-    border-color: ${({ theme }: { theme: ITheme }) => theme.colorBorderHover};
-
     .item-top-bar .item-name {
       color: var(--color-text-hover);
     }
@@ -71,7 +67,7 @@ export const Wrapper = styled.div`
     gap: 1rem;
     padding: 0rem 1.2rem 1rem 1.2rem;
     border-bottom: 1px solid
-      ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+      ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
 
     .item-chain-logo {
       width: 1.7rem;
@@ -159,11 +155,13 @@ export const Wrapper = styled.div`
 
   .item-bottom-bar {
     margin: 0 1.2rem;
-    border-top: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+    border-top: 1px solid
+      ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
     padding: 0.8rem 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 12px;
     min-height: 2.8rem;
   }
@@ -176,7 +174,8 @@ export const Wrapper = styled.div`
   .item-actions {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.8rem;
+    margin-left: auto;
     flex-shrink: 0;
 
     .btn-icon {
@@ -206,34 +205,6 @@ export const Wrapper = styled.div`
       background: ${({ theme }: { theme: ITheme }) => theme.colorBorder};
       flex-shrink: 0;
       visibility: hidden;
-    }
-
-    .btn-chat {
-      font-size: 1.1rem;
-      font-weight: 500;
-      color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
-      cursor: pointer;
-      padding: 0.3rem 1rem;
-      border-radius: 2rem;
-      border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-      transition: all 0.15s ease;
-      text-transform: lowercase;
-
-      &:hover {
-        color: #fff;
-        background-color: var(--color-primary);
-        border-color: var(--color-primary);
-      }
-
-      &.btn-chat-primary {
-        color: #fff;
-        background-color: var(--color-primary);
-        border-color: var(--color-primary);
-
-        &:hover {
-          opacity: 0.85;
-        }
-      }
     }
 
     .btn-delete {

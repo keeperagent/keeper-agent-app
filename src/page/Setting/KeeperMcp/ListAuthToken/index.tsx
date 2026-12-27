@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { Empty, Form, Popconfirm, Spin, Button } from "antd";
-import { TrashIcon } from "@/component/Icon";
+import { OutlineButton } from "@/component/Button";
 import { IMcpToken, McpTokenPermission } from "@/electron/type";
 import { useTranslation } from "@/hook";
 import {
@@ -35,9 +35,6 @@ export const ListAuthToken = () => {
   } = useDeleteMcpToken();
 
   const [isModalOpen, setModalOpen] = useState(false);
-  const [deleteConfirmForId, setDeleteConfirmForId] = useState<number | null>(
-    null,
-  );
   const [form] = Form.useForm();
 
   useEffect(() => {
@@ -89,8 +86,8 @@ export const ListAuthToken = () => {
           <div className="section-header">
             <div className="section-title">{translate("mcp.authTokens")}</div>
 
-            <Button type="primary" onClick={onOpenModal} size="small">
-              {translate("mcp.createToken")}
+            <Button type="primary" onClick={onOpenModal}>
+              {translate("button.create")}
             </Button>
           </div>
 
@@ -105,14 +102,7 @@ export const ListAuthToken = () => {
           ) : (
             <div className="token-list">
               {tokens.map((token: IMcpToken) => (
-                <div
-                  className={
-                    deleteConfirmForId === token.id
-                      ? "token-row token-row--confirm-open"
-                      : "token-row"
-                  }
-                  key={token.id}
-                >
+                <div className="token-row" key={token.id}>
                   <div className="token-info">
                     <div className="token-name">{token.name}</div>
                     <div className="token-permission">
@@ -122,32 +112,21 @@ export const ListAuthToken = () => {
                     </div>
                   </div>
 
-                  <div className="delete-button-wrapper">
-                    <Popconfirm
-                      open={deleteConfirmForId === token.id}
-                      onOpenChange={(nextOpen) =>
-                        setDeleteConfirmForId(nextOpen ? token.id! : null)
-                      }
-                      title={
-                        <span
-                          style={{
-                            width: "35rem",
-                            display: "block",
-                          }}
-                        >
-                          {translate("mcp.deleteTokenConfirm")}
-                        </span>
-                      }
-                      onConfirm={() => onDeleteToken(token.id!)}
-                      okText={translate("yes")}
-                      cancelText={translate("no")}
-                      style={{ width: "10rem" }}
-                    >
-                      <span className="trash-icon">
-                        <TrashIcon />
+                  <Popconfirm
+                    title={
+                      <span style={{ width: "35rem", display: "block" }}>
+                        {translate("mcp.deleteTokenConfirm")}
                       </span>
-                    </Popconfirm>
-                  </div>
+                    }
+                    onConfirm={() => onDeleteToken(token.id!)}
+                    okText={translate("yes")}
+                    cancelText={translate("no")}
+                  >
+                    <OutlineButton
+                      text={translate("button.delete")}
+                      variant="danger"
+                    />
+                  </Popconfirm>
                 </div>
               ))}
             </div>

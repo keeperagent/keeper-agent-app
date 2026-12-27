@@ -5,7 +5,7 @@ import { useTranslation } from "@/hook";
 import { useGetListSetting, useDeleteSetting } from "@/hook/setting";
 import { ISetting, SETTING_TYPE } from "@/electron/type";
 import ModalGlobalVariable from "./ModalGlobalVariable";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { TotalData } from "@/component";
 import { EditIcon } from "@/component/Icon";
 import { formatTimeToDate } from "@/service/util";
@@ -56,7 +56,7 @@ const WorkflowSetting = ({ listSetting }: Props) => {
   };
 
   const onShowTotal = () => {
-    let text = `${translate("total")} ${listSetting?.length || 0} ${translate("data")}`;
+    let text = `${listSetting?.length || 0} ${translate("data")}`;
     if (selectedRowKeys.length > 0) {
       text += `. ${selectedRowKeys.length} ${translate("data")} ${translate("selected")}`;
     }
@@ -98,9 +98,13 @@ const WorkflowSetting = ({ listSetting }: Props) => {
       align: "center",
       fixed: "right",
       render: (_: any, record: ISetting) => (
-        <div className="list-icon">
-          <EditIcon onClick={() => onOpenEdit(record)} />
-        </div>
+        <IconButtonGroup>
+          <IconButton
+            title={translate("button.edit")}
+            icon={<EditIcon />}
+            onClick={() => onOpenEdit(record)}
+          />
+        </IconButtonGroup>
       ),
     },
   ];

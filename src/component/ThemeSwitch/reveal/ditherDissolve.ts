@@ -6,7 +6,7 @@ import {
   clamp,
   createRandom,
   createSeed,
-  easeInOutCubic,
+  easeInOutQuad,
   easeOutCubic,
   getFarthestCornerDistance,
 } from "./shared";
@@ -32,6 +32,8 @@ const DITHER_CONFIG = {
   },
   edge: {
     pointCount: 360,
+    // the spread starts this wide (px), so it is seen right away
+    startRadius: 70,
     // final radius as a multiple of the farthest-corner distance
     reach: 1.35,
     noiseAmount: 0.3,
@@ -249,11 +251,19 @@ const createDitherGeometry = (
 
 // edge radius for each of `pointCount` evenly spaced angles
 const buildEdgeRadii = (geometry: IDitherGeometry, progress: number) => {
-  const { pointCount, reach, noiseAmount, noiseScale, noiseSpeed } =
-    DITHER_CONFIG.edge;
+  const {
+    pointCount,
+    startRadius,
+    reach,
+    noiseAmount,
+    noiseScale,
+    noiseSpeed,
+  } = DITHER_CONFIG.edge;
   const { noiseDriftX, noiseDriftY } = DITHER_CONFIG.edge;
   const { farthestDistance, fbm } = geometry;
-  const baseRadius = farthestDistance * reach * easeInOutCubic(progress);
+  const endRadius = farthestDistance * reach;
+  const baseRadius =
+    startRadius + (endRadius - startRadius) * easeInOutQuad(progress);
   const time = progress * noiseSpeed;
   const radii = new Float32Array(pointCount);
 

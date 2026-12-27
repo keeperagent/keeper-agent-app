@@ -6,6 +6,7 @@ import { connect } from "react-redux";
 import { actSetPageName } from "@/redux/layout";
 import { RootState } from "@/redux/store";
 import { useTranslation } from "@/hook";
+import { TabRow } from "@/style/layout";
 import { PageWrapper } from "./style";
 import { VIEW_MODE } from "./constant";
 import ProfileGroup from "./ProfileGroup";
@@ -13,6 +14,9 @@ import ManageProfile from "./ManageProfile";
 
 const ProfilePage = (props: any) => {
   const [viewMode, setViewMode] = useState(VIEW_MODE.PROFILE_GROUP);
+  const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const location = useLocation();
   const { search } = location;
   const { mode, groupID, groupMode } = qs.parse(search, {
@@ -41,7 +45,7 @@ const ProfilePage = (props: any) => {
     <PageWrapper>
       <title>Profile</title>
 
-      <div className="tab">
+      <TabRow>
         <Tabs
           activeKey={viewMode}
           items={[
@@ -56,10 +60,16 @@ const ProfilePage = (props: any) => {
           ]}
           onChange={onChangeViewMode}
         />
-      </div>
+
+        <div className="tab-action" ref={setActionContainer} />
+      </TabRow>
 
       <div className="tab-content">
-        {viewMode === VIEW_MODE.PROFILE ? <ManageProfile /> : <ProfileGroup />}
+        {viewMode === VIEW_MODE.PROFILE ? (
+          <ManageProfile actionContainer={actionContainer} />
+        ) : (
+          <ProfileGroup actionContainer={actionContainer} />
+        )}
       </div>
     </PageWrapper>
   );

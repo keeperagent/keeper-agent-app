@@ -1,6 +1,6 @@
 import _ from "lodash";
 import { useState, useEffect, ComponentType } from "react";
-import { Table, PaginationProps, Button, Tooltip, Popconfirm } from "antd";
+import { Table, PaginationProps, Button, Popconfirm } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -11,7 +11,7 @@ import {
   IChainConfig,
   trimText,
 } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, EyeOpenIcon } from "@/component/Icon";
 import { TotalData, AnimatedNumber } from "@/component";
@@ -24,7 +24,11 @@ import { actSaveSelectedNodeEndpointGroup } from "@/redux/nodeEndpointGroup";
 import { actSetPageSize } from "@/redux/nodeEndpointGroup";
 import { INodeEndpointGroup } from "@/electron/type";
 import { CHAIN_TYPE } from "@/electron/constant";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import { getChainConfig } from "@/service/util";
 import ModalNodeEndpointGroup from "./ModalNodeEndpointGroup";
 import { PageWrapper, LinkHoverWrapper, ChainWrapper } from "./style";
@@ -115,15 +119,18 @@ const renderColumns = (
     title: "",
     width: "10%",
     render: (text: any, record: INodeEndpointGroup) => (
-      <div className="list-icon">
-        <Tooltip title={translate("view")}>
-          <div className="icon" onClick={() => onViewGroup(record?.id!)}>
-            <EyeOpenIcon />
-          </div>
-        </Tooltip>
-
-        <EditIcon onClick={() => onEditNodeEndpointGroup(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("view")}
+          icon={<EyeOpenIcon />}
+          onClick={() => onViewGroup(record?.id!)}
+        />
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditNodeEndpointGroup(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -202,7 +209,7 @@ const NodeProviderGroup = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -286,7 +293,7 @@ const NodeProviderGroup = (props: any) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },

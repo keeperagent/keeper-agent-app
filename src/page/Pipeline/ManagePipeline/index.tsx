@@ -22,7 +22,8 @@ import {
   IRunningWorkflow,
 } from "@/electron/type";
 import { formatTime, trimText } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton } from "@/component/Button";
+import TabAction from "@/component/TabAction";
 import { SearchInput, TotalData, AnimatedNumber } from "@/component";
 import { RootState } from "@/redux/store";
 import {
@@ -47,7 +48,8 @@ import {
   EditIcon,
   CopyIcon,
   PlayIcon,
-  StopIcon,
+  PlayOutlineIcon,
+  StopOutlineIcon,
   EyeOpenIcon,
   DownArrowIcon,
   UpArrowIcon,
@@ -58,6 +60,7 @@ import {
   CAMPAIGN_VIEW_MODE,
   EMPTY_STRING,
   TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import {
@@ -188,40 +191,32 @@ const renderColumns = (
 
       return (
         <IconWrapper>
-          <Tooltip
+          <IconButton
             title={
               isRunning ? translate("pipeline.stop") : translate("pipeline.run")
             }
-          >
-            <div
-              className="icon"
-              onClick={() =>
-                isRunning
-                  ? onStopPipeline(record, runningCampaignId!)
-                  : onRunPipeline(record)
-              }
-            >
-              {isRunning ? <StopIcon /> : <PlayIcon />}
-            </div>
-          </Tooltip>
-
-          <Tooltip title={translate("pipeline.viewLog")}>
-            <div className="icon" onClick={() => onViewLog(record)}>
-              <EyeOpenIcon />
-            </div>
-          </Tooltip>
-
-          <Tooltip title={translate("pipeline.duplicate")}>
-            <div className="icon" onClick={() => onDuplicatePipeline(record)}>
-              <CopyIcon />
-            </div>
-          </Tooltip>
-
-          <Tooltip title={translate("pipeline.edit")}>
-            <div className="icon" onClick={() => onEditPipeline(record)}>
-              <EditIcon />
-            </div>
-          </Tooltip>
+            icon={isRunning ? <StopOutlineIcon /> : <PlayOutlineIcon />}
+            onClick={() =>
+              isRunning
+                ? onStopPipeline(record, runningCampaignId!)
+                : onRunPipeline(record)
+            }
+          />
+          <IconButton
+            title={translate("pipeline.viewLog")}
+            icon={<EyeOpenIcon />}
+            onClick={() => onViewLog(record)}
+          />
+          <IconButton
+            title={translate("pipeline.duplicate")}
+            icon={<CopyIcon />}
+            onClick={() => onDuplicatePipeline(record)}
+          />
+          <IconButton
+            title={translate("pipeline.edit")}
+            icon={<EditIcon />}
+            onClick={() => onEditPipeline(record)}
+          />
         </IconWrapper>
       );
     },
@@ -479,7 +474,7 @@ const ManagePipeline = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -672,7 +667,9 @@ const ManagePipeline = (props: any) => {
           onChange={onChangeSortOrder}
           loading={getDataLoading}
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <Button
           type="primary"
           style={{ marginRight: "var(--margin-right)" }}
@@ -698,7 +695,7 @@ const ManagePipeline = (props: any) => {
             />
           </span>
         </Popconfirm>
-      </div>
+      </TabAction>
 
       <Table
         virtual
@@ -722,7 +719,7 @@ const ManagePipeline = (props: any) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },
@@ -734,7 +731,7 @@ const ManagePipeline = (props: any) => {
           expandedRowKeys,
           onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as number[]),
         }}
-        scroll={{ x: 1580, y: 700 }}
+        scroll={{ x: 1400, y: 700 }}
         loading={getDataLoading}
         onChange={onTableChange}
         size="middle"

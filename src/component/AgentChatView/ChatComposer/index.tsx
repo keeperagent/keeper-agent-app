@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Button, Input, Tooltip } from "antd";
+import { Button, Input, Segmented, Tooltip } from "antd";
 import { useTranslation } from "@/hook/useTranslation";
 import {
   ArrowUpIcon,
@@ -198,27 +198,32 @@ const ChatComposer = ({
         <div className="actions">
           {showLayoutOption && onSetLayoutMode ? (
             <div className="layout">
-              <Tooltip title={translate("agent.tradeOptimizeView")}>
-                <div
-                  className={`icon ${layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE ? "active" : ""}`}
-                  onClick={() =>
-                    onSetLayoutMode(AGENT_LAYOUT_MODE.TRADE_OPTIMIZE)
-                  }
-                >
-                  <ChartIcon />
-                </div>
-              </Tooltip>
-
-              <Tooltip title={translate("agent.chatOptimizeView")}>
-                <div
-                  className={`icon ${layoutMode === AGENT_LAYOUT_MODE.CHAT_OPTIMIZE ? "active" : ""}`}
-                  onClick={() =>
-                    onSetLayoutMode(AGENT_LAYOUT_MODE.CHAT_OPTIMIZE)
-                  }
-                >
-                  <CommentIcon />
-                </div>
-              </Tooltip>
+              <Segmented
+                options={[
+                  {
+                    value: AGENT_LAYOUT_MODE.TRADE_OPTIMIZE,
+                    label: (
+                      <Tooltip title={translate("agent.tradeOptimizeView")}>
+                        <span className="layout-icon">
+                          <ChartIcon />
+                        </span>
+                      </Tooltip>
+                    ),
+                  },
+                  {
+                    value: AGENT_LAYOUT_MODE.CHAT_OPTIMIZE,
+                    label: (
+                      <Tooltip title={translate("agent.chatOptimizeView")}>
+                        <span className="layout-icon">
+                          <CommentIcon />
+                        </span>
+                      </Tooltip>
+                    ),
+                  },
+                ]}
+                value={layoutMode}
+                onChange={onSetLayoutMode}
+              />
             </div>
           ) : (
             <div className="spacer" />

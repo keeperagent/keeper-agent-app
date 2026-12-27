@@ -19,89 +19,9 @@ const PageWrapper = styled.div`
     justify-content: flex-start;
   }
 
-  .list-icon {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-
-    .setting-icon {
-      transform: scale(1.1);
-    }
-
-    & > * {
-      margin-left: 1rem;
-    }
-
-    svg {
-      width: 1.7rem;
-      height: 1.7rem;
-      min-width: 1.7rem;
-      min-height: 1.7rem;
-      cursor: pointer;
-      padding: 0.2rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-      &:hover {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-  }
-
   .ant-badge-status-dot {
     width: 0.8rem !important;
     height: 0.8rem !important;
-  }
-`;
-
-const IconHighlightWrapper = styled.span`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 0.4rem 0.5rem;
-  background-color: var(--color-bg-primary);
-  border-radius: var(--border-radius);
-  cursor: pointer;
-
-  &.disable {
-    cursor: not-allowed;
-    background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBgTag};
-
-    &:hover {
-      svg {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-    }
-
-    & svg {
-      cursor: not-allowed;
-    }
-  }
-
-  &.calculator {
-    margin-left: var(--margin-left);
-    background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBgInput};
-    border-radius: 3px;
-    padding: 0.4rem 0.5rem;
-
-    svg {
-      width: 2rem;
-      height: 2rem;
-      min-width: 2rem;
-      min-height: 2rem;
-      padding: 0.2rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-    }
-  }
-
-  &:hover {
-    svg {
-      fill: var(--color-text-hover);
-    }
-  }
-
-  & > * {
-    transform: scale(0.95);
   }
 `;
 
@@ -282,7 +202,6 @@ const LinkHoverWrapper = styled.span`
 `;
 export {
   PageWrapper,
-  IconHighlightWrapper,
   ExpandRowWrapper,
   ExpandIconWrapper,
   OptionWrapper,

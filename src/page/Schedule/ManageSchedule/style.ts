@@ -71,51 +71,6 @@ const Wrapper = styled.div`
     align-items: center;
     justify-content: flex-start;
   }
-
-  .list-icon {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-
-    .icon {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-
-    & > * {
-      margin-left: 1rem;
-    }
-
-    svg {
-      width: 1.7rem;
-      height: 1.7rem;
-      min-width: 1.7rem;
-      min-height: 1.7rem;
-      cursor: pointer;
-      padding: 0.2rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-      &:hover {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-
-    .spin svg {
-      cursor: default;
-      animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin {
-      from {
-        transform: rotate(0deg);
-      }
-      to {
-        transform: rotate(360deg);
-      }
-    }
-  }
 `;
 
 const ExpandIconWrapper = styled.div`

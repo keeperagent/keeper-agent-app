@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
 import { RootState } from "@/redux/store";
 import { formatTime } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, BackIcon } from "@/component/Icon";
 import { TotalData, Status, DataUpdateAt } from "@/component";
@@ -22,7 +22,11 @@ import {
   actSetPageSize,
 } from "@/redux/nodeEndpoint";
 import { INodeEndpoint, INodeEndpointGroup } from "@/electron/type";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import ModalEndpoint from "./ModalEndpoint";
 import { PageWrapper, OptionWrapper } from "./style";
 
@@ -76,9 +80,13 @@ const renderColumns = (
     title: "",
     width: "10%",
     render: (text: any, record: INodeEndpoint) => (
-      <div className="list-icon">
-        <EditIcon onClick={() => onEditNodeEndpoint(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditNodeEndpoint(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -219,7 +227,7 @@ const NodeEndpoint = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -358,7 +366,7 @@ const NodeEndpoint = (props: any) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },

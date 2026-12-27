@@ -17,35 +17,6 @@ const WalletGroupWrapper = styled.div`
     align-items: center;
     justify-content: flex-start;
   }
-
-  .list-icon {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 1.7rem;
-
-    .icon {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      margin-right: var(--margin-right);
-    }
-
-    svg {
-      width: 1.7rem;
-      height: 1.7rem;
-      min-width: 1.7rem;
-      min-height: 1.7rem;
-      cursor: pointer;
-      padding: 0.2rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-      &:hover {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-  }
 `;
 
 const PortfolioAppWrapper = styled.div`

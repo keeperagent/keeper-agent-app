@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Tabs } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -6,6 +6,7 @@ import qs from "qs";
 import { RootState } from "@/redux/store";
 import { actSetPageName } from "@/redux/layout";
 import { useTranslation } from "@/hook";
+import { TabRow } from "@/style/layout";
 import { PipelinePageWrapper } from "./style";
 import ManagePipeline from "./ManagePipeline";
 import History from "./History";
@@ -16,6 +17,9 @@ export const VIEW_MODE = {
 };
 
 const PipelinePage = (props: any) => {
+  const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const location = useLocation();
   const { search } = location;
   const { translate } = useTranslation();
@@ -36,7 +40,7 @@ const PipelinePage = (props: any) => {
     <PipelinePageWrapper>
       <title>{translate("sidebar.pipeline")}</title>
 
-      <div className="tab">
+      <TabRow>
         <Tabs
           activeKey={viewMode}
           items={[
@@ -51,10 +55,16 @@ const PipelinePage = (props: any) => {
           ]}
           onChange={onChangeViewMode}
         />
-      </div>
 
-      {viewMode === VIEW_MODE.MANAGE_PIPELINE && <ManagePipeline />}
-      {viewMode === VIEW_MODE.HISTORY && <History />}
+        <div className="tab-action" ref={setActionContainer} />
+      </TabRow>
+
+      {viewMode === VIEW_MODE.MANAGE_PIPELINE && (
+        <ManagePipeline actionContainer={actionContainer} />
+      )}
+      {viewMode === VIEW_MODE.HISTORY && (
+        <History actionContainer={actionContainer} />
+      )}
     </PipelinePageWrapper>
   );
 };

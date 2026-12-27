@@ -21,7 +21,7 @@ const PageWrapper = styled.div`
     display: flex;
     width: 100%;
     flex-wrap: wrap;
-    gap: 2rem;
+    gap: 1.6rem;
 
     .item {
       flex-basis: 33.33%;

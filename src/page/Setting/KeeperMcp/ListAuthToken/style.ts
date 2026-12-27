@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardBaseStyle } from "@/style/card";
 
 export const ListAuthTokenRoot = styled.div`
   .section-wrapper {
@@ -48,55 +49,8 @@ export const ListAuthTokenRoot = styled.div`
     align-items: center;
     gap: 1rem;
     padding: 1rem 1.2rem;
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-    border-radius: 0.6rem;
-    background: ${({ theme }: { theme: ITheme }) => theme.colorBgUserMessage};
+    ${cardBaseStyle}
     margin-top: 0.7rem;
-
-    &:hover {
-      border-color: var(--color-primary);
-      border-style: dashed;
-
-      .token-info {
-        .token-name {
-          color: var(--color-text-hover);
-        }
-      }
-
-      .delete-button-wrapper {
-        display: block;
-      }
-    }
-
-    &.token-row--confirm-open {
-      .delete-button-wrapper {
-        display: block;
-      }
-    }
-
-    .delete-button-wrapper {
-      display: none;
-    }
-
-    .trash-icon {
-      display: flex;
-      align-items: center;
-      cursor: pointer;
-      padding: 0.3rem;
-      border-radius: 0.3rem;
-
-      svg {
-        width: 1.6rem;
-        height: 1.6rem;
-        min-width: 1.6rem;
-        min-height: 1.6rem;
-        fill: var(--color-error);
-      }
-
-      &:hover {
-        background: var(--color-border);
-      }
-    }
 
     .token-info {
       flex: 1;

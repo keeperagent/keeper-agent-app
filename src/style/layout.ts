@@ -17,3 +17,17 @@ export const TableFillWrapper = styled.div`
   flex-direction: column;
   overflow: hidden;
 `;
+
+export const TabRow = styled.div`
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  flex-shrink: 0;
+
+  .tab-action {
+    display: flex;
+    align-items: flex-start;
+    padding-top: 1.8rem;
+    flex-shrink: 0;
+  }
+`;

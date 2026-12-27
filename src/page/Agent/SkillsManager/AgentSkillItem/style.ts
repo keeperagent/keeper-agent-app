@@ -1,19 +1,15 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardStyle } from "@/style/card";
 
 export const Wrapper = styled.div`
   position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-  border-radius: var(--border-radius);
+  ${cardStyle}
   overflow: hidden;
-  background: ${({ theme }: { theme: ITheme }) => theme.colorBgCard};
-  transition: border-color 0.15s ease;
 
   &:hover {
-    border-color: ${({ theme }: { theme: ITheme }) => theme.colorBorderHover};
-
     .item-name {
       color: var(--color-text-hover);
     }
@@ -78,11 +74,13 @@ export const Wrapper = styled.div`
 
   .item-footer {
     margin: 0 1.2rem;
-    border-top: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+    border-top: 1px solid
+      ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
     padding: 0.8rem 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 1rem;
   }
 
@@ -97,11 +95,7 @@ export const Wrapper = styled.div`
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.6rem;
-
-    .ant-btn {
-      text-transform: lowercase;
-      font-size: 1.1rem !important;
-    }
+    gap: 0.8rem;
+    margin-left: auto;
   }
 `;

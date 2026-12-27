@@ -12,6 +12,164 @@ const OverideAntdStyle = createGlobalStyle`
     scrollbar-color: unset !important;
   }
 
+  /**
+   * A virtual table draws its own scrollbar, so ::-webkit-scrollbar rules
+   * do not reach it. This gives it the same look as the one in global.ts.
+   */
+  .ant-table-wrapper .ant-table-tbody-virtual-scrollbar {
+    background: ${({ theme }: { theme: ITheme }) => theme?.scrollBarTrackColor};
+    border-radius: 1px;
+  }
+
+  .ant-table-wrapper .ant-table-tbody-virtual-scrollbar-vertical {
+    width: 0.5rem !important;
+  }
+
+  .ant-table-wrapper .ant-table-tbody-virtual-scrollbar-horizontal {
+    height: 0.5rem !important;
+  }
+
+  .ant-table-wrapper .ant-table-tbody-virtual-scrollbar-thumb {
+    background: ${({ theme }: { theme: ITheme }) => theme?.scrollBarThumbColor} !important;
+    border-radius: 1px !important;
+  }
+
+  .ant-pagination .ant-pagination-item,
+  .ant-pagination .ant-pagination-prev,
+  .ant-pagination .ant-pagination-next,
+  .ant-pagination .ant-pagination-jump-prev,
+  .ant-pagination .ant-pagination-jump-next {
+    min-width: 2.6rem;
+    height: 2.6rem;
+    line-height: 2.6rem;
+    margin-inline-end: 0.4rem;
+    border: none;
+    border-radius: 0.8rem;
+    font-size: 1.2rem;
+  }
+
+  .ant-pagination .ant-pagination-item a {
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
+
+  .ant-pagination .ant-pagination-item-active {
+    background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
+
+    a,
+    &:hover a {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+    }
+  }
+
+  .ant-pagination .ant-pagination-options .ant-select {
+    height: 2.6rem;
+    border-radius: 0.8rem;
+    font-size: 1.2rem;
+  }
+
+  .ant-pagination .ant-pagination-options .ant-select,
+  .ant-pagination .ant-pagination-options .ant-select:hover,
+  .ant-pagination .ant-pagination-options .ant-select-focused {
+    border-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorBorderSubtle} !important;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  .pagination-size-popup .ant-select-item {
+    min-height: 2.6rem;
+    font-size: 1.2rem;
+  }
+
+  .ant-table-wrapper .ant-table-thead > tr > th,
+  .ant-table-wrapper .ant-table-thead > tr > td {
+    font-size: 1.2rem;
+    font-weight: 400 !important;
+    color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorTextSecondary} !important;
+
+    &::before {
+      display: none;
+    }
+  }
+
+  .ant-color-picker {
+    .ant-popover-container,
+    .ant-popover-inner {
+      padding: 1rem !important;
+    }
+
+    .ant-color-picker-inner-content,
+    .ant-color-picker-panel {
+      width: 19rem;
+    }
+
+    .ant-color-picker-select,
+    .ant-color-picker-select .ant-color-picker-palette,
+    .ant-color-picker-select .ant-color-picker-saturation {
+      height: 10rem !important;
+      min-height: unset;
+    }
+
+    .ant-color-picker-slider-container {
+      gap: 0.8rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .ant-color-picker-slider-container .ant-color-picker-color-block {
+      width: 1.6rem;
+      height: 1.6rem;
+    }
+
+    .ant-color-picker-input-container {
+      font-size: 1.1rem;
+
+      .ant-select,
+      .ant-input {
+        font-size: 1.1rem;
+      }
+    }
+
+    .ant-divider {
+      margin: 0.8rem 0;
+    }
+
+    .ant-color-picker-presets .ant-collapse-header {
+      display: none !important;
+    }
+
+    .ant-collapse-body {
+      padding: 0 !important;
+    }
+
+    .ant-color-picker-presets .ant-color-picker-presets-items {
+      display: grid !important;
+      grid-template-columns: repeat(7, 1fr);
+      justify-items: center;
+      gap: 0.8rem 0;
+    }
+
+    .ant-color-picker-presets-color,
+    .ant-color-picker-presets-color .ant-color-picker-color-block-inner {
+      width: 1.6rem !important;
+      height: 1.6rem !important;
+    }
+
+    .ant-color-picker-presets-color-checked::after {
+      width: 0.4rem !important;
+      height: 0.7rem !important;
+      inset-inline-start: 50% !important;
+      top: 45% !important;
+      border-width: 0 1.5px 1.5px 0 !important;
+      transform: translate(-50%, -50%) rotate(45deg) !important;
+    }
+
+    .ant-color-picker-presets-color::before {
+      width: 2rem !important;
+      height: 2rem !important;
+    }
+  }
+
   .ant-input {
     border-color: transparent !important;
   }

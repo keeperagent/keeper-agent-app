@@ -5,19 +5,24 @@ import { FillHeightPage } from "@/style/layout";
 const WorkflowPageWrapper = styled(FillHeightPage)`
   font-size: 1.6rem;
 
-  .tab {
-    display: flex;
-    justify-content: flex-start;
-    width: 100%;
-    flex-shrink: 0;
-  }
-
   .tab-content {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  &.scroll-page {
+    position: static;
+    width: 100%;
+    padding: 0;
+    overflow: visible;
+
+    .tab-content {
+      overflow-x: clip;
+      overflow-y: visible;
+    }
   }
 `;
 
@@ -36,43 +41,6 @@ const PageWrapper = styled.div`
     display: flex;
     align-items: center;
     justify-content: flex-start;
-  }
-
-  .list-icon {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 1.7rem;
-
-    svg {
-      width: 1.7rem;
-      height: 1.7rem;
-      min-width: 1.7rem;
-      min-height: 1.7rem;
-      cursor: pointer;
-      padding: 0.2rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-      &:hover {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-  }
-`;
-
-const IconHighlightWrapper = styled.div`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin-right: var(--margin-right);
-  padding: 0.3rem 0.5rem;
-  background-color: var(--color-bg-primary);
-  border-radius: var(--border-radius);
-  cursor: pointer;
-
-  & > * {
-    transform: scale(0.95);
   }
 `;
 
@@ -175,7 +143,6 @@ const ExpandRowWrapper = styled.div`
 export {
   WorkflowPageWrapper,
   PageWrapper,
-  IconHighlightWrapper,
   LinkHoverWrapper,
   OptionWrapper,
   ExpandRowWrapper,

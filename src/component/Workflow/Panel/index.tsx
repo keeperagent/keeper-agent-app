@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
-import { Tooltip } from "antd";
 import _ from "lodash";
 import { useNavigate, useLocation } from "react-router-dom";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { SearchInput } from "@/component/Input";
+import { IconButton, IconButtonGroup } from "@/component/Button";
 import {
   BackIcon,
   FlameIcon,
@@ -155,45 +155,32 @@ const Panel = (props: IProps) => {
           </div>
         </BeforeRouteChangeBlocker>
 
-        <div className="zoom-icon" onClick={onToggleFullscreen}>
-          {isFullScreen ? (
-            <Tooltip title={translate("workflow.exitFullscreen")}>
-              <span>
-                <CompressIcon />
-              </span>
-            </Tooltip>
-          ) : (
-            <Tooltip title={translate("workflow.fullscreen")}>
-              <span>
-                <ExpandIcon />
-              </span>
-            </Tooltip>
-          )}
-        </div>
-
-        <div className="setting" onClick={onOpenModalInstruction}>
-          <Tooltip title={translate("guide")}>
-            <span>
-              <BookIcon />
-            </span>
-          </Tooltip>
-        </div>
-
-        <Tooltip title={translate("preference")}>
-          <div className="setting" onClick={onOpenModalPreference}>
-            <span>
-              <FlameIcon />
-            </span>
-          </div>
-        </Tooltip>
-
-        <div className="setting" onClick={onOpenModalSetting}>
-          <Tooltip title={translate("workflow.setting")}>
-            <span>
-              <SettingIcon />
-            </span>
-          </Tooltip>
-        </div>
+        <IconButtonGroup className="tool-group">
+          <IconButton
+            title={
+              isFullScreen
+                ? translate("workflow.exitFullscreen")
+                : translate("workflow.fullscreen")
+            }
+            icon={isFullScreen ? <CompressIcon /> : <ExpandIcon />}
+            onClick={onToggleFullscreen}
+          />
+          <IconButton
+            title={translate("guide")}
+            icon={<BookIcon />}
+            onClick={onOpenModalInstruction}
+          />
+          <IconButton
+            title={translate("preference")}
+            icon={<FlameIcon />}
+            onClick={onOpenModalPreference}
+          />
+          <IconButton
+            title={translate("workflow.setting")}
+            icon={<SettingIcon />}
+            onClick={onOpenModalSetting}
+          />
+        </IconButtonGroup>
       </div>
 
       <div className="search">
