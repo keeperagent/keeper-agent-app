@@ -1,4 +1,5 @@
 import {
+  CSSProperties,
   useState,
   useEffect,
   useMemo,
@@ -135,6 +136,7 @@ import {
   StatisticWrapper,
   TableSectionWrapper,
 } from "./style";
+import { onShowFullText } from "@/component/ListItemCell";
 import ModalCalculate from "./ModalCalculate";
 import { renderListWorkflowTooltip } from "../CampaignView/util";
 import ModalExportProfile from "./ModalExportProfile";
@@ -147,6 +149,35 @@ const TABLE_VIEW_MODE = {
 };
 
 let searchTimeOut: any = null;
+
+const BADGE_STYLE = {
+  DONE: {
+    color: "var(--color-success)",
+    background: "var(--background-success)",
+  },
+  RUNNING: {
+    color: "var(--color-blue)",
+    background: "var(--background-blue)",
+  },
+  WAITING: {
+    color: "var(--ant-color-text-secondary)",
+    background: "var(--ant-color-fill-secondary)",
+  },
+};
+
+const getProfileStatus = (
+  isRunning: boolean,
+  round: number,
+  numberOfRound: number,
+): { textKey: string; style: CSSProperties } => {
+  if (round === numberOfRound) {
+    return { textKey: "campaign.done", style: BADGE_STYLE.DONE };
+  }
+  if (isRunning) {
+    return { textKey: "running", style: BADGE_STYLE.RUNNING };
+  }
+  return { textKey: "waiting", style: BADGE_STYLE.WAITING };
+};
 
 const renderColumns = (
   listResourceColumn: GroupColumnConfig[],
@@ -172,45 +203,63 @@ const renderColumns = (
       align: "right",
     },
     {
+      title: "",
+      dataIndex: "color",
+      width: 60,
+      align: "center",
+      render: (_value: string, record: ICampaignProfile) => (
+        <ColorPicker
+          size="small"
+          trigger="hover"
+          disabledAlpha
+          value={record?.color || DEFAULT_COLOR_PICKER}
+          presets={[{ label: translate("presetColors"), colors: COLORS }]}
+          onChangeComplete={(value) =>
+            onUpdateColor(record, value.toHexString())
+          }
+        />
+      ),
+    },
+    {
       title: translate("profile.profileName"),
       dataIndex: "name",
-      width: 200,
+      width: 190,
       render: (value: string, record: ICampaignProfile) => (
         <ProfileNameWrapper>
           {record?.note ? (
-            <Tooltip title={record?.note}>
-              <div className="name">{trimText(value, 18) || EMPTY_STRING}</div>
+            <Tooltip
+              title={
+                <Fragment>
+                  <div>{value}</div>
+                  <div>{record.note}</div>
+                </Fragment>
+              }
+            >
+              <div className="name">{value || EMPTY_STRING}</div>
             </Tooltip>
           ) : (
-            <div className="name">{trimText(value, 18) || EMPTY_STRING}</div>
+            <div className="name" onMouseEnter={onShowFullText}>
+              {value || EMPTY_STRING}
+            </div>
           )}
 
-          <div className="icon">
-            <div
-              className="edit"
-              onClick={() => onOpenModalProfileName(record)}
-            >
-              <EditIcon />
-            </div>
-
-            <ColorPicker
-              size="small"
-              trigger="hover"
-              disabledAlpha
-              value={record?.color || DEFAULT_COLOR_PICKER}
-              presets={[{ label: translate("presetColors"), colors: COLORS }]}
-              onChangeComplete={(value) =>
-                onUpdateColor(record, value.toHexString())
-              }
-            />
-          </div>
+          <IconButton
+            className="edit"
+            title=""
+            aria-label={translate("button.edit")}
+            icon={<EditIcon />}
+            onClick={() => onOpenModalProfileName(record)}
+          />
         </ProfileNameWrapper>
       ),
     },
     {
-      title: translate("campaign.round"),
+      title:
+        numberOfRound > 0
+          ? `${translate("campaign.round")} (${numberOfRound})`
+          : translate("campaign.round"),
       dataIndex: "round",
-      width: 80,
+      width: 110,
       align: "right",
     },
     {
@@ -219,20 +268,15 @@ const renderColumns = (
       width: 100,
       align: "center",
       render: (isRunning: boolean, record: ICampaignProfile) => {
-        const { round } = record;
-        let text = "";
-        if (round === numberOfRound) {
-          text = "Done";
-        } else {
-          text = isRunning ? translate("running") : translate("waiting");
-        }
+        const { textKey, style } = getProfileStatus(
+          Boolean(isRunning),
+          record?.round || 0,
+          numberOfRound,
+        );
 
         return (
           <div style={{ display: "flex", justifyContent: "center" }}>
-            <Status
-              content={text}
-              isSuccess={isRunning || round === numberOfRound}
-            />
+            <Status content={translate(textKey)} style={style} />
           </div>
         );
       },
@@ -856,7 +900,7 @@ const ManageCampaignProfile = (props: IProps) => {
   }, [selectedCampaign]);
 
   const tableWidth = useMemo(() => {
-    let width = 1100;
+    let width = 1180;
     width += listAdditionalColumn?.length * PROFILE_COLUMN_WIDTH;
     listResourceColumn?.forEach((column: GroupColumnConfig) => {
       width += column?.children?.length * RESOURCE_COLUMN_WIDTH;

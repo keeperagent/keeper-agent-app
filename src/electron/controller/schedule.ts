@@ -10,14 +10,67 @@ import type {
   IpcUpdateSchedulePayload,
   IpcDeletePayload,
 } from "@/electron/ipcTypes";
+import type { IRunningSchedule } from "@/electron/type";
+import { preferenceService } from "@/electron/service/preference";
+import { runManager } from "@/electron/simulator/workflow/runManager";
+import { findScheduleIdsByStatus } from "@/electron/service/lastRun";
 import { onIpc } from "./helpers";
 
+const getListRunningSchedule = async (): Promise<IRunningSchedule[]> => {
+  const listSchedule = await scheduleDB.getListRunningSchedule(
+    runCoordinator.getRunningScheduleIds(),
+  );
+  const listRunningWorkflow = runManager.list();
+  return listSchedule.map((schedule) => ({
+    ...schedule,
+    isWaiting: listRunningWorkflow.some(
+      (running) =>
+        running.scheduleId === schedule.scheduleId &&
+        Boolean(running.isWaiting),
+    ),
+  }));
+};
+
 export const runScheduleController = () => {
+  onIpc(
+    MESSAGE.GET_SCHEDULE_STATS,
+    MESSAGE.GET_SCHEDULE_STATS_RES,
+    async (event, _payload) => {
+      const [preference] = await preferenceService.getOnePreference();
+      const [runStats, statsError] =
+        await pipelineExecutionDB.getScheduleRunStats();
+      const [nextSchedule, nextError] = await scheduleDB.getNextSchedule();
+      const error = statsError || nextError;
+      if (!runStats || error) {
+        event.reply(MESSAGE.GET_SCHEDULE_STATS_RES, {
+          error: error?.message || "Can not get schedule stats",
+        });
+        return;
+      }
+
+      const listRunning = await getListRunningSchedule();
+      const pausedCount = await scheduleDB.countPausedSchedule();
+      event.reply(MESSAGE.GET_SCHEDULE_STATS_RES, {
+        data: {
+          ...runStats,
+          listRunning,
+          nextSchedule,
+          pausedCount,
+          isScheduleStopped: Boolean(preference?.isStopAllSchedule),
+        },
+      });
+    },
+  );
+
   onIpc<IpcGetListSchedulePayload>(
     MESSAGE.GET_LIST_SCHEDULE,
     MESSAGE.GET_LIST_SCHEDULE_RES,
     async (event, payload) => {
-      const { page, pageSize, searchText, sortBy, scheduleId } = payload;
+      const { page, pageSize, searchText, sortBy, scheduleId, status } =
+        payload;
+      const listMatchId = status
+        ? await findScheduleIdsByStatus(status)
+        : undefined;
 
       const [res] = await scheduleDB.getListSchedule(
         page,
@@ -25,6 +78,7 @@ export const runScheduleController = () => {
         searchText,
         sortBy,
         scheduleId,
+        listMatchId,
       );
 
       event.reply(MESSAGE.GET_LIST_SCHEDULE_RES, {

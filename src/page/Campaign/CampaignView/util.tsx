@@ -1,6 +1,12 @@
 import _ from "lodash";
 import { Tooltip, Dropdown, Badge } from "antd";
-import { ICampaign, IRunningWorkflow, IWorkflow } from "@/electron/type";
+import {
+  ICampaign,
+  IPipeline,
+  IRunningWorkflow,
+  IWorkflow,
+} from "@/electron/type";
+import { IListItem } from "@/component/ListItemCell";
 import { trimText } from "@/service/util";
 import { EMPTY_STRING } from "@/config/constant";
 import { OptionWrapper } from "./style";
@@ -46,4 +52,37 @@ export const renderListWorkflowTooltip = (
       {trigger}
     </Dropdown>
   );
+};
+
+export const getListRunTarget = (
+  campaign: ICampaign,
+  onViewWorkflow: (campaign: ICampaign, workflowId: number) => void,
+  onViewPipeline: (pipeline: IPipeline) => void,
+  listRunningWorkflow: IRunningWorkflow[],
+): IListItem[] => {
+  const listWorkflow = campaign?.listWorkflow || [];
+  const listPipeline = campaign?.listPipeline || [];
+
+  return [
+    ...listWorkflow.map((workflow) => ({
+      key: `workflow-${workflow.id}`,
+      name: workflow.name,
+      description: trimText(workflow.note || "", 60),
+      isRunning: _.some(listRunningWorkflow, {
+        campaignId: campaign.id,
+        workflowId: workflow.id,
+      }),
+      onClick: () => onViewWorkflow(campaign, workflow.id!),
+    })),
+    ...listPipeline.map((pipeline) => ({
+      key: `pipeline-${pipeline.id}`,
+      name: pipeline.name,
+      description: trimText(pipeline.note || "", 60),
+      isRunning: _.some(listRunningWorkflow, {
+        campaignId: campaign.id,
+        pipelineId: pipeline.id,
+      }),
+      onClick: () => onViewPipeline(pipeline),
+    })),
+  ];
 };

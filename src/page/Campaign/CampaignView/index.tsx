@@ -12,35 +12,29 @@ import {
   Button,
   PaginationProps,
   Table,
-  Tooltip,
   Select,
   Segmented,
   Popconfirm,
-  Badge,
   ColorPicker,
 } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  AgentScheduleStatus,
   ICampaign,
   IPipeline,
   IRunningWorkflow,
   IWorkflow,
   ISorter,
 } from "@/electron/type";
-import {
-  formatTime,
-  formatTimeToDate,
-  formatDurationBetween,
-  trimText,
-} from "@/service/util";
+import { formatTime } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import {
   SearchInput,
   TotalData,
   ModalCampaign,
   AnimatedNumber,
+  RunResult,
+  RunStatusSelect,
 } from "@/component";
 import { RootState } from "@/redux/store";
 import {
@@ -60,6 +54,8 @@ import {
   useGetListRunningWorkflow,
   useOnExecutionUpdated,
 } from "@/hook";
+import { useTableScrollHeight } from "@/hook/useTableScrollHeight";
+import { TableFillWrapper } from "@/style/layout";
 import {
   EditIcon,
   ScriptIcon,
@@ -79,8 +75,9 @@ import {
   COLORS,
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
-import { SORT_ORDER } from "@/electron/constant";
+import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
 import ModalRunPipeline from "@/page/Pipeline/ManagePipeline/ModalRunPipeline";
+import ListItemCell, { onShowFullText } from "@/component/ListItemCell";
 import {
   PageWrapper,
   ExpandRowWrapper,
@@ -90,7 +87,8 @@ import {
   LinkHoverWrapper,
 } from "./style";
 import ModalDeleteProfile from "../ModalDeleteProfile";
-import { renderListWorkflowTooltip } from "./util";
+import CampaignStats from "../CampaignStats";
+import { getListRunTarget, renderListWorkflowTooltip } from "./util";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
@@ -110,11 +108,13 @@ const renderColumns = (
   locale: string,
   onUpdateColor: (workflow: IWorkflow, color: string) => void,
   listRunningWorkflow: IRunningWorkflow[],
+  onViewPipeline: (pipeline: IPipeline) => void,
+  onViewHistory: (campaign: ICampaign) => void,
 ) => [
   {
     title: translate("indexTable"),
     dataIndex: "index",
-    width: 70,
+    width: 60,
   },
   {
     title: "",
@@ -134,29 +134,20 @@ const renderColumns = (
   },
   {
     title: translate("campaign.name"),
-    dataIndex: "name",
-    width: 550,
+    dataIndex: "name", // no width: it takes all the space that is left
     render: (value: string, record: ICampaign) => (
       <LinkHoverWrapper onClick={() => onViewProfile(record)}>
-        <div className="name">
+        <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />
-
-          {_.find(listRunningWorkflow, {
-            campaignId: record?.id,
-          }) && (
-            <Tooltip title={translate("running")}>
-              <Badge status="success" style={{ marginLeft: "1rem" }} />
-            </Tooltip>
-          )}
         </div>
 
-        <div className="note">
+        <div className="note" onMouseEnter={onShowFullText}>
           <Highlighter
-            textToHighlight={trimText(record?.note || "", 70)}
+            textToHighlight={record?.note || ""}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />
@@ -165,19 +156,40 @@ const renderColumns = (
     ),
   },
   {
+    title: translate("campaign.workflow"),
+    dataIndex: "listWorkflow",
+    width: 300,
+    render: (_value: unknown, record: ICampaign) => (
+      <ListItemCell
+        listItem={getListRunTarget(
+          record,
+          onViewWorkflow,
+          onViewPipeline,
+          listRunningWorkflow,
+        )}
+      />
+    ),
+  },
+  {
     title: translate("campaign.numberOfProfile"),
     dataIndex: "totalProfile",
-    width: 200,
+    width: 130,
     render: (value: number) => <AnimatedNumber value={value || 0} />,
   },
   {
-    title: translate("updatedAt"),
-    dataIndex: "updateAt",
-    width: 230,
-    render: (value: number) => formatTime(Number(value), locale),
+    title: translate("campaign.lastRun"),
+    dataIndex: "lastRun",
+    width: 200,
+    render: (_value: unknown, record: ICampaign) => (
+      <RunResult
+        run={record?.lastRun}
+        listRunning={_.filter(listRunningWorkflow, { campaignId: record?.id })}
+      />
+    ),
   },
   {
     title: "",
+    width: 160,
     render: (text: any, record: ICampaign) => (
       <IconButtonGroup>
         <IconButton
@@ -197,6 +209,12 @@ const renderColumns = (
             disabled={!record?.listWorkflow?.length}
           />,
         )}
+
+        <IconButton
+          title={translate("pipelineHistory.viewHistory")}
+          icon={<LookupIcon />}
+          onClick={() => onViewHistory(record)}
+        />
 
         <IconButton
           title={translate("button.edit")}
@@ -221,6 +239,9 @@ const ManageCampaign = (props: any) => {
 
   const [page, onSetPage] = useState(1);
   const [searchText, onSetSearchText] = useState("");
+  const [status, setStatus] = useState<CAMPAIGN_STATUS | undefined>(undefined);
+  const { tableSectionRef, scrollHeight: tableScrollHeight } =
+    useTableScrollHeight({ deps: [totalData], bottomSpacingPx: 60 });
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const [isModalDeleteProfileOpen, setModalDeleteProfileOpen] = useState(false);
@@ -241,6 +262,10 @@ const ManageCampaign = (props: any) => {
 
   const listSortField = useMemo(
     () => [
+      {
+        label: translate("campaign.lastRun"),
+        value: "lastRun",
+      },
       {
         label: translate("campaign.name"),
         value: "name",
@@ -285,9 +310,7 @@ const ManageCampaign = (props: any) => {
   const { getListRunningWorkflow } = useGetListRunningWorkflow();
 
   useEffect(() => {
-    setTimeout(() => {
-      getListRunningWorkflow();
-    }, 5000);
+    getListRunningWorkflow();
 
     clearInterval(intervalRef.current);
     intervalRef.current = setInterval(() => {
@@ -300,8 +323,8 @@ const ManageCampaign = (props: any) => {
   }, []);
 
   const dataSource: any[] = useMemo(() => {
-    return listCampaign?.map((workflow: ICampaign, index: number) => ({
-      ...workflow,
+    return listCampaign?.map((campaign: ICampaign, index: number) => ({
+      ...campaign,
       index: (page - 1) * pageSize + index + 1,
     }));
   }, [listCampaign, page, pageSize]);
@@ -363,12 +386,24 @@ const ManageCampaign = (props: any) => {
   useEffect(() => {
     clearTimeout(searchTimeOut);
     searchTimeOut = setTimeout(() => {
-      getListCampaign({ page, pageSize, searchText, sortField });
+      getListCampaign({ page, pageSize, searchText, sortField, status });
     }, 200);
-  }, [searchText, page, pageSize, sortField]);
+  }, [searchText, page, pageSize, sortField, status]);
 
-  const listQueryRef = useRef({ page, pageSize, searchText, sortField });
-  listQueryRef.current = { page, pageSize, searchText, sortField };
+  const listQueryRef = useRef({
+    page,
+    pageSize,
+    searchText,
+    sortField,
+    status,
+  });
+  listQueryRef.current = {
+    page,
+    pageSize,
+    searchText,
+    sortField,
+    status,
+  };
 
   // a run started, progressed or finished: reload the list with the current filters
   const onExecutionUpdated = useCallback(() => {
@@ -380,10 +415,18 @@ const ManageCampaign = (props: any) => {
     if (!isDeleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
       setTimeout(() => {
-        getListCampaign({ page, pageSize, searchText, sortField });
+        getListCampaign({ page, pageSize, searchText, sortField, status });
       }, 1700);
     }
-  }, [isDeleteLoading, isSuccess, page, pageSize, sortField, searchText]);
+  }, [
+    isDeleteLoading,
+    isSuccess,
+    page,
+    pageSize,
+    sortField,
+    searchText,
+    status,
+  ]);
 
   useEffect(() => {
     if (isDeleteLoading) {
@@ -403,6 +446,10 @@ const ManageCampaign = (props: any) => {
     );
   };
 
+  const onViewHistory = (campaign: ICampaign) => {
+    navigate(`/dashboard/pipeline?mode=HISTORY&campaignId=${campaign?.id}`);
+  };
+
   const onViewPipeline = (pipeline: IPipeline) => {
     navigate(`/dashboard/pipeline?pipelineId=${pipeline?.id}`);
   };
@@ -418,11 +465,6 @@ const ManageCampaign = (props: any) => {
     pipeline: IPipeline,
     index: number,
   ) => {
-    const hasDuration =
-      pipeline?.lastRunTime &&
-      pipeline?.lastEndTime &&
-      pipeline?.lastEndTime > pipeline?.lastRunTime;
-
     return (
       <div className="value script" key={pipeline?.id}>
         <IconButton
@@ -437,42 +479,20 @@ const ManageCampaign = (props: any) => {
           onClick={() => onViewPipeline(pipeline)}
         >
           <div className="name">
-            {pipeline?.lastStatus === AgentScheduleStatus.RUNNING && (
-              <Badge status="processing" style={{ marginRight: "0.6rem" }} />
-            )}
             {index + 1}. {pipeline?.name}
           </div>
           <div className="description">{pipeline?.note || EMPTY_STRING}</div>
         </OptionWrapper>
 
-        <div className="run-time">
-          <div className="label">{translate("campaign.startTime")}:</div>
-          <div className="value">
-            {pipeline?.lastRunTime
-              ? formatTimeToDate(pipeline?.lastRunTime)
-              : EMPTY_STRING}
-          </div>
-        </div>
-
-        <div className="run-time">
-          <div className="label">{translate("campaign.endTime")}:</div>
-          <div className="value">
-            {pipeline?.lastEndTime
-              ? formatTimeToDate(pipeline?.lastEndTime)
-              : EMPTY_STRING}
-          </div>
-        </div>
-
-        <div className="run-time">
-          <div className="label">{translate("campaign.duration")}:</div>
-          <div className="value">
-            {hasDuration
-              ? formatDurationBetween(
-                  pipeline?.lastRunTime!,
-                  pipeline?.lastEndTime!,
-                )
-              : EMPTY_STRING}
-          </div>
+        <div className="last-run">
+          <RunResult
+            run={pipeline?.lastRun}
+            listRunning={_.filter(listRunningWorkflow, {
+              campaignId: campaign?.id,
+              pipelineId: pipeline?.id,
+            })}
+            isDetail
+          />
         </div>
 
         <IconButton
@@ -493,24 +513,27 @@ const ManageCampaign = (props: any) => {
     return (
       <ExpandRowWrapper>
         <div className="info">
-          <div className="item">
-            <div className="label">{`${translate("profile.profile")}:`}</div>
-            <div className="value">
-              <IconButton
-                style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
-                title={translate("campaign.viewProfile")}
-                icon={<MixIcon />}
-                onClick={() => onViewProfile(campaign)}
-              />
+          {campaign?.profileGroup?.name &&
+            campaign.profileGroup.name !== campaign?.name && (
+              <div className="item">
+                <div className="label">{`${translate("profile.profile")}:`}</div>
+                <div className="value">
+                  <IconButton
+                    style={{ marginRight: "0.7rem", marginTop: "0.3rem" }}
+                    title={translate("campaign.viewProfile")}
+                    icon={<MixIcon />}
+                    onClick={() => onViewProfile(campaign)}
+                  />
 
-              <OptionWrapper onClick={() => onViewProfile(campaign)}>
-                <div className="name">{campaign?.profileGroup?.name}</div>
-                <div className="description">
-                  {campaign?.profileGroup?.note || EMPTY_STRING}
+                  <OptionWrapper onClick={() => onViewProfile(campaign)}>
+                    <div className="name">{campaign?.profileGroup?.name}</div>
+                    <div className="description">
+                      {campaign?.profileGroup?.note || EMPTY_STRING}
+                    </div>
+                  </OptionWrapper>
                 </div>
-              </OptionWrapper>
-            </div>
-          </div>
+              </div>
+            )}
 
           {campaign?.listWorkflow && campaign?.listWorkflow?.length > 0 && (
             <div className="item">
@@ -532,17 +555,6 @@ const ManageCampaign = (props: any) => {
                         onClick={() => onViewWorkflow(campaign, workflow?.id!)}
                       >
                         {index + 1}. {workflow?.name}
-                        {_.find(listRunningWorkflow, {
-                          campaignId: campaign?.id,
-                          workflowId: workflow?.id,
-                        }) && (
-                          <Tooltip title={translate("running")}>
-                            <Badge
-                              status="success"
-                              style={{ marginLeft: "1rem" }}
-                            />
-                          </Tooltip>
-                        )}
                       </div>
 
                       <div
@@ -553,42 +565,15 @@ const ManageCampaign = (props: any) => {
                       </div>
                     </OptionWrapper>
 
-                    <div className="run-time">
-                      <div className="label">
-                        {translate("campaign.startTime")}:
-                      </div>
-                      <div className="value">
-                        {workflow?.lastRunTime
-                          ? formatTimeToDate(workflow?.lastRunTime)
-                          : EMPTY_STRING}
-                      </div>
-                    </div>
-
-                    <div className="run-time">
-                      <div className="label">
-                        {translate("campaign.endTime")}:
-                      </div>
-                      <div className="value">
-                        {workflow?.lastEndTime
-                          ? formatTimeToDate(workflow?.lastEndTime)
-                          : EMPTY_STRING}
-                      </div>
-                    </div>
-
-                    <div className="run-time">
-                      <div className="label">
-                        {translate("campaign.duration")}:
-                      </div>
-                      <div className="value">
-                        {workflow?.lastRunTime &&
-                        workflow?.lastEndTime &&
-                        workflow?.lastEndTime > workflow?.lastRunTime
-                          ? formatDurationBetween(
-                              workflow?.lastRunTime,
-                              workflow?.lastEndTime,
-                            )
-                          : EMPTY_STRING}
-                      </div>
+                    <div className="last-run">
+                      <RunResult
+                        run={workflow?.lastRun}
+                        listRunning={_.filter(listRunningWorkflow, {
+                          campaignId: campaign?.id,
+                          workflowId: workflow?.id,
+                        })}
+                        isDetail
+                      />
                     </div>
                   </div>
                 ),
@@ -609,19 +594,11 @@ const ManageCampaign = (props: any) => {
         </div>
 
         <div className="date">
-          <div className="item">
-            <div className="label">{translate("createAt")}:</div>
-            <div className="value">
-              {formatTime(Number(campaign?.createAt), locale)}
-            </div>
-          </div>
-
-          <div className="item">
-            <div className="label">{translate("updateAt")}:</div>
-            <div className="value">
-              {formatTime(Number(campaign?.updateAt), locale)}
-            </div>
-          </div>
+          {translate("createAt")}:{" "}
+          {formatTime(Number(campaign?.createAt), locale)}
+          {" · "}
+          {translate("updateAt")}:{" "}
+          {formatTime(Number(campaign?.updateAt), locale)}
         </div>
       </ExpandRowWrapper>
     );
@@ -651,6 +628,12 @@ const ManageCampaign = (props: any) => {
     updateCampaign({ ...campaign, color });
   };
 
+  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
+    onSetSelectedRowKeys([]);
+    setStatus(value);
+    onSetPage(1);
+  };
+
   const onChangeSortField = (value: string) => {
     props?.actSetSortField({ field: value } as ISorter);
   };
@@ -663,6 +646,8 @@ const ManageCampaign = (props: any) => {
     <PageWrapper>
       <title>{translate("sidebar.campaign")}</title>
 
+      <CampaignStats />
+
       <div className="heading">
         <SearchInput
           onChange={onSetSearchText}
@@ -671,13 +656,19 @@ const ManageCampaign = (props: any) => {
           style={{ width: "30rem" }}
         />
 
+        <RunStatusSelect
+          value={status}
+          onChange={onChangeStatus}
+          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
+        />
+
         <Select
           className="custom-select"
           placeholder={translate("sortBy")}
           allowClear
           size="large"
           options={listSortField}
-          style={{ marginLeft: "var(--margin-left)", width: "17rem" }}
+          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
           value={sortField?.field || null}
           onChange={onChangeSortField}
           loading={getDataLoading}
@@ -755,43 +746,47 @@ const ManageCampaign = (props: any) => {
         </Popconfirm>
       </div>
 
-      <Table
-        virtual
-        rowSelection={rowSelection}
-        rowKey={(data) => data?.id!}
-        dataSource={dataSource}
-        // @ts-ignore
-        columns={renderColumns(
-          onEditCampaign,
-          onViewProfile,
-          onViewWorkflow,
-          searchText,
-          translate,
-          locale,
-          onUpdateColor,
-          listRunningWorkflow,
-        )}
-        pagination={{
-          total: totalData,
-          pageSize,
-          pageSizeOptions: TABLE_PAGE_OPTION,
-          current: page,
-          showSizeChanger: PAGE_SIZE_CHANGER,
-          size: "small",
-          showTotal: onShowTotalData,
-          locale: { items_per_page: `/ ${translate("page")}` },
-        }}
-        expandable={{
-          expandedRowRender,
-          expandIcon: renderExpandIcon,
-          expandedRowKeys,
-          columnWidth: 30,
-        }}
-        scroll={{ x: 1350, y: 700 }}
-        loading={getDataLoading}
-        onChange={onTableChange}
-        size="middle"
-      />
+      <TableFillWrapper ref={tableSectionRef} style={{ width: "100%" }}>
+        <Table
+          virtual
+          rowSelection={rowSelection}
+          rowKey={(data) => data?.id!}
+          dataSource={dataSource}
+          // @ts-ignore
+          columns={renderColumns(
+            onEditCampaign,
+            onViewProfile,
+            onViewWorkflow,
+            searchText,
+            translate,
+            locale,
+            onUpdateColor,
+            listRunningWorkflow,
+            onViewPipeline,
+            onViewHistory,
+          )}
+          pagination={{
+            total: totalData,
+            pageSize,
+            pageSizeOptions: TABLE_PAGE_OPTION,
+            current: page,
+            showSizeChanger: PAGE_SIZE_CHANGER,
+            size: "small",
+            showTotal: onShowTotalData,
+            locale: { items_per_page: `/ ${translate("page")}` },
+          }}
+          expandable={{
+            expandedRowRender,
+            expandIcon: renderExpandIcon,
+            expandedRowKeys,
+            columnWidth: 30,
+          }}
+          scroll={{ x: 1250, y: tableScrollHeight }}
+          loading={getDataLoading}
+          onChange={onTableChange}
+          size="middle"
+        />
+      </TableFillWrapper>
       <ModalCampaign isFromWorkflowView={false} />
       <ModalRunPipeline
         isModalOpen={isRunPipelineModalOpen}

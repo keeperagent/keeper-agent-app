@@ -9,7 +9,7 @@ import {
   actSetActiveAgentRuns,
 } from "@/redux/schedule";
 import type { IpcGetListSchedulePayload } from "@/electron/ipcTypes";
-import { ISchedule } from "@/electron/type";
+import { ISchedule, IScheduleStats } from "@/electron/type";
 import { useIpcAction } from "./useIpcAction";
 import { useTranslation } from "./useTranslation";
 
@@ -45,6 +45,20 @@ const useUpdateSchedule = () => {
   );
   const updateSchedule = (data: ISchedule) => execute({ data });
   return { updateSchedule, loading, isSuccess };
+};
+
+const useGetScheduleStats = () => {
+  const [data, setData] = useState<IScheduleStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_SCHEDULE_STATS,
+    MESSAGE.GET_SCHEDULE_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getScheduleStats = () => execute({});
+
+  return { data, loading, getScheduleStats };
 };
 
 const useGetListSchedule = () => {
@@ -138,6 +152,7 @@ export {
   useCreateSchedule,
   useUpdateSchedule,
   useDeleteSchedule,
+  useGetScheduleStats,
   useGetListSchedule,
   useGetOneSchedule,
   useRunScheduleNow,

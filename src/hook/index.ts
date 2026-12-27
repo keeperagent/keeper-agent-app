@@ -19,6 +19,7 @@ export {
   useGenerateWalletFromPhrase,
   useImportWallet,
   useExportWallet,
+  useGetWalletStats,
 } from "./wallet";
 export {
   useGetListResourceGroup,
@@ -59,6 +60,7 @@ export {
   useCreateBaseProfileExtension,
 } from "./extension";
 export {
+  useGetCampaignStats,
   useGetListCampaign,
   useGetOneCampaign,
   useDeleteCampaign,
@@ -162,6 +164,7 @@ export { useHandleWorkflowUsingTelegram } from "./telegramBot";
 export {
   useCreateSchedule,
   useUpdateSchedule,
+  useGetScheduleStats,
   useGetListSchedule,
   useDeleteSchedule,
   useGetOneSchedule,
@@ -179,6 +182,7 @@ export {
   useRunPipelineNow,
   useStopPipeline,
   useGetPipelineProgress,
+  useGetPipelineStats,
   useGetRunningPipelineIds,
 } from "./pipeline";
 export { useUpdateStep, useDeleteStep } from "./pipelineStep";

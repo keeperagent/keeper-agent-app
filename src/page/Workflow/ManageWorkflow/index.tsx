@@ -1,4 +1,11 @@
-import { useEffect, useState, useMemo, ComponentType } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  ComponentType,
+} from "react";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import qs from "qs";
 import _ from "lodash";
@@ -17,15 +24,30 @@ import {
 } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { connect } from "react-redux";
-import { IWorkflow, IWorkflowGroup, ISorter } from "@/electron/type";
-import { formatTime, trimText } from "@/service/util";
+import {
+  IRunningWorkflow,
+  IWorkflow,
+  IWorkflowGroup,
+  ISorter,
+} from "@/electron/type";
+import type { IpcGetListWorkflowPayload } from "@/electron/ipcTypes";
+import { formatTime } from "@/service/util";
 import {
   DeleteButton,
   UploadButton,
   IconButton,
   IconButtonGroup,
 } from "@/component/Button";
-import { SearchInput, TotalData, AnimatedNumber } from "@/component";
+import {
+  SearchInput,
+  TotalData,
+  ListItemCell,
+  RunResult,
+  RunStatusSelect,
+} from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
+import { useTableScrollHeight } from "@/hook/useTableScrollHeight";
+import { TableFillWrapper } from "@/style/layout";
 import TabAction from "@/component/TabAction";
 import { RootState } from "@/redux/store";
 import {
@@ -42,6 +64,8 @@ import {
   useTranslation,
   useCreateWorkflow,
   useUpdateWorkflow,
+  useGetListRunningWorkflow,
+  useOnExecutionUpdated,
 } from "@/hook";
 import {
   EditIcon,
@@ -59,7 +83,7 @@ import {
   COLORS,
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
-import { SORT_ORDER } from "@/electron/constant";
+import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
 import {
   PageWrapper,
   LinkHoverWrapper,
@@ -70,7 +94,6 @@ import ModalWorkflow from "../ModalWorkflow";
 import ModalImportWorkflow from "../ModalImportWorkflow";
 import ModalExportWorkflow from "../ModalExportWorkflow";
 import { LIST_VIEW_MODE, VIEW_MODE } from "../constant";
-import UsedByCampaign from "./UsedByCampaign";
 import WorkflowCard from "./WorkflowCard";
 import { CardViewWrapper, ViewIconWrapper } from "./style";
 
@@ -86,6 +109,7 @@ const renderColumns = (
   translate: any,
   locale: string,
   onUpdateColor: (workflow: IWorkflow, color: string) => void,
+  listRunningWorkflow: IRunningWorkflow[],
 ) => [
   {
     title: translate("indexTable"),
@@ -110,11 +134,10 @@ const renderColumns = (
   },
   {
     title: translate("workflow.name"),
-    dataIndex: "name",
-    width: 400,
+    dataIndex: "name", // no width: it takes all the space that is left
     render: (value: string, record: IWorkflow) => (
       <LinkHoverWrapper onClick={() => onEditWorkflow(record)}>
-        <div className="name">
+        <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
             searchWords={[searchText]}
@@ -122,9 +145,9 @@ const renderColumns = (
           />
         </div>
 
-        <div className="note">
+        <div className="note" onMouseEnter={onShowFullText}>
           <Highlighter
-            textToHighlight={trimText(record?.note || "", 70)}
+            textToHighlight={record?.note || ""}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />
@@ -139,32 +162,34 @@ const renderColumns = (
     render: (value: any) => value?.name || EMPTY_STRING,
   },
   {
-    title: translate("usedBy"),
+    title: translate("usedByCampaign"),
     dataIndex: "totalUsed",
-    width: 180,
-    render: (value: any, record: IWorkflow) => {
-      const listCampaign = record?.listCampaign || [];
-      const element = (
-        <span>
-          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
-            <AnimatedNumber value={listCampaign?.length || 0} />
-          </span>{" "}
-          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
-            {translate("campaign")}
-          </span>
-        </span>
-      );
-      return <UsedByCampaign workflow={record}>{element}</UsedByCampaign>;
-    },
+    width: 220,
+    render: (_value: unknown, record: IWorkflow) => (
+      <ListItemCell
+        listItem={(record?.listCampaign || []).map((campaign) => ({
+          key: campaign.id!,
+          name: campaign.name,
+          description: formatTime(Number(campaign.createAt), locale),
+          link: `/dashboard/campaign?campaignId=${campaign.id}&workflowId=${record?.id}&mode=VIEW_WORKFLOW`,
+        }))}
+      />
+    ),
   },
   {
-    title: translate("updatedAt"),
-    dataIndex: "updateAt",
-    width: 210,
-    render: (value: number) => formatTime(Number(value), locale),
+    title: translate("campaign.lastRun"),
+    dataIndex: "lastRun",
+    width: 230,
+    render: (_value: unknown, record: IWorkflow) => (
+      <RunResult
+        run={record?.lastRun}
+        listRunning={_.filter(listRunningWorkflow, { workflowId: record?.id })}
+      />
+    ),
   },
   {
     title: "",
+    width: 130,
     render: (text: any, record: any) => (
       <IconButtonGroup>
         <IconButton
@@ -197,11 +222,18 @@ const ManageWorkflow = (props: any) => {
     sortField,
     pageSize = TABLE_PAGE_OPTION[0],
     isCardView,
+    listRunningWorkflow,
   } = props;
+  const { tableSectionRef, scrollHeight: tableScrollHeight } =
+    useTableScrollHeight({
+      deps: [totalData, isCardView],
+      bottomSpacingPx: 60,
+    });
 
   const { translate, locale } = useTranslation();
   const [page, onSetPage] = useState(1);
   const [searchText, onSetSearchText] = useState("");
+  const [status, setStatus] = useState<CAMPAIGN_STATUS | undefined>(undefined);
   const [isModalOpen, setModalOpen] = useState(false);
   const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
@@ -213,6 +245,10 @@ const ManageWorkflow = (props: any) => {
 
   const listSortField = useMemo(
     () => [
+      {
+        label: translate("campaign.lastRun"),
+        value: "lastRun",
+      },
       {
         label: translate("workflow.name"),
         value: "name",
@@ -254,7 +290,11 @@ const ManageWorkflow = (props: any) => {
   const parsedGroupId = Number(group);
   const groupId = Number.isFinite(parsedGroupId) ? parsedGroupId : undefined;
 
-  const { getListWorkflow, loading: getDataLoading } = useGetListWorkflow();
+  const {
+    getListWorkflow,
+    loading: getDataLoading,
+    reloadListWorkflow,
+  } = useGetListWorkflow();
   const { getListWorkflowGroup, loading: isGroupSelectLoading } =
     useGetListWorkflowGroup();
   const {
@@ -264,6 +304,15 @@ const ManageWorkflow = (props: any) => {
   } = useDeleteWorkflow();
   const { createWorkflow } = useCreateWorkflow();
   const { updateWorkflow } = useUpdateWorkflow();
+  const { getListRunningWorkflow } = useGetListRunningWorkflow();
+
+  useEffect(() => {
+    getListRunningWorkflow();
+    const interval = setInterval(getListRunningWorkflow, 15000);
+    return () => {
+      clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     props?.actSaveSelectedCampaign(null);
@@ -387,9 +436,32 @@ const ManageWorkflow = (props: any) => {
   useEffect(() => {
     clearTimeout(searchTimeOut);
     searchTimeOut = setTimeout(() => {
-      getListWorkflow({ page, pageSize, searchText, sortField, groupId });
+      getListWorkflow({
+        page,
+        pageSize,
+        searchText,
+        sortField,
+        groupId,
+        status,
+      });
     }, 200);
-  }, [searchText, page, pageSize, sortField, groupId]);
+  }, [searchText, page, pageSize, sortField, groupId, status]);
+
+  const listQueryRef = useRef<IpcGetListWorkflowPayload | null>(null);
+  listQueryRef.current = {
+    page,
+    pageSize,
+    searchText,
+    sortField,
+    groupId,
+    status,
+  };
+
+  // a run started, progressed or finished: reload the list with the current filters
+  const onExecutionUpdated = useCallback(() => {
+    reloadListWorkflow(listQueryRef.current!);
+  }, []);
+  useOnExecutionUpdated(onExecutionUpdated);
 
   useEffect(() => {
     if (getDataLoading && shouldRefetch) {
@@ -399,9 +471,16 @@ const ManageWorkflow = (props: any) => {
 
   useEffect(() => {
     if (shouldRefetch) {
-      getListWorkflow({ page, pageSize, searchText, sortField, groupId });
+      getListWorkflow({
+        page,
+        pageSize,
+        searchText,
+        sortField,
+        groupId,
+        status,
+      });
     }
-  }, [page, pageSize, searchText, sortField, groupId, shouldRefetch]);
+  }, [page, pageSize, searchText, sortField, groupId, status, shouldRefetch]);
 
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
@@ -423,6 +502,12 @@ const ManageWorkflow = (props: any) => {
   const onOpenModalExport = (listWorkflowId: number[]) => {
     setListExportId(listWorkflowId);
     setModalExportOpen(true);
+  };
+
+  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
+    onSetSelectedRowKeys([]);
+    setStatus(value);
+    onSetPage(1);
   };
 
   const onChangeSortField = (value: string) => {
@@ -564,6 +649,12 @@ const ManageWorkflow = (props: any) => {
           loading={isGroupSelectLoading}
         />
 
+        <RunStatusSelect
+          value={status}
+          onChange={onChangeStatus}
+          style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
+        />
+
         <Select
           className="custom-select"
           placeholder={translate("sortBy")}
@@ -643,32 +734,35 @@ const ManageWorkflow = (props: any) => {
       {isCardView ? (
         renderCardView()
       ) : (
-        <Table
-          virtual
-          rowSelection={rowSelection}
-          rowKey={(data) => data?.id!}
-          dataSource={dataSource}
-          // @ts-ignore
-          columns={renderColumns(
-            onViewWorkflow,
-            onDuplicateWorkflow,
-            onEditWorkflow,
-            searchText,
-            translate,
-            locale,
-            onUpdateColor,
-          )}
-          pagination={pagination}
-          expandable={{
-            expandedRowRender,
-            expandIcon: renderExpandIcon,
-            columnWidth: 30,
-          }}
-          scroll={{ x: 1400, y: 700 }}
-          loading={getDataLoading}
-          onChange={onTableChange}
-          size="middle"
-        />
+        <TableFillWrapper ref={tableSectionRef} style={{ width: "100%" }}>
+          <Table
+            virtual
+            rowSelection={rowSelection}
+            rowKey={(data) => data?.id!}
+            dataSource={dataSource}
+            // @ts-ignore
+            columns={renderColumns(
+              onViewWorkflow,
+              onDuplicateWorkflow,
+              onEditWorkflow,
+              searchText,
+              translate,
+              locale,
+              onUpdateColor,
+              listRunningWorkflow,
+            )}
+            pagination={pagination}
+            expandable={{
+              expandedRowRender,
+              expandIcon: renderExpandIcon,
+              columnWidth: 30,
+            }}
+            scroll={{ x: 1300, y: tableScrollHeight }}
+            loading={getDataLoading}
+            onChange={onTableChange}
+            size="middle"
+          />
+        </TableFillWrapper>
       )}
 
       <ModalWorkflow isModalOpen={isModalOpen} setModalOpen={setModalOpen} />
@@ -694,6 +788,7 @@ export default connect(
     sortField: state?.Workflow?.sortField,
     pageSize: state?.Workflow?.pageSize,
     isCardView: state?.Workflow?.isCardView,
+    listRunningWorkflow: state?.WorkflowRunner?.listRunningWorkflow,
   }),
   {
     actSaveSelectedWorkflow,

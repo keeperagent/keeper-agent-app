@@ -166,7 +166,7 @@ const WorkflowGroup = (props: any) => {
     useGetListWorkflowGroup();
   const { isSuccess, loading, deleteWorkflowGroup } = useDeleteWorkflowGroup();
   const { tableSectionRef, scrollHeight: tableScrollHeight } =
-    useTableScrollHeight({ deps: [totalData] });
+    useTableScrollHeight({ deps: [totalData], bottomSpacingPx: 60 });
 
   useEffect(() => {
     props?.actSaveSelectedWorkflowGroup(null);

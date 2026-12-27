@@ -1,6 +1,12 @@
 import { Op } from "sequelize";
+import _ from "lodash";
 import { WalletActivityModel } from "./index";
-import { IWalletActivity, IGetListResponse } from "@/electron/type";
+import {
+  IWalletActivity,
+  IGetListResponse,
+  IWalletActivityStats,
+} from "@/electron/type";
+import { WALLET_ACTIVITY_ACTION_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 
 class WalletActivityDB {
@@ -82,6 +88,82 @@ class WalletActivityDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getTokenActivityForWallet() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
+  // activity of the last 30 days
+  async getWalletActivityStats(): Promise<
+    [IWalletActivityStats | null, Error | null]
+  > {
+    try {
+      const today = new Date();
+      const getDayStart = (daysAgo: number) =>
+        new Date(
+          today.getFullYear(),
+          today.getMonth(),
+          today.getDate() - daysAgo,
+        ).getTime();
+
+      const listRow: any[] = await WalletActivityModel.findAll({
+        where: { createAt: { [Op.gte]: getDayStart(29) } },
+        attributes: [
+          "actionType",
+          "walletAddress",
+          "token0UsdValue",
+          "createAt",
+        ],
+        raw: true,
+      });
+
+      const listDay = _.range(29, -1, -1).map((daysAgo) => ({
+        date: getDayStart(daysAgo),
+        total: 0,
+        volume: 0,
+      }));
+      const setAddress = new Set<string>();
+      let totalSwap = 0;
+      let totalTransfer = 0;
+      let volume = 0;
+      let volumeSwap = 0;
+      let volumeTransfer = 0;
+
+      listRow.forEach((row) => {
+        const day = _.findLast(listDay, (item) => row.createAt >= item.date);
+        if (!day) {
+          return;
+        }
+        day.total += 1;
+        setAddress.add(row.walletAddress);
+        // a token without a price has no value and adds nothing
+        const usdValue = Number(row.token0UsdValue) || 0;
+        volume += usdValue;
+        day.volume += usdValue;
+        if (row.actionType === WALLET_ACTIVITY_ACTION_TYPE.SWAP) {
+          totalSwap += 1;
+          volumeSwap += usdValue;
+        } else if (row.actionType === WALLET_ACTIVITY_ACTION_TYPE.TRANSFER) {
+          totalTransfer += 1;
+          volumeTransfer += usdValue;
+        }
+      });
+
+      return [
+        {
+          listDay,
+          totalSwap,
+          totalTransfer,
+          volume,
+          volumeSwap,
+          volumeTransfer,
+          activeWallet: setAddress.size,
+        },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getWalletActivityStats() error: ${err?.message}`,
       });
       return [null, err];
     }

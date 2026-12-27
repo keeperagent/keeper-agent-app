@@ -9,6 +9,11 @@ const WalletGroupWrapper = styled.div`
   flex-direction: column;
   overflow: hidden;
 
+  & > div:first-child {
+    margin-top: 0;
+    margin-bottom: 2.4rem;
+  }
+
   .heading {
     width: 100%;
     flex-shrink: 0;
@@ -16,6 +21,12 @@ const WalletGroupWrapper = styled.div`
     display: flex;
     align-items: center;
     justify-content: flex-start;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
   }
 `;
 
@@ -129,31 +140,6 @@ const LinkHoverWrapper = styled.span`
   }
 `;
 
-const OptionWrapper = styled.div`
-  padding-bottom: 0.1rem;
-  cursor: pointer;
-  min-width: 15rem;
-
-  &:hover {
-    .name {
-      color: var(--color-text-hover);
-    }
-  }
-
-  .name {
-    font-size: 1.3rem;
-    font-weight: 500;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-  }
-
-  .description {
-    font-size: 1.1rem;
-    font-weight: 400;
-    margin-left: 1rem;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-  }
-`;
-
 const TableSectionWrapper = styled(TableFillWrapper)``;
 
 export {
@@ -162,6 +148,5 @@ export {
   ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
-  OptionWrapper,
   TableSectionWrapper,
 };

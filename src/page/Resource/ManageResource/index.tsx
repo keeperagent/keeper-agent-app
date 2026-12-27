@@ -313,7 +313,7 @@ const ManageResource = (props: any) => {
           placeholder={translate("button.search")}
           style={{
             marginRight: "var(--margin-right)",
-            width: "35rem",
+            width: "30rem",
           }}
         />
 

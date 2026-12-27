@@ -2,7 +2,8 @@ import { Fragment } from "react";
 import { Tooltip } from "antd";
 import { useNavigate } from "react-router-dom";
 import { useTranslation, useIsTruncated, useLastInRowIndices } from "@/hook";
-import { Status, StepRunInfo } from "@/component";
+import { RunResult, Status, StepRunInfo } from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import { IScheduleStep, ScheduleStepTargetType } from "@/electron/type";
 import { EMPTY_STRING, CAMPAIGN_VIEW_MODE } from "@/config/constant";
 import { Wrapper, CardSlot, Connector, NextStepBadge, StepCard } from "./style";
@@ -30,7 +31,6 @@ const ScheduleStepCard = ({ scheduleStep, index }: ICardProps) => {
   const { translate } = useTranslation();
   const navigate = useNavigate();
   const [nameRef, isNameTruncated] = useIsTruncated<HTMLDivElement>();
-  const [campaignRef, isCampaignTruncated] = useIsTruncated<HTMLDivElement>();
 
   const targetType = scheduleStep.targetType || ScheduleStepTargetType.WORKFLOW;
 
@@ -75,23 +75,11 @@ const ScheduleStepCard = ({ scheduleStep, index }: ICardProps) => {
     </div>
   );
 
-  const campaignEl = (
-    <div
-      ref={campaignRef}
-      className="campaign"
-      onClick={() => onViewCampaign(scheduleStep.campaignId)}
-    >
-      {scheduleStep.campaign?.name}
-    </div>
-  );
-
   return (
     <StepCard className={isEnabled ? "" : "disabled"}>
       <div className="top">
         <div className="order">{index + 1}</div>
         <div className="right-group">
-          <StepRunInfo lastLog={scheduleStep.lastLog} />
-
           <Status
             content={
               targetType === ScheduleStepTargetType.PIPELINE
@@ -103,13 +91,6 @@ const ScheduleStepCard = ({ scheduleStep, index }: ICardProps) => {
         </div>
       </div>
 
-      <div className="label">
-        {`${
-          targetType === ScheduleStepTargetType.PIPELINE
-            ? translate("pipeline.pipeline")
-            : translate("sidebar.workflow")
-        }:`}
-      </div>
       {isNameTruncated ? (
         <Tooltip title={targetName}>{nameEl}</Tooltip>
       ) : (
@@ -117,15 +98,32 @@ const ScheduleStepCard = ({ scheduleStep, index }: ICardProps) => {
       )}
 
       {scheduleStep.campaign?.name && (
-        <Fragment>
-          <div className="label">{`${translate("sidebar.campaign")}:`}</div>
-          {isCampaignTruncated ? (
-            <Tooltip title={scheduleStep.campaign.name}>{campaignEl}</Tooltip>
-          ) : (
-            campaignEl
-          )}
-        </Fragment>
+        <div className="campaign" onMouseEnter={onShowFullText}>
+          {`${translate("sidebar.campaign")}: `}
+          <span
+            className="campaign-name"
+            onClick={() => onViewCampaign(scheduleStep.campaignId)}
+          >
+            {scheduleStep.campaign.name}
+          </span>
+        </div>
       )}
+
+      <div className="last-run">
+        {scheduleStep.lastLog ? (
+          <StepRunInfo lastLog={scheduleStep.lastLog}>
+            <span>
+              <RunResult
+                run={scheduleStep.lastLog}
+                listRunning={[]}
+                isTitleHidden
+              />
+            </span>
+          </StepRunInfo>
+        ) : (
+          EMPTY_STRING
+        )}
+      </div>
     </StepCard>
   );
 };

@@ -21,6 +21,7 @@ const AnimatedNumber = ({ value, format }: IProps) => {
       value={displayValue}
       format={format || DEFAULT_FORMAT}
       continuous
+      isolate
       transformTiming={{ duration: 600, easing: "ease-out" }}
       spinTiming={{ duration: 600, easing: "ease-out" }}
       opacityTiming={{ duration: 300, easing: "ease-out" }}

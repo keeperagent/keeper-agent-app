@@ -1,4 +1,5 @@
 import _ from "lodash";
+import dayjs from "dayjs";
 import { uid } from "uid/secure";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { campaignDB } from "@/electron/database/campaign";
@@ -25,6 +26,11 @@ import {
   IWorkflow,
 } from "@/electron/type";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
+import {
+  SORT_BY_LAST_RUN,
+  findCampaignIdsByRun,
+  loadLastRuns,
+} from "@/electron/service/lastRun";
 import { onIpc } from "./helpers";
 import type {
   IpcCreateCampaignPayload,
@@ -37,75 +43,83 @@ import type {
   IpcUpdateCampaignPayload,
 } from "@/electron/ipcTypes";
 
+const ACTIVE_CAMPAIGN_DAYS = 7;
+
+// the last run of each campaign, and of each workflow and pipeline in it
+const addLastRuns = async (listCampaign: ICampaign[]): Promise<ICampaign[]> => {
+  const lastRuns = await loadLastRuns(listCampaign);
+  return listCampaign.map((campaign) => ({
+    ...campaign,
+    listPipeline: campaign?.listPipeline?.map((pipeline: IPipeline) => ({
+      ...pipeline,
+      lastRun: lastRuns.ofPipeline(campaign.id!, pipeline.id!),
+    })),
+    listWorkflow: campaign?.listWorkflow?.map((workflow: IWorkflow) => ({
+      ...workflow,
+      lastRun: lastRuns.ofWorkflow(campaign.id!, workflow.id!),
+    })),
+    lastRun: lastRuns.ofCampaign(campaign),
+  }));
+};
+
 export const campaignController = () => {
+  onIpc(
+    MESSAGE.GET_CAMPAIGN_STATS,
+    MESSAGE.GET_CAMPAIGN_STATS_RES,
+    async (event, _payload) => {
+      const [listCampaign, campaignError] =
+        await campaignDB.getListCampaignSummary();
+      const listDayStart = _.range(ACTIVE_CAMPAIGN_DAYS - 1, -1).map(
+        (daysAgo) => dayjs().startOf("day").subtract(daysAgo, "day").valueOf(),
+      );
+      const [listRun, runError] = await pipelineExecutionDB.getListCampaignRun(
+        listDayStart[0],
+      );
+      const error = campaignError || runError;
+      if (error) {
+        event.reply(MESSAGE.GET_CAMPAIGN_STATS_RES, { error: error.message });
+        return;
+      }
+
+      // deleted campaigns can still have runs in the history
+      const listCampaignId = listCampaign.map((campaign) => campaign.id);
+      const listValidRun = listRun.filter((run) =>
+        listCampaignId.includes(run.campaignId),
+      );
+      const runByDay = _.groupBy(listValidRun, (run) =>
+        _.findLast(listDayStart, (date) => run.startedAt >= date),
+      );
+      const listDay = listDayStart.map((date) => ({
+        date,
+        total: _.uniqBy(runByDay[date], "campaignId").length,
+      }));
+      const activeCampaign = _.uniqBy(listValidRun, "campaignId").length;
+      event.reply(MESSAGE.GET_CAMPAIGN_STATS_RES, {
+        data: { listCampaign, listDay, activeCampaign },
+      });
+    },
+  );
+
   onIpc<IpcGetListCampaignPayload>(
     MESSAGE.GET_LIST_CAMPAIGN,
     MESSAGE.GET_LIST_CAMPAIGN_RES,
     async (event, payload) => {
-      const { page, pageSize, searchText, sortField } = payload;
+      const { page, pageSize, searchText, sortField, status } = payload;
+      const isSortByLastRun = sortField?.field === SORT_BY_LAST_RUN;
+      const listMatchId =
+        status || isSortByLastRun
+          ? await findCampaignIdsByRun(status, sortField)
+          : undefined;
       const [res] = await campaignDB.getListCampaign(
         page,
         pageSize,
         searchText,
         sortField,
+        listMatchId,
+        isSortByLastRun,
       );
 
-      let listCampaign = res?.data || [];
-      const listCampaignId = listCampaign.map(
-        (campaign: ICampaign) => campaign?.id!,
-      );
-      const listWorkflowId = _.uniq(
-        listCampaign.flatMap(
-          (campaign: ICampaign) => campaign?.listWorkflowId || [],
-        ),
-      );
-      const latestRunByCampaignWorkflow =
-        await pipelineExecutionDB.getLatestWorkflowRunByCampaign(
-          listCampaignId,
-          listWorkflowId,
-        );
-
-      const listPipelineId = _.uniq(
-        listCampaign.flatMap(
-          (campaign: ICampaign) => campaign?.listPipelineId || [],
-        ),
-      );
-      const latestExecutionByCampaign =
-        await pipelineExecutionDB.getLatestExecutionByCampaign(
-          listCampaignId,
-          listPipelineId,
-        );
-
-      listCampaign = listCampaign?.map((campaign) => {
-        campaign.listPipeline = (campaign?.listPipeline || []).map(
-          (pipeline: IPipeline) => {
-            const latestExecution = latestExecutionByCampaign.get(
-              `${campaign?.id}:${pipeline?.id}`,
-            );
-            return {
-              ...pipeline,
-              lastRunTime: latestExecution?.startedAt || 0,
-              lastEndTime: latestExecution?.finishedAt || 0,
-              lastStatus: latestExecution?.status,
-            };
-          },
-        );
-        const listWorkflowWithTime: IWorkflow[] = [];
-        campaign?.listWorkflow?.forEach((workflow: IWorkflow) => {
-          const latestRun = latestRunByCampaignWorkflow.get(
-            `${campaign?.id}:${workflow?.id}`,
-          );
-          if (latestRun) {
-            workflow.lastRunTime = latestRun.startedAt || 0;
-            workflow.lastEndTime = latestRun.finishedAt || 0;
-          }
-          listWorkflowWithTime.push(workflow);
-        });
-
-        campaign.listWorkflow = listWorkflowWithTime;
-        return campaign;
-      });
-
+      const listCampaign = await addLastRuns(res?.data || []);
       event.reply(MESSAGE.GET_LIST_CAMPAIGN_RES, {
         data: { ...res, data: listCampaign },
       });
@@ -225,8 +239,10 @@ export const campaignController = () => {
         );
       }
 
+      // the table replaces the row with this reply, without the last run its column goes blank
+      const [updatedCampaign] = await addLastRuns(res ? [res] : []);
       event.reply(MESSAGE.UPDATE_CAMPAIGN_RES, {
-        data: res,
+        data: updatedCampaign,
       });
     },
   );

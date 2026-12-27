@@ -1,3 +1,4 @@
+import type { CAMPAIGN_STATUS } from "@/electron/constant";
 import type {
   AgentScheduleStatus,
   PipelineExecutionTrigger,
@@ -121,6 +122,7 @@ export type IpcGetWalletGroupDependencyPayload = {
 // Workflow
 export type IpcGetListWorkflowPayload = IpcSortedPagePayload & {
   groupId?: number;
+  status?: CAMPAIGN_STATUS;
 };
 export type IpcCreateWorkflowPayload = {
   requestId?: string;
@@ -149,7 +151,9 @@ export type IpcUpdateWorkflowGroupPayload = {
 };
 
 // Campaign
-export type IpcGetListCampaignPayload = IpcSortedPagePayload;
+export type IpcGetListCampaignPayload = IpcSortedPagePayload & {
+  status?: CAMPAIGN_STATUS;
+};
 export type IpcCreateCampaignPayload = {
   data: ICampaign;
 };
@@ -345,6 +349,7 @@ export type IpcUpdateNodeEndpointGroupPayload = {
 export type IpcGetListSchedulePayload = IpcPagePayload & {
   sortBy?: ISorter;
   scheduleId?: number;
+  status?: CAMPAIGN_STATUS;
 };
 
 export type IpcGetOneSchedulePayload = {
@@ -362,6 +367,7 @@ export type IpcGetListPipelinePayload = IpcPagePayload & {
   sortBy?: ISorter;
   pipelineId?: number;
   workflowId?: number;
+  status?: CAMPAIGN_STATUS;
 };
 export type IpcGetOnePipelinePayload = {
   pipelineId: number;

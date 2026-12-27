@@ -45,11 +45,11 @@ class PipelineDB {
     }
 
     const pipelineIds = listPipeline.map((pipeline) => pipeline.id!);
-    const latestRunMap =
-      await pipelineExecutionDB.getLatestExecutionByPipelineIds(pipelineIds);
+    const recentRunMap =
+      await pipelineExecutionDB.getRecentExecutionsByPipeline(pipelineIds);
     for (const pipeline of listPipeline) {
-      const latestRun = pipeline.id ? latestRunMap.get(pipeline.id) : undefined;
-      pipeline.lastRunAt = latestRun?.startedAt;
+      pipeline.recentExecutions = recentRunMap.get(pipeline.id!) || [];
+      pipeline.lastRun = _.last(pipeline.recentExecutions);
     }
 
     const [listScheduleByPipeline] =
@@ -66,15 +66,29 @@ class PipelineDB {
     return listPipeline;
   };
 
+  getAllPipelineId = async (): Promise<number[]> => {
+    try {
+      const listRow: any[] = await PipelineModel.findAll({
+        attributes: ["id"],
+        raw: true,
+      });
+      return listRow.map((row) => row.id);
+    } catch (err: any) {
+      logEveryWhere({ message: `getAllPipelineId() error: ${err?.message}` });
+      return [];
+    }
+  };
+
   getListPipeline = async (
     page: number,
     pageSize: number,
     searchText?: string,
     sortField?: ISorter,
     workflowId?: number,
+    listMatchId?: number[], // ids that match the status filter
   ): Promise<[IGetListResponse<IPipeline> | null, Error | null]> => {
     try {
-      const condition: any = searchText
+      let condition: any = searchText
         ? {
             [Op.or]: [
               { name: { [Op.like]: `%${searchText}%` } },
@@ -93,6 +107,11 @@ class PipelineDB {
           new Set((matchingSteps as any[]).map((step) => step.pipelineId)),
         );
         condition.id = { [Op.in]: pipelineIds };
+      }
+      if (listMatchId) {
+        condition = {
+          [Op.and]: [condition, { id: { [Op.in]: listMatchId } }],
+        };
       }
 
       const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";

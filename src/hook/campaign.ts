@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { message } from "antd";
 import { MESSAGE } from "@/electron/constant";
-import { ICampaign } from "@/electron/type";
+import { ICampaign, ICampaignStats } from "@/electron/type";
 import {
   actSaveCreateCampaign,
   actSaveGetListCampaign,
@@ -23,6 +23,20 @@ const useGetListCampaign = () => {
       },
     );
   return { loading, getListCampaign };
+};
+
+const useGetCampaignStats = () => {
+  const [data, setData] = useState<ICampaignStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_CAMPAIGN_STATS,
+    MESSAGE.GET_CAMPAIGN_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getCampaignStats = () => execute({});
+
+  return { data, loading, getCampaignStats };
 };
 
 const useDeleteCampaign = () => {
@@ -183,6 +197,7 @@ const useImportCampaignConfig = () => {
 };
 
 export {
+  useGetCampaignStats,
   useGetListCampaign,
   useDeleteCampaign,
   useUpdateCampaign,

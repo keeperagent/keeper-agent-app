@@ -1,6 +1,31 @@
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import { ITheme } from "@/style/theme";
 import { cardBaseStyle } from "@/style/card";
+
+const chainColors = css`
+  .chain-evm {
+    background-color: #627eea;
+  }
+
+  // the same colors as the Solana logo
+  .chain-solana {
+    background-image: linear-gradient(90deg, #9945ff, #19fb9b);
+  }
+
+  .chain-sui {
+    background-color: #4da2ff;
+  }
+
+  // the Aptos logo is black, or white on the dark theme
+  .chain-aptos {
+    background-color: ${({ theme }: { theme: ITheme }) =>
+      theme.colorTextPrimary};
+  }
+
+  .chain-other {
+    background-color: ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  }
+`;
 
 const Wrapper = styled.div`
   width: 100%;
@@ -78,6 +103,7 @@ const Wrapper = styled.div`
 
   .detail {
     margin-top: auto;
+    padding-top: 0.4rem;
     font-size: 1.2rem;
     line-height: 1.8rem;
     --number-flow-mask-height: 0px;
@@ -148,6 +174,64 @@ const Wrapper = styled.div`
     border-radius: 2px;
   }
 
+  // wallet cards: 30 bars share the space next to the number
+  .bars.dense {
+    flex: 1;
+    align-self: center;
+    margin: 0 0 0 0.4rem;
+    gap: 2px;
+  }
+
+  .bars.dense .bar {
+    width: auto;
+    flex: 1;
+  }
+
+  .bars .total {
+    background-color: var(--color-primary);
+  }
+
+  // campaign card: 7 bars on the right of the number
+  .value .bars.week {
+    align-self: center;
+  }
+
+  .chains {
+    display: flex;
+    gap: 1.2rem;
+  }
+
+  .chain,
+  .chains .dot {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .chains .logo {
+    width: 1.2rem;
+    height: 1.2rem;
+    margin-right: 0.5rem;
+    object-fit: contain;
+  }
+
+  .chains .dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.5rem;
+    border-radius: 50%;
+  }
+
+  ${chainColors}
+
+  // active wallets: the used part and the rest
+  .used {
+    background-color: var(--color-primary);
+  }
+
+  .idle {
+    background-color: ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  }
+
   .success {
     background-color: var(--color-success);
   }
@@ -164,4 +248,37 @@ const Wrapper = styled.div`
   }
 `;
 
-export { Wrapper };
+const TopFailingWrapper = styled.button`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  .step {
+    max-width: 100%;
+    font-size: 1.6rem;
+    line-height: 3.2rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
+  }
+
+  .detail {
+    max-width: 100%;
+  }
+
+  &:hover .step {
+    color: var(--color-text-hover);
+  }
+`;
+
+export { Wrapper, chainColors, TopFailingWrapper };

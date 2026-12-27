@@ -7,7 +7,7 @@ import {
   actSaveUpdateWallet,
 } from "@/redux/wallet";
 import type { IpcGetListWalletPayload } from "@/electron/ipcTypes";
-import { IWallet } from "@/electron/type";
+import { IWallet, IWalletStats } from "@/electron/type";
 import { SQL_FOREIGNKEY_ERROR } from "@/config/constant";
 import { useTranslation } from "./useTranslation";
 import { useIpcAction } from "./useIpcAction";
@@ -236,7 +236,22 @@ const useGenerateWalletFromPhrase = () => {
   return { generateWalletFromPhrase, loading, isSuccess, count, left };
 };
 
+const useGetWalletStats = () => {
+  const [data, setData] = useState<IWalletStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_WALLET_STATS,
+    MESSAGE.GET_WALLET_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getWalletStats = () => execute({});
+
+  return { data, loading, getWalletStats };
+};
+
 export {
+  useGetWalletStats,
   useGetListWallet,
   useUpdateWallet,
   useCreateWallet,

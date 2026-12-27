@@ -121,6 +121,7 @@ const persistedReducer = persistReducer(
       "WorkflowGroup",
       "Campaign",
       "Schedule",
+      "Pipeline",
       "SystemLog",
       "Agent",
       "McpServer",

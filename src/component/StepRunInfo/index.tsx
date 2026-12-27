@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, ReactNode, useEffect, useState } from "react";
 import { Popover } from "antd";
 import ReactMarkdown from "react-markdown";
 import { useTranslation } from "@/hook";
@@ -18,9 +18,10 @@ const lastLogStatusColorMap: Record<string, string> = {
 
 type IProps = {
   lastLog?: IRunSummary | null;
+  children?: ReactNode;
 };
 
-const StepRunInfo = ({ lastLog }: IProps) => {
+const StepRunInfo = ({ lastLog, children }: IProps) => {
   const { translate } = useTranslation();
   const [elapsedMs, setElapsedMs] = useState(0);
 
@@ -141,9 +142,11 @@ const StepRunInfo = ({ lastLog }: IProps) => {
 
   return (
     <Popover content={renderDuration()} trigger="hover" placement="bottomLeft">
-      <IconButton onClick={(e) => e.stopPropagation()}>
-        <DurationIcon color={lastLogStatusColorMap[lastLog.status || ""]} />
-      </IconButton>
+      {children || (
+        <IconButton onClick={(e) => e.stopPropagation()}>
+          <DurationIcon color={lastLogStatusColorMap[lastLog.status || ""]} />
+        </IconButton>
+      )}
     </Popover>
   );
 };

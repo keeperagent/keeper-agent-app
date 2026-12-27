@@ -16,7 +16,7 @@ import type {
   IpcStopPipelinePayload,
   IpcGetPipelineProgressPayload,
 } from "@/electron/ipcTypes";
-import { IPipeline } from "@/electron/type";
+import { IPipeline, IPipelineStats } from "@/electron/type";
 import { useIpcAction } from "./useIpcAction";
 import { useTranslation } from "./useTranslation";
 
@@ -54,6 +54,20 @@ const useUpdatePipeline = () => {
   return { updatePipeline, loading, isSuccess };
 };
 
+const useGetPipelineStats = () => {
+  const [data, setData] = useState<IPipelineStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_PIPELINE_STATS,
+    MESSAGE.GET_PIPELINE_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getPipelineStats = () => execute({});
+
+  return { data, loading, getPipelineStats };
+};
+
 const useGetListPipeline = () => {
   const {
     execute: getListPipeline,
@@ -67,7 +81,11 @@ const useGetListPipeline = () => {
         dispatch(actSaveGetListPipeline(payload?.data)),
     },
   );
-  return { getListPipeline, loading, isSuccess };
+  // reload after a run changes, without the loading spinner
+  const reloadListPipeline = (payload: IpcGetListPipelinePayload) => {
+    window?.electron?.send(MESSAGE.GET_LIST_PIPELINE, payload);
+  };
+  return { getListPipeline, loading, isSuccess, reloadListPipeline };
 };
 
 const useGetOnePipeline = () => {
@@ -237,5 +255,6 @@ export {
   useRunPipelineNow,
   useStopPipeline,
   useGetPipelineProgress,
+  useGetPipelineStats,
   useGetRunningPipelineIds,
 };

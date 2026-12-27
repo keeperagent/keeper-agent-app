@@ -4,8 +4,13 @@ import {
   AgentScheduleStatus,
   IGetListResponse,
   IPipelineExecution,
+  IFailingSchedule,
+  IFailingStep,
   IPipelineExecutionStep,
+  IPipelineRunStats,
+  IRunDay,
   IRunSummary,
+  IScheduleRunStats,
   IWorkflowRunStats,
   PipelineExecutionTrigger,
   StepType,
@@ -106,6 +111,55 @@ export type IDeleteExecutionFilter = {
   listCampaignId?: number[];
   listScheduleId?: number[];
   listDirectWorkflowId?: number[];
+};
+
+const getDayStart = (daysAgo: number): number => {
+  const today = new Date();
+  return new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - daysAgo,
+  ).getTime();
+};
+
+const countRunByDay = (
+  listRun: { status: AgentScheduleStatus; startedAt: number }[],
+): IRunDay[] => {
+  const listDay = [6, 5, 4, 3, 2, 1, 0].map((daysAgo) => ({
+    date: getDayStart(daysAgo),
+    success: 0,
+    failed: 0,
+  }));
+  listRun.forEach((run) => {
+    const day = _.findLast(listDay, (item) => run.startedAt >= item.date);
+    if (!day) {
+      return;
+    }
+    if (run.status === AgentScheduleStatus.SUCCESS) {
+      day.success += 1;
+    } else {
+      day.failed += 1;
+    }
+  });
+  return listDay;
+};
+
+// failed and total runs per step or schedule, the worst one first
+const countFailedRun = (
+  listRow: any[],
+  column: "pipelineStepId" | "scheduleId",
+): { id: number; failed: number; total: number }[] => {
+  const listCount = _.map(_.groupBy(listRow, column), (listRun, id) => ({
+    id: Number(id),
+    failed: _.filter(listRun, { status: AgentScheduleStatus.ERROR }).length,
+    total: listRun.length,
+  })).filter((count) => count.failed > 0);
+  // same number of failures: 2 of 2 runs is worse than 2 of 9
+  return _.orderBy(
+    listCount,
+    ["failed", (count) => count.failed / count.total],
+    ["desc", "desc"],
+  );
 };
 
 class PipelineExecutionDB {
@@ -360,40 +414,6 @@ class PipelineExecutionDB {
     }
   };
 
-  // the latest execution of each pipeline — "last run" for the Pipeline list
-  getLatestExecutionByPipelineIds = async (
-    listPipelineId: number[],
-  ): Promise<Map<number, IPipelineExecution>> => {
-    try {
-      if (!listPipelineId.length) {
-        return new Map();
-      }
-      const listRow: any[] = await PipelineExecutionModel.findAll({
-        where: {
-          id: {
-            [Op.in]: latestRowIds(PipelineExecutionModel, ["pipelineId"], {
-              pipelineId: listPipelineId,
-            }),
-          },
-        },
-        raw: false,
-      });
-      const result = new Map<number, IPipelineExecution>();
-      for (const row of listRow) {
-        const execution = formatPipelineExecution(row);
-        if (execution.pipelineId != null && !result.has(execution.pipelineId)) {
-          result.set(execution.pipelineId, execution);
-        }
-      }
-      return result;
-    } catch (err: any) {
-      logEveryWhere({
-        message: `getLatestExecutionByPipelineIds() error: ${err?.message}`,
-      });
-      return new Map();
-    }
-  };
-
   // the latest execution (pipeline or direct workflow) of each schedule step
   getLatestExecutionByScheduleStepIds = async (
     listScheduleStepId: number[],
@@ -431,32 +451,107 @@ class PipelineExecutionDB {
     }
   };
 
-  // the last N executions of each schedule, oldest first
-  getRecentExecutionsBySchedule = async (
-    listScheduleId: number[],
-    limitPerSchedule = 10,
+  // the last N executions of each schedule or pipeline, oldest first
+  private getRecentExecutions = async (
+    column: "scheduleId" | "pipelineId",
+    listId: number[],
+    limit: number,
   ): Promise<Map<number, IPipelineExecution[]>> => {
     try {
       const result = new Map<number, IPipelineExecution[]>();
-      for (const scheduleId of listScheduleId) {
+      for (const id of listId) {
         const listRow: any[] = await PipelineExecutionModel.findAll({
-          where: { scheduleId },
+          where: { [column]: id },
           order: [["createAt", "DESC"]],
-          limit: limitPerSchedule,
+          limit,
           raw: false,
         });
         result.set(
-          scheduleId,
+          id,
           listRow.map((row) => formatPipelineExecution(row)).reverse(),
         );
       }
       return result;
     } catch (err: any) {
       logEveryWhere({
-        message: `getRecentExecutionsBySchedule() error: ${err?.message}`,
+        message: `getRecentExecutions() error: ${err?.message}`,
       });
       return new Map();
     }
+  };
+
+  getRecentExecutionsBySchedule = (listScheduleId: number[], limit = 10) =>
+    this.getRecentExecutions("scheduleId", listScheduleId, limit);
+
+  getRecentExecutionsByPipeline = (listPipelineId: number[], limit = 10) =>
+    this.getRecentExecutions("pipelineId", listPipelineId, limit);
+
+  // latest run of each schedule or pipeline, read with 1 query for all of them
+  getLatestExecution = async (
+    column: "scheduleId" | "pipelineId",
+    listId: number[],
+  ): Promise<Map<number, IRunSummary>> => {
+    try {
+      if (!listId.length) {
+        return new Map();
+      }
+      const listRow: any[] = await PipelineExecutionModel.findAll({
+        where: {
+          id: {
+            [Op.in]: latestRowIds(PipelineExecutionModel, [column], {
+              [column]: listId,
+            }),
+          },
+        },
+        raw: true,
+      });
+      return new Map(listRow.map((row) => [row[column], row]));
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestExecution() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  };
+
+  // latest runs of workflows, newest first. A workflow runs as a pipeline step or by itself
+  private findLatestWorkflowRuns = async (
+    groupColumns: string[],
+    filters: { [column: string]: number[] },
+  ): Promise<(IPipelineExecutionStep & IPipelineExecution)[]> => {
+    const [listStepRow, listDirectRow]: any[][] = await Promise.all([
+      PipelineExecutionStepModel.findAll({
+        where: {
+          stepType: StepType.WORKFLOW,
+          id: {
+            [Op.in]: latestRowIds(
+              PipelineExecutionStepModel,
+              groupColumns,
+              filters,
+            ),
+          },
+        },
+        attributes: LIGHT_STEP_ATTRIBUTES,
+        raw: false,
+      }),
+      PipelineExecutionModel.findAll({
+        where: {
+          pipelineId: { [Op.is]: null },
+          id: {
+            [Op.in]: latestRowIds(
+              PipelineExecutionModel,
+              groupColumns,
+              filters,
+            ),
+          },
+        },
+        raw: false,
+      }),
+    ]);
+    const listRun = [...listStepRow, ...listDirectRow].map(
+      (row) => row.toJSON() as IPipelineExecutionStep & IPipelineExecution,
+    );
+    return _.orderBy(listRun, ["startedAt"], ["desc"]);
   };
 
   // latest run of a workflow on a campaign — key is `${campaignId}:${workflowId}`
@@ -468,41 +563,12 @@ class PipelineExecutionDB {
       if (!listCampaignId.length || !listWorkflowId.length) {
         return new Map();
       }
-      const [listStepRow, listDirectRow]: any[][] = await Promise.all([
-        PipelineExecutionStepModel.findAll({
-          where: {
-            stepType: StepType.WORKFLOW,
-            id: {
-              [Op.in]: latestRowIds(
-                PipelineExecutionStepModel,
-                ["campaignId", "workflowId"],
-                { campaignId: listCampaignId, workflowId: listWorkflowId },
-              ),
-            },
-          },
-          attributes: LIGHT_STEP_ATTRIBUTES,
-          raw: false,
-        }),
-        PipelineExecutionModel.findAll({
-          where: {
-            pipelineId: { [Op.is]: null },
-            id: {
-              [Op.in]: latestRowIds(
-                PipelineExecutionModel,
-                ["campaignId", "workflowId"],
-                { campaignId: listCampaignId, workflowId: listWorkflowId },
-              ),
-            },
-          },
-          raw: false,
-        }),
-      ]);
-
-      const result = new Map<string, IRunSummary>();
-      const listRun = [...listStepRow, ...listDirectRow].map(
-        (row) => row.toJSON() as IPipelineExecutionStep & IPipelineExecution,
+      const listRun = await this.findLatestWorkflowRuns(
+        ["campaignId", "workflowId"],
+        { campaignId: listCampaignId, workflowId: listWorkflowId },
       );
-      for (const run of _.orderBy(listRun, ["startedAt"], ["desc"])) {
+      const result = new Map<string, IRunSummary>();
+      for (const run of listRun) {
         const key = `${run.campaignId}:${run.workflowId}`;
         if (!result.has(key)) {
           result.set(key, run);
@@ -512,6 +578,32 @@ class PipelineExecutionDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getLatestWorkflowRunByCampaign() error: ${err?.message}`,
+      });
+      return new Map();
+    }
+  };
+
+  // latest run of a workflow, with any campaign or without one — key is workflowId
+  getLatestWorkflowRun = async (
+    listWorkflowId: number[],
+  ): Promise<Map<number, IRunSummary>> => {
+    try {
+      if (!listWorkflowId.length) {
+        return new Map();
+      }
+      const listRun = await this.findLatestWorkflowRuns(["workflowId"], {
+        workflowId: listWorkflowId,
+      });
+      const result = new Map<number, IRunSummary>();
+      for (const run of listRun) {
+        if (!result.has(run.workflowId!)) {
+          result.set(run.workflowId!, run);
+        }
+      }
+      return result;
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getLatestWorkflowRun() error: ${err?.message}`,
       });
       return new Map();
     }
@@ -624,18 +716,173 @@ class PipelineExecutionDB {
     }
   };
 
+  private findFailingStep = async (
+    fromTime: number,
+  ): Promise<IFailingStep | null> => {
+    const listRow: any[] = await PipelineExecutionStepModel.findAll({
+      where: {
+        pipelineStepId: { [Op.ne]: null },
+        status: {
+          [Op.in]: [AgentScheduleStatus.SUCCESS, AgentScheduleStatus.ERROR],
+        },
+        startedAt: { [Op.gte]: fromTime },
+      },
+      attributes: ["pipelineStepId", "status"],
+      raw: true,
+    });
+
+    const listWorst = countFailedRun(listRow, "pipelineStepId");
+    const listStep: any[] = await PipelineStepModel.findAll({
+      where: { id: { [Op.in]: listWorst.map((count) => count.id) } },
+      attributes: ["id", "pipelineId", "workflowId", "prompt"],
+      raw: true,
+    });
+
+    const worst = listWorst.find((count) => _.some(listStep, { id: count.id }));
+    const step = _.find(listStep, { id: worst?.id });
+    if (!worst || !step) {
+      return null;
+    }
+
+    const [pipeline, workflow]: any[] = await Promise.all([
+      PipelineModel.findByPk(step.pipelineId, {
+        attributes: ["id", "name"],
+        raw: true,
+      }),
+      step.workflowId
+        ? WorkflowModel.findByPk(step.workflowId, {
+            attributes: ["id", "name"],
+            raw: true,
+          })
+        : null,
+    ]);
+
+    return {
+      pipelineId: step.pipelineId,
+      pipelineName: pipeline?.name || "",
+      stepName: workflow?.name || step.prompt || "",
+      failed: worst.failed,
+      total: worst.total,
+    };
+  };
+
+  getPipelineRunStats = async (): Promise<
+    [IPipelineRunStats | null, Error | null]
+  > => {
+    try {
+      const fromTime = getDayStart(6);
+      const [listExecution, failingStep]: [any[], IFailingStep | null] =
+        await Promise.all([
+          PipelineExecutionModel.findAll({
+            where: {
+              pipelineId: { [Op.ne]: null },
+              status: {
+                [Op.in]: [
+                  AgentScheduleStatus.SUCCESS,
+                  AgentScheduleStatus.ERROR,
+                ],
+              },
+              startedAt: { [Op.gte]: fromTime },
+            },
+            attributes: ["status", "startedAt"],
+            raw: true,
+          }),
+          this.findFailingStep(fromTime),
+        ]);
+
+      return [{ listDay: countRunByDay(listExecution), failingStep }, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getPipelineRunStats() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  };
+
+  private findFailingSchedule = async (
+    listRow: any[],
+  ): Promise<IFailingSchedule | null> => {
+    const listWorst = countFailedRun(listRow, "scheduleId");
+    const listSchedule: any[] = await ScheduleModel.findAll({
+      where: { id: { [Op.in]: listWorst.map((count) => count.id) } },
+      attributes: ["id", "name"],
+      raw: true,
+    });
+    const worst = listWorst.find((count) =>
+      _.some(listSchedule, { id: count.id }),
+    );
+    if (!worst) {
+      return null;
+    }
+
+    return {
+      scheduleId: worst.id,
+      scheduleName: _.find(listSchedule, { id: worst.id })?.name || "",
+      failed: worst.failed,
+      total: worst.total,
+    };
+  };
+
+  getScheduleRunStats = async (): Promise<
+    [IScheduleRunStats | null, Error | null]
+  > => {
+    try {
+      const listRow: any[] = await PipelineExecutionModel.findAll({
+        where: {
+          scheduleId: { [Op.ne]: null },
+          status: {
+            [Op.in]: [AgentScheduleStatus.SUCCESS, AgentScheduleStatus.ERROR],
+          },
+          startedAt: { [Op.gte]: getDayStart(6) },
+        },
+        attributes: ["scheduleId", "status", "startedAt"],
+        raw: true,
+      });
+      const failingSchedule = await this.findFailingSchedule(listRow);
+
+      return [{ listDay: countRunByDay(listRow), failingSchedule }, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getScheduleRunStats() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  };
+
+  getRunningPipelineExecutions = async (): Promise<
+    [IPipelineExecution[], Error | null]
+  > => {
+    try {
+      const listRow: any[] = await PipelineExecutionModel.findAll({
+        where: {
+          pipelineId: { [Op.ne]: null },
+          status: AgentScheduleStatus.RUNNING,
+        },
+        include: [
+          {
+            model: PipelineModel,
+            as: "pipeline",
+            attributes: ["id", "name"],
+            required: true,
+          },
+        ],
+        order: [["startedAt", "ASC"]],
+        raw: false,
+      });
+
+      return [listRow.map((row) => formatPipelineExecution(row)), null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getRunningPipelineExecutions() error: ${err?.message}`,
+      });
+      return [[], err];
+    }
+  };
+
   getWorkflowRunStats = async (): Promise<
     [IWorkflowRunStats | null, Error | null]
   > => {
     try {
-      const today = new Date();
-      const getDayStart = (daysAgo: number) =>
-        new Date(
-          today.getFullYear(),
-          today.getMonth(),
-          today.getDate() - daysAgo,
-        ).getTime();
-
       const condition = {
         workflowId: { [Op.ne]: null },
         status: {
@@ -660,31 +907,18 @@ class PipelineExecutionDB {
         raw: true,
       });
 
-      const listDay = [6, 5, 4, 3, 2, 1, 0].map((daysAgo) => ({
-        date: getDayStart(daysAgo),
-        success: 0,
-        failed: 0,
-      }));
+      const listRow = [...listExecution, ...listStep];
       let profileTotal = 0;
       let profileSuccess = 0;
 
-      [...listExecution, ...listStep].forEach((row) => {
-        const day = _.findLast(listDay, (item) => row.startedAt >= item.date);
-        if (!day) {
-          return;
-        }
-        if (row.status === AgentScheduleStatus.SUCCESS) {
-          day.success += 1;
-        } else {
-          day.failed += 1;
-        }
+      listRow.forEach((row) => {
         profileTotal += row.profileTotal || 0;
         profileSuccess += row.profileSuccess || 0;
       });
 
       return [
         {
-          listDay,
+          listDay: countRunByDay(listRow),
           profileTotal,
           profileSuccess,
         },
@@ -695,6 +929,33 @@ class PipelineExecutionDB {
         message: `getWorkflowRunStats() error: ${err?.message}`,
       });
       return [null, err];
+    }
+  };
+
+  // which campaign ran when, since minTimestamp. Skipped runs do not count
+  getListCampaignRun = async (
+    minTimestamp: number,
+  ): Promise<[{ campaignId: number; startedAt: number }[], Error | null]> => {
+    try {
+      const query = {
+        where: {
+          campaignId: { [Op.ne]: null },
+          status: { [Op.ne]: AgentScheduleStatus.SKIPPED },
+          startedAt: { [Op.gte]: minTimestamp },
+        },
+        attributes: ["campaignId", "startedAt"],
+        raw: true,
+      };
+      const [listExecution, listStep]: any[][] = await Promise.all([
+        PipelineExecutionModel.findAll(query),
+        PipelineExecutionStepModel.findAll(query),
+      ]);
+      return [[...listExecution, ...listStep], null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListCampaignRun() error: ${err?.message}`,
+      });
+      return [[], err];
     }
   };
 
