@@ -20,7 +20,11 @@ import {
   getPortfolioAppUrl,
   getProtocolImg,
 } from "@/service/util";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import {
   useGetListWalletActivity,
   useGetListWalletGroup,
@@ -385,7 +389,7 @@ const WalletActivityView = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    const text = `${translate("total")} ${totalData} ${translate("data")}`;
+    const text = `${totalData} ${translate("data")}`;
     return <TotalData text={text} />;
   };
 
@@ -454,7 +458,7 @@ const WalletActivityView = (props: any) => {
               pageSize,
               current: page,
               pageSizeOptions: TABLE_PAGE_OPTION,
-              showSizeChanger: true,
+              showSizeChanger: PAGE_SIZE_CHANGER,
               size: "small",
               showTotal: onShowTotalData,
               locale: { items_per_page: `/ ${translate("page")}` },

@@ -37,28 +37,6 @@ const ManageWalletWrapper = styled.div`
     }
   }
 
-  .list-icon {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 1.7rem;
-
-    svg {
-      width: 1.7rem;
-      height: 1.7rem;
-      min-width: 1.7rem;
-      min-height: 1.7rem;
-      cursor: pointer;
-      padding: 0.2rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-      &:hover {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-  }
-
   .custom-select {
     border: 1px solid
       ${({ theme }: { theme: ITheme }) => theme?.colorBorderSecondary};

@@ -3,7 +3,11 @@ import { useDispatch } from "react-redux";
 import { message } from "antd";
 import { uid } from "uid/secure";
 import { MESSAGE } from "@/electron/constant";
-import { IWorkflow, IWorkflowOutputView } from "@/electron/type";
+import {
+  IWorkflow,
+  IWorkflowOutputView,
+  IWorkflowStats,
+} from "@/electron/type";
 import {
   actSaveCreateWorkflow,
   actSaveGetListWorkflow,
@@ -27,6 +31,20 @@ const useGetListWorkflow = () => {
     );
 
   return { loading, getListWorkflow };
+};
+
+const useGetWorkflowStats = () => {
+  const [data, setData] = useState<IWorkflowStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_WORKFLOW_STATS,
+    MESSAGE.GET_WORKFLOW_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getWorkflowStats = () => execute({});
+
+  return { data, loading, getWorkflowStats };
 };
 
 const useGetOneWorkflow = () => {
@@ -213,6 +231,7 @@ const useGetWorkflowOutput = () => {
 
 export {
   useGetListWorkflow,
+  useGetWorkflowStats,
   useGetWorkflowOutput,
   useGetOneWorkflow,
   useDeleteWorkflow,

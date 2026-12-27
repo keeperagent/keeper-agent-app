@@ -11,8 +11,8 @@ export const Wrapper = styled.div<{
 }>`
   --card-bg: ${({ theme }: { theme: ITheme }) => theme.colorBgPrimary};
   background: var(--card-bg);
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-  border-radius: 0.8rem;
+  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
+  border-radius: 1rem;
   padding: 1.1rem 1.2rem;
   cursor: ${(props) => (props.isFinished ? "default" : "grab")};
   opacity: ${(props) => (props.isDragging ? 0.35 : 1)};
@@ -41,7 +41,7 @@ export const Wrapper = styled.div<{
       position: absolute;
       inset: 2px;
       background: var(--card-bg);
-      border-radius: 0.6rem;
+      border-radius: 0.8rem;
       z-index: 1;
     }
 

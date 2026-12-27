@@ -23,6 +23,7 @@ import { actSetSidebarOpen } from "@/redux/layout";
 import { useTranslation } from "@/hook";
 import { SidebarWrapper } from "./style";
 import MenuItem from "./MenuItem";
+import MenuSection from "./MenuSection";
 import { useMenuIndicator } from "./useMenuIndicator";
 
 const LOGO_SIZE = 55;
@@ -113,19 +114,10 @@ const SidebarContent = ({
           url="/dashboard/agent-task"
         />
 
-        <MenuItem
-          label={translate("sidebar.wallet")}
-          icon={<WalletIcon />}
-          url="/dashboard/wallet"
+        <MenuSection
+          title={translate("sidebar.section.automate")}
+          isSidebarOpen={isSidebarOpen}
         />
-
-        <MenuItem
-          label={translate("sidebar.resources")}
-          icon={<ObjectGroupIcon />}
-          url="/dashboard/resource"
-        />
-
-        <MenuItem label="Profile" icon={<MixIcon />} url="/dashboard/profile" />
 
         <MenuItem
           label={translate("sidebar.workflow")}
@@ -149,6 +141,30 @@ const SidebarContent = ({
           label={translate("sidebar.schedule")}
           icon={<ClockIcon />}
           url="/dashboard/schedule"
+        />
+
+        <MenuSection
+          title={translate("sidebar.section.assets")}
+          isSidebarOpen={isSidebarOpen}
+        />
+
+        <MenuItem
+          label={translate("sidebar.wallet")}
+          icon={<WalletIcon />}
+          url="/dashboard/wallet"
+        />
+
+        <MenuItem label="Profile" icon={<MixIcon />} url="/dashboard/profile" />
+
+        <MenuItem
+          label={translate("sidebar.resources")}
+          icon={<ObjectGroupIcon />}
+          url="/dashboard/resource"
+        />
+
+        <MenuSection
+          title={translate("sidebar.section.system")}
+          isSidebarOpen={isSidebarOpen}
         />
 
         <MenuItem

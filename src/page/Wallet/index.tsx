@@ -6,6 +6,7 @@ import qs from "qs";
 import { RootState } from "@/redux/store";
 import { actSetPageName } from "@/redux/layout";
 import { useTranslation } from "@/hook";
+import { TabRow } from "@/style/layout";
 import { WalletPageWrapper } from "./style";
 import { VIEW_MODE } from "./constant";
 import WalletGroup from "./WalletGroup";
@@ -14,6 +15,9 @@ import WalletActivityView from "./WalletActivityView";
 
 const WalletPage = (props: any) => {
   const [viewMode, setViewMode] = useState(VIEW_MODE.WALLET_GROUP);
+  const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const location = useLocation();
   const { search } = location;
   const { translate } = useTranslation();
@@ -36,7 +40,7 @@ const WalletPage = (props: any) => {
 
   return (
     <WalletPageWrapper>
-      <div className="tab">
+      <TabRow>
         <Tabs
           activeKey={viewMode}
           items={[
@@ -55,15 +59,17 @@ const WalletPage = (props: any) => {
           ]}
           onChange={onChangeViewMode}
         />
-      </div>
+
+        <div className="tab-action" ref={setActionContainer} />
+      </TabRow>
 
       <div className="tab-content">
         {viewMode === VIEW_MODE.WALLET_ACTIVITY ? (
           <WalletActivityView />
         ) : viewMode === VIEW_MODE.WALLET ? (
-          <ManageWallet />
+          <ManageWallet actionContainer={actionContainer} />
         ) : (
-          <WalletGroup />
+          <WalletGroup actionContainer={actionContainer} />
         )}
       </div>
     </WalletPageWrapper>

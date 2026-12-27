@@ -29,11 +29,11 @@ const clamp = (value: number, min: number, max: number) => {
   return Math.min(Math.max(value, min), max);
 };
 
-const easeInOutCubic = (progress: number) => {
+const easeInOutQuad = (progress: number) => {
   if (progress < 0.5) {
-    return 4 * progress * progress * progress;
+    return 2 * progress * progress;
   }
-  return 1 - Math.pow(-2 * progress + 2, 3) / 2;
+  return 1 - Math.pow(-2 * progress + 2, 2) / 2;
 };
 
 const easeOutCubic = (progress: number) => {
@@ -60,7 +60,7 @@ export {
   createRandom,
   createSeed,
   clamp,
-  easeInOutCubic,
+  easeInOutQuad,
   easeOutCubic,
   getFarthestCornerDistance,
 };

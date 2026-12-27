@@ -10,6 +10,7 @@ interface IWorkflowState {
   totalData: number;
   selectedWorkflow: IWorkflow | null;
   sortField: ISorter | {};
+  isCardView: boolean;
 }
 
 const initialState: IWorkflowState = {
@@ -19,6 +20,7 @@ const initialState: IWorkflowState = {
   totalData: 0,
   selectedWorkflow: null,
   sortField: {},
+  isCardView: false,
 };
 
 export const workflowSlice = createSlice({
@@ -89,6 +91,12 @@ export const workflowSlice = createSlice({
     actSetPageSize: (state: IWorkflowState, action: PayloadAction<number>) => {
       state.pageSize = getNewPageSize(state.pageSize, action.payload);
     },
+    actSetIsCardView: (
+      state: IWorkflowState,
+      action: PayloadAction<boolean>,
+    ) => {
+      state.isCardView = action.payload;
+    },
   },
 });
 
@@ -100,6 +108,7 @@ export const {
   actSaveDeleteWorkflow,
   actSetSortField,
   actSetPageSize,
+  actSetIsCardView,
 } = workflowSlice.actions;
 export const workflowSelector = (state: RootState) => state.Workflow;
 export default workflowSlice.reducer;

@@ -15,8 +15,13 @@ import {
 } from "@/component/Icon";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import { WalletAddress, TotalData, SecretText } from "@/component";
+import TabAction from "@/component/TabAction";
 import { actSaveSelectedProfile, actSetTableViewMode } from "@/redux/profile";
 import { actSetPageSize } from "@/redux/profile";
 import { DeleteButton, UploadButton } from "@/component/Button";
@@ -239,7 +244,7 @@ const ManageProfile = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -489,12 +494,14 @@ const ManageProfile = (props: any) => {
           onChange={onChangeViewMode}
           size="large"
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <UploadButton
           text="Export"
           onClick={onOpenModalExport}
           isUploadButton={true}
-          style={{ marginRight: "var(--margin-right)", marginLeft: "auto" }}
+          style={{ marginRight: "var(--margin-right)" }}
         />
 
         <Button
@@ -510,7 +517,7 @@ const ManageProfile = (props: any) => {
           onClick={onDeleteProfile}
           loading={isBtnLoading}
         />
-      </div>
+      </TabAction>
 
       <TableSectionWrapper ref={tableSectionRef}>
         <Table
@@ -530,7 +537,7 @@ const ManageProfile = (props: any) => {
             pageSize,
             pageSizeOptions: TABLE_PAGE_OPTION,
             current: page,
-            showSizeChanger: true,
+            showSizeChanger: PAGE_SIZE_CHANGER,
             size: "small",
             showTotal: onShowTotalData,
             locale: { items_per_page: `/ ${translate("page")}` },
@@ -545,7 +552,6 @@ const ManageProfile = (props: any) => {
           loading={getDataLoading || isStaleData}
           onChange={onTableChange}
           size="middle"
-          bordered
         />
       </TableSectionWrapper>
 

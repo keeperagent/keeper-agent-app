@@ -9,7 +9,7 @@ import {
   runDitherDissolve,
 } from "./reveal/ditherDissolve";
 
-const TOGGLE_ANIMATION_MS = 500;
+const TOGGLE_ANIMATION_MS = 400;
 
 const ThemeSwitch = (props: any) => {
   const { isLightMode } = props;

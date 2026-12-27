@@ -133,37 +133,17 @@ export const ChatComposerWrapper = styled.div`
     margin-top: var(--margin-top);
 
     .layout {
-      display: flex;
-      align-items: center;
       margin-right: auto;
 
-      .icon {
-        padding: 0.7rem;
-        cursor: pointer;
+      .layout-icon {
         display: flex;
         justify-content: center;
         align-items: center;
-        margin-right: 1.5rem;
-        background-color: ${({ theme }: { theme: ITheme }) =>
-          theme?.colorBgTransparent};
-        border-radius: var(--border-radius);
-        border: 1px solid
-          ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-
-        &:hover {
-          svg {
-            fill: ${({ theme }: { theme: ITheme }) => theme?.colorPrimary};
-          }
-        }
-
-        &.active {
-          border: 1px solid
-            ${({ theme }: { theme: ITheme }) => theme?.colorPrimary};
-        }
+        height: 100%;
 
         svg {
-          width: 1.7rem;
-          height: 1.7rem;
+          width: 1.5rem;
+          height: 1.5rem;
           fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
         }
       }

@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardBaseStyle } from "@/style/card";
 
 export const ModalMcpTokenCreatedWrapper = styled.div`
   padding-top: 1.6rem;
@@ -38,8 +39,7 @@ export const KeeperMcpWrapper = styled.div`
   }
 
   .server-card {
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-    border-radius: 0.8rem;
+    ${cardBaseStyle}
     overflow: hidden;
     margin-bottom: 2rem;
 
@@ -51,7 +51,7 @@ export const KeeperMcpWrapper = styled.div`
 
       & + .card-row {
         border-top: 1px solid
-          ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+          ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
       }
 
       .row-label {
@@ -73,8 +73,7 @@ export const KeeperMcpWrapper = styled.div`
   }
 
   .cli-section {
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-    border-radius: 0.8rem;
+    ${cardBaseStyle}
     padding: 1.4rem 1.6rem;
     margin-bottom: 2rem;
     display: flex;

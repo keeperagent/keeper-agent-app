@@ -4,7 +4,6 @@ import {
   PaginationProps,
   Button,
   Segmented,
-  Tooltip,
   Popconfirm,
   Select,
   Dropdown,
@@ -14,7 +13,8 @@ import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import qs from "qs";
 import { formatTime, trimText } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
+import TabAction from "@/component/TabAction";
 import { SearchInput } from "@/component/Input";
 import {
   EditIcon,
@@ -38,7 +38,11 @@ import {
   actSetPageSize,
 } from "@/redux/profileGroup";
 import { actSaveGetListProfile } from "@/redux/profile";
-import { CAMPAIGN_VIEW_MODE, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  CAMPAIGN_VIEW_MODE,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import { ICampaign, IProfileGroup, ISorter } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
@@ -155,15 +159,18 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: IProfileGroup) => (
-      <div className="list-icon">
-        <Tooltip title={translate("view")}>
-          <span className="icon" onClick={() => onViewGroup(record?.id!)}>
-            <EyeOpenIcon />
-          </span>
-        </Tooltip>
-
-        <EditIcon onClick={() => onEditProfileGroup(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("view")}
+          icon={<EyeOpenIcon />}
+          onClick={() => onViewGroup(record?.id!)}
+        />
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditProfileGroup(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -295,7 +302,7 @@ const ProfileGroup = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -428,7 +435,9 @@ const ProfileGroup = (props: any) => {
           onChange={onChangeViewMode}
           size="large"
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <Button
           type="primary"
           style={{ marginRight: "var(--margin-right)" }}
@@ -462,7 +471,7 @@ const ProfileGroup = (props: any) => {
             </span>
           </Popconfirm>
         )}
-      </div>
+      </TabAction>
 
       {viewMode === GROUP_VIEW_MODE.CHART ? (
         <ProfileGroupChart />
@@ -487,7 +496,7 @@ const ProfileGroup = (props: any) => {
               pageSize,
               pageSizeOptions: TABLE_PAGE_OPTION,
               current: page,
-              showSizeChanger: true,
+              showSizeChanger: PAGE_SIZE_CHANGER,
               size: "small",
               showTotal: onShowTotalData,
               locale: { items_per_page: `/ ${translate("page")}` },

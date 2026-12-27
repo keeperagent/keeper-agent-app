@@ -27,6 +27,10 @@ const TopBarWrapper = styled.div`
     margin-left: 0;
   }
 
+  &.workflow-view {
+    padding-right: 0.9rem;
+  }
+
   .page-detail {
     display: flex;
     justify-content: center;

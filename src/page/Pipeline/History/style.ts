@@ -18,7 +18,7 @@ const HistoryPageWrapper = styled.div`
 
   .setting {
     cursor: pointer;
-    margin-left: auto;
+    display: flex;
 
     svg {
       width: 2rem;

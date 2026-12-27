@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardBaseStyle } from "@/style/card";
 
 const Wrapper = styled.div`
   left: 1.5rem;
@@ -18,24 +19,36 @@ const Wrapper = styled.div`
     justify-content: flex-start;
     left: 21.5rem;
 
-    & > * {
-      margin-right: 1rem;
-    }
+    gap: 0.8rem;
 
     .info {
+      ${cardBaseStyle}
+      border-radius: 0.8rem;
+      border-color: color-mix(
+        in srgb,
+        ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle} 60%,
+        transparent
+      );
       display: flex;
       flex-direction: column;
-      background-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-      padding: 0.5rem 1.5rem;
-      border-radius: var(--border-radius);
-      margin-right: 2rem;
+      justify-content: center;
+      height: 3rem;
+      padding: 0 1rem;
+      line-height: 1.25;
       width: auto;
+      transition: border-color 0.2s ease-in-out;
+
+      &.clickable {
+        cursor: pointer;
+      }
+
+      &.clickable:hover {
+        border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+      }
 
       .label {
-        margin-right: 0.5rem;
         font-size: 0.8rem;
-        margin-bottom: 0rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
         white-space: nowrap;
       }
 
@@ -47,95 +60,8 @@ const Wrapper = styled.div`
       }
     }
 
-    .refresh-icon {
-      margin-right: 2rem;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
-
-      &:hover {
-        svg {
-          fill: var(--color-text-hover);
-        }
-      }
-
-      svg {
-        height: 1.3rem;
-        width: 1.3rem;
-        min-width: 1.3rem;
-        min-height: 1.3rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-
     .undo-redo {
-      display: flex;
-      margin-left: 0.5rem;
-
-      .item {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 0.2rem 0.5rem;
-        cursor: pointer;
-
-        &.disable {
-          cursor: not-allowed;
-        }
-
-        &:hover {
-          .text {
-            color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-          }
-
-          .icon {
-            svg {
-              fill: ${({ theme }: { theme: ITheme }) =>
-                theme?.colorTextPrimary};
-            }
-          }
-        }
-
-        .icon {
-          height: 2rem;
-          width: 1rem;
-
-          svg {
-            height: 1rem;
-            width: 1rem;
-            min-width: 1rem;
-            min-height: 1rem;
-            fill: ${({ theme }: { theme: ITheme }) =>
-              theme?.colorTextSecondary};
-          }
-        }
-
-        .text {
-          font-size: 0.9rem;
-          font-weight: 400;
-          color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-          display: flex;
-          align-items: center;
-          justify-content: center;
-
-          .count {
-            padding: 2px 5px;
-            margin-left: 0.5rem;
-            border-radius: 3px;
-            background-color: ${({ theme }: { theme: ITheme }) =>
-              theme?.colorBorder};
-            color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-            font-size: 0.9rem;
-          }
-        }
-      }
-    }
-
-    .hint {
-      width: 1.5rem;
-      height: 1.5rem;
-      border-radius: 50%;
+      margin-left: 0.8rem;
     }
 
     .encryptKey {

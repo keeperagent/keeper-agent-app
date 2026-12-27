@@ -38,6 +38,8 @@ export interface ITheme {
   colorBgSurface: string;
 
   colorBgHistoryBody: string;
+  colorBorderOutlineBtn: string;
+  colorTextOutlineBtn: string;
 }
 
 const lightTheme: ITheme = {
@@ -79,6 +81,8 @@ const lightTheme: ITheme = {
   colorBorderHover: "#c0c2c4",
   colorBgSurface: "#f8f9fa",
   colorBgHistoryBody: "#ffffff",
+  colorBorderOutlineBtn: "rgba(15, 15, 25, 0.1)",
+  colorTextOutlineBtn: "#18181b",
 };
 
 const darkTheme: ITheme = {
@@ -120,6 +124,8 @@ const darkTheme: ITheme = {
   colorBorderHover: "rgba(140, 140, 140, 0.8)",
   colorBgSurface: "rgb(45, 45, 45)",
   colorBgHistoryBody: "rgba(255, 255, 255, 0.04)",
+  colorBorderOutlineBtn: "rgba(255, 255, 255, 0.08)",
+  colorTextOutlineBtn: "#c9c9d1",
 };
 
 export { lightTheme, darkTheme };

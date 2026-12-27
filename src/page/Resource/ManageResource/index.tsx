@@ -9,9 +9,15 @@ import { DownArrowIcon, UpArrowIcon, EditIcon } from "@/component/Icon";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
 import { TotalData } from "@/component";
+import TabAction from "@/component/TabAction";
 import { actSaveSelectedResource } from "@/redux/resource";
 import { actSetPageSize } from "@/redux/resource";
-import { DeleteButton, UploadButton } from "@/component/Button";
+import {
+  DeleteButton,
+  UploadButton,
+  IconButton,
+  IconButtonGroup,
+} from "@/component/Button";
 import { IResource, IResourceGroup, ColumnConfig } from "@/electron/type";
 import {
   useGetListResource,
@@ -23,7 +29,11 @@ import {
 } from "@/hook";
 import { actSaveSelectedResourceGroup } from "@/redux/resourceGroup";
 import { getResourceColumn } from "@/service/tableView";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import ModalImportResource from "./ModalImportResource";
 import ModalResource from "./ModalResource";
 import {
@@ -71,9 +81,13 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: any) => (
-      <div className="list-icon">
-        <EditIcon onClick={() => onOpenModalResource(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onOpenModalResource(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -199,7 +213,7 @@ const ManageResource = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -336,12 +350,14 @@ const ManageResource = (props: any) => {
           onChange={setEncryptKey}
           extendClass="encryptKey-header"
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <UploadButton
           text="Import"
           onClick={onOpenModalImport}
           isUploadButton={false}
-          style={{ marginRight: "var(--margin-right)", marginLeft: "auto" }}
+          style={{ marginRight: "var(--margin-right)" }}
         />
 
         <UploadButton
@@ -381,7 +397,7 @@ const ManageResource = (props: any) => {
             />
           </span>
         </Popconfirm>
-      </div>
+      </TabAction>
 
       <TableSectionWrapper ref={tableSectionRef}>
         <Table
@@ -400,7 +416,7 @@ const ManageResource = (props: any) => {
             pageSize,
             pageSizeOptions: TABLE_PAGE_OPTION,
             current: page,
-            showSizeChanger: true,
+            showSizeChanger: PAGE_SIZE_CHANGER,
             size: "small",
             showTotal: onShowTotalData,
             locale: { items_per_page: `/ ${translate("page")}` },
@@ -414,7 +430,6 @@ const ManageResource = (props: any) => {
           loading={getDataLoading || isStaleData}
           onChange={onTableChange}
           size="middle"
-          bordered
         />
       </TableSectionWrapper>
 

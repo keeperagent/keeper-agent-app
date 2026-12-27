@@ -1,18 +1,11 @@
 import { useState, useEffect, useMemo, ComponentType } from "react";
-import {
-  Table,
-  PaginationProps,
-  Button,
-  Tooltip,
-  Popconfirm,
-  Select,
-} from "antd";
+import { Table, PaginationProps, Button, Popconfirm, Select } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { formatTime, trimText } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import {
   EditIcon,
@@ -21,6 +14,7 @@ import {
   EyeOpenIcon,
 } from "@/component/Icon";
 import { TotalData, AnimatedNumber } from "@/component";
+import TabAction from "@/component/TabAction";
 import {
   useGetListWorkflowGroup,
   useDeleteWorkflowGroup,
@@ -34,7 +28,11 @@ import {
 } from "@/redux/workflowGroup";
 import { IWorkflowGroup, ISorter } from "@/electron/type";
 import { SORT_ORDER } from "@/electron/constant";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import ModalWorkflowGroup from "./ModalWorkflowGroup";
 import {
   WorkflowGroupWrapper,
@@ -100,15 +98,18 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: IWorkflowGroup) => (
-      <div className="list-icon">
-        <Tooltip title={translate("view")}>
-          <div className="icon" onClick={() => onViewGroup(record?.id!)}>
-            <EyeOpenIcon />
-          </div>
-        </Tooltip>
-
-        <EditIcon onClick={() => onEditWorkflowGroup(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("view")}
+          icon={<EyeOpenIcon />}
+          onClick={() => onViewGroup(record?.id!)}
+        />
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditWorkflowGroup(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -215,7 +216,7 @@ const WorkflowGroup = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -315,7 +316,9 @@ const WorkflowGroup = (props: any) => {
           onChange={onChangeSortOrder}
           loading={getDataLoading}
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <Button
           type="primary"
           style={{ marginRight: "var(--margin-right)" }}
@@ -347,7 +350,7 @@ const WorkflowGroup = (props: any) => {
             />
           </span>
         </Popconfirm>
-      </div>
+      </TabAction>
 
       <TableSectionWrapper ref={tableSectionRef}>
         <Table
@@ -369,7 +372,7 @@ const WorkflowGroup = (props: any) => {
             pageSize,
             pageSizeOptions: TABLE_PAGE_OPTION,
             current: page,
-            showSizeChanger: true,
+            showSizeChanger: PAGE_SIZE_CHANGER,
             size: "small",
             showTotal: onShowTotalData,
             locale: { items_per_page: `/ ${translate("page")}` },

@@ -2,29 +2,37 @@ import { useEffect, useState, useMemo, ComponentType } from "react";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import qs from "qs";
 import _ from "lodash";
-import { Link } from "react-router-dom";
 import dayjs from "dayjs";
 import {
   Button,
   PaginationProps,
   Table,
-  Tooltip,
   Popconfirm,
   Select,
-  Dropdown,
   ColorPicker,
+  Empty,
+  Pagination,
+  Segmented,
+  Spin,
 } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { connect } from "react-redux";
-import { ICampaign, IWorkflow, IWorkflowGroup, ISorter } from "@/electron/type";
+import { IWorkflow, IWorkflowGroup, ISorter } from "@/electron/type";
 import { formatTime, trimText } from "@/service/util";
-import { DeleteButton, UploadButton } from "@/component/Button";
+import {
+  DeleteButton,
+  UploadButton,
+  IconButton,
+  IconButtonGroup,
+} from "@/component/Button";
 import { SearchInput, TotalData, AnimatedNumber } from "@/component";
+import TabAction from "@/component/TabAction";
 import { RootState } from "@/redux/store";
 import {
   actSaveSelectedWorkflow,
   actSetSortField,
   actSetPageSize,
+  actSetIsCardView,
 } from "@/redux/workflow";
 import { actSaveSelectedCampaign } from "@/redux/campaign";
 import {
@@ -38,29 +46,33 @@ import {
 import {
   EditIcon,
   ScriptIcon,
-  CopyBoldIcon,
+  CopyIcon,
   DownArrowIcon,
   UpArrowIcon,
+  ListIcon,
+  GridIcon,
 } from "@/component/Icon";
 import {
   EMPTY_STRING,
   TABLE_PAGE_OPTION,
   DEFAULT_COLOR_PICKER,
   COLORS,
+  PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import {
   PageWrapper,
-  IconHighlightWrapper,
   LinkHoverWrapper,
-  OptionWrapper,
   ExpandRowWrapper,
   ExpandIconWrapper,
 } from "../style";
 import ModalWorkflow from "../ModalWorkflow";
 import ModalImportWorkflow from "../ModalImportWorkflow";
 import ModalExportWorkflow from "../ModalExportWorkflow";
-import { VIEW_MODE } from "../constant";
+import { LIST_VIEW_MODE, VIEW_MODE } from "../constant";
+import UsedByCampaign from "./UsedByCampaign";
+import WorkflowCard from "./WorkflowCard";
+import { CardViewWrapper, ViewIconWrapper } from "./style";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 let searchTimeOut: any = null;
@@ -142,35 +154,7 @@ const renderColumns = (
           </span>
         </span>
       );
-      if (listCampaign?.length === 0) {
-        return element;
-      }
-
-      const items = listCampaign?.map((campaign: ICampaign, index: number) => ({
-        key: index,
-        label: (
-          <OptionWrapper>
-            <Link
-              to={`/dashboard/campaign?campaignId=${campaign?.id}&workflowId=${record?.id}&mode=VIEW_WORKFLOW`}
-            >
-              <div className="name">
-                {index + 1}. {campaign?.name}
-              </div>
-              <div className="description">
-                {formatTime(Number(campaign?.createAt), locale)}
-              </div>
-            </Link>
-          </OptionWrapper>
-        ),
-      }));
-
-      return (
-        <span>
-          <Dropdown menu={{ items }} placement="bottomLeft">
-            {element}
-          </Dropdown>
-        </span>
-      );
+      return <UsedByCampaign workflow={record}>{element}</UsedByCampaign>;
     },
   },
   {
@@ -182,21 +166,23 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: any) => (
-      <div className="list-icon">
-        <Tooltip title={translate("workflow.duplicate")}>
-          <IconHighlightWrapper onClick={() => onDuplicateWorkflow(record)}>
-            <CopyBoldIcon />
-          </IconHighlightWrapper>
-        </Tooltip>
-
-        <Tooltip title={translate("workflow.viewWorkflow")}>
-          <IconHighlightWrapper onClick={() => onEditWorkflow(record)}>
-            <ScriptIcon />
-          </IconHighlightWrapper>
-        </Tooltip>
-
-        <EditIcon onClick={() => onViewWorkflow(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("workflow.duplicate")}
+          icon={<CopyIcon />}
+          onClick={() => onDuplicateWorkflow(record)}
+        />
+        <IconButton
+          title={translate("workflow.viewWorkflow")}
+          icon={<ScriptIcon />}
+          onClick={() => onEditWorkflow(record)}
+        />
+        <IconButton
+          title={translate("workflow.setting")}
+          icon={<EditIcon />}
+          onClick={() => onViewWorkflow(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -210,6 +196,7 @@ const ManageWorkflow = (props: any) => {
     listWorkflowGroup,
     sortField,
     pageSize = TABLE_PAGE_OPTION[0],
+    isCardView,
   } = props;
 
   const { translate, locale } = useTranslation();
@@ -217,9 +204,11 @@ const ManageWorkflow = (props: any) => {
   const [searchText, onSetSearchText] = useState("");
   const [isModalOpen, setModalOpen] = useState(false);
   const [isBtnLoading, setBtnLoading] = useState(false);
-  const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
+  const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
   const [isModalImportOpen, setModalImportOpen] = useState(false);
   const [isModalExportOpen, setModalExportOpen] = useState(false);
+  const [listExportId, setListExportId] = useState<number[]>([]);
+  const [listDeletingId, setListDeletingId] = useState<number[]>([]);
   const [shouldRefetch, setShouldRefetch] = useState(false);
 
   const listSortField = useMemo(
@@ -313,8 +302,21 @@ const ManageWorkflow = (props: any) => {
     onSetSelectedRowKeys(selectedKeys);
   };
 
+  const onSelectCard = (workflowId: number, isSelected: boolean) => {
+    const listOtherKey = selectedRowKeys.filter(
+      (selectedKey) => selectedKey !== workflowId,
+    );
+    onRowSelectionChange(
+      isSelected ? [...listOtherKey, workflowId] : listOtherKey,
+    );
+  };
+
+  const onChangeListView = (value: string) => {
+    props?.actSetIsCardView(value === LIST_VIEW_MODE.CARD);
+  };
+
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -373,7 +375,13 @@ const ManageWorkflow = (props: any) => {
 
   const onDeleteWorkflowGroup = () => {
     setBtnLoading(true);
+    setListDeletingId(selectedRowKeys);
     deleteWorkflow(selectedRowKeys);
+  };
+
+  const onDeleteCard = (workflowId: number) => {
+    setListDeletingId([workflowId]);
+    deleteWorkflow([workflowId]);
   };
 
   useEffect(() => {
@@ -397,7 +405,9 @@ const ManageWorkflow = (props: any) => {
 
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
-      onSetSelectedRowKeys([]);
+      onSetSelectedRowKeys((listKey) =>
+        listKey.filter((key) => !listDeletingId.includes(key)),
+      );
       setShouldRefetch(true);
 
       setTimeout(() => {
@@ -410,7 +420,8 @@ const ManageWorkflow = (props: any) => {
     setModalImportOpen(true);
   };
 
-  const onOpenModalExport = () => {
+  const onOpenModalExport = (listWorkflowId: number[]) => {
+    setListExportId(listWorkflowId);
     setModalExportOpen(true);
   };
 
@@ -456,6 +467,50 @@ const ManageWorkflow = (props: any) => {
     );
   };
 
+  const pagination: PaginationProps = {
+    total: totalData,
+    pageSize,
+    pageSizeOptions: TABLE_PAGE_OPTION,
+    current: page,
+    showSizeChanger: PAGE_SIZE_CHANGER,
+    size: "small",
+    showTotal: onShowTotalData,
+    locale: { items_per_page: `/ ${translate("page")}` },
+  };
+
+  const renderCardView = () => (
+    <CardViewWrapper>
+      <Spin spinning={getDataLoading}>
+        {listWorkflow?.length === 0 && <Empty />}
+
+        <div className={selectedRowKeys.length > 0 ? "grid selecting" : "grid"}>
+          {listWorkflow?.map((workflow: IWorkflow) => (
+            <WorkflowCard
+              key={workflow?.id}
+              workflow={workflow}
+              searchText={searchText}
+              isSelected={selectedRowKeys.includes(workflow?.id!)}
+              onSelect={onSelectCard}
+              onOpenEditor={onEditWorkflow}
+              onOpenSetting={onViewWorkflow}
+              onDuplicate={onDuplicateWorkflow}
+              onExport={(workflowId) => onOpenModalExport([workflowId])}
+              onDelete={onDeleteCard}
+            />
+          ))}
+        </div>
+      </Spin>
+
+      <Pagination
+        {...pagination}
+        className="pagination"
+        onChange={(current, newPageSize) =>
+          onTableChange({ current, pageSize: newPageSize })
+        }
+      />
+    </CardViewWrapper>
+  );
+
   return (
     <PageWrapper>
       <div className="heading">
@@ -464,6 +519,31 @@ const ManageWorkflow = (props: any) => {
           value={searchText}
           placeholder={translate("button.search")}
           style={{ width: "27rem" }}
+        />
+
+        <Segmented
+          options={[
+            {
+              value: LIST_VIEW_MODE.TABLE,
+              icon: (
+                <ViewIconWrapper>
+                  <ListIcon />
+                </ViewIconWrapper>
+              ),
+            },
+            {
+              value: LIST_VIEW_MODE.CARD,
+              icon: (
+                <ViewIconWrapper>
+                  <GridIcon />
+                </ViewIconWrapper>
+              ),
+            },
+          ]}
+          value={isCardView ? LIST_VIEW_MODE.CARD : LIST_VIEW_MODE.TABLE}
+          onChange={onChangeListView}
+          size="large"
+          style={{ marginLeft: "var(--margin-left)" }}
         />
 
         <Select
@@ -511,7 +591,9 @@ const ManageWorkflow = (props: any) => {
           onChange={onChangeSortOrder}
           loading={getDataLoading}
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <UploadButton
           text="Import"
           onClick={onOpenModalImport}
@@ -521,7 +603,7 @@ const ManageWorkflow = (props: any) => {
 
         <UploadButton
           text="Export"
-          onClick={onOpenModalExport}
+          onClick={() => onOpenModalExport(selectedRowKeys)}
           isUploadButton={true}
           style={{ marginRight: "var(--margin-right)" }}
         />
@@ -556,43 +638,38 @@ const ManageWorkflow = (props: any) => {
             />
           </span>
         </Popconfirm>
-      </div>
+      </TabAction>
 
-      <Table
-        virtual
-        rowSelection={rowSelection}
-        rowKey={(data) => data?.id!}
-        dataSource={dataSource}
-        // @ts-ignore
-        columns={renderColumns(
-          onViewWorkflow,
-          onDuplicateWorkflow,
-          onEditWorkflow,
-          searchText,
-          translate,
-          locale,
-          onUpdateColor,
-        )}
-        pagination={{
-          total: totalData,
-          pageSize,
-          pageSizeOptions: TABLE_PAGE_OPTION,
-          current: page,
-          showSizeChanger: true,
-          size: "small",
-          showTotal: onShowTotalData,
-          locale: { items_per_page: `/ ${translate("page")}` },
-        }}
-        expandable={{
-          expandedRowRender,
-          expandIcon: renderExpandIcon,
-          columnWidth: 30,
-        }}
-        scroll={{ x: 1400, y: 700 }}
-        loading={getDataLoading}
-        onChange={onTableChange}
-        size="middle"
-      />
+      {isCardView ? (
+        renderCardView()
+      ) : (
+        <Table
+          virtual
+          rowSelection={rowSelection}
+          rowKey={(data) => data?.id!}
+          dataSource={dataSource}
+          // @ts-ignore
+          columns={renderColumns(
+            onViewWorkflow,
+            onDuplicateWorkflow,
+            onEditWorkflow,
+            searchText,
+            translate,
+            locale,
+            onUpdateColor,
+          )}
+          pagination={pagination}
+          expandable={{
+            expandedRowRender,
+            expandIcon: renderExpandIcon,
+            columnWidth: 30,
+          }}
+          scroll={{ x: 1400, y: 700 }}
+          loading={getDataLoading}
+          onChange={onTableChange}
+          size="middle"
+        />
+      )}
 
       <ModalWorkflow isModalOpen={isModalOpen} setModalOpen={setModalOpen} />
       <ModalImportWorkflow
@@ -603,7 +680,7 @@ const ManageWorkflow = (props: any) => {
       <ModalExportWorkflow
         isModalOpen={isModalExportOpen}
         setModalOpen={setModalExportOpen}
-        selectedRowKeys={selectedRowKeys}
+        selectedRowKeys={listExportId}
       />
     </PageWrapper>
   );
@@ -616,11 +693,13 @@ export default connect(
     totalData: state?.Workflow?.totalData,
     sortField: state?.Workflow?.sortField,
     pageSize: state?.Workflow?.pageSize,
+    isCardView: state?.Workflow?.isCardView,
   }),
   {
     actSaveSelectedWorkflow,
     actSaveSelectedCampaign,
     actSetSortField,
     actSetPageSize,
+    actSetIsCardView,
   },
 )(ManageWorkflow);

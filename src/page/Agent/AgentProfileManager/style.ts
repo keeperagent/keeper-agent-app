@@ -30,10 +30,10 @@ const Wrapper = styled.div`
   .card-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 2rem;
+    gap: 1.6rem;
 
     & > * {
-      flex: 0 0 calc((100% - 4rem) / 3);
+      flex: 0 0 calc((100% - 3.2rem) / 3);
     }
   }
 

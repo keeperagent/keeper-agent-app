@@ -1,19 +1,13 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardStyle } from "@/style/card";
 
 const ItemWrapper = styled.div`
   width: 100%;
   display: flex;
-  border-radius: 5px;
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-  background-color: ${({ theme }: { theme: ITheme }) => theme.colorBgCard};
+  ${cardStyle}
   padding: 2rem 1.5rem;
   height: 14rem;
-
-  &:hover {
-    border: 1px solid
-      ${({ theme }: { theme: ITheme }) => theme.colorBorderHover};
-  }
 
   .logo {
     height: 4rem;
@@ -32,8 +26,8 @@ const ItemWrapper = styled.div`
     flex-direction: column;
 
     .name {
-      font-size: 1.3rem;
-      font-weight: 500;
+      font-size: 1.4rem;
+      font-weight: 600;
       margin-bottom: 0.7rem;
       color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
     }
@@ -51,50 +45,44 @@ const ItemWrapper = styled.div`
       justify-content: space-between;
       align-items: flex-end;
 
-      .btn-delete {
+      .btn-delete,
+      .btn-open__folder {
         display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 2.6rem;
+        height: 2.6rem;
+        border-radius: 0.6rem;
+        cursor: pointer;
+
+        &:hover {
+          background-color: ${({ theme }: { theme: ITheme }) =>
+            theme.colorBorderSubtle};
+        }
 
         svg {
           width: 1.4rem;
           height: 1.4rem;
           min-width: 1.4rem;
           min-height: 1.4rem;
-          cursor: pointer;
-        }
-
-        .trash {
           transform: scale(1.1);
-
-          &:hover {
-            fill: var(--color-error);
-          }
         }
       }
 
-      .btn-open__folder {
-        display: flex;
-        margin-right: var(--margin-right);
-
-        svg {
-          height: 1.4rem;
-          width: 1.4rem;
-          min-width: 1.4rem;
-          min-height: 1.4rem;
-        }
-
-        .open-folder {
-          transform: scale(1.1);
-        }
+      .btn-delete:hover svg {
+        fill: var(--color-error);
       }
 
       .btn-open__folder:hover svg {
         fill: var(--color-primary);
-        cursor: pointer;
       }
 
       .tool {
         display: flex;
         align-items: center;
+        gap: 0.4rem;
+        /* keeps the icons where they were, the hover area goes around them */
+        margin: 0 -0.6rem -0.6rem 0;
       }
 
       .id {

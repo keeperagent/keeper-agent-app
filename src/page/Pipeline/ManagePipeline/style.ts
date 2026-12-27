@@ -4,26 +4,7 @@ import { ITheme } from "@/style/theme";
 const IconWrapper = styled.div`
   display: flex;
   align-items: center;
-  gap: 1rem;
-
-  .icon {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-  }
-
-  svg {
-    width: 1.7rem;
-    height: 1.7rem;
-    min-width: 1.7rem;
-    min-height: 1.7rem;
-    padding: 0.2rem;
-    fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-    &:hover {
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-    }
-  }
+  gap: 0.8rem;
 `;
 
 const ExpandRowWrapper = styled.div`

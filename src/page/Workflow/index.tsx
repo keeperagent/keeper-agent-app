@@ -3,25 +3,31 @@ import { Tabs } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
-import { RootState } from "@/redux/store";
 import { actSetPageName } from "@/redux/layout";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import { useGetOneWorkflow, useTranslation } from "@/hook";
 import { Workflow } from "@/component";
+import { TabRow } from "@/style/layout";
 import { WorkflowPageWrapper } from "./style";
 import { VIEW_MODE } from "./constant";
 import ManageWorkflow from "./ManageWorkflow";
 import WorkflowGroup from "./WorkflowGroup";
+import WorkflowStats from "./WorkflowStats";
 
 const WorkflowPage = (props: any) => {
   const { translate } = useTranslation();
   const [viewMode, setViewMode] = useState(VIEW_MODE.WORKFLOW);
+  const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const location = useLocation();
   const { search } = location;
   const { mode, group, workflowId } = qs.parse(search, {
     ignoreQueryPrefix: true,
   });
   const navigate = useNavigate();
+  // the list scrolls with the page, so the stat cards do not make it shorter
+  const isScrollPage = viewMode !== VIEW_MODE.WORKFLOW_GROUP;
   const { getOneWorkflow } = useGetOneWorkflow();
 
   useEffect(() => {
@@ -53,10 +59,12 @@ const WorkflowPage = (props: any) => {
   }
 
   return (
-    <WorkflowPageWrapper>
+    <WorkflowPageWrapper className={isScrollPage ? "scroll-page" : ""}>
       <title>{translate("sidebar.workflow")}</title>
 
-      <div className="tab">
+      <WorkflowStats />
+
+      <TabRow>
         <Tabs
           activeKey={viewMode}
           items={[
@@ -71,20 +79,22 @@ const WorkflowPage = (props: any) => {
           ]}
           onChange={onChangeViewMode}
         />
-      </div>
+
+        <div className="tab-action" ref={setActionContainer} />
+      </TabRow>
 
       <div className="tab-content">
         {viewMode === VIEW_MODE.WORKFLOW_GROUP ? (
-          <WorkflowGroup />
+          <WorkflowGroup actionContainer={actionContainer} />
         ) : (
-          <ManageWorkflow />
+          <ManageWorkflow actionContainer={actionContainer} />
         )}
       </div>
     </WorkflowPageWrapper>
   );
 };
 
-export default connect((_state: RootState) => ({}), {
+export default connect(null, {
   actSetPageName,
   actSaveSelectedWorkflow,
 })(WorkflowPage);

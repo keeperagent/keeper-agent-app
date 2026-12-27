@@ -17,39 +17,6 @@ const ProfileGroupWrapper = styled.div`
     align-items: center;
     justify-content: flex-start;
   }
-
-  .list-icon {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 1.7rem;
-
-    .icon {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-
-    .setting-icon {
-      transform: scale(1.1);
-    }
-
-    svg {
-      width: 1.7rem;
-      height: 1.7rem;
-      min-width: 1.7rem;
-      min-height: 1.7rem;
-      cursor: pointer;
-      padding: 0.2rem;
-      margin-right: 1rem;
-      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-
-      &:hover {
-        fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
-    }
-  }
 `;
 
 const IconWrapper = styled.span`

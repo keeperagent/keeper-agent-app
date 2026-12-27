@@ -22,10 +22,10 @@ export const Wrapper = styled.div`
   .list-item {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 1.6rem;
 
     & > * {
-      flex: 0 1 calc((100% - 2 * 12px) / 3);
+      flex: 0 1 calc((100% - 3.2rem) / 3);
       min-width: 0;
     }
   }

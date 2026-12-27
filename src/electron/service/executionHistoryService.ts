@@ -131,6 +131,8 @@ export type IFinishExecutionInput = {
   // the user pressed Stop
   isCancelled?: boolean;
   errorMessage?: string;
+  profileTotal?: number;
+  profileSuccess?: number;
 };
 
 class ExecutionHistoryService {
@@ -222,6 +224,8 @@ class ExecutionHistoryService {
       errorMessage: errorMessage
         ? toSafeText(errorMessage, MAX_ERROR_LENGTH).text
         : undefined,
+      profileTotal: input.profileTotal,
+      profileSuccess: input.profileSuccess,
       finishedAt: now,
     });
     this.notify(pipelineExecutionId);

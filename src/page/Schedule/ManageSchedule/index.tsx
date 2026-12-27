@@ -26,7 +26,7 @@ import dayjs from "dayjs";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { SCHEDULE_REPEAT, SORT_ORDER } from "@/electron/constant";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput, TotalData, AnimatedNumber } from "@/component";
 import { actSetPageName } from "@/redux/layout";
 import { actSetPageSize } from "@/redux/schedule";
@@ -57,7 +57,7 @@ import {
   CollapseLineIcon,
   ExpandLineIcon,
   EyeOpenIcon,
-  PlayIcon,
+  PlayOutlineIcon,
   SpinIcon,
   CalendarIcon,
 } from "@/component/Icon";
@@ -73,7 +73,7 @@ import {
   formatDurationBetween,
   formatTimeToDate,
 } from "@/service/util";
-import { TABLE_PAGE_OPTION } from "@/config/constant";
+import { TABLE_PAGE_OPTION, PAGE_SIZE_CHANGER } from "@/config/constant";
 import ModalSchedule from "./ModalSchedule";
 import CalendarView from "./CalendarView";
 import StepChain from "./StepChain";
@@ -325,36 +325,31 @@ const renderColumns = (
       const isRunning = runningAgentScheduleIds.includes(record?.id!);
 
       return (
-        <div className="list-icon">
+        <IconButtonGroup>
           {isRunning ? (
-            <Tooltip title={translate("running")}>
-              <span className="icon spin">
-                <SpinIcon />
-              </span>
-            </Tooltip>
+            <IconButton
+              className="spin"
+              title={translate("running")}
+              icon={<SpinIcon />}
+            />
           ) : (
-            <Tooltip title={translate("schedule.runNow")}>
-              <span
-                className="icon"
-                onClick={() => onRunScheduleNow(record?.id!)}
-              >
-                <PlayIcon />
-              </span>
-            </Tooltip>
+            <IconButton
+              title={translate("schedule.runNow")}
+              icon={<PlayOutlineIcon />}
+              onClick={() => onRunScheduleNow(record?.id!)}
+            />
           )}
-
-          <Tooltip title={translate("schedule.viewLog")}>
-            <div className="icon" onClick={() => onViewLog(record?.id!)}>
-              <EyeOpenIcon />
-            </div>
-          </Tooltip>
-
-          <Tooltip title={translate("schedule.editSteps")}>
-            <span className="icon" onClick={() => onEditSchedule(record)}>
-              <EditIcon />
-            </span>
-          </Tooltip>
-        </div>
+          <IconButton
+            title={translate("schedule.viewLog")}
+            icon={<EyeOpenIcon />}
+            onClick={() => onViewLog(record?.id!)}
+          />
+          <IconButton
+            title={translate("schedule.editSteps")}
+            icon={<EditIcon />}
+            onClick={() => onEditSchedule(record)}
+          />
+        </IconButtonGroup>
       );
     },
   },
@@ -480,7 +475,7 @@ const ManageSchedule = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -862,7 +857,7 @@ const ManageSchedule = (props: any) => {
             pageSize,
             pageSizeOptions: TABLE_PAGE_OPTION,
             current: page,
-            showSizeChanger: true,
+            showSizeChanger: PAGE_SIZE_CHANGER,
             size: "small",
             showTotal: onShowTotalData,
             locale: { items_per_page: `/ ${translate("page")}` },

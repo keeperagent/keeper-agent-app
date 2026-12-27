@@ -9,6 +9,7 @@ import { LLM_PROVIDERS } from "@/config/llmProviders";
 import Status from "@/component/Status";
 import { listChainConfig } from "@/page/Agent/config";
 import { AnimatedNumber } from "@/component";
+import { OutlineButton } from "@/component/Button";
 import { Wrapper, ProviderBadge } from "./style";
 
 type Props = {
@@ -195,26 +196,23 @@ const AgentProfileCard = (props: Props) => {
             </Fragment>
           )}
 
-          <div
-            className="btn-chat"
+          <OutlineButton
+            text={translate("agent.openChat")}
             onClick={(e) => {
               e.stopPropagation();
               onOpenChat(profile);
             }}
-          >
-            {translate("agent.openChat")}
-          </div>
+          />
 
           {onChat && !isWorkflowAgent && (
-            <div
-              className="btn-chat btn-chat-primary"
+            <OutlineButton
+              variant="primary"
+              text={translate("agent.chat")}
               onClick={(e) => {
                 e.stopPropagation();
                 onChat(profile);
               }}
-            >
-              {translate("agent.chat")}
-            </div>
+            />
           )}
         </div>
       </div>

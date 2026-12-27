@@ -22,9 +22,15 @@ import {
 } from "@/component/Icon";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { WalletAddress, SecretText, TotalData } from "@/component";
+import TabAction from "@/component/TabAction";
 import { actSaveSelectedWallet, actSetTableViewMode } from "@/redux/wallet";
 import { actSetPageSize } from "@/redux/wallet";
-import { DeleteButton, UploadButton } from "@/component/Button";
+import {
+  DeleteButton,
+  UploadButton,
+  IconButton,
+  IconButtonGroup,
+} from "@/component/Button";
 import { IWallet, IWalletGroup, ISorter } from "@/electron/type";
 import ModalDeleteDependency from "@/component/ModalDeleteDependency";
 import {
@@ -53,6 +59,7 @@ import {
   TABLE_PAGE_OPTION,
   DEFAULT_COLOR_PICKER,
   COLORS,
+  PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import ModalCreateWallet from "./ModalCreateWallet";
 import ModalImportWallet from "./ModalImportWallet";
@@ -157,9 +164,13 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: any) => (
-      <div className="list-icon">
-        <EditIcon onClick={() => onEditWallet(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditWallet(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -314,7 +325,7 @@ const ManageWallet = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -534,12 +545,14 @@ const ManageWallet = (props: any) => {
           onChange={onChangeViewMode}
           size="large"
         />
+      </div>
 
+      <TabAction container={props?.actionContainer}>
         <UploadButton
           text="Import"
           onClick={onOpenModalImport}
           isUploadButton={false}
-          style={{ marginRight: "var(--margin-right)", marginLeft: "auto" }}
+          style={{ marginRight: "var(--margin-right)" }}
         />
 
         <UploadButton
@@ -579,7 +592,7 @@ const ManageWallet = (props: any) => {
             />
           </span>
         </Popconfirm>
-      </div>
+      </TabAction>
 
       <TableSectionWrapper ref={tableSectionRef}>
         <Table
@@ -601,7 +614,7 @@ const ManageWallet = (props: any) => {
             pageSize,
             pageSizeOptions: TABLE_PAGE_OPTION,
             current: page,
-            showSizeChanger: true,
+            showSizeChanger: PAGE_SIZE_CHANGER,
             size: "small",
             showTotal: onShowTotalData,
             locale: {
@@ -618,7 +631,6 @@ const ManageWallet = (props: any) => {
           loading={getDataLoading || isStaleData}
           onChange={onTableChange}
           size="middle"
-          bordered
         />
       </TableSectionWrapper>
 

@@ -11,6 +11,7 @@ import {
   Button,
   Tooltip,
 } from "antd";
+import OutlineButton from "@/component/Button/OutlineButton";
 import { CheckOutlined } from "@ant-design/icons";
 import { RootState } from "@/redux/store";
 import {
@@ -481,12 +482,13 @@ const ContextBar = (props: any) => {
             content={presetContent}
             title={translate("agent.presets")}
           >
-            <Button size="small">{translate("agent.presets")}</Button>
+            <OutlineButton text={translate("agent.presets")} />
           </Popover>
 
-          <Button size="small" onClick={() => setDrawerOpen(true)}>
-            {translate("button.setting")}
-          </Button>
+          <OutlineButton
+            text={translate("button.setting")}
+            onClick={() => setDrawerOpen(true)}
+          />
         </div>
       </ContextBarWrapper>
 

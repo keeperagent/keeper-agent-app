@@ -63,6 +63,7 @@ const ModalSaveWorkflowBeforeQuit = (props: IProps) => {
       mask={{ closable: false }}
       onCancel={onCancel}
       open={alertBeforeQuit}
+      styles={{ footer: { marginTop: "2.4rem" } }}
       footer={[
         <Button key="no" onClick={onDiscard}>
           {translate("no")}

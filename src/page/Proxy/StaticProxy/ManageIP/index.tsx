@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
 import { RootState } from "@/redux/store";
 import { formatTime } from "@/service/util";
-import { DeleteButton } from "@/component/Button";
+import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, BackIcon } from "@/component/Icon";
 import { TotalData } from "@/component";
@@ -22,7 +22,11 @@ import { actSaveSelectedStaticProxy } from "@/redux/staticProxy";
 import { actSetPageSize } from "@/redux/staticProxy";
 import { IStaticProxy, IStaticProxyGroup } from "@/electron/type";
 import { LIST_NETWORK_PROTOCOL } from "@/electron/constant";
-import { EMPTY_STRING, TABLE_PAGE_OPTION } from "@/config/constant";
+import {
+  EMPTY_STRING,
+  TABLE_PAGE_OPTION,
+  PAGE_SIZE_CHANGER,
+} from "@/config/constant";
 import ModalProxyIp from "./ModalProxyIp";
 import { PageWrapper, OptionWrapper } from "./style";
 
@@ -73,9 +77,13 @@ const renderColumns = (
   {
     title: "",
     render: (text: any, record: IStaticProxy) => (
-      <div className="list-icon">
-        <EditIcon onClick={() => onEditStaticProxy(record)} />
-      </div>
+      <IconButtonGroup>
+        <IconButton
+          title={translate("button.edit")}
+          icon={<EditIcon />}
+          onClick={() => onEditStaticProxy(record)}
+        />
+      </IconButtonGroup>
     ),
   },
 ];
@@ -199,7 +207,7 @@ const StaticProxyList = (props: any) => {
   };
 
   const onShowTotalData = () => {
-    let text = `${translate("total")} ${totalData} ${translate("data")}`;
+    let text = `${totalData} ${translate("data")}`;
     if (selectedRowKeys?.length > 0) {
       text += `. ${selectedRowKeys?.length} ${translate("data")} ${translate(
         "selected",
@@ -327,7 +335,7 @@ const StaticProxyList = (props: any) => {
           pageSize,
           pageSizeOptions: TABLE_PAGE_OPTION,
           current: page,
-          showSizeChanger: true,
+          showSizeChanger: PAGE_SIZE_CHANGER,
           size: "small",
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },

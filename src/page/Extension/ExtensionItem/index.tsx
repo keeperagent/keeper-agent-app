@@ -1,5 +1,5 @@
 import { useEffect, useMemo, ComponentType } from "react";
-import { message, Popconfirm } from "antd";
+import { message, Popconfirm, Tooltip } from "antd";
 import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { RootState } from "@/redux/store";
@@ -137,9 +137,14 @@ const ExtensionItem = (props: IExtensionItemProps) => {
               </button>
             )}
 
-            <div className="btn-open__folder" onClick={onOpenFolder}>
-              <OpenFolderIcon className="open-folder" />
-            </div>
+            <Tooltip
+              title={translate("extension.openFolder")}
+              placement="bottom"
+            >
+              <div className="btn-open__folder" onClick={onOpenFolder}>
+                <OpenFolderIcon className="open-folder" />
+              </div>
+            </Tooltip>
 
             <Popconfirm
               title={translate("extension.confirmDelete")}
@@ -147,9 +152,11 @@ const ExtensionItem = (props: IExtensionItemProps) => {
               cancelText={translate("cancel")}
               onConfirm={onDelete}
             >
-              <div className="btn-delete">
-                <TrashIcon className="trash" />
-              </div>
+              <Tooltip title={translate("button.delete")} placement="bottom">
+                <div className="btn-delete">
+                  <TrashIcon className="trash" />
+                </div>
+              </Tooltip>
             </Popconfirm>
           </div>
         </div>

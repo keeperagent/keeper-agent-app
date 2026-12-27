@@ -76,8 +76,8 @@ import {
   edgeColorDarkMode,
   edgeColorLightMode,
   hasCycle,
-  getListNodeCanHaveTwoEdges,
-  checkConnectEdge,
+  ConnectError,
+  getConnectError,
   LayoutDirection,
   AlignmentLines,
   getDragPosition,
@@ -106,6 +106,10 @@ import {
   layoutCreatedWorkflow,
   recenterAddedNodes,
 } from "@/component/WorkflowAgent/applyProposal";
+
+// size of a node right after it is dropped from the panel
+const NEW_PROCESSOR_SIZE = { width: 150, height: 66 };
+const NEW_COMMENT_SIZE = { width: 157, height: 42 };
 
 let draggingNodeId: string | null = null;
 let fitViewTimeout: any = null;
@@ -348,20 +352,20 @@ const Workflow = (props: IProps) => {
     };
   }, []);
 
-  // when connect two node
-  const isValidConnection = useCallback((connection: any) => {
-    const targetHandle = connection?.targetHandle;
-    if (
+  // a line released near an arrow of another node connects to that node,
+  // the arrows of the node where the line starts are ignored
+  const isValidConnection = useCallback((connection: Edge | Connection) => {
+    const { source, target, targetHandle } = connection;
+    const isArrow =
       targetHandle === EDGE_HANDLE.SUCCESS ||
-      targetHandle === EDGE_HANDLE.ERROR
-    ) {
-      return false;
-    }
-    return true;
+      targetHandle === EDGE_HANDLE.ERROR;
+    return !(isArrow && source === target);
   }, []);
 
   const onConnect = useCallback(
-    (params: Edge | Connection) => {
+    (connection: Edge | Connection) => {
+      // a line always ends on the node, never on its arrows
+      const params = { ...connection, targetHandle: null };
       const sourceNode: any = _.find(nodes, { id: params?.source });
       const targetNode: any = _.find(nodes, { id: params?.target });
 
@@ -391,20 +395,10 @@ const Workflow = (props: IProps) => {
         edges,
       );
 
-      const listNodeCanHaveTwoEdges = getListNodeCanHaveTwoEdges(
-        newEdges,
-        nodes,
-      );
-      const isHasCycle = hasCycle(newEdges, listLoopNodeId);
-      const isCanConnectEdge = checkConnectEdge(
-        edges,
-        params,
-        listNodeCanHaveTwoEdges,
-      );
-
-      if (isHasCycle) {
+      const connectError = getConnectError(edges, nodes, params);
+      if (connectError === ConnectError.INVALID_LOOP) {
         message.warning(translate("workflow.invalidLoop"), 4);
-      } else if (!isCanConnectEdge) {
+      } else if (connectError === ConnectError.INVALID_EDGE) {
         message.warning(translate("workflow.invalidConnectEdge"), 4);
       } else {
         const cleanedEdges = cleanUpWrongEdge(newEdges, nodes);
@@ -419,7 +413,7 @@ const Workflow = (props: IProps) => {
         }
       }
     },
-    [edges, nodes, listLoopNodeId, translate],
+    [edges, nodes, translate],
   );
 
   const onNodesDelete = useCallback(
@@ -600,8 +594,6 @@ const Workflow = (props: IProps) => {
     (event: React.DragEvent) => {
       event.preventDefault();
 
-      const reactFlowBounds =
-        reactFlowWrapper?.current?.getBoundingClientRect();
       const data = event.dataTransfer.getData("data");
       const nodeData: INodeData = JSON.parse(data);
 
@@ -609,10 +601,19 @@ const Workflow = (props: IProps) => {
         return;
       }
 
-      const position = reactFlowInstance?.screenToFlowPosition({
-        x: event.clientX - (reactFlowBounds?.left || 0),
-        y: event.clientY - (reactFlowBounds?.top || 0),
+      const cursorPosition = reactFlowInstance?.screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
       }) || { x: 0, y: 0 };
+      const nodeSize =
+        nodeData.type === NODE_TYPE.COMMENT_NODE
+          ? NEW_COMMENT_SIZE
+          : NEW_PROCESSOR_SIZE;
+      // the center of the new node is at the cursor
+      const position = {
+        x: cursorPosition.x - nodeSize.width / 2,
+        y: cursorPosition.y - nodeSize.height / 2,
+      };
       const newNode: Node = {
         id: getNewNodeId(),
         position,

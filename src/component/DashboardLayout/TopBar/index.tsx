@@ -100,7 +100,12 @@ const TopBar = (props: IProps) => {
     <TopBarWrapper
       // @ts-ignore
       isSidebarOpen={isSidebarOpen}
-      className={isFullScreen ? "fullscreen" : ""}
+      className={[
+        isFullScreen ? "fullscreen" : "",
+        isWorkflow ? "workflow-view" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       <div className="page-detail">
         {isWorkflow ? (

@@ -3,26 +3,19 @@ import { Tooltip, Dropdown, Badge } from "antd";
 import { ICampaign, IRunningWorkflow, IWorkflow } from "@/electron/type";
 import { trimText } from "@/service/util";
 import { EMPTY_STRING } from "@/config/constant";
-import { IconHighlightWrapper, OptionWrapper } from "./style";
+import { OptionWrapper } from "./style";
 
 export const renderListWorkflowTooltip = (
   campaign: ICampaign,
   onViewWorkflow: (campaign: ICampaign, workflowId: number) => void,
   listRunningWorkflow: IRunningWorkflow[],
-  icon: JSX.Element,
   translate: any,
-  classname?: string,
+  trigger: JSX.Element,
 ) => {
   const { listWorkflow = [] } = campaign || {};
 
   if (listWorkflow?.length === 0) {
-    return (
-      <IconHighlightWrapper
-        className={classname ? `${classname} disable` : "disable"}
-      >
-        {icon}
-      </IconHighlightWrapper>
-    );
+    return trigger;
   }
 
   const items = listWorkflow?.map((workflow: IWorkflow, index: number) => ({
@@ -50,9 +43,7 @@ export const renderListWorkflowTooltip = (
 
   return (
     <Dropdown menu={{ items }} placement="bottomRight">
-      <IconHighlightWrapper className={classname || ""}>
-        {icon}
-      </IconHighlightWrapper>
+      {trigger}
     </Dropdown>
   );
 };

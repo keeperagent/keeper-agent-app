@@ -1,9 +1,10 @@
-import { Button, Popconfirm, Switch } from "antd";
+import { Popconfirm, Switch } from "antd";
 import { IAgentSkill } from "@/electron/type";
 import { formatTime } from "@/service/util";
 import { useTranslation } from "@/hook/useTranslation";
 import { MESSAGE } from "@/electron/constant";
 import { EMPTY_STRING } from "@/config/constant";
+import { OutlineButton } from "@/component/Button";
 import { Wrapper } from "./style";
 
 function formatDescription(desc: string | null | undefined): string {
@@ -76,14 +77,16 @@ const AgentSkillItem = (props: IAgentSkillItemProps) => {
 
         <div className="item-actions">
           {item?.folderName && (
-            <Button size="small" onClick={onOpenFolder}>
-              {translate("agent.openSkillFolder")}
-            </Button>
+            <OutlineButton
+              text={translate("agent.openSkillFolder")}
+              onClick={onOpenFolder}
+            />
           )}
 
-          <Button size="small" onClick={() => onEdit(item)}>
-            {translate("button.edit")}
-          </Button>
+          <OutlineButton
+            text={translate("button.edit")}
+            onClick={() => onEdit(item)}
+          />
 
           <Popconfirm
             title={translate("agent.deleteSkill")}
@@ -91,9 +94,11 @@ const AgentSkillItem = (props: IAgentSkillItemProps) => {
             okText={translate("yes")}
             cancelText={translate("no")}
           >
-            <Button size="small" danger onClick={(e) => e.stopPropagation()}>
-              {translate("button.delete")}
-            </Button>
+            <OutlineButton
+              variant="danger"
+              text={translate("button.delete")}
+              onClick={(e) => e.stopPropagation()}
+            />
           </Popconfirm>
         </div>
       </div>

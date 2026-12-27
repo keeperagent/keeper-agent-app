@@ -54,6 +54,14 @@ export default (db: Sequelize) =>
         type: DataTypes.INTEGER,
         allowNull: true,
       },
+      profileTotal: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      profileSuccess: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
       createAt: {
         type: DataTypes.INTEGER,
         allowNull: false,

@@ -36,6 +36,10 @@ export const COLORS = [
   "#a0d911",
   "#fadb14",
   "#fa8c16",
+  "#f5222d",
+  "#2f54eb",
+  "#a0765b",
+  "#8c8c8c",
 ];
 export const DEFAULT_COLOR_PICKER = "#97bac9";
 
@@ -196,3 +200,7 @@ export const SQL_FOREIGNKEY_ERROR =
 
 export const LAST_ROUTE_BEFORE_LOCK_KEY = "last_route_before_lock";
 export const TABLE_PAGE_OPTION = [50, 100, 500];
+export const PAGE_SIZE_CHANGER = {
+  showSearch: false,
+  classNames: { popup: { root: "pagination-size-popup" } },
+};

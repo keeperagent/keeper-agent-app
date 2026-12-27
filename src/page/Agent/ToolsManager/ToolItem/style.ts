@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardStyle } from "@/style/card";
 
 export const Wrapper = styled.div`
   display: flex;
@@ -7,13 +8,9 @@ export const Wrapper = styled.div`
   justify-content: space-between;
   gap: 1.6rem;
   padding: 1rem 1.6rem;
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  border-radius: var(--border-radius);
-  background: ${({ theme }: { theme: ITheme }) => theme?.colorBgCard};
+  ${cardStyle}
 
   &:hover {
-    border-color: ${({ theme }: { theme: ITheme }) => theme.colorBorderHover};
-
     .tool-name {
       color: var(--color-text-hover);
     }
@@ -29,7 +26,7 @@ export const Wrapper = styled.div`
   }
 
   .tool-name {
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     font-weight: 600;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
     margin-bottom: 0.3rem;
