@@ -1,3 +1,4 @@
+import type { CAMPAIGN_STATUS } from "@/electron/constant";
 import type {
   AgentScheduleStatus,
   PipelineExecutionTrigger,
@@ -149,7 +150,9 @@ export type IpcUpdateWorkflowGroupPayload = {
 };
 
 // Campaign
-export type IpcGetListCampaignPayload = IpcSortedPagePayload;
+export type IpcGetListCampaignPayload = IpcSortedPagePayload & {
+  status?: CAMPAIGN_STATUS;
+};
 export type IpcCreateCampaignPayload = {
   data: ICampaign;
 };

@@ -173,30 +173,24 @@ const ProfileNameWrapper = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
 
-  .name {
+  .edit {
+    width: 1.8rem;
+    height: 1.8rem;
+    border-radius: 0.5rem;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
   }
 
-  .icon {
-    margin-left: 1rem;
-    display: flex;
-    align-items: center;
-    display: flex;
-
-    .edit {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
-      margin-right: 1rem;
-
-      svg {
-        width: 1.3rem;
-        height: 1.3rem;
-        min-width: 1.3rem;
-        min-height: 1.3rem;
-      }
-    }
+  .name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 `;
 
@@ -368,6 +362,10 @@ const StatisticWrapper = styled.div`
 
 const TableSectionWrapper = styled(TableFillWrapper)`
   margin-top: var(--margin-top);
+
+  .ant-table-row:not(:hover) .edit:not(:focus-visible) {
+    opacity: 0;
+  }
 `;
 
 export {

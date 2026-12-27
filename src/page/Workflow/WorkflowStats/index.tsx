@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -16,23 +16,9 @@ import { trimText } from "@/service/util";
 import { EMPTY_STRING } from "@/config/constant";
 import { OptionWrapper } from "@/page/Campaign/CampaignView/style";
 import { Wrapper } from "@/component/StatCards/style";
+import Duration from "@/component/StatCards/Duration";
 
 const REFRESH_TIME_MS = 30_000;
-
-const getDurationParts = (duration: number) => {
-  const minutes = Math.floor(duration / 60_000);
-  if (minutes < 60) {
-    return [{ value: minutes, unit: "m" }];
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return [
-      { value: hours, unit: "h" },
-      { value: minutes % 60, unit: "m" },
-    ];
-  }
-  return [{ value: Math.floor(hours / 24), unit: "d" }];
-};
 
 type IProps = {
   listRunningWorkflow: IRunningWorkflow[];
@@ -118,23 +104,6 @@ const WorkflowStats = (props: IProps) => {
     return `${data.nextRun.workflowName} · ${data.nextRun.scheduleName}`;
   };
   const hasNextRun = Boolean(data?.nextRun) && !data?.isScheduleStopped;
-
-  const renderDuration = (duration: number) => {
-    if (duration < 60_000) {
-      return "<1m";
-    }
-    return (
-      <span>
-        {getDurationParts(duration).map((part, index) => (
-          <Fragment key={part.unit}>
-            {index > 0 && " "}
-            <AnimatedNumber value={part.value} />
-            {part.unit}
-          </Fragment>
-        ))}
-      </span>
-    );
-  };
 
   return (
     <Wrapper>
@@ -245,7 +214,7 @@ const WorkflowStats = (props: IProps) => {
             onClick={() => onOpenWorkflow(longestRun.workflowId)}
           >
             {longestRun.workflowName} ·{" "}
-            {renderDuration(now - longestRun.startedAt)}
+            <Duration duration={now - longestRun.startedAt} />
           </button>
         )}
       </div>
@@ -253,7 +222,11 @@ const WorkflowStats = (props: IProps) => {
       <div className="card">
         <div className="label">{translate("workflow.stats.nextScheduled")}</div>
         <div className={`value ${hasNextRun ? "" : "empty"}`}>
-          {hasNextRun ? renderDuration(nextRunAt - now) : getNextRunText()}
+          {hasNextRun ? (
+            <Duration duration={nextRunAt - now} />
+          ) : (
+            getNextRunText()
+          )}
         </div>
 
         {hasNextRun && (

@@ -187,8 +187,13 @@ const Wrapper = styled.div`
     flex: 1;
   }
 
-  .bars.dense .total {
+  .bars .total {
     background-color: var(--color-primary);
+  }
+
+  // campaign card: 7 bars on the right of the number
+  .value .bars.week {
+    align-self: center;
   }
 
   .chains {

@@ -60,6 +60,7 @@ export {
   useCreateBaseProfileExtension,
 } from "./extension";
 export {
+  useGetCampaignStats,
   useGetListCampaign,
   useGetOneCampaign,
   useDeleteCampaign,

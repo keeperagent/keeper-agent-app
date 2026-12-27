@@ -698,6 +698,33 @@ class PipelineExecutionDB {
     }
   };
 
+  // which campaign ran when, since minTimestamp. Skipped runs do not count
+  getListCampaignRun = async (
+    minTimestamp: number,
+  ): Promise<[{ campaignId: number; startedAt: number }[], Error | null]> => {
+    try {
+      const query = {
+        where: {
+          campaignId: { [Op.ne]: null },
+          status: { [Op.ne]: AgentScheduleStatus.SKIPPED },
+          startedAt: { [Op.gte]: minTimestamp },
+        },
+        attributes: ["campaignId", "startedAt"],
+        raw: true,
+      };
+      const [listExecution, listStep]: any[][] = await Promise.all([
+        PipelineExecutionModel.findAll(query),
+        PipelineExecutionStepModel.findAll(query),
+      ]);
+      return [[...listExecution, ...listStep], null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListCampaignRun() error: ${err?.message}`,
+      });
+      return [[], err];
+    }
+  };
+
   deleteOlderThan = async (minTimestamp: number): Promise<boolean> => {
     try {
       // a running execution is still being written, never delete it

@@ -25,7 +25,7 @@ import {
   IconButton,
   IconButtonGroup,
 } from "@/component/Button";
-import { SearchInput, TotalData, AnimatedNumber } from "@/component";
+import { SearchInput, TotalData, ListItemCell } from "@/component";
 import { useTableScrollHeight } from "@/hook/useTableScrollHeight";
 import { TableFillWrapper } from "@/style/layout";
 import TabAction from "@/component/TabAction";
@@ -72,7 +72,6 @@ import ModalWorkflow from "../ModalWorkflow";
 import ModalImportWorkflow from "../ModalImportWorkflow";
 import ModalExportWorkflow from "../ModalExportWorkflow";
 import { LIST_VIEW_MODE, VIEW_MODE } from "../constant";
-import UsedByCampaign from "./UsedByCampaign";
 import WorkflowCard from "./WorkflowCard";
 import { CardViewWrapper, ViewIconWrapper } from "./style";
 
@@ -113,7 +112,7 @@ const renderColumns = (
   {
     title: translate("workflow.name"),
     dataIndex: "name",
-    width: 400,
+    width: 360,
     render: (value: string, record: IWorkflow) => (
       <LinkHoverWrapper onClick={() => onEditWorkflow(record)}>
         <div className="name">
@@ -141,23 +140,19 @@ const renderColumns = (
     render: (value: any) => value?.name || EMPTY_STRING,
   },
   {
-    title: translate("usedBy"),
+    title: translate("usedByCampaign"),
     dataIndex: "totalUsed",
-    width: 180,
-    render: (value: any, record: IWorkflow) => {
-      const listCampaign = record?.listCampaign || [];
-      const element = (
-        <span>
-          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
-            <AnimatedNumber value={listCampaign?.length || 0} />
-          </span>{" "}
-          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
-            {translate("campaign")}
-          </span>
-        </span>
-      );
-      return <UsedByCampaign workflow={record}>{element}</UsedByCampaign>;
-    },
+    width: 220,
+    render: (_value: unknown, record: IWorkflow) => (
+      <ListItemCell
+        listItem={(record?.listCampaign || []).map((campaign) => ({
+          key: campaign.id!,
+          name: campaign.name,
+          description: formatTime(Number(campaign.createAt), locale),
+          link: `/dashboard/campaign?campaignId=${campaign.id}&workflowId=${record?.id}&mode=VIEW_WORKFLOW`,
+        }))}
+      />
+    ),
   },
   {
     title: translate("updatedAt"),

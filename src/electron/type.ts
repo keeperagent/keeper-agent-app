@@ -115,6 +115,22 @@ export type IWalletActivityStats = {
 
 export type IWalletStats = IWalletCount & IWalletActivityStats;
 
+export type ICampaignSummary = {
+  id: number;
+  name: string;
+  color?: string;
+  totalProfile: number;
+  listWorkflowId: number[];
+  listPipelineId: number[];
+  isReady: boolean; // has at least one workflow or pipeline
+};
+
+export type ICampaignStats = {
+  listCampaign: ICampaignSummary[];
+  listDay: { date: number; total: number }[]; // campaigns that ran on each of the last 7 days
+  activeCampaign: number; // campaigns that ran in the last 7 days
+};
+
 export type IWalletActivity = {
   id?: number;
   walletId?: number;
@@ -250,8 +266,7 @@ export type IWorkflow = {
   isFullScreen?: boolean;
   color?: string;
   listCampaign?: ICampaign[];
-  lastRunTime?: number;
-  lastEndTime?: number;
+  lastRun?: IRunSummary; // latest run on a given campaign, only set on Campaign.listWorkflow
   createAt?: number;
   updateAt?: number;
   listVariable?: IWorkflowVariable[];
@@ -473,6 +488,7 @@ export type ICampaign = {
   listCampaignProfile?: ICampaignProfile[];
   listWorkflow?: IWorkflow[];
   listPipeline?: IPipeline[];
+  lastRun?: IRunSummary; // latest run of any workflow or pipeline of this campaign
   profileGroup?: IProfileGroup;
   totalProfile?: number;
   numberOfThread?: number;
@@ -2790,9 +2806,7 @@ export type IPipeline = {
   isRunning?: boolean;
   lastStartedAt?: number;
   lastRunAt?: number; // latest PipelineExecution.startedAt for this pipeline, not stored on the row
-  lastRunTime?: number; // start of the latest run on a given campaign — only set on Campaign.listPipeline
-  lastEndTime?: number; // end of the latest run on a given campaign — only set on Campaign.listPipeline
-  lastStatus?: AgentScheduleStatus; // status of that latest run — only set on Campaign.listPipeline
+  lastRun?: IRunSummary; // latest run on a given campaign, only set on Campaign.listPipeline
   listStep?: IPipelineStep[];
   listSchedule?: ISchedule[]; // schedules that target this pipeline, not stored on the row
   listCampaign?: ICampaign[]; // campaigns this pipeline is linked to (id, name, note only), not stored on the row
@@ -2900,6 +2914,8 @@ export type IRunSummary = {
   finishedAt?: number;
   result?: string;
   errorMessage?: string;
+  profileTotal?: number;
+  profileSuccess?: number;
 };
 
 export enum PipelineExecutionTrigger {

@@ -9,22 +9,25 @@ import {
   Select,
   Segmented,
   Progress,
-  Dropdown,
 } from "antd";
 import { connect } from "react-redux";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
 import {
   ICampaign,
   IPipeline,
-  ISchedule,
   ISorter,
   IRunningWorkflow,
 } from "@/electron/type";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton, IconButton } from "@/component/Button";
 import TabAction from "@/component/TabAction";
-import { SearchInput, TotalData, AnimatedNumber } from "@/component";
+import {
+  SearchInput,
+  TotalData,
+  AnimatedNumber,
+  ListItemCell,
+} from "@/component";
 import { RootState } from "@/redux/store";
 import {
   actSetModalOpen,
@@ -67,7 +70,6 @@ import {
   PageWrapper,
   LinkHoverWrapper,
   ExpandIconWrapper,
-  OptionWrapper,
 } from "@/page/Workflow/style";
 import { IconWrapper, ExpandRowWrapper, SegmentedIconWrapper } from "./style";
 import ModalPipeline from "./ModalPipeline";
@@ -101,7 +103,7 @@ const renderColumns = (
   {
     title: translate("pipeline.name"),
     dataIndex: "name",
-    width: 400,
+    width: 360,
     render: (value: string, record: IPipeline) => (
       <LinkHoverWrapper onClick={() => onEditPipeline(record)}>
         <div className="name">
@@ -132,49 +134,19 @@ const renderColumns = (
     ),
   },
   {
-    title: translate("usedBy"),
+    title: translate("usedBySchedule"),
     dataIndex: "listSchedule",
-    width: 180,
-    render: (value: any, record: IPipeline) => {
-      const listSchedule = record?.listSchedule || [];
-      const element = (
-        <span>
-          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
-            <AnimatedNumber value={listSchedule?.length || 0} />
-          </span>{" "}
-          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
-            {translate("schedule")}
-          </span>
-        </span>
-      );
-      if (listSchedule?.length === 0) {
-        return element;
-      }
-
-      const items = listSchedule?.map((schedule: ISchedule, index: number) => ({
-        key: index,
-        label: (
-          <OptionWrapper>
-            <Link to={`/dashboard/schedule?scheduleId=${schedule?.id}`}>
-              <div className="name">
-                {index + 1}. {schedule?.name}
-              </div>
-              <div className="description">
-                {formatTime(Number(schedule?.createAt), locale)}
-              </div>
-            </Link>
-          </OptionWrapper>
-        ),
-      }));
-
-      return (
-        <span>
-          <Dropdown menu={{ items }} placement="bottomLeft">
-            {element}
-          </Dropdown>
-        </span>
-      );
-    },
+    width: 220,
+    render: (_value: unknown, record: IPipeline) => (
+      <ListItemCell
+        listItem={(record?.listSchedule || []).map((schedule) => ({
+          key: schedule.id!,
+          name: schedule.name,
+          description: formatTime(Number(schedule.createAt), locale),
+          link: `/dashboard/schedule?scheduleId=${schedule.id}`,
+        }))}
+      />
+    ),
   },
   {
     title: translate("pipeline.lastRun"),

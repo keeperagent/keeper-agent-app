@@ -6,11 +6,10 @@ import {
   Segmented,
   Popconfirm,
   Select,
-  Dropdown,
 } from "antd";
 import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import qs from "qs";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
@@ -24,7 +23,7 @@ import {
   DownArrowIcon,
   UpArrowIcon,
 } from "@/component/Icon";
-import { TotalData, AnimatedNumber } from "@/component";
+import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
 import { RootState } from "@/redux/store";
 import {
   useGetListProfileGroup,
@@ -43,7 +42,7 @@ import {
   TABLE_PAGE_OPTION,
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
-import { ICampaign, IProfileGroup, ISorter } from "@/electron/type";
+import { IProfileGroup, ISorter } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
 import ModalProfileGroup from "./ModalProfileGroup";
@@ -54,7 +53,6 @@ import {
   LinkHoverWrapper,
   ExpandRowWrapper,
   ExpandIconWrapper,
-  OptionWrapper,
   TableSectionWrapper,
 } from "./style";
 import { VIEW_MODE } from "../constant";
@@ -110,51 +108,19 @@ const renderColumns = (
     render: (value: number) => <AnimatedNumber value={value || 0} />,
   },
   {
-    title: translate("usedBy"),
+    title: translate("usedByCampaign"),
     dataIndex: "totalUsed",
     width: "15%",
-    render: (value: any, record: IProfileGroup) => {
-      const listCampaign = record?.listCampaign || [];
-      const element = (
-        <span>
-          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
-            <AnimatedNumber value={listCampaign?.length || 0} />
-          </span>{" "}
-          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
-            {translate("campaign")}
-          </span>
-        </span>
-      );
-      if (listCampaign?.length === 0) {
-        return element;
-      }
-
-      const items = listCampaign?.map((campaign: ICampaign, index: number) => ({
-        key: index,
-        label: (
-          <OptionWrapper>
-            <Link
-              to={`/dashboard/campaign?campaignId=${campaign?.id}&mode=${CAMPAIGN_VIEW_MODE.VIEW_PROFILE}`}
-            >
-              <div className="name">
-                {index + 1}. {campaign?.name}
-              </div>
-              <div className="description">
-                {formatTime(Number(campaign?.createAt), locale)}
-              </div>
-            </Link>
-          </OptionWrapper>
-        ),
-      }));
-
-      return (
-        <span>
-          <Dropdown menu={{ items }} placement="bottomLeft">
-            {element}
-          </Dropdown>
-        </span>
-      );
-    },
+    render: (_value: unknown, record: IProfileGroup) => (
+      <ListItemCell
+        listItem={(record?.listCampaign || []).map((campaign) => ({
+          key: campaign.id!,
+          name: campaign.name,
+          description: formatTime(Number(campaign.createAt), locale),
+          link: `/dashboard/campaign?campaignId=${campaign.id}&mode=${CAMPAIGN_VIEW_MODE.VIEW_PROFILE}`,
+        }))}
+      />
+    ),
   },
   {
     title: "",

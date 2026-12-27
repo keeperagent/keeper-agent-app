@@ -104,31 +104,6 @@ const ExpandRowWrapper = styled.div`
   }
 `;
 
-const OptionWrapper = styled.div`
-  padding-bottom: 0.1rem;
-  cursor: pointer;
-  min-width: 15rem;
-
-  &:hover {
-    .name {
-      color: var(--color-text-hover);
-    }
-  }
-
-  .name {
-    font-size: 1.3rem;
-    font-weight: 500;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-  }
-
-  .description {
-    font-size: 1.1rem;
-    font-weight: 400;
-    margin-left: 1rem;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-  }
-`;
-
 const TableSectionWrapper = styled(TableFillWrapper)``;
 
 export {
@@ -137,6 +112,5 @@ export {
   LinkHoverWrapper,
   ExpandRowWrapper,
   ExpandIconWrapper,
-  OptionWrapper,
   TableSectionWrapper,
 };

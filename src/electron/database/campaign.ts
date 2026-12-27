@@ -10,7 +10,12 @@ import {
   CampaignProfileModel,
 } from "./index";
 import { campaignProfileDB } from "./campaignProfile";
-import { ICampaign, IGetListResponse, ISorter } from "@/electron/type";
+import {
+  ICampaign,
+  ICampaignSummary,
+  IGetListResponse,
+  ISorter,
+} from "@/electron/type";
 import { formatCampaign } from "@/electron/service/formatData";
 import { logEveryWhere } from "@/electron/service/util";
 import { SORT_ORDER } from "@/electron/constant";
@@ -29,9 +34,11 @@ class CampaignDB {
     pageSize: number,
     searchText?: string,
     sortField?: ISorter,
+    listMatchId?: number[], // only these campaigns
+    isKeepIdOrder?: boolean, // return them in the order of listMatchId
   ): Promise<[IGetListResponse<ICampaign> | null, Error | null]> {
     try {
-      const condition = {
+      const condition: any = {
         [Op.and]: searchText
           ? {
               [Op.or]: [
@@ -41,6 +48,23 @@ class CampaignDB {
             }
           : {},
       };
+      if (listMatchId) {
+        condition.id = { [Op.in]: listMatchId };
+      }
+
+      // the database can not sort by our order, so pick the ids of this page first
+      let listPageId: number[] | null = null;
+      if (listMatchId && isKeepIdOrder) {
+        const listMatch: any[] = await CampaignModel.findAll({
+          where: condition,
+          attributes: ["id"],
+          raw: true,
+        });
+        const listFoundId = listMatch.map((campaign) => campaign.id);
+        listPageId = listMatchId
+          .filter((id) => listFoundId.includes(id))
+          .slice((page - 1) * pageSize, page * pageSize);
+      }
 
       const sortOrder = sortField?.order === SORT_ORDER.DESC ? "DESC" : "ASC";
       const totalDataAwait = CampaignModel.count({ where: condition });
@@ -52,8 +76,8 @@ class CampaignDB {
           sortField?.field === "createAt" ? ["createAt", sortOrder] : [],
         ].filter((pair: string[]) => pair?.length > 0) as any[],
         limit: pageSize,
-        offset: (page - 1) * pageSize,
-        where: condition,
+        offset: listPageId ? 0 : (page - 1) * pageSize,
+        where: listPageId ? { id: { [Op.in]: listPageId } } : condition,
         include: [
           {
             model: ProfileGroupModel,
@@ -80,6 +104,12 @@ class CampaignDB {
       const totalPage = Math.ceil(totalData / Number(pageSize));
       listData = listData?.map((item: Model<any, any>) => formatCampaign(item));
 
+      if (listPageId) {
+        listData = _.sortBy(listData, (campaign: ICampaign) =>
+          listPageId.indexOf(campaign.id!),
+        );
+      }
+
       // enhance data
       const listCampaignId: number[] =
         listData?.map((campaign: ICampaign) => campaign?.id!) || [];
@@ -103,6 +133,47 @@ class CampaignDB {
     } catch (err: any) {
       logEveryWhere({ message: `getListCampaign() error: ${err?.message}` });
       return [null, err];
+    }
+  }
+
+  // all campaigns with only what the stat cards need
+  async getListCampaignSummary(): Promise<[ICampaignSummary[], Error | null]> {
+    try {
+      const listRow: any[] = await CampaignModel.findAll({
+        attributes: ["id", "name", "color"],
+        include: [
+          { model: WorkflowModel, attributes: ["id"], required: false },
+          { model: PipelineModel, attributes: ["id"], required: false },
+        ],
+        raw: false,
+      });
+      const listCampaign = listRow.map((row) => row.toJSON());
+      const [listCount, err] =
+        await campaignProfileDB.countTotalCampaignProfile(
+          listCampaign.map((campaign) => campaign.id),
+          false,
+        );
+      if (err) {
+        return [[], err];
+      }
+
+      const listSummary = listCampaign.map((campaign) => ({
+        id: campaign.id,
+        name: campaign.name || "",
+        color: campaign.color,
+        totalProfile:
+          _.find(listCount, { campaignId: campaign.id })?.count || 0,
+        listWorkflowId: _.map(campaign.Workflows, "id"),
+        listPipelineId: _.map(campaign.Pipelines, "id"),
+        isReady:
+          campaign.Workflows?.length > 0 || campaign.Pipelines?.length > 0,
+      }));
+      return [listSummary, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListCampaignSummary() error: ${err?.message}`,
+      });
+      return [[], err];
     }
   }
 

@@ -19,6 +19,7 @@ export interface ITheme {
   boxShadowNodeBold: string;
   colorBorderSecondary: string;
   colorBorderSubtle: string;
+  colorSwatchBorder: string; // edge of the color squares in the tables
   colorBgStatistic: string;
 
   colorTextPrimary: string;
@@ -65,6 +66,7 @@ const lightTheme: ITheme = {
   boxShadowNodeBold: "0px 0px 20px rgba(0, 0, 0, 0.2)",
   colorBorderSecondary: "transparent",
   colorBorderSubtle: "rgba(0, 0, 0, 0.07)",
+  colorSwatchBorder: "rgba(0, 0, 0, 0.06)",
   colorBgStatistic: "rgb(255, 255, 255)",
 
   colorPrimary: "rgb(79, 70, 229)",
@@ -108,6 +110,7 @@ const darkTheme: ITheme = {
   boxShadowNodeBold: "0px 0px 20px rgba(255, 255, 255, 0.2)",
   colorBorderSecondary: "rgba(80, 80, 80, 0.7)",
   colorBorderSubtle: "rgba(255, 255, 255, 0.07)",
+  colorSwatchBorder: "rgba(255, 255, 255, 0.2)",
   colorBgStatistic: "rgb(28, 28, 28, 1)",
 
   colorPrimary: "rgb(79, 70, 229)",

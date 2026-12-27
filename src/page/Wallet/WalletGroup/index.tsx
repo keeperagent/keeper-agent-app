@@ -1,15 +1,8 @@
 import { useState, useEffect, useMemo, ComponentType } from "react";
-import {
-  Table,
-  PaginationProps,
-  Button,
-  Popconfirm,
-  Select,
-  Dropdown,
-} from "antd";
+import { Table, PaginationProps, Button, Popconfirm, Select } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { formatTime, getPortfolioAppImg, trimText } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
@@ -20,7 +13,7 @@ import {
   UpArrowIcon,
   EyeOpenIcon,
 } from "@/component/Icon";
-import { TotalData, AnimatedNumber } from "@/component";
+import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
 import {
   useGetListWalletGroup,
   useDeleteWalletGroup,
@@ -36,7 +29,7 @@ import {
 } from "@/redux/walletGroup";
 import ModalDeleteDependency from "@/component/ModalDeleteDependency";
 import { actSaveGetListWallet } from "@/redux/wallet";
-import { IProfileGroup, ISorter, IWalletGroup } from "@/electron/type";
+import { ISorter, IWalletGroup } from "@/electron/type";
 import { PORTFOLIO_APP_NAME, SORT_ORDER } from "@/electron/constant";
 import {
   EMPTY_STRING,
@@ -52,7 +45,6 @@ import {
   ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
-  OptionWrapper,
   TableSectionWrapper,
 } from "./style";
 import { VIEW_MODE } from "../constant";
@@ -76,7 +68,7 @@ const renderColumns = (
   {
     title: translate("walletGroup.name"),
     dataIndex: "name",
-    width: "40%",
+    width: "38%",
     render: (value: string, record: IWalletGroup) => (
       <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
         <div className="name">
@@ -121,53 +113,19 @@ const renderColumns = (
     },
   },
   {
-    title: translate("usedBy"),
+    title: translate("usedByProfileGroup"),
     dataIndex: "totalUsed",
-    width: "13%",
-    render: (value: any, record: IWalletGroup) => {
-      const listProfileGroup = record?.listProfileGroup || [];
-      const element = (
-        <span>
-          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
-            <AnimatedNumber value={listProfileGroup?.length || 0} />
-          </span>{" "}
-          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
-            {translate("profile.profileGroup")}
-          </span>
-        </span>
-      );
-      if (listProfileGroup?.length === 0) {
-        return element;
-      }
-
-      const items = listProfileGroup?.map(
-        (profileGroup: IProfileGroup, index: number) => ({
-          key: index,
-          label: (
-            <OptionWrapper>
-              <Link
-                to={`/dashboard/profile?group=${profileGroup?.id}&mode=${PROFILE_VIEW_MODE.PROFILE}`}
-              >
-                <div className="name">
-                  {index + 1}. {profileGroup?.name}
-                </div>
-                <div className="description">
-                  {formatTime(Number(profileGroup?.createAt), locale)}
-                </div>
-              </Link>
-            </OptionWrapper>
-          ),
-        }),
-      );
-
-      return (
-        <span>
-          <Dropdown menu={{ items }} placement="bottomLeft">
-            {element}
-          </Dropdown>
-        </span>
-      );
-    },
+    width: "15%",
+    render: (_value: unknown, record: IWalletGroup) => (
+      <ListItemCell
+        listItem={(record?.listProfileGroup || []).map((profileGroup) => ({
+          key: profileGroup.id!,
+          name: profileGroup.name,
+          description: formatTime(Number(profileGroup.createAt), locale),
+          link: `/dashboard/profile?group=${profileGroup.id}&mode=${PROFILE_VIEW_MODE.PROFILE}`,
+        }))}
+      />
+    ),
   },
   {
     title: "",

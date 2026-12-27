@@ -93,6 +93,11 @@ const OverideAntdStyle = createGlobalStyle`
     }
   }
 
+  .ant-color-picker-trigger .ant-color-picker-color-block-inner {
+    box-shadow: inset 0 0 0 1px
+      ${({ theme }: { theme: ITheme }) => theme?.colorSwatchBorder} !important;
+  }
+
   .ant-color-picker {
     .ant-popover-container,
     .ant-popover-inner {

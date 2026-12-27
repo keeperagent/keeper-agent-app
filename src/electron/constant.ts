@@ -152,6 +152,8 @@ export const MESSAGE = {
   // Campaign
   GET_LIST_CAMPAIGN_RES: "GET_LIST_CAMPAIGN_RES",
   GET_LIST_CAMPAIGN: "GET_LIST_CAMPAIGN",
+  GET_CAMPAIGN_STATS: "GET_CAMPAIGN_STATS",
+  GET_CAMPAIGN_STATS_RES: "GET_CAMPAIGN_STATS_RES",
   GET_ONE_CAMPAIGN_RES: "GET_ONE_CAMPAIGN_RES",
   GET_ONE_CAMPAIGN: "GET_ONE_CAMPAIGN",
   DELETE_CAMPAIGN_RES: "DELETE_CAMPAIGN_RES",
@@ -1004,6 +1006,17 @@ export const LIST_WALLET_SECRET: string[] = [
   WALLET_VARIABLE.WALLET_PHRASE,
   WALLET_VARIABLE.WALLET_PRIVATE_KEY,
 ];
+
+// dot of the "Last run" column and "Status" filter of the Campaign page
+export enum CAMPAIGN_STATUS {
+  RUNNING = "RUNNING",
+  WAITING = "WAITING", // in the queue
+  PASSED = "PASSED", // all profiles passed
+  SOME_FAILED = "SOME_FAILED", // e.g. 294/300
+  FAILED = "FAILED", // e.g. 0/300, or the run itself failed
+  STOPPED = "STOPPED", // or skipped
+  NO_RUN = "NO_RUN", // no saved run
+}
 
 export const SORT_ORDER = {
   DESC: "desc",

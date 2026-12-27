@@ -1,16 +1,8 @@
 import { useState, useEffect, useMemo, ComponentType } from "react";
-import {
-  Table,
-  PaginationProps,
-  Button,
-  Popconfirm,
-  Select,
-  Dropdown,
-  Tag,
-} from "antd";
+import { Table, PaginationProps, Button, Popconfirm, Select, Tag } from "antd";
 import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import TabAction from "@/component/TabAction";
@@ -21,7 +13,7 @@ import {
   DownArrowIcon,
   UpArrowIcon,
 } from "@/component/Icon";
-import { TotalData, AnimatedNumber } from "@/component";
+import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
 import { RootState } from "@/redux/store";
 import {
   useGetListResourceGroup,
@@ -35,12 +27,7 @@ import {
   actSetPageSize,
 } from "@/redux/resourceGroup";
 import { actSaveGetListResource } from "@/redux/resource";
-import {
-  IProfileGroup,
-  IResourceGroup,
-  ISorter,
-  ResourceGroupSource,
-} from "@/electron/type";
+import { IResourceGroup, ISorter, ResourceGroupSource } from "@/electron/type";
 import {
   EMPTY_STRING,
   TABLE_PAGE_OPTION,
@@ -54,7 +41,6 @@ import {
   ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
-  OptionWrapper,
   TableSectionWrapper,
 } from "./style";
 import { VIEW_MODE } from "../constant";
@@ -114,53 +100,19 @@ const renderColumns = (
     render: (value: number) => <AnimatedNumber value={value || 0} />,
   },
   {
-    title: translate("usedBy"),
+    title: translate("usedByProfileGroup"),
     dataIndex: "totalUsed",
     width: "15%",
-    render: (value: any, record: IResourceGroup) => {
-      const listProfileGroup = record?.listProfileGroup || [];
-      const element = (
-        <span>
-          <span style={{ color: "var(--color-primary)", fontWeight: 600 }}>
-            <AnimatedNumber value={listProfileGroup?.length || 0} />
-          </span>{" "}
-          <span style={{ fontSize: "1.2rem", marginLeft: "0.5rem" }}>
-            {translate("profile.profileGroup")}
-          </span>
-        </span>
-      );
-      if (listProfileGroup?.length === 0) {
-        return element;
-      }
-
-      const items = listProfileGroup?.map(
-        (profileGroup: IProfileGroup, index: number) => ({
-          key: index,
-          label: (
-            <OptionWrapper>
-              <Link
-                to={`/dashboard/profile?group=${profileGroup?.id}&mode=${PROFILE_VIEW_MODE.PROFILE}`}
-              >
-                <div className="name">
-                  {index + 1}. {profileGroup?.name}
-                </div>
-                <div className="description">
-                  {formatTime(Number(profileGroup?.createAt), locale)}
-                </div>
-              </Link>
-            </OptionWrapper>
-          ),
-        }),
-      );
-
-      return (
-        <span>
-          <Dropdown menu={{ items }} placement="bottomLeft">
-            {element}
-          </Dropdown>
-        </span>
-      );
-    },
+    render: (_value: unknown, record: IResourceGroup) => (
+      <ListItemCell
+        listItem={(record?.listProfileGroup || []).map((profileGroup) => ({
+          key: profileGroup.id!,
+          name: profileGroup.name,
+          description: formatTime(Number(profileGroup.createAt), locale),
+          link: `/dashboard/profile?group=${profileGroup.id}&mode=${PROFILE_VIEW_MODE.PROFILE}`,
+        }))}
+      />
+    ),
   },
   {
     title: "",
