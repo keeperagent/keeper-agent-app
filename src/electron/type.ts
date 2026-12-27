@@ -2907,10 +2907,31 @@ export type IPipelineExecution = {
   skipReason?: string;
   errorMessage?: string;
   listStep?: IPipelineExecutionStep[];
+  profileTotal?: number;
+  profileSuccess?: number;
   startedAt?: number;
   finishedAt?: number;
   createAt?: number;
   updateAt?: number;
+};
+
+export type INextWorkflowRun = {
+  runAt: number;
+  workflowId: number;
+  workflowName: string;
+  scheduleId: number;
+  scheduleName: string;
+};
+
+export type IWorkflowRunStats = {
+  listDay: { date: number; success: number; failed: number }[];
+  profileTotal: number;
+  profileSuccess: number;
+};
+
+export type IWorkflowStats = IWorkflowRunStats & {
+  nextRun: INextWorkflowRun | null;
+  isScheduleStopped: boolean;
 };
 
 export enum ProfileOutcome {
@@ -2963,6 +2984,7 @@ export type IRunningWorkflow = {
   workflowId: number;
   campaignName?: string;
   workflowName?: string;
+  workflowNote?: string;
   startedAt: number;
   pipelineExecutionId?: number;
   pipelineId?: number;

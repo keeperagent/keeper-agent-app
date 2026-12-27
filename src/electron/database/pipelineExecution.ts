@@ -6,6 +6,7 @@ import {
   IPipelineExecution,
   IPipelineExecutionStep,
   IRunSummary,
+  IWorkflowRunStats,
   PipelineExecutionTrigger,
   StepType,
 } from "@/electron/type";
@@ -620,6 +621,80 @@ class PipelineExecutionDB {
       await PipelineExecutionStepModel.update(patch, { where });
     } catch (err: any) {
       logEveryWhere({ message: `recoverOnStartup() error: ${err?.message}` });
+    }
+  };
+
+  getWorkflowRunStats = async (): Promise<
+    [IWorkflowRunStats | null, Error | null]
+  > => {
+    try {
+      const today = new Date();
+      const getDayStart = (daysAgo: number) =>
+        new Date(
+          today.getFullYear(),
+          today.getMonth(),
+          today.getDate() - daysAgo,
+        ).getTime();
+
+      const condition = {
+        workflowId: { [Op.ne]: null },
+        status: {
+          [Op.in]: [AgentScheduleStatus.SUCCESS, AgentScheduleStatus.ERROR],
+        },
+        startedAt: { [Op.gte]: getDayStart(6) },
+      };
+      const attributes = [
+        "status",
+        "startedAt",
+        "profileTotal",
+        "profileSuccess",
+      ];
+      const listExecution: any[] = await PipelineExecutionModel.findAll({
+        where: { ...condition, pipelineId: { [Op.is]: null } },
+        attributes,
+        raw: true,
+      });
+      const listStep: any[] = await PipelineExecutionStepModel.findAll({
+        where: condition,
+        attributes,
+        raw: true,
+      });
+
+      const listDay = [6, 5, 4, 3, 2, 1, 0].map((daysAgo) => ({
+        date: getDayStart(daysAgo),
+        success: 0,
+        failed: 0,
+      }));
+      let profileTotal = 0;
+      let profileSuccess = 0;
+
+      [...listExecution, ...listStep].forEach((row) => {
+        const day = _.findLast(listDay, (item) => row.startedAt >= item.date);
+        if (!day) {
+          return;
+        }
+        if (row.status === AgentScheduleStatus.SUCCESS) {
+          day.success += 1;
+        } else {
+          day.failed += 1;
+        }
+        profileTotal += row.profileTotal || 0;
+        profileSuccess += row.profileSuccess || 0;
+      });
+
+      return [
+        {
+          listDay,
+          profileTotal,
+          profileSuccess,
+        },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getWorkflowRunStats() error: ${err?.message}`,
+      });
+      return [null, err];
     }
   };
 

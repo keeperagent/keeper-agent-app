@@ -7,6 +7,8 @@ import { exportWorkflow, importWorkflow } from "@/electron/service/workflow";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { ICampaign, IWorkflow } from "@/electron/type";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
+import { scheduleDB } from "@/electron/database/schedule";
+import { preferenceService } from "@/electron/service/preference";
 import type {
   IpcGetListWorkflowPayload,
   IpcIdPayload,
@@ -32,6 +34,32 @@ export const runWorkflowController = () => {
       const result = workflowOutputStore.getLast(workflowId, campaignId);
       event.reply(MESSAGE.GET_WORKFLOW_OUTPUT_RES, {
         data: toOutputViews(result),
+      });
+    },
+  );
+
+  onIpc(
+    MESSAGE.GET_WORKFLOW_STATS,
+    MESSAGE.GET_WORKFLOW_STATS_RES,
+    async (event, _payload) => {
+      const [preference] = await preferenceService.getOnePreference();
+      const [runStats, statsError] =
+        await pipelineExecutionDB.getWorkflowRunStats();
+      const [nextRun, nextRunError] = await scheduleDB.getNextWorkflowRun();
+      const error = statsError || nextRunError;
+      if (!runStats || error) {
+        event.reply(MESSAGE.GET_WORKFLOW_STATS_RES, {
+          error: error?.message || "Can not get workflow stats",
+        });
+        return;
+      }
+
+      event.reply(MESSAGE.GET_WORKFLOW_STATS_RES, {
+        data: {
+          ...runStats,
+          nextRun,
+          isScheduleStopped: Boolean(preference?.isStopAllSchedule),
+        },
       });
     },
   );

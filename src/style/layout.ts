@@ -24,6 +24,10 @@ export const TabRow = styled.div`
   width: 100%;
   flex-shrink: 0;
 
+  .ant-tabs-nav {
+    margin-bottom: 2.2rem;
+  }
+
   .tab-action {
     display: flex;
     align-items: flex-start;

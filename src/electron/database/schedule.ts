@@ -5,10 +5,16 @@ import {
   IGetListResponse,
   IScheduleStep,
   ISchedule,
+  INextWorkflowRun,
   ISorter,
   ScheduleStepTargetType,
 } from "@/electron/type";
-import { CampaignModel, ScheduleStepModel, ScheduleModel } from "./index";
+import {
+  CampaignModel,
+  ScheduleStepModel,
+  ScheduleModel,
+  WorkflowModel,
+} from "./index";
 import {
   SCHEDULE_REPEAT,
   SCHEDULE_REPEAT_PER_DAY,
@@ -439,7 +445,117 @@ class ScheduleDB {
       return [[], err];
     }
   };
+
+  // the schedule that will start a workflow first, null when there is none
+  getNextWorkflowRun = async (): Promise<
+    [INextWorkflowRun | null, Error | null]
+  > => {
+    try {
+      const listSchedule: any[] = await ScheduleModel.findAll({
+        where: { isActive: true, isPaused: { [Op.not]: true } },
+        raw: true,
+      });
+      const listStep: any[] = await ScheduleStepModel.findAll({
+        where: {
+          scheduleId: { [Op.in]: listSchedule.map((schedule) => schedule.id) },
+          targetType: ScheduleStepTargetType.WORKFLOW,
+          isEnabled: true,
+        },
+        order: [["order", "ASC"]],
+        raw: true,
+      });
+      const listWorkflow: any[] = await WorkflowModel.findAll({
+        where: { id: { [Op.in]: listStep.map((step) => step.targetId) } },
+        attributes: ["id", "name"],
+        raw: true,
+      });
+
+      let nextRun: INextWorkflowRun | null = null;
+      listSchedule.forEach((schedule) => {
+        const workflow = listStep
+          .filter((step) => step.scheduleId === schedule.id)
+          .map((step) => listWorkflow.find((item) => item.id === step.targetId))
+          .find(Boolean);
+        if (!workflow) {
+          return;
+        }
+
+        const runAt = getScheduleRunAt(schedule);
+        if (runAt && (!nextRun || runAt < nextRun.runAt)) {
+          nextRun = {
+            runAt,
+            workflowId: workflow.id,
+            workflowName: workflow.name || "",
+            scheduleId: schedule.id,
+            scheduleName: schedule.name || "",
+          };
+        }
+      });
+      return [nextRun, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getNextWorkflowRun() error: ${err?.message}` });
+      return [null, err];
+    }
+  };
 }
+
+// the same rules as scheduleTrigger.ts, so the card shows what really runs
+const getScheduleRunAt = (schedule: ISchedule): number | null => {
+  const now = Date.now();
+  const isRightDay = (time: number): boolean => {
+    if (schedule.repeat === SCHEDULE_REPEAT.EVEN_DAY) {
+      return new Date(time).getDate() % 2 === 0;
+    }
+    if (schedule.repeat === SCHEDULE_REPEAT.ODD_DAY) {
+      return new Date(time).getDate() % 2 !== 0;
+    }
+    return true;
+  };
+
+  if (schedule.repeatPerDay === SCHEDULE_REPEAT_PER_DAY.MANY_TIME_PER_DAY) {
+    const hasTiming =
+      schedule.lastEndTime !== null && schedule.durationBetweenRun !== null;
+    if (schedule.isRunning || !hasTiming) {
+      return null;
+    }
+    let runAt = Math.max(
+      now,
+      (schedule.lastEndTime || 0) + (schedule.durationBetweenRun || 0) * 60000,
+    );
+    // wrong day: wait for the next midnight, two days at most
+    for (let index = 0; index < 3 && !isRightDay(runAt); index++) {
+      runAt = new Date(runAt).setHours(24, 0, 0, 0);
+    }
+    return runAt;
+  }
+
+  if (schedule.cronExpr) {
+    return computeNextRunAt(schedule.cronExpr);
+  }
+
+  if (schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT) {
+    const startTime = schedule.startTime || 0;
+    if (schedule.isCompleted || startTime < now) {
+      return null;
+    }
+    return startTime;
+  }
+
+  const cronExpr = toCronExpr(schedule);
+  if (!cronExpr) {
+    return null;
+  }
+  try {
+    const interval = CronExpressionParser.parse(cronExpr);
+    let runAt = interval.next().getTime();
+    for (let index = 0; index < 3 && !isRightDay(runAt); index++) {
+      runAt = interval.next().getTime();
+    }
+    return runAt;
+  } catch {
+    return null;
+  }
+};
 
 const computeNextRunAt = (cronExpr: string): number | null => {
   try {

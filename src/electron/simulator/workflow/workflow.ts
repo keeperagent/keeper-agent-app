@@ -190,6 +190,7 @@ export class Workflow {
       workflowId: this.workflowId,
       campaignId: this.campaignId,
       workflowName: this.workflow?.name,
+      workflowNote: this.workflow?.note,
       campaignName: this.campaign?.name,
       startedAt: this.workingSince || this.createdAt,
       pipelineExecutionId: this.input.pipelineExecutionId,

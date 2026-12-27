@@ -114,10 +114,12 @@ class RunCoordinator {
 
     const finishExecution = async (result: IFinishExecutionInput) => {
       if (pipelineExecutionId) {
-        await executionHistoryService.finishExecution(
-          pipelineExecutionId,
-          result,
-        );
+        const { total, success } = run.getProfileCount();
+        await executionHistoryService.finishExecution(pipelineExecutionId, {
+          ...result,
+          profileTotal: total,
+          profileSuccess: success,
+        });
       }
     };
     const recorded = finished.then(

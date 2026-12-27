@@ -59,9 +59,6 @@ const ISSUE_TRANSLATION_KEY = {
   [WorkflowIssueType.ERROR_NOT_CONNECTED]: "workflow.errorNotConnected",
 };
 
-// TEMP_TIER_BYPASS — set to false (or delete) to restore real tier checks.
-const TEMP_SKIP_TIER_FOR_TESTING = true;
-
 // Smaller than the default tooltip, to suit the small buttons
 const SMALL_TOOLTIP_STYLES = {
   container: {
@@ -292,8 +289,7 @@ const WorkflowContent = (props: IProps) => {
     if (isExpired) {
       isFreeTier = false;
     }
-    // TEMP_TIER_BYPASS — local testing only, revert before committing/shipping.
-    if (isFreeTier && !TEMP_SKIP_TIER_FOR_TESTING) {
+    if (isFreeTier) {
       notification.warning({
         title: translate("cantRunWorkflowWithFreeTier"),
         duration: 15,
