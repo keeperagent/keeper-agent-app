@@ -3,6 +3,7 @@ import { Tabs } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
+import { RootState } from "@/redux/store";
 import { actSetPageName } from "@/redux/layout";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import { useGetOneWorkflow, useTranslation } from "@/hook";
@@ -26,8 +27,7 @@ const WorkflowPage = (props: any) => {
     ignoreQueryPrefix: true,
   });
   const navigate = useNavigate();
-  // the list scrolls with the page, so the stat cards do not make it shorter
-  const isScrollPage = viewMode !== VIEW_MODE.WORKFLOW_GROUP;
+  const isCardPage = props?.isCardView && viewMode !== VIEW_MODE.WORKFLOW_GROUP;
   const { getOneWorkflow } = useGetOneWorkflow();
 
   useEffect(() => {
@@ -59,7 +59,7 @@ const WorkflowPage = (props: any) => {
   }
 
   return (
-    <WorkflowPageWrapper className={isScrollPage ? "scroll-page" : ""}>
+    <WorkflowPageWrapper className={isCardPage ? "scroll-page" : ""}>
       <title>{translate("sidebar.workflow")}</title>
 
       <WorkflowStats />
@@ -94,7 +94,12 @@ const WorkflowPage = (props: any) => {
   );
 };
 
-export default connect(null, {
-  actSetPageName,
-  actSaveSelectedWorkflow,
-})(WorkflowPage);
+export default connect(
+  (state: RootState) => ({
+    isCardView: state?.Workflow?.isCardView,
+  }),
+  {
+    actSetPageName,
+    actSaveSelectedWorkflow,
+  },
+)(WorkflowPage);

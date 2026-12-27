@@ -15,7 +15,7 @@ import { RootState } from "@/redux/store";
 import { trimText } from "@/service/util";
 import { EMPTY_STRING } from "@/config/constant";
 import { OptionWrapper } from "@/page/Campaign/CampaignView/style";
-import { Wrapper } from "./style";
+import { Wrapper } from "@/component/StatCards/style";
 
 const REFRESH_TIME_MS = 30_000;
 

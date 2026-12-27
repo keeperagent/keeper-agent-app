@@ -98,6 +98,23 @@ export type IWalletGroup = {
   listProfileGroup?: IProfileGroup[];
 };
 
+export type IWalletCount = {
+  totalWallet: number;
+  listChain: { portfolioApp: string; total: number }[];
+};
+
+export type IWalletActivityStats = {
+  listDay: { date: number; total: number; volume: number }[];
+  totalSwap: number;
+  totalTransfer: number;
+  volume: number;
+  volumeSwap: number;
+  volumeTransfer: number;
+  activeWallet: number;
+};
+
+export type IWalletStats = IWalletCount & IWalletActivityStats;
+
 export type IWalletActivity = {
   id?: number;
   walletId?: number;

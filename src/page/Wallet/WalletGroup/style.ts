@@ -9,6 +9,11 @@ const WalletGroupWrapper = styled.div`
   flex-direction: column;
   overflow: hidden;
 
+  & > div:first-child {
+    margin-top: 0;
+    margin-bottom: 2.4rem;
+  }
+
   .heading {
     width: 100%;
     flex-shrink: 0;
@@ -16,6 +21,12 @@ const WalletGroupWrapper = styled.div`
     display: flex;
     align-items: center;
     justify-content: flex-start;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
   }
 `;
 

@@ -19,6 +19,7 @@ export {
   useGenerateWalletFromPhrase,
   useImportWallet,
   useExportWallet,
+  useGetWalletStats,
 } from "./wallet";
 export {
   useGetListResourceGroup,

@@ -13,7 +13,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { formatTime, getPortfolioAppImg, trimText } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
-import TabAction from "@/component/TabAction";
 import { SearchInput } from "@/component/Input";
 import {
   EditIcon,
@@ -46,6 +45,7 @@ import {
 } from "@/config/constant";
 import { VIEW_MODE as PROFILE_VIEW_MODE } from "@/page/Profile/constant";
 import ModalWalletGroup from "./ModalWalletGroup";
+import WalletStats from "../WalletStats";
 import {
   WalletGroupWrapper,
   PortfolioAppWrapper,
@@ -248,7 +248,7 @@ const WalletGroup = (props: any) => {
   const { getWalletGroupDependency, loading: getDependencyLoading } =
     useGetWalletGroupDependency();
   const { tableSectionRef, scrollHeight: tableScrollHeight } =
-    useTableScrollHeight({ deps: [totalData] });
+    useTableScrollHeight({ deps: [totalData], bottomSpacingPx: 60 });
 
   useEffect(() => {
     if (hasDependencyError && selectedRowKeys?.length > 0) {
@@ -391,6 +391,8 @@ const WalletGroup = (props: any) => {
 
   return (
     <WalletGroupWrapper>
+      <WalletStats />
+
       <div className="heading">
         <SearchInput
           onChange={onSetSearchText}
@@ -426,41 +428,41 @@ const WalletGroup = (props: any) => {
           onChange={onChangeSortOrder}
           loading={getDataLoading}
         />
-      </div>
 
-      <TabAction container={props?.actionContainer}>
-        <Button
-          type="primary"
-          style={{ marginRight: "var(--margin-right)" }}
-          onClick={onOpenModalWalletGroup}
-        >
-          {translate("button.createNew")}
-        </Button>
+        <div className="actions">
+          <Button
+            type="primary"
+            style={{ marginRight: "var(--margin-right)" }}
+            onClick={onOpenModalWalletGroup}
+          >
+            {translate("button.createNew")}
+          </Button>
 
-        <Popconfirm
-          title={
-            <span
-              style={{
-                width: "30rem",
-                display: "block",
-              }}
-            >
-              {translate("wallet.confirm.deleteWalletGroup.toWallet")}
+          <Popconfirm
+            title={
+              <span
+                style={{
+                  width: "30rem",
+                  display: "block",
+                }}
+              >
+                {translate("wallet.confirm.deleteWalletGroup.toWallet")}
+              </span>
+            }
+            onConfirm={onDeleteWalletGroup}
+            placement="left"
+            disabled={selectedRowKeys?.length === 0}
+          >
+            <span>
+              <DeleteButton
+                text={translate("button.delete")}
+                loading={isBtnLoading || getDependencyLoading}
+                disabled={selectedRowKeys?.length === 0}
+              />
             </span>
-          }
-          onConfirm={onDeleteWalletGroup}
-          placement="left"
-          disabled={selectedRowKeys?.length === 0}
-        >
-          <span>
-            <DeleteButton
-              text={translate("button.delete")}
-              loading={isBtnLoading || getDependencyLoading}
-              disabled={selectedRowKeys?.length === 0}
-            />
-          </span>
-        </Popconfirm>
-      </TabAction>
+          </Popconfirm>
+        </div>
+      </div>
 
       <TableSectionWrapper ref={tableSectionRef}>
         <Table

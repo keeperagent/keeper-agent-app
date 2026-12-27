@@ -1,7 +1,12 @@
 import { Op, Sequelize } from "sequelize";
 import _ from "lodash";
 import { WalletGroupModel, WalletModel } from "./index";
-import { IWallet, IGetListResponse, ISorter } from "@/electron/type";
+import {
+  IWallet,
+  IGetListResponse,
+  ISorter,
+  IWalletCount,
+} from "@/electron/type";
 import { logEveryWhere, searchWallet } from "@/electron/service/util";
 import { SORT_ORDER } from "@/electron/constant";
 
@@ -10,6 +15,44 @@ class WalletDB {
     try {
       return [await WalletModel.count(), null];
     } catch (err: any) {
+      return [null, err];
+    }
+  }
+
+  async getWalletCount(): Promise<[IWalletCount | null, Error | null]> {
+    try {
+      const listCount: any[] = await WalletModel.findAll({
+        attributes: [
+          "groupId",
+          [Sequelize.fn("COUNT", Sequelize.col("id")), "total"],
+        ],
+        group: ["groupId"],
+        raw: true,
+      });
+      const listGroup: any[] = await WalletGroupModel.findAll({
+        attributes: ["id", "portfolioApp"],
+        raw: true,
+      });
+
+      const mapChainTotal: Record<string, number> = {};
+      let totalWallet = 0;
+      listCount.forEach((count) => {
+        const group = _.find(listGroup, { id: count.groupId });
+        const portfolioApp = group?.portfolioApp || "";
+        mapChainTotal[portfolioApp] =
+          (mapChainTotal[portfolioApp] || 0) + Number(count.total);
+        totalWallet += Number(count.total);
+      });
+      const listChain = Object.entries(mapChainTotal).map(
+        ([portfolioApp, total]) => ({ portfolioApp, total }),
+      );
+
+      return [
+        { totalWallet, listChain: _.orderBy(listChain, "total", "desc") },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({ message: `getWalletCount() error: ${err?.message}` });
       return [null, err];
     }
   }

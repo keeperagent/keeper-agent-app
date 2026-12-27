@@ -26,6 +26,8 @@ import {
   IconButtonGroup,
 } from "@/component/Button";
 import { SearchInput, TotalData, AnimatedNumber } from "@/component";
+import { useTableScrollHeight } from "@/hook/useTableScrollHeight";
+import { TableFillWrapper } from "@/style/layout";
 import TabAction from "@/component/TabAction";
 import { RootState } from "@/redux/store";
 import {
@@ -198,6 +200,11 @@ const ManageWorkflow = (props: any) => {
     pageSize = TABLE_PAGE_OPTION[0],
     isCardView,
   } = props;
+  const { tableSectionRef, scrollHeight: tableScrollHeight } =
+    useTableScrollHeight({
+      deps: [totalData, isCardView],
+      bottomSpacingPx: 60,
+    });
 
   const { translate, locale } = useTranslation();
   const [page, onSetPage] = useState(1);
@@ -643,32 +650,34 @@ const ManageWorkflow = (props: any) => {
       {isCardView ? (
         renderCardView()
       ) : (
-        <Table
-          virtual
-          rowSelection={rowSelection}
-          rowKey={(data) => data?.id!}
-          dataSource={dataSource}
-          // @ts-ignore
-          columns={renderColumns(
-            onViewWorkflow,
-            onDuplicateWorkflow,
-            onEditWorkflow,
-            searchText,
-            translate,
-            locale,
-            onUpdateColor,
-          )}
-          pagination={pagination}
-          expandable={{
-            expandedRowRender,
-            expandIcon: renderExpandIcon,
-            columnWidth: 30,
-          }}
-          scroll={{ x: 1400, y: 700 }}
-          loading={getDataLoading}
-          onChange={onTableChange}
-          size="middle"
-        />
+        <TableFillWrapper ref={tableSectionRef} style={{ width: "100%" }}>
+          <Table
+            virtual
+            rowSelection={rowSelection}
+            rowKey={(data) => data?.id!}
+            dataSource={dataSource}
+            // @ts-ignore
+            columns={renderColumns(
+              onViewWorkflow,
+              onDuplicateWorkflow,
+              onEditWorkflow,
+              searchText,
+              translate,
+              locale,
+              onUpdateColor,
+            )}
+            pagination={pagination}
+            expandable={{
+              expandedRowRender,
+              expandIcon: renderExpandIcon,
+              columnWidth: 30,
+            }}
+            scroll={{ x: 1400, y: tableScrollHeight }}
+            loading={getDataLoading}
+            onChange={onTableChange}
+            size="middle"
+          />
+        </TableFillWrapper>
       )}
 
       <ModalWorkflow isModalOpen={isModalOpen} setModalOpen={setModalOpen} />

@@ -69,7 +69,7 @@ const WalletPage = (props: any) => {
         ) : viewMode === VIEW_MODE.WALLET ? (
           <ManageWallet actionContainer={actionContainer} />
         ) : (
-          <WalletGroup actionContainer={actionContainer} />
+          <WalletGroup />
         )}
       </div>
     </WalletPageWrapper>
