@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { IWalletActivity } from "@/electron/type";
 import { getNewPageSize, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IWalletActivityState {
   listWalletActivity: IWalletActivity[];
@@ -42,6 +41,4 @@ export const walletActivitySlice = createSlice({
 
 export const { actSaveGetListWalletActivity, actSetPageSize } =
   walletActivitySlice.actions;
-export const walletActivitySelector = (state: RootState) =>
-  state.WalletActivity;
 export default walletActivitySlice.reducer;

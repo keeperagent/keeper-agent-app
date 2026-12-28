@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IWalletGroup, IDeleteDependency, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IWalletGroupState {
   listWalletGroup: IWalletGroup[];
@@ -75,17 +74,6 @@ export const walletGroupSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteWalletGroup: (
-      state: IWalletGroupState,
-      action: PayloadAction<IWalletGroup>,
-    ) => {
-      const { payload } = action;
-
-      state.listWalletGroup = updateOrDelete(
-        payload?.id!,
-        state?.listWalletGroup,
-      );
-    },
     actSaveWalletGroupDependency: (
       state: IWalletGroupState,
       action: PayloadAction<{
@@ -123,11 +111,9 @@ export const {
   actSaveSelectedWalletGroup,
   actSaveCreateWalletGroup,
   actSaveUpdateWalletGroup,
-  actSaveDeleteWalletGroup,
   actSaveWalletGroupDependency,
   actSetModalDependencyOpen,
   actSetSortField,
   actSetPageSize,
 } = walletGroupSlice.actions;
-export const walletGroupSelector = (state: RootState) => state.WalletGroup;
 export default walletGroupSlice.reducer;

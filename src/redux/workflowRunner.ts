@@ -6,7 +6,6 @@ import {
   IWorkflowVariable,
   ISnipeContractResult,
 } from "@/electron/type";
-import { RootState } from "./store";
 
 export type IFlowState = {
   nodes: Node[];
@@ -513,5 +512,4 @@ export const {
   actSetListRunningWorkflow,
   actSetModalAnalyzeVariableOpen,
 } = workflowSlice.actions;
-export const workflowSelector = (state: RootState) => state.WorkflowRunner;
 export default workflowSlice.reducer;

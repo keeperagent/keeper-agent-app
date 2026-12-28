@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IProfileGroup, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IProfileGroupState {
   listProfileGroup: IProfileGroup[];
@@ -71,17 +70,6 @@ export const profileGroupSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteProfileGroup: (
-      state: IProfileGroupState,
-      action: PayloadAction<IProfileGroup>,
-    ) => {
-      const { payload } = action;
-
-      state.listProfileGroup = updateOrDelete(
-        payload?.id!,
-        state?.listProfileGroup,
-      );
-    },
     actSetSortField: (
       state: IProfileGroupState,
       action: PayloadAction<ISorter | null>,
@@ -103,9 +91,7 @@ export const {
   actSaveSelectedProfileGroup,
   actSaveCreateProfileGroup,
   actSaveUpdateProfileGroup,
-  actSaveDeleteProfileGroup,
   actSetSortField,
   actSetPageSize,
 } = profileGroupSlice.actions;
-export const profileGroupSelector = (state: RootState) => state.ProfileGroup;
 export default profileGroupSlice.reducer;

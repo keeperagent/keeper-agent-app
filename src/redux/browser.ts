@@ -1,5 +1,4 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { RootState } from "./store";
 
 export type IDownloadStatus = {
   downloadedBytes: number;
@@ -33,7 +32,7 @@ export const browserSlice = createSlice({
   reducers: {
     actSaveDownloadStatus: (
       state: IBrowserState,
-      action: PayloadAction<IDownloadStatus>
+      action: PayloadAction<IDownloadStatus>,
     ) => {
       const { payload } = action;
       state.downloadStatus = payload;
@@ -42,5 +41,4 @@ export const browserSlice = createSlice({
 });
 
 export const { actSaveDownloadStatus } = browserSlice.actions;
-export const browserSelector = (state: RootState) => state.Browser;
 export default browserSlice.reducer;

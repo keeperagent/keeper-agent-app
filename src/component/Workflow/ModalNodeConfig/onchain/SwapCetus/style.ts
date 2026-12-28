@@ -21,17 +21,6 @@ const Wrapper = styled.div`
     }
   }
 
-  .node-provider-option {
-    display: flex;
-    justify-content: space-between;
-    margin-top: var(--margin-top);
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 48%;
-    }
-  }
-
   .collapse {
     margin-bottom: 0.5rem;
     margin-top: -0.7rem;

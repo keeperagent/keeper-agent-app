@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IAgentSkill, IGetListResponse, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IAgentSkillState {
   listAgentSkill: IAgentSkill[];
@@ -32,10 +31,13 @@ export const agentSkillSlice = createSlice({
       action: PayloadAction<IGetListResponse<IAgentSkill> | undefined | null>,
     ) => {
       const { payload } = action;
-      state.listAgentSkill = payload.data || [];
-      state.page = payload?.page;
-      state.pageSize = getNewPageSize(state.pageSize, payload?.pageSize);
-      state.totalData = payload?.totalData;
+      state.listAgentSkill = payload?.data || [];
+      state.page = payload?.page || 1;
+      state.pageSize = getNewPageSize(
+        state.pageSize,
+        payload?.pageSize || state.pageSize,
+      );
+      state.totalData = payload?.totalData || 0;
     },
     actSaveCreateAgentSkill: (
       state: IAgentSkillState,
@@ -94,5 +96,4 @@ export const {
   actSetModalOpenAgentSkill,
   actSaveSelectedAgentSkill,
 } = agentSkillSlice.actions;
-export const agentSkillSelector = (state: RootState) => state.AgentSkill;
 export default agentSkillSlice.reducer;

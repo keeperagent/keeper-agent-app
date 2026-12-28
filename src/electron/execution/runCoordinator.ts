@@ -513,12 +513,6 @@ class RunCoordinator {
     }
   };
 
-  getRunningPipelineIds = (): number[] => {
-    return [...this.mapPipelineRun.values()].map(
-      (pipelineRun) => pipelineRun.pipelineId,
-    );
-  };
-
   getPipelineProgress = (
     pipelineId: number,
     campaignId: number,

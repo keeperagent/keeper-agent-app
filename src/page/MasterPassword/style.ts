@@ -93,14 +93,6 @@ const MasterPasswordFormWrapper = styled.div`
     color: white;
   }
 
-  .sub-heading {
-    margin-bottom: 2rem;
-    text-align: center;
-    font-size: 1.3rem;
-    color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
-    line-height: 1.6;
-  }
-
   .ant-input {
     color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
 

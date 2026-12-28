@@ -7,7 +7,6 @@ import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
 import { sendToRenderer } from "@/electron/main";
 import type {
   IpcGetListAgentTaskPayload,
-  IpcGetOneAgentTaskPayload,
   IpcCreateAgentTaskPayload,
   IpcUpdateAgentTaskPayload,
   IpcDeletePayload,
@@ -30,20 +29,6 @@ export const agentTaskController = () => {
         return;
       }
       event.reply(MESSAGE.GET_LIST_AGENT_TASK_RES, { data: result });
-    },
-  );
-
-  onIpc<IpcGetOneAgentTaskPayload>(
-    MESSAGE.GET_ONE_AGENT_TASK,
-    MESSAGE.GET_ONE_AGENT_TASK_RES,
-    async (event, payload) => {
-      const { id } = payload || {};
-      const [result, err] = await agentTaskDB.getOneAgentTask(id);
-      if (err) {
-        event.reply(MESSAGE.GET_ONE_AGENT_TASK_RES, { error: err.message });
-        return;
-      }
-      event.reply(MESSAGE.GET_ONE_AGENT_TASK_RES, { data: result });
     },
   );
 

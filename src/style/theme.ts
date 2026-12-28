@@ -7,10 +7,8 @@ export interface ITheme {
   colorBgTag: string;
   colorBorder: string;
   colorBorderInput: string;
-  colorBorderDarkMode: string;
   menuLabelActiveColor: string;
   menuBgActive: string;
-  colorTableBorder: string;
   scrollBarThumbColor: string;
   scrollBarTrackColor: string;
   colorBgWorkflow: string;
@@ -25,11 +23,8 @@ export interface ITheme {
   colorTextPrimary: string;
   colorTextSecondary: string;
   colorPrimary: string;
-  colorSecondary: string;
   colorPrimaryLight: string;
-  backgroundSideBarIcon: string;
   ghostBtnColor: string;
-  ghostBtnColorHover: string;
   colorBgInput: string;
   clearBtnColorHover: string;
   colorBgInputDisable: string;
@@ -52,12 +47,10 @@ const lightTheme: ITheme = {
   colorBgTag: "#f2f2f2",
   colorBorder: "#e0e0e0",
   colorBorderInput: "#c0c2c4",
-  colorBorderDarkMode: "transparent",
   menuLabelActiveColor: "rgb(79, 70, 229)",
   menuBgActive: "rgba(133, 122, 233, 0.15)",
   colorTextPrimary: "rgb(56, 60, 64)",
   colorTextSecondary: "rgb(110, 107, 123)",
-  colorTableBorder: "transparent",
   scrollBarThumbColor: "rgba(0, 0, 0, 0.5)",
   scrollBarTrackColor: "rgba(0, 0, 0, 0.1)",
   colorBgWorkflow: "rgba(0, 0, 0, 0.03)",
@@ -70,11 +63,8 @@ const lightTheme: ITheme = {
   colorBgStatistic: "rgb(255, 255, 255)",
 
   colorPrimary: "rgb(79, 70, 229)",
-  colorSecondary: "#F7EBFF",
   colorPrimaryLight: "rgb(133, 122, 233)",
-  backgroundSideBarIcon: "rgba(0, 0, 0, 0.05)",
   ghostBtnColor: "rgb(79, 70, 229)",
-  ghostBtnColorHover: "rgb(133, 122, 233)",
   colorBgInput: "#f2f2f2",
   clearBtnColorHover: "#ece0ed",
   colorBgInputDisable: "#f2f2f2",
@@ -96,12 +86,10 @@ const darkTheme: ITheme = {
   colorBgTag: "rgba(15, 15, 15, 0.7)",
   colorBorder: "rgba(80, 80, 80, 0.5)",
   colorBorderInput: "rgba(80, 80, 80, 0.7)",
-  colorBorderDarkMode: "rgba(80, 80, 80, 0.5)",
   menuLabelActiveColor: "rgb(255, 255, 255)",
   menuBgActive: "rgba(79, 70, 229, 0.7)",
   colorTextPrimary: "rgb(255, 255, 255)",
   colorTextSecondary: "rgb(150, 150, 150)",
-  colorTableBorder: "rgba(80, 80, 80, 0.3)",
   scrollBarThumbColor: "rgba(80, 80, 80, 1)",
   scrollBarTrackColor: "rgba(80, 80, 80, 0.5)",
   colorBgWorkflow: "rgba(50, 50, 50, 0.6)",
@@ -114,11 +102,8 @@ const darkTheme: ITheme = {
   colorBgStatistic: "rgb(28, 28, 28, 1)",
 
   colorPrimary: "rgb(79, 70, 229)",
-  colorSecondary: "#F7EBFF",
   colorPrimaryLight: "rgb(133, 122, 233)",
-  backgroundSideBarIcon: "rgba(255, 255, 255, 0.2)",
   ghostBtnColor: "rgb(133, 122, 233)",
-  ghostBtnColorHover: "rgb(79, 70, 229)",
   colorBgInput: "rgb(92 84 98)",
   clearBtnColorHover: "rgb(62 55 68)",
   colorBgInputDisable: "rgba(0, 0, 0, 0.2)",

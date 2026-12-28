@@ -77,19 +77,6 @@ const useGetListSchedule = () => {
   return { getListSchedule, loading, isSuccess };
 };
 
-const useGetOneSchedule = () => {
-  const { execute, loading, isSuccess } = useIpcAction(
-    MESSAGE.GET_ONE_SCHEDULE,
-    MESSAGE.GET_ONE_SCHEDULE_RES,
-    {
-      onSuccess: (payload, dispatch) =>
-        dispatch(actSaveUpdateSchedule(payload?.data)),
-    },
-  );
-  const getOneSchedule = (scheduleId: number) => execute({ scheduleId });
-  return { getOneSchedule, loading, isSuccess };
-};
-
 const useDeleteSchedule = () => {
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.DELETE_SCHEDULE,
@@ -154,7 +141,6 @@ export {
   useDeleteSchedule,
   useGetScheduleStats,
   useGetListSchedule,
-  useGetOneSchedule,
   useRunScheduleNow,
   useGetRunningAgentSchedule,
 };

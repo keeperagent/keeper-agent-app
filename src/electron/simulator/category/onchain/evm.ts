@@ -1,7 +1,7 @@
 import { Wallet, ethers } from "ethers";
 import Big from "big.js";
 import _ from "lodash";
-import { ERC20_ABI, ERC721_ABI } from "./abi/erc20";
+import { ERC20_ABI } from "./abi/erc20";
 import { logEveryWhere } from "@/electron/service/util";
 import { sendWithTimeout } from "@/electron/simulator/util";
 import {
@@ -35,14 +35,12 @@ const parseGwei = (price?: string): ethers.BigNumber =>
 export class EVMProvider {
   private provider: { [key: string]: ethers.providers.JsonRpcProvider };
   private mapERC20Token: { [key: string]: ERC20Contract };
-  private mapERC721Token: { [key: string]: ethers.Contract };
   private mapListNodeEndpoint: { [key: string]: ListNodeEndpoint };
   private gasPriceCache: TimeoutCache<string>;
 
   constructor() {
     this.provider = {};
     this.mapERC20Token = {};
-    this.mapERC721Token = {};
     this.mapListNodeEndpoint = {};
     this.gasPriceCache = new TimeoutCache(5000);
   }
@@ -394,26 +392,6 @@ export class EVMProvider {
       throw err || Error(`can not get decimals of token ${contractAddress}`);
     }
     return tokenContract.decimal;
-  };
-
-  private getNFTContract = async (
-    listNodeEndpoint: string[],
-    contractAddress: string,
-  ): Promise<[ethers.Contract | null, Error | null]> => {
-    const [provider, nodeEndpoint, err] =
-      this.getNextProvider(listNodeEndpoint);
-    if (err || !provider) {
-      return [null, err];
-    }
-
-    const tokenContract: ethers.Contract =
-      this.mapERC721Token[this.formatKey(contractAddress + nodeEndpoint)];
-    if (tokenContract) {
-      return [tokenContract, null];
-    }
-
-    const contract = new ethers.Contract(contractAddress, ERC721_ABI, provider);
-    return [contract, null];
   };
 
   transferToken = async (

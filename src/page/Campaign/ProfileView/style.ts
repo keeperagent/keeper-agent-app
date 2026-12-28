@@ -216,22 +216,6 @@ const PortfolioAppWrapper = styled.div`
   .text {
     font-size: 1.2rem;
   }
-
-  .disabled-icon {
-    width: 1.3rem;
-    height: 1.3rem;
-    margin-left: 0.7rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-    svg {
-      width: 1.3rem;
-      height: 1.3rem;
-      min-width: 1.3rem;
-      min-height: 1.3rem;
-    }
-  }
 `;
 
 const IconWrapper = styled.span`
@@ -253,14 +237,6 @@ const CloseButtonWrapper = styled.div`
   align-items: center;
   justify-content: center;
   position: relative;
-
-  .spining {
-    margin-right: 1rem;
-    position: absolute;
-    left: 3%;
-    top: 50%;
-    transform: translateY(-50%);
-  }
 `;
 
 const CloseIconWrapper = styled.span`

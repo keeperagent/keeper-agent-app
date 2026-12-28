@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IWorkflowGroup, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IWorkflowGroupState {
   listWorkflowGroup: IWorkflowGroup[];
@@ -71,17 +70,6 @@ export const workflowGroupSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteWorkflowGroup: (
-      state: IWorkflowGroupState,
-      action: PayloadAction<IWorkflowGroup>,
-    ) => {
-      const { payload } = action;
-
-      state.listWorkflowGroup = updateOrDelete(
-        payload?.id!,
-        state?.listWorkflowGroup,
-      );
-    },
     actSetSortField: (
       state: IWorkflowGroupState,
       action: PayloadAction<ISorter | null>,
@@ -103,9 +91,7 @@ export const {
   actSaveSelectedWorkflowGroup,
   actSaveCreateWorkflowGroup,
   actSaveUpdateWorkflowGroup,
-  actSaveDeleteWorkflowGroup,
   actSetSortField,
   actSetPageSize,
 } = workflowGroupSlice.actions;
-export const workflowGroupSelector = (state: RootState) => state.WorkflowGroup;
 export default workflowGroupSlice.reducer;

@@ -137,11 +137,6 @@ export const Wrapper = styled.div`
     line-height: 1.5;
   }
 
-  .item-no-desc {
-    font-style: italic;
-    opacity: 0.5;
-  }
-
   .item-stats {
     display: flex;
     gap: 1.6rem;

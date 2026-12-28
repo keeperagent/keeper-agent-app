@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { IUser } from "@/types/interface";
-import { RootState } from "./store";
 
 interface IAuthState {
   user: IUser | null;
@@ -80,5 +79,4 @@ export const {
   actSetErrorTime,
   actSetErrorCount,
 } = authSlice.actions;
-export const authSelector = (state: RootState) => state.Auth;
 export default authSlice.reducer;

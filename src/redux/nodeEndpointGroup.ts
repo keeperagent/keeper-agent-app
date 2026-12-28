@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { INodeEndpointGroup } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface INodeEndpointGroupState {
   listNodeEndpointGroup: INodeEndpointGroup[];
@@ -69,17 +68,6 @@ export const nodeEndpointGroupSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteNodeEndpointGroup: (
-      state: INodeEndpointGroupState,
-      action: PayloadAction<INodeEndpointGroup>,
-    ) => {
-      const { payload } = action;
-
-      state.listNodeEndpointGroup = updateOrDelete(
-        payload?.id!,
-        state?.listNodeEndpointGroup,
-      );
-    },
     actSetPageSize: (
       state: INodeEndpointGroupState,
       action: PayloadAction<number>,
@@ -94,9 +82,6 @@ export const {
   actSaveSelectedNodeEndpointGroup,
   actSaveCreateNodeEndpointGroup,
   actSaveUpdateNodeEndpointGroup,
-  actSaveDeleteNodeEndpointGroup,
   actSetPageSize,
 } = nodeEndpointGroupSlice.actions;
-export const nodeEndpointGroupSelector = (state: RootState) =>
-  state.NodeEndpointGroup;
 export default nodeEndpointGroupSlice.reducer;

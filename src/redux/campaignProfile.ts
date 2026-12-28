@@ -1,7 +1,6 @@
-import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { ICampaignProfile, ICampaignProfileColumn } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 export interface IStatus {
   totalProfile: number;
@@ -51,15 +50,6 @@ export const campaignProfileSlice = createSlice({
     ) => {
       state.selectedCampaignProfile = action.payload;
     },
-    actSaveCreateCampaignProfile: (
-      state: ICampaignProfileState,
-      action: PayloadAction<ICampaignProfile>,
-    ) => {
-      const { payload } = action;
-      let newListData = current(state.listCampaignProfile);
-      newListData = [payload, ...newListData];
-      state.listCampaignProfile = newListData;
-    },
     actSaveUpdateCampaignProfile: (
       state: ICampaignProfileState,
       action: PayloadAction<ICampaignProfile>,
@@ -70,18 +60,6 @@ export const campaignProfileSlice = createSlice({
         payload?.id!,
         state?.listCampaignProfile,
         payload,
-      );
-    },
-    actSaveDeleteCampaignProfile: (
-      state: ICampaignProfileState,
-      action: PayloadAction<ICampaignProfile>,
-    ) => {
-      const { payload } = action;
-      const newListData = current(state.listCampaignProfile);
-
-      state.listCampaignProfile = updateOrDelete(
-        payload?.id as number,
-        newListData,
       );
     },
     actSaveCampaignProfileStatus: (
@@ -124,15 +102,11 @@ export const campaignProfileSlice = createSlice({
 export const {
   actSaveGetListCampaignProfile,
   actSaveSelectedCampaignProfile,
-  actSaveCreateCampaignProfile,
   actSaveUpdateCampaignProfile,
-  actSaveDeleteCampaignProfile,
   actSaveCampaignProfileStatus,
   actSaveCalculatedValue,
   actSetMapOpenProfileId,
   actSetListColumnStats,
   actSetPageSize,
 } = campaignProfileSlice.actions;
-export const campaignProfileSelector = (state: RootState) =>
-  state.CampaignProfile;
 export default campaignProfileSlice.reducer;

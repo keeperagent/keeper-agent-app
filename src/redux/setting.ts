@@ -59,12 +59,6 @@ export const settingSlice = createSlice({
       const id = action.payload;
       state.listSetting = updateOrDelete(id, state.listSetting);
     },
-    actSaveSelectedSetting: (
-      state: ISettingState,
-      action: PayloadAction<ISetting | null>,
-    ) => {
-      state.selectedSetting = action.payload;
-    },
   },
 });
 
@@ -73,7 +67,6 @@ export const {
   actSaveCreateSetting,
   actSaveUpdateSetting,
   actSaveDeleteSetting,
-  actSaveSelectedSetting,
 } = settingSlice.actions;
 export const settingSelector = (state: RootState) => state.Setting;
 export default settingSlice.reducer;

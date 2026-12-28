@@ -1,11 +1,6 @@
 import { Node, Edge } from "@xyflow/react";
 import { INodeConfig } from "@/electron/type";
 
-export interface ReduxAction {
-  type: string;
-  payload: any;
-}
-
 export type IFile = {
   index?: number;
   name: string;

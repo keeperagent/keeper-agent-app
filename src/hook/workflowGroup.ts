@@ -4,7 +4,6 @@ import {
   actSaveCreateWorkflowGroup,
   actSaveGetListWorkflowGroup,
   actSaveUpdateWorkflowGroup,
-  actSaveSelectedWorkflowGroup,
 } from "@/redux/workflowGroup";
 import type { IpcGetListWorkflowGroupPayload } from "@/electron/ipcTypes";
 import { IWorkflowGroup } from "@/electron/type";
@@ -21,19 +20,6 @@ const useGetListWorkflowGroup = () => {
       },
     );
   return { loading, getListWorkflowGroup };
-};
-
-const useGetOneWorkflowGroup = () => {
-  const { execute, loading } = useIpcAction(
-    MESSAGE.GET_ONE_WORKFLOW_GROUP,
-    MESSAGE.GET_ONE_WORKFLOW_GROUP_RES,
-    {
-      onSuccess: (payload, dispatch) =>
-        dispatch(actSaveSelectedWorkflowGroup(payload?.data)),
-    },
-  );
-  const getOneWorkflowGroup = (id: number) => execute({ id });
-  return { loading, getOneWorkflowGroup };
 };
 
 const useDeleteWorkflowGroup = () => {
@@ -82,5 +68,4 @@ export {
   useDeleteWorkflowGroup,
   useUpdateWorkflowGroup,
   useCreateWorkflowGroup,
-  useGetOneWorkflowGroup,
 };

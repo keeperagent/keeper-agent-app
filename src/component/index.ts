@@ -1,5 +1,4 @@
 export { default as DashboardLayout } from "./DashboardLayout";
-export { default as LanguageSwitch } from "./LanguageSwitch";
 export { default as UploadFile } from "./UploadFile";
 export { default as WalletAddress } from "./WalletAddress";
 export { default as SecretText } from "./SecretText";

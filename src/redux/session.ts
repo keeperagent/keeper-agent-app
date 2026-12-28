@@ -1,5 +1,4 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { RootState } from "./store";
 import { actUserLogout } from "./auth";
 
 interface ISessionState {
@@ -29,5 +28,4 @@ export const sessionSlice = createSlice({
 });
 
 export const { actSetMasterKeyUnlocked } = sessionSlice.actions;
-export const sessionSelector = (state: RootState) => state.Session;
 export default sessionSlice.reducer;

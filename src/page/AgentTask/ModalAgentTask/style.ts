@@ -94,11 +94,4 @@ export const OptionWrapper = styled.div`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-
-  .active-count {
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-    font-size: 1rem;
-    font-weight: 300;
-    opacity: 0.7;
-  }
 `;
