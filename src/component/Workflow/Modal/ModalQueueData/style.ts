@@ -8,25 +8,6 @@ const Wrapper = styled.div`
     justify-content: center;
     align-items: center;
     width: 100%;
-
-    .icon {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-
-      svg {
-        width: 1.7rem;
-        height: 1.7rem;
-        min-width: 1.7rem;
-        min-height: 1.7rem;
-        cursor: pointer;
-        padding: 0.2rem;
-
-        &:hover {
-          fill: var(--color-error);
-        }
-      }
-    }
   }
 `;
 

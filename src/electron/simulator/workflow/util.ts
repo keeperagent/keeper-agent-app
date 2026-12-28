@@ -138,6 +138,7 @@ const getVariableFromProfile = (
           value: (resource as any)?.[column?.dataIndex!],
           label: column?.title!,
           variable: column?.variable,
+          isSecret: column?.isSecret,
           sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
         };
       }

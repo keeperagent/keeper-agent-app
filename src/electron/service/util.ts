@@ -1,5 +1,6 @@
+import { stripVTControlCharacters } from "util";
 import { uid } from "uid";
-import { app } from "electron";
+import { app, WebContents } from "electron";
 import xlsx from "xlsx";
 import {
   ICampaignProfile,
@@ -8,8 +9,8 @@ import {
   IWallet,
   IStructuredLogPayload,
 } from "@/electron/type";
-import { mainWindow } from "@/electron/main";
 import { MESSAGE } from "@/electron/constant";
+import { getNodeContext } from "@/electron/simulator/nodeContext";
 import { decryptWallet } from "./wallet";
 import { decryptResource } from "./resource";
 
@@ -19,29 +20,66 @@ const removeLastTrailingSlash = (str: string): string => {
 };
 
 const LOG_FLUSH_INTERVAL = 500;
+const MAX_PENDING_LOG = 5_000;
+const MAX_LOG_LENGTH = 2_000;
 const pendingLogs: { message: string; id: string }[] = [];
 let logFlushTimer: ReturnType<typeof setInterval> | null = null;
+// the page that shows the logs. Until it is ready, and while the window is closed, the logs wait
+let logReceiver: WebContents | null = null;
 
 const flushPendingLogs = (): void => {
-  if (pendingLogs.length === 0) {
+  if (pendingLogs.length === 0 || !logReceiver || logReceiver.isDestroyed()) {
     return;
   }
   try {
     const batch = pendingLogs.slice();
-    mainWindow?.webContents?.send(MESSAGE.LOG_BATCH, { data: batch });
+    logReceiver.send(MESSAGE.LOG_BATCH, { data: batch });
     pendingLogs.splice(0, batch.length);
   } catch (err: any) {
     console.log("flushPendingLogs() error: ", err?.message);
   }
 };
 
+// the page is ready to receive logs
+const setLogReceiver = (receiver: WebContents): void => {
+  logReceiver = receiver;
+  flushPendingLogs();
+};
+
+// A line written by a node without ids gets the campaign, workflow and thread of that node.
+// Example: "retrying" -> "campaign: Airdrop, workflow: Swap, thread: 3, retrying"
+const addNodeLogInfo = (
+  input: IStructuredLogPayload,
+): IStructuredLogPayload => {
+  if (input.workflowId || input.campaignId) {
+    return input;
+  }
+  return { ...input, ...getNodeContext()?.logInfo };
+};
+
+// removes color codes, for example of Playwright errors, and cuts a very long text
+const cleanLogMessage = (message: string): string => {
+  const cleanMessage = stripVTControlCharacters(message);
+  if (cleanMessage.length <= MAX_LOG_LENGTH) {
+    return cleanMessage;
+  }
+  return `${cleanMessage.slice(0, MAX_LOG_LENGTH)}... (${cleanMessage.length} characters)`;
+};
+
 const logEveryWhere = (input: IStructuredLogPayload): void => {
   try {
-    const message = JSON.stringify(input);
+    const message = JSON.stringify({
+      ...addNodeLogInfo(input),
+      message: cleanLogMessage(String(input.message || "")),
+      time: Date.now(),
+    });
     if (!app.isPackaged) {
       console.log(message);
     }
     pendingLogs.push({ message, id: uid(15) });
+    if (pendingLogs.length > MAX_PENDING_LOG) {
+      pendingLogs.shift(); // the oldest
+    }
 
     if (!logFlushTimer) {
       logFlushTimer = setInterval(() => {
@@ -185,6 +223,7 @@ export {
   sleep,
   removeLastTrailingSlash,
   logEveryWhere,
+  setLogReceiver,
   exportDataToExcel,
   searchWallet,
   searchProfile,

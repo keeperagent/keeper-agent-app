@@ -4,7 +4,7 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import {
   actSetIsRun,
-  actClearWhenStop,
+  actClearThreads,
   actCleanThread,
   actSyncWorkflowData,
 } from "@/redux/workflowRunner";
@@ -15,6 +15,8 @@ import {
   useGetCampaignProfileStatus,
   useSyncWorkflowData,
 } from "@/hook";
+import { IRunEndedPayload } from "@/electron/ipcTypes";
+import { getRunResult } from "./runResult";
 import { IStatus, actSaveCampaignProfileStatus } from "@/redux/campaignProfile";
 
 type IProps = {
@@ -27,7 +29,15 @@ type IProps = {
   isRunning: boolean;
   runId: string | null;
   status: IStatus | null;
-  actClearWhenStop: () => void;
+  actClearThreads: () => void;
+};
+
+// only the run of this workflow and campaign sends its state to the UI
+const setOpenInEditor = (workflowId: number, campaignId: number) => {
+  window?.electron?.send(MESSAGE.WORKFLOW_SET_OPEN_IN_EDITOR, {
+    workflowId,
+    campaignId,
+  });
 };
 
 let totalProfile = 0;
@@ -67,32 +77,41 @@ const Monitor = (props: IProps) => {
   };
 
   useEffect(() => {
-    if (selectedWorkflow?.id) {
-      syncWorkflowData(selectedWorkflow?.id, selectedCampaign?.id || 0);
+    if (!selectedWorkflow?.id) {
+      return;
     }
+    const workflowId = selectedWorkflow.id;
+    const campaignId = selectedCampaign?.id || 0;
+    // before the sync, so no update is lost between the two
+    setOpenInEditor(workflowId, campaignId);
+    syncWorkflowData(workflowId, campaignId);
+    return () => {
+      setOpenInEditor(0, 0);
+    };
   }, [selectedCampaign?.id, selectedWorkflow?.id]);
 
   useEffect(() => {
-    const handler = (event: any, payload: any) => {
+    const handler = (_event: any, payload: IRunEndedPayload) => {
       if (!isShownRun(payload)) {
         return;
       }
-      const { isRunWithCampaign } = payload;
       props?.actSetIsRun(false);
-      props?.actClearWhenStop();
-      notification.success({
+      props?.actClearThreads();
+      const { type, message } = getRunResult(payload, translateFunc);
+      notification[type]({
         title: translateFunc("notification"),
-        description: isRunWithCampaign
-          ? translateFunc("workflow.campaignCompleted")
-          : translateFunc("workflow.workflowCompleted"),
+        description: message,
       });
+      if (payload.error) {
+        return; // it broke, so its profiles are not finished
+      }
       props?.actSaveCampaignProfileStatus({
         totalProfile,
         totalUnFinishedProfile: 0,
       });
     };
     const unsubscribe = window?.electron?.on(
-      MESSAGE.SCRIPT_RUN_COMPLETED,
+      MESSAGE.WORKFLOW_RUN_ENDED,
       handler,
     );
     return () => {
@@ -203,7 +222,7 @@ export default connect(
   {
     actSaveCampaignProfileStatus,
     actSetIsRun,
-    actClearWhenStop,
+    actClearThreads,
     actCleanThread,
     actSyncWorkflowData,
   },

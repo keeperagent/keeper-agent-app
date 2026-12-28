@@ -132,6 +132,7 @@ export {
 } from "./openExternalLink";
 export {
   useStopThread,
+  useGetThreadVariable,
   useGetSampleContractSniperResult,
   useStartWorkflow,
   useStopWorkflow,

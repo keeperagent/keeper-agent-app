@@ -50,7 +50,7 @@ import {
 } from "./checkWorkflow";
 import { enhanceConfigWithExtensionID, takeSecrets } from "./util";
 import { OutputCollector, workflowOutputStore } from "./output";
-import { alertNodeError, notifyRunCompleted } from "./alert";
+import { alertNodeError, notifyRunEnded } from "./alert";
 import {
   checkLicense,
   createTestProfiles,
@@ -147,8 +147,8 @@ export class Workflow {
   private mapProfileOutcome: Map<string, ProfileOutcome> = new Map();
   // the run was ended by the STOP_SCRIPT processor
   private isEndedByNode = false;
-  // the last "Delete thread" of the user, done when its browser is closed
-  private deletingThread: Promise<void> = Promise.resolve();
+  // all "Delete thread" of the user so far, done when their browsers are closed
+  private deletingThread: Promise<unknown> = Promise.resolve();
   // done when the run is stopped and everything it opened is closed
   private stopped: Promise<void>;
   private resolveStopped: () => void = () => {};
@@ -217,6 +217,7 @@ export class Workflow {
 
   runWorkflow = async (): Promise<IWorkflowOutputs | null> => {
     let isCompleted = false;
+    let runError: Error | null = null;
     this.workingSince = Date.now();
     try {
       const err = await this.prepareBeforeRun();
@@ -238,6 +239,7 @@ export class Workflow {
       return outputs;
     } catch (err: any) {
       this.log(LOG_TYPE.ERROR, `error occur: ${err?.message}`);
+      runError = err;
       throw err;
     } finally {
       this.isInterrupted = !this.isActive && !this.isEndedByNode;
@@ -247,15 +249,28 @@ export class Workflow {
         this.log(LOG_TYPE.ERROR, "workflow failed");
       }
       await this.closeRun(); // the run always ends here, also when it failed
-      if (isCompleted && !this.handoffToNext) {
-        notifyRunCompleted(
-          this.runId,
-          this.campaignId,
-          this.workflow,
-          this.campaign,
-        );
+      const isDone = isCompleted && !this.handoffToNext;
+      if (!this.isInterrupted && (isDone || runError)) {
+        this.notifyEnded(runError);
       }
     }
+  };
+
+  private notifyEnded = (runError: Error | null) => {
+    const { success, failed, skipped } = this.getProfileCount();
+    notifyRunEnded(
+      {
+        runId: this.runId,
+        isRunWithCampaign: Boolean(this.campaignId),
+        error: runError?.message,
+        success,
+        failed,
+        skipped,
+      },
+      this.campaignId,
+      this.workflow,
+      this.campaign,
+    );
   };
 
   // Override workflow variables if provided (e.g. from Telegram bot)
@@ -324,6 +339,8 @@ export class Workflow {
       await this.executor.threadManager.stopThread();
       await this.releaseAllProfiles();
     } finally {
+      // RunManager keeps the ended run to show its result, that does not need the key
+      this.input = { ...this.input, encryptKey: undefined };
       this.onChanged(this);
       this.resolveStopped();
     }
@@ -344,18 +361,19 @@ export class Workflow {
     listProfileId.forEach((profileId) => releaseProfile(profileId, this.runId));
   };
 
-  // the user deleted a thread (all of them without @threadID): its profile ends as failed and the thread takes the next one
-  deleteThread = async (threadID?: string) => {
+  // the user deleted these threads: their profiles end as failed and the threads take the next ones
+  deleteThreads = async (listThreadID: string[]) => {
     this.mapWork.forEach(({ controller }, workThreadID) => {
-      if (threadID === undefined || threadID === workThreadID) {
+      if (listThreadID.includes(workThreadID)) {
         controller.abort(new Error("Thread was deleted"));
       }
     });
-    this.deletingThread = this.stopThread(threadID);
-    await this.deletingThread;
+    const deleting = Promise.all(listThreadID.map(this.stopThread));
+    this.deletingThread = Promise.allSettled([this.deletingThread, deleting]);
+    await deleting;
   };
 
-  private stopThread = async (threadID?: string) => {
+  private stopThread = async (threadID: string) => {
     this.monitor.cleanUpThread(threadID);
     await this.executor.threadManager.stopThread(threadID);
   };

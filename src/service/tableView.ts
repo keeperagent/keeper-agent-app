@@ -10,6 +10,7 @@ const getResourceColumn = (resourseGroup: IResourceGroup): ColumnConfig[] => {
         variable: (resourseGroup as any)?.[`col${num}Variable`],
         title: (resourseGroup as any)?.[`col${num}Label`],
         dataIndex: `col${num}`,
+        isSecret: Boolean((resourseGroup as any)?.[`col${num}IsEncrypt`]),
       };
     },
   );

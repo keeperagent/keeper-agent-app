@@ -31,7 +31,6 @@ export { default as PlayIcon } from "./Play";
 export { default as PlayOutlineIcon } from "./PlayOutline";
 export { default as StopOutlineIcon } from "./StopOutline";
 export { default as StopIcon } from "./Stop";
-export { default as BroomIcon } from "./Broom";
 export { default as GearIcon } from "./Gear";
 export { default as TrashBoldIcon } from "./TrashBold";
 export { default as LinkIcon } from "./Link";

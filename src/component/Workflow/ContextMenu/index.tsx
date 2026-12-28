@@ -6,7 +6,6 @@ import { Node } from "@xyflow/react";
 import { RootState } from "@/redux/store";
 import { IMousePosition } from "@/types/interface";
 import {
-  BroomIcon,
   PlayIcon,
   StopIcon,
   GearIcon,
@@ -163,17 +162,6 @@ const ContextMenu = (props: ContextMenuProps) => {
                 <EyeOpenIcon color="currentColor" />
               </div>
               <div className="label">{translate("workflow.viewQueue")}</div>
-            </MenuItemWrapper>
-          </MenuItem>
-        )}
-
-        {selectedNodeID === null && (
-          <MenuItem>
-            <MenuItemWrapper>
-              <div className="icon">
-                <BroomIcon color="currentColor" />
-              </div>
-              <div className="label">{translate("workflow.clearQueue")}</div>
             </MenuItemWrapper>
           </MenuItem>
         )}

@@ -13,6 +13,7 @@ import {
   getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
+import { fillSecret } from "./fillSecret";
 
 export class Metamask {
   import = async (
@@ -68,7 +69,11 @@ export class Metamask {
 
     // type phrase into input
     for (let i = 0; i < listWord?.length; i++) {
-      await tempPage?.locator(`#import-srp__srp-word-${i}`).fill(listWord[i]);
+      await fillSecret(
+        tempPage?.locator(`#import-srp__srp-word-${i}`),
+        listWord[i],
+        `seed word ${i + 1}`,
+      );
     }
 
     await sleep(100);
@@ -77,14 +82,18 @@ export class Metamask {
     // go to next page
     // type password
     await sleep(100);
-    await tempPage
-      ?.locator("input[data-testid='create-password-new']")
-      .fill(password);
+    await fillSecret(
+      tempPage?.locator("input[data-testid='create-password-new']"),
+      password,
+      "password",
+    );
 
     // type confirm password
-    await tempPage
-      ?.locator("input[data-testid='create-password-confirm']")
-      .fill(password);
+    await fillSecret(
+      tempPage?.locator("input[data-testid='create-password-confirm']"),
+      password,
+      "confirm password",
+    );
 
     // click check box
     await sleep(100);

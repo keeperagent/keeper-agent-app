@@ -472,7 +472,7 @@ export type IpcResetMasterPasswordPayload = {
 // Workflow
 export type IpcTerminateThreadPayload = {
   runId?: string;
-  threadID?: string; // all threads when empty
+  listThreadID: string[];
   requestId?: string;
   campaignId?: number;
   workflowId?: number;
@@ -490,6 +490,29 @@ export type IpcStopWorkflowPayload = {
   workflowId?: number;
   campaignId?: number;
 };
+
+// a run ended by itself, so not by Stop
+export type IRunEndedPayload = {
+  runId: string;
+  isRunWithCampaign: boolean;
+  error?: string; // the run itself could not work, for example no license
+  success: number; // number of profiles
+  failed: number;
+  skipped: number;
+};
+
+// 0 when the user left the editor
+export type IpcSetOpenInEditorPayload = {
+  workflowId: number;
+  campaignId: number;
+};
+
+export type IpcGetThreadVariablePayload = {
+  requestId: string;
+  runId: string;
+  threadID: string;
+};
+
 export type IpcSyncWorkflowPayload = {
   workflowId: number;
   campaignId?: number;

@@ -54,8 +54,6 @@ const installDevExtensions = async () => {
 };
 
 const createWindow = async () => {
-  createFolderIfNotExist();
-
   if (!app.isPackaged) {
     await installDevExtensions();
   }
@@ -73,8 +71,6 @@ const createWindow = async () => {
   });
 
   mainWindow.maximize();
-
-  runMainProcess();
 
   const isDev = !app.isPackaged;
   if (isDev) {
@@ -124,6 +120,10 @@ app.on("ready", async () => {
 
   // Only create window after database is fully loaded (avoids sqlite3 load-order / crash issues).
   await dbReady;
+  createFolderIfNotExist();
+  // Only once, not in createWindow(): on a Mac the window can be closed and opened again
+  // while the app still runs. A second start would handle every click twice
+  runMainProcess();
   await createWindow();
   registerDeeplink();
 });

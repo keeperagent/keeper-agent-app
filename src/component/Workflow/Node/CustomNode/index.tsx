@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import _ from "lodash";
 import { connect } from "react-redux";
 import { Tooltip } from "antd";
 import { Handle, Position, useConnection, useNodeId } from "@xyflow/react";
@@ -17,6 +18,7 @@ import {
   actSetModalOpen,
   actSetSelectedWorkflowType,
   actSaveSelectedEdge,
+  threadCountSelector,
 } from "@/redux/workflowRunner";
 import { formatTime, trimText } from "@/service/util";
 import { INodeData } from "@/types/interface";
@@ -47,8 +49,8 @@ const WORKFLOW_TYPE_METAMASK = [
 ];
 
 const WORKFLOW_TYPE_PHANTOM_WALLET = [
-  WORKFLOW_TYPE.IMPORT_METAMASK_WALLET,
-  WORKFLOW_TYPE.UNLOCK_MARTIAN_WALLET,
+  WORKFLOW_TYPE.IMPORT_PHANTOM_WALLET,
+  WORKFLOW_TYPE.UNLOCK_PHANTOM_WALLET,
   WORKFLOW_TYPE.CONNECT_PHANTOM_WALLET,
   WORKFLOW_TYPE.CLICK_CONFIRM_PHANTOM_WALLET,
 ];
@@ -173,7 +175,7 @@ const CustomNode = (props: any) => {
       default:
         return "";
     }
-  }, [onSuccess]);
+  }, [onError]);
 
   const skipConfigColor = useMemo(() => {
     if (skipSetting?.isSkip) {
@@ -276,7 +278,6 @@ const CustomNode = (props: any) => {
     props?.actSaveSelectedEdge(null);
   }, [selected, nodeID, config]);
 
-  // numberOfFlowProfile is now computed in the Redux selector
   const className = useMemo(() => {
     if (numberOfFlowProfile !== 0) {
       return "active";
@@ -548,26 +549,15 @@ const CustomNode = (props: any) => {
 export default connect(
   (state: RootState, ownProps: any) => {
     const nodeID = ownProps.id || "";
-    const mapThread = state?.WorkflowRunner?.mapThread;
-    let numberOfFlowProfile = 0;
-    let numberOfPausedProfile = 0;
-    Object.values(mapThread).forEach((flowProfile: any) => {
-      if (flowProfile?.nodeID === nodeID) {
-        numberOfFlowProfile += 1;
-        if (flowProfile?.isPaused) {
-          numberOfPausedProfile += 1;
-        }
-      }
-    });
+    const { mapNodeCount, mapNodePausedCount } = threadCountSelector(state);
 
     return {
-      numberOfFlowProfile,
-      numberOfPausedProfile,
+      numberOfFlowProfile: mapNodeCount[nodeID] || 0,
+      numberOfPausedProfile: mapNodePausedCount[nodeID] || 0,
       runningSlots: state?.WorkflowRunner?.mapNodeSlots?.[nodeID] || 0,
       nodeMinMaxDuration: state?.WorkflowRunner?.mapMinMaxDuration?.[nodeID],
       nodeError: state?.WorkflowRunner?.mapError?.[nodeID],
       mapExtensionID: state?.WorkflowRunner?.mapExtensionID,
-      selectedNodeID: state?.WorkflowRunner?.selectedNodeID,
       selectedCampaign: state?.Campaign?.selectedCampaign,
       preference: state?.Preference?.preference,
     };
@@ -579,4 +569,7 @@ export default connect(
     actSetModalOpen,
     actSetSelectedWorkflowType,
   },
+  null,
+  // every update brings new objects for the time and the error, often with the same values
+  { areStatePropsEqual: _.isEqual },
 )(memo(CustomNode));

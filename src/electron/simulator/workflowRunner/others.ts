@@ -606,6 +606,7 @@ export class OtherWorkflow {
             newListVariable = updateVariable(newListVariable, {
               variable: column?.variable!,
               value: columnValue,
+              isSecret: column?.isSecret,
             });
           }
         }

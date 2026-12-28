@@ -29,10 +29,12 @@ import {
   useStopWorkflow,
   useGetCacheEncryptKey,
   useSetCacheEncryptKey,
+  useGetListRunningWorkflow,
 } from "@/hook";
 import {
   actUndo,
   actRedo,
+  IUndoRedo,
   IWorkflowRunnerState,
   actSetShowModalSetting,
   actSetIsSaved,
@@ -119,7 +121,11 @@ const renderListWorkflowTooltip = (
 type IProps = {
   selectedCampaign: ICampaign | null;
   selectedWorkflow: IWorkflow | null;
-  workflowState: IWorkflowRunnerState;
+  runId: string | null;
+  isRunning: boolean;
+  isWaitingInQueue: boolean;
+  isSaved: boolean;
+  flowData: IUndoRedo | null;
   actClearWhenStop: () => void;
   actSetShowModalSetting: (payload: boolean) => void;
   actSetModalCampaignOpen: (payload: boolean) => void;
@@ -137,8 +143,8 @@ type IProps = {
 const WorkflowContent = (props: IProps) => {
   const { notification } = App.useApp();
   const { translate } = useTranslation();
-  const { selectedCampaign, selectedWorkflow, workflowState, user } = props;
-  const { runId, isRunning, isSaved, flowData = null } = workflowState;
+  const { selectedCampaign, selectedWorkflow, user } = props;
+  const { runId, isRunning, isWaitingInQueue, isSaved, flowData } = props;
   const {
     redoable = false,
     undoable = false,
@@ -150,6 +156,7 @@ const WorkflowContent = (props: IProps) => {
   const { updateWorkflow } = useUpdateWorkflow();
   const { startWorkflow, loading: isStartWorkflowLoading } = useStartWorkflow();
   const { stopWorkflow, loading: isStopWorkflowLoading } = useStopWorkflow();
+  const { getListRunningWorkflow } = useGetListRunningWorkflow();
   const [isModalResetOpen, setModalResetOpen] = useState(false);
   const [encryptKey, setEncryptKey] = useState("");
   const [form] = Form.useForm();
@@ -189,6 +196,11 @@ const WorkflowContent = (props: IProps) => {
     form.setFieldValue("encryptKey", "");
   }, [selectedCampaign?.id, selectedWorkflow?.id, isCampaignView]);
 
+  // the list says if the open run waits. After this, the backend sends it on every change
+  useEffect(() => {
+    getListRunningWorkflow();
+  }, []);
+
   const onSaveFlow = async () => {
     const workflowData: IWorkflowData = {
       nodes,
@@ -206,7 +218,10 @@ const WorkflowContent = (props: IProps) => {
 
     props?.actSetIsSaved(true);
     props?.actSaveSelectedWorkflow(updatedData);
-    props?.actClearWhenStop();
+    // during a run the canvas shows live data, keep it
+    if (!isRunning) {
+      props?.actClearWhenStop();
+    }
   };
 
   const onUndo = () => {
@@ -349,6 +364,16 @@ const WorkflowContent = (props: IProps) => {
       />
 
       <div className="tool">
+        {isRunning && isWaitingInQueue && (
+          <Tooltip title={translate("workflow.waitingInQueueTooltip")}>
+            <div className="info waiting">
+              <div className="value">
+                {translate("workflow.waitingInQueue")}
+              </div>
+            </div>
+          </Tooltip>
+        )}
+
         {isCampaignView && (
           <div className="info">
             <div className="label">{`${translate("sidebar.campaign")}:`}</div>
@@ -457,7 +482,15 @@ const WorkflowContent = (props: IProps) => {
 
 export default connect(
   (state: RootState) => ({
-    workflowState: state?.WorkflowRunner,
+    runId: state?.WorkflowRunner?.runId,
+    isRunning: state?.WorkflowRunner?.isRunning,
+    isWaitingInQueue: (state?.WorkflowRunner?.listRunningWorkflow || []).some(
+      (running) =>
+        running.runId === state?.WorkflowRunner?.runId &&
+        Boolean(running.isWaiting),
+    ),
+    isSaved: state?.WorkflowRunner?.isSaved,
+    flowData: state?.WorkflowRunner?.flowData,
     selectedCampaign: state?.Campaign?.selectedCampaign,
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
     user: state?.Auth?.user,

@@ -1,4 +1,9 @@
-import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
+import {
+  createSelector,
+  createSlice,
+  PayloadAction,
+  current,
+} from "@reduxjs/toolkit";
 import { Node, Edge } from "@xyflow/react";
 import {
   IFlowProfile,
@@ -23,12 +28,6 @@ export type CacheItem = {
   key: string;
   value: any;
   createdAt: number;
-};
-
-// the workflows and groups the Workflow Agent builds on, chosen in its panel
-export type IWorkflowAgentReferences = {
-  workflowIds: number[];
-  groupIds: number[];
 };
 
 export type IWorkflowRunnerState = {
@@ -62,7 +61,6 @@ export type IWorkflowRunnerState = {
   flowData: IUndoRedo;
   isShowModalInstruction: boolean;
   isWorkflowAgentPanelOpen: boolean;
-  agentReferencesByWorkflowId: Record<number, IWorkflowAgentReferences>;
   selectedWorkflowType: string | null;
   isSaved: boolean;
   alertBeforeQuit: boolean;
@@ -110,7 +108,6 @@ const initialState: IWorkflowRunnerState = {
   isShowModalInstruction: false,
   selectedWorkflowType: null,
   isWorkflowAgentPanelOpen: false,
-  agentReferencesByWorkflowId: {},
   isSaved: false,
   alertBeforeQuit: false,
   sampleContractSniperResults: [],
@@ -185,6 +182,10 @@ export const workflowSlice = createSlice({
       } else {
         state.mapThread = {};
       }
+    },
+    actClearThreads: (state: IWorkflowRunnerState) => {
+      state.mapThread = {};
+      state.mapNodeSlots = {};
     },
     actClearWhenStop: (state: IWorkflowRunnerState) => {
       state.mapError = {};
@@ -335,35 +336,6 @@ export const workflowSlice = createSlice({
     ) => {
       state.isWorkflowAgentPanelOpen = action?.payload;
     },
-    actSetAgentReferences: (
-      state: IWorkflowRunnerState,
-      action: PayloadAction<{
-        workflowId: number;
-        references: IWorkflowAgentReferences;
-      }>,
-    ) => {
-      const { workflowId, references } = action.payload;
-      const nextMap = { ...(state.agentReferencesByWorkflowId || {}) };
-      if (
-        references.workflowIds.length === 0 &&
-        references.groupIds.length === 0
-      ) {
-        delete nextMap[workflowId];
-      } else {
-        nextMap[workflowId] = references;
-      }
-      state.agentReferencesByWorkflowId = nextMap;
-    },
-    actClearAgentReferences: (
-      state: IWorkflowRunnerState,
-      action: PayloadAction<number[]>,
-    ) => {
-      const nextMap = { ...(state.agentReferencesByWorkflowId || {}) };
-      action.payload.forEach((workflowId) => {
-        delete nextMap[workflowId];
-      });
-      state.agentReferencesByWorkflowId = nextMap;
-    },
     actSetSelectedWorkflowType: (
       state: IWorkflowRunnerState,
       action: PayloadAction<string | null>,
@@ -492,10 +464,9 @@ export const {
   actRedo,
   actSetShowModalInstruction,
   actSetWorkflowAgentPanelOpen,
-  actSetAgentReferences,
-  actClearAgentReferences,
   actSetSelectedWorkflowType,
   actSetShowModalSetting,
+  actClearThreads,
   actClearWhenStop,
   actSetIsSaved,
   actSetAlertBeforeQuit,
@@ -512,4 +483,36 @@ export const {
   actSetListRunningWorkflow,
   actSetModalAnalyzeVariableOpen,
 } = workflowSlice.actions;
+
+type IThreadCount = {
+  mapNodeCount: { [nodeID: string]: number };
+  mapNodePausedCount: { [nodeID: string]: number };
+  mapEdgeCount: { [edgeID: string]: number };
+};
+
+// Counts the threads of all nodes and queues in one go, and only when the threads changed.
+export const threadCountSelector = createSelector(
+  [
+    (state: { WorkflowRunner: IWorkflowRunnerState }) =>
+      state?.WorkflowRunner?.mapThread,
+  ],
+  (mapThread): IThreadCount => {
+    const mapNodeCount: IThreadCount["mapNodeCount"] = {};
+    const mapNodePausedCount: IThreadCount["mapNodePausedCount"] = {};
+    const mapEdgeCount: IThreadCount["mapEdgeCount"] = {};
+    Object.values(mapThread || {}).forEach(({ nodeID, edgeID, isPaused }) => {
+      if (nodeID) {
+        mapNodeCount[nodeID] = (mapNodeCount[nodeID] || 0) + 1;
+      }
+      if (nodeID && isPaused) {
+        mapNodePausedCount[nodeID] = (mapNodePausedCount[nodeID] || 0) + 1;
+      }
+      if (edgeID) {
+        mapEdgeCount[edgeID] = (mapEdgeCount[edgeID] || 0) + 1;
+      }
+    });
+    return { mapNodeCount, mapNodePausedCount, mapEdgeCount };
+  },
+);
+
 export default workflowSlice.reducer;

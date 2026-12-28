@@ -3,7 +3,8 @@ import { MESSAGE } from "@/electron/constant";
 import { ICampaign, IFlowProfile, IWorkflow } from "@/electron/type";
 import { preferenceService } from "@/electron/service/preference";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
-import { mainWindow } from "@/electron/main";
+import { sendToRenderer } from "@/electron/main";
+import type { IRunEndedPayload } from "@/electron/ipcTypes";
 
 const sendMessageTelegram = async (message: string): Promise<Error | null> => {
   const [preference] = await preferenceService.getOnePreference();
@@ -45,19 +46,19 @@ export const alertNodeError = (
   sendMessageTelegram(errorMessage);
 };
 
-// tells the UI, and Telegram when it monitors this campaign
-export const notifyRunCompleted = (
-  runId: string,
+export const notifyRunEnded = (
+  payload: IRunEndedPayload,
   campaignId: number,
   workflow: IWorkflow | null,
   campaign: ICampaign | null,
 ) => {
-  mainWindow?.webContents.send(MESSAGE.SCRIPT_RUN_COMPLETED, {
-    runId,
-    isRunWithCampaign: Boolean(campaignId),
-  });
+  sendToRenderer(MESSAGE.WORKFLOW_RUN_ENDED, payload);
 
-  if (campaignId && telegramBotService.isMonitoring(campaignId)) {
+  if (
+    !payload.error &&
+    campaignId &&
+    telegramBotService.isMonitoring(campaignId)
+  ) {
     telegramBotService.reportWorkflowCompleted(
       campaignId,
       workflow?.name || "Unknown",

@@ -200,7 +200,7 @@ class ClaudeCliAuth {
     const isExpiringSoon = credentials.expiresAt - Date.now() < cacheTime;
     if (!isExpiringSoon) {
       logEveryWhere({
-        message: `claudeCliAuth: token loaded from keychain, accessToken: ${credentials.accessToken}, expiresAt: ${credentials.expiresAt}`,
+        message: `claudeCliAuth: token loaded from keychain, expiresAt: ${credentials.expiresAt}`,
       });
       this.cachedToken = {
         accessToken: credentials.accessToken,

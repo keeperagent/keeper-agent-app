@@ -16,6 +16,7 @@ import {
   getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
+import { fillSecret } from "./fillSecret";
 
 const ONBOARDING_SUBMIT_BUTTON =
   "[data-testid='onboarding-form-submit-button']";
@@ -68,9 +69,13 @@ export class PhantomWallet {
     const password = getActualValue(config?.password || "", listVariable);
     const listWord = seedPhrase?.split(" ");
     for (let i = 0; i < listWord?.length; i++) {
-      await tempPage
-        ?.locator(`input[data-testid='secret-recovery-phrase-word-input-${i}']`)
-        .fill(listWord[i]);
+      await fillSecret(
+        tempPage?.locator(
+          `input[data-testid='secret-recovery-phrase-word-input-${i}']`,
+        ),
+        listWord[i],
+        `seed word ${i + 1}`,
+      );
     }
 
     await sleep(300);
@@ -85,10 +90,18 @@ export class PhantomWallet {
 
     // create password
     await sleep(300);
-    await tempPage?.locator("input[name='password']").fill(password);
+    await fillSecret(
+      tempPage?.locator("input[name='password']"),
+      password,
+      "password",
+    );
 
     await sleep(300);
-    await tempPage?.locator("input[name='confirmPassword']").fill(password);
+    await fillSecret(
+      tempPage?.locator("input[name='confirmPassword']"),
+      password,
+      "confirm password",
+    );
 
     await sleep(300);
     await tempPage

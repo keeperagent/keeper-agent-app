@@ -12,10 +12,12 @@ import { ICampaign, IFlowProfile, IWorkflow } from "@/electron/type";
 import { formatTimeToDate } from "@/service/util";
 import { Wrapper } from "./style";
 import FlowProfileDetail from "./FlowProfileDetail";
+import ThreadVariable from "./ThreadVariable";
 
 const renderColumns = (
   translate: any,
-  onCleanQueue: (threadID: string) => Promise<void>,
+  runId: string | null,
+  onDeleteThreads: (listThreadID: string[]) => Promise<void>,
 ) => [
   {
     title: translate("thread"),
@@ -37,10 +39,15 @@ const renderColumns = (
     title: translate("workflow.lastestRun"),
     dataIndex: "startTimestamp",
     width: "25%",
-    render: (value: number, record: IFlowProfile) =>
-      `${formatTimeToDate(Number(value))} (${translate("take")} ${Math.round(
-        record?.lastRunDuration! / 1000,
-      )}s)`,
+    render: (value: number, record: IFlowProfile) => {
+      const startTime = formatTimeToDate(Number(value));
+      // its first node still runs
+      if (record?.lastRunDuration === undefined) {
+        return startTime;
+      }
+      const seconds = Math.round(record.lastRunDuration / 1000);
+      return `${startTime} (${translate("take")} ${seconds}s)`;
+    },
   },
   {
     title: translate("workflow.nextRun"),
@@ -70,7 +77,9 @@ const renderColumns = (
     render: (value: any, record: IFlowProfile) => {
       return (
         <div className="list-icon">
-          <FlowProfileDetail listVariable={record?.listVariable || []} />
+          <FlowProfileDetail>
+            <ThreadVariable runId={runId} threadID={String(record?.threadID)} />
+          </FlowProfileDetail>
         </div>
       );
     },
@@ -86,7 +95,7 @@ const renderColumns = (
           <IconButton
             title={translate("workflow.deleteThread")}
             icon={<TrashBoldIcon />}
-            onClick={() => onCleanQueue(record?.threadID?.toString())}
+            onClick={() => onDeleteThreads([String(record?.threadID)])}
             className="danger"
           />
         </IconButtonGroup>
@@ -123,15 +132,11 @@ const ModalQueueData = (props: IModalProps) => {
 
   const listFlowProfile = useMemo(() => {
     return Object.values(mapThread).filter((flowProfile: IFlowProfile) => {
-      if (flowProfile?.edgeID === selectedEdgeID) {
-        return true;
+      // a running profile has no edge and a waiting one has no node, so null must not match null
+      if (selectedEdgeID !== null) {
+        return flowProfile?.edgeID === selectedEdgeID;
       }
-
-      if (flowProfile?.nodeID === selectedNodeID) {
-        return true;
-      }
-
-      return false;
+      return selectedNodeID !== null && flowProfile?.nodeID === selectedNodeID;
     });
   }, [selectedEdgeID, selectedNodeID, mapThread]);
 
@@ -145,12 +150,18 @@ const ModalQueueData = (props: IModalProps) => {
     return _.sortBy(listData, Number("threadID"));
   }, [listFlowProfile]);
 
-  const onCleanQueue = async (threadID?: string) => {
+  const onDeleteThreads = async (listThreadID: string[]) => {
     await stopThread(
       selectedWorkflow?.id || 0,
       selectedCampaign?.id || 0,
-      threadID,
+      listThreadID,
       runId,
+    );
+  };
+
+  const onClearQueue = () => {
+    onDeleteThreads(
+      listFlowProfile.map((flowProfile) => String(flowProfile?.threadID)),
     );
   };
 
@@ -172,7 +183,7 @@ const ModalQueueData = (props: IModalProps) => {
       <Wrapper>
         <Table
           // @ts-ignore
-          columns={renderColumns(translate, onCleanQueue)}
+          columns={renderColumns(translate, runId, onDeleteThreads)}
           dataSource={dataSource}
           rowKey={(data) => data?.profile?.id!}
           pagination={false}
@@ -184,7 +195,7 @@ const ModalQueueData = (props: IModalProps) => {
           <Row justify="end" style={{ marginTop: "var(--margin-top)" }}>
             <DeleteButton
               text={translate("workflow.clearQueue")}
-              onClick={() => onCleanQueue(undefined)}
+              onClick={onClearQueue}
               disabled={dataSource?.length === 0}
             />
           </Row>

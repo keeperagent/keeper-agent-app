@@ -19,6 +19,7 @@ import {
   getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
+import { fillSecret } from "./fillSecret";
 
 export class MartianWallet {
   importWallet = async (
@@ -63,7 +64,11 @@ export class MartianWallet {
 
     const listWord = seedPhrase?.split(" ");
     for (let i = 0; i < listWord?.length; i++) {
-      await tempPage?.locator(`input[name='${i}']`).fill(listWord[i]);
+      await fillSecret(
+        tempPage?.locator(`input[name='${i}']`),
+        listWord[i],
+        `seed word ${i + 1}`,
+      );
     }
 
     await sleep(100);

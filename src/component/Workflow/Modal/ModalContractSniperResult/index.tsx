@@ -23,6 +23,7 @@ import {
 import { TotalData, DataUpdateAt, SearchInput } from "@/component";
 import { Wrapper } from "./style";
 import FlowProfileDetail from "../ModalQueueData/FlowProfileDetail";
+import ListVariable from "../ModalQueueData/FlowProfileDetail/ListVariable";
 
 type IProps = {
   isModalSampleContractSniperResultOpen: boolean;
@@ -95,7 +96,9 @@ const renderColumns = (translate: any) => [
 
       return (
         <div className="list-icon">
-          <FlowProfileDetail listVariable={listVariable} hideLabel={true} />
+          <FlowProfileDetail>
+            <ListVariable listVariable={listVariable} hideLabel={true} />
+          </FlowProfileDetail>
         </div>
       );
     },
@@ -177,10 +180,9 @@ const ModalContractSniperResult = (props: IProps) => {
     );
     if (searchText) {
       listData = listData?.filter((data) => {
-        const allValue = Object.values(data)?.map((value: string) =>
-          value?.toString().toLowerCase(),
+        return Object.values(data).some((value) =>
+          String(value).toLowerCase().includes(searchText.toLowerCase()),
         );
-        return allValue?.includes(searchText?.toLowerCase());
       });
     }
 

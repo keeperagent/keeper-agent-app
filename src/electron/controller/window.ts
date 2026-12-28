@@ -2,6 +2,7 @@ import { ipcMain, shell, screen } from "electron";
 import os from "os";
 import { MESSAGE } from "@/electron/constant";
 import { mainWindow } from "@/electron/main";
+import { setLogReceiver } from "@/electron/service/util";
 import { onIpc } from "./helpers";
 import type { IpcOpenExternalLinkPayload } from "@/electron/ipcTypes";
 
@@ -29,6 +30,10 @@ export const windowController = () => {
       shell.openExternal(url);
     },
   );
+
+  onIpc(MESSAGE.START_LOG, MESSAGE.LOG_BATCH, async (event, _payload) => {
+    setLogReceiver(event.sender);
+  });
 
   onIpc(
     MESSAGE.GET_SCREEN_SIZE,
