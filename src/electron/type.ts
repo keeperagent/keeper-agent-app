@@ -2640,6 +2640,7 @@ export type IPreference = {
   hideMinimap?: boolean;
   deviceId?: string;
   isChromeDownloaded?: boolean;
+  isSetupDone?: boolean; // the welcome page is finished or skipped
   defaultMaxBrowsers?: number; // based on the RAM, not stored
   isStopAllSchedule?: boolean;
   isStopAllAgentTask?: boolean;
@@ -3075,6 +3076,18 @@ export type IDashboardStats = {
   listFailure: IFailureItem[];
 };
 
+// what the user already has, for the welcome page
+export type ISetupStatus = {
+  lastWorkflowId: number | null;
+  hasWorkflowRun: boolean;
+  lastProfileGroupId: number | null;
+  hasProfile: boolean;
+  hasReadyCampaign: boolean; // has a profile group, and a workflow or a pipeline
+  incompleteCampaignId: number | null; // has a profile group, but nothing to run
+  lastWalletGroupId: number | null;
+  hasWallet: boolean;
+};
+
 export enum ProfileOutcome {
   SUCCESS = "SUCCESS",
   FAILED = "FAILED",
@@ -3208,6 +3221,7 @@ export type IGeneralSetting = {
   maxBrowsers?: number; // empty: based on the RAM
   maxBackgroundAgents?: number;
   isScreenCaptureProtectionOn?: boolean;
+  isSetupDone?: boolean;
 };
 
 export type ILlmSetting = {

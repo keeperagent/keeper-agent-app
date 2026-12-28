@@ -67,6 +67,7 @@ import {
   useGetListRunningWorkflow,
   useOnExecutionUpdated,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import {
   EditIcon,
@@ -430,6 +431,7 @@ const ManageWorkflow = (props: any) => {
   const onOpenModalWorkflow = () => {
     setModalOpen(true);
   };
+  useOpenModalFromUrl(onOpenModalWorkflow);
 
   const onDeleteWorkflowGroup = () => {
     setListDeletingId(selectedRowKeys);

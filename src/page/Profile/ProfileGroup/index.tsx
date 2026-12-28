@@ -31,6 +31,7 @@ import {
   useTranslation,
   useTableScrollHeight,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import {
   actSaveSelectedProfileGroup,
@@ -197,7 +198,7 @@ const ProfileGroup = (props: any) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { search } = location;
-  const { groupID, groupMode } = qs.parse(search, {
+  const { groupID, groupMode, mode } = qs.parse(search, {
     ignoreQueryPrefix: true,
   });
 
@@ -309,6 +310,7 @@ const ProfileGroup = (props: any) => {
   const onOpenModalProfileGroup = () => {
     setModalOpen(true);
   };
+  useOpenModalFromUrl(onOpenModalProfileGroup, mode !== VIEW_MODE.PROFILE);
 
   const onShowTotalData = () => {
     let text = `${totalData} ${translate("data")}`;

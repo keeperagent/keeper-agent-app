@@ -70,7 +70,8 @@ export class RunManager {
     const run = new Workflow(input, this.onRunChanged);
     this.mapRun.set(run.runId, run);
     const finished = this.runInTurn(run, Boolean(input.isManual));
-    this.sendListToUI();
+    // a run needs a moment to take its place. Sent now, it would show "Waiting in queue"
+    setImmediate(this.sendListToUI);
     return { run, isWaiting, finished };
   };
 

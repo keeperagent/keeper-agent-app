@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, ComponentType } from "react";
 import { Table, PaginationProps, Button, Popconfirm, Select } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { formatTime, getPortfolioAppImg } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
@@ -22,6 +22,7 @@ import {
   useGetWalletGroupDependency,
   useTableScrollHeight,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import {
   actSaveSelectedWalletGroup,
@@ -162,6 +163,7 @@ const WalletGroup = (props: any) => {
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const listSortField = useMemo(
     () => [
@@ -281,6 +283,11 @@ const WalletGroup = (props: any) => {
   const onOpenModalWalletGroup = () => {
     setModalOpen(true);
   };
+
+  useOpenModalFromUrl(
+    onOpenModalWalletGroup,
+    searchParams.get("mode") !== VIEW_MODE.WALLET,
+  );
 
   const onShowTotalData = () => {
     let text = `${totalData} ${translate("data")}`;

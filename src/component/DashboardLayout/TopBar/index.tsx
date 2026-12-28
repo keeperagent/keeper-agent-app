@@ -71,6 +71,12 @@ const TopBar = (props: IProps) => {
     return pathname === "/dashboard/schedule";
   }, [pathname]);
 
+  const hasChrome =
+    preference?.isChromeDownloaded || preference?.customChromePath;
+  // it has its own download button
+  const isWelcomePage =
+    pathname === "/dashboard/home" && !preference?.isSetupDone;
+
   const onOpenModalInstruction = () => {
     props?.actSetModalInstructionOpen(true);
   };
@@ -144,7 +150,7 @@ const TopBar = (props: IProps) => {
         )}
       </div>
 
-      {!preference?.isChromeDownloaded && !isWorkflow && <DownloadBrowser />}
+      {!hasChrome && !isWorkflow && !isWelcomePage && <DownloadBrowser />}
 
       <div className="setting">
         <ThemeSwitch />

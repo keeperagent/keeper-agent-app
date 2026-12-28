@@ -92,6 +92,8 @@ export {
   useReadFileAsDataUrl,
 } from "./dialog";
 export { useGetDashboardStats } from "./statistic";
+export { useGetSetupStatus, useFinishSetup } from "./setup";
+export { useOpenModalFromUrl } from "./useOpenModalFromUrl";
 export { useApollo } from "./apolloClient";
 export {
   useGetListStaticProxyGroup,

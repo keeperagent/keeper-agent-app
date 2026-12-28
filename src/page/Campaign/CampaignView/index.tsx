@@ -18,7 +18,7 @@ import {
   ColorPicker,
 } from "antd";
 import { connect } from "react-redux";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ICampaign,
   IPipeline,
@@ -54,6 +54,7 @@ import {
   useGetListRunningWorkflow,
   useOnExecutionUpdated,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import { useTableScrollHeight } from "@/hook/useTableScrollHeight";
 import { TableFillWrapper } from "@/style/layout";
@@ -234,6 +235,7 @@ const ManageCampaign = (props: any) => {
     sortField,
     tableViewMode,
     listRunningWorkflow,
+    selectedCampaign,
     pageSize = TABLE_PAGE_OPTION[0],
   } = props;
   const intervalRef = useRef<any>(null);
@@ -256,6 +258,7 @@ const ManageCampaign = (props: any) => {
   const navigate = useNavigate();
   const { translate, locale } = useTranslation();
   const { pathname } = location;
+  const [searchParams] = useSearchParams();
 
   useEffect(() => {
     props?.actSetPageName(translate("sidebar.campaign"));
@@ -389,6 +392,21 @@ const ManageCampaign = (props: any) => {
     props?.actSaveSelectedCampaign(null);
     props?.actSetModalCampaignOpen(true);
   };
+
+  // a link with a campaignId edits that campaign, once it is loaded
+  const linkedCampaignId = Number(searchParams.get("campaignId"));
+  const isLinkedCampaignLoaded = selectedCampaign?.id === linkedCampaignId;
+  const onOpenModalFromUrl = () => {
+    if (linkedCampaignId) {
+      onEditCampaign(selectedCampaign);
+    } else {
+      oCreateCampaign();
+    }
+  };
+  useOpenModalFromUrl(
+    onOpenModalFromUrl,
+    !linkedCampaignId || isLinkedCampaignLoaded,
+  );
 
   const onDeleteCampaignGroup = () => {
     deleteCampaign(selectedRowKeys);
@@ -801,6 +819,7 @@ const ManageCampaign = (props: any) => {
 export default connect(
   (state: RootState) => ({
     listCampaign: state?.Campaign?.listCampaign,
+    selectedCampaign: state?.Campaign?.selectedCampaign,
     totalData: state?.Campaign?.totalData,
     sortField: state?.Campaign?.sortField,
     tableViewMode: state?.Campaign?.tableViewMode,

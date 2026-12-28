@@ -44,6 +44,7 @@ import {
   useOpenExternalLink,
   useTableScrollHeight,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import {
   formatTime,
@@ -430,6 +431,7 @@ const ManageWallet = (props: any) => {
   const onOpenModalImport = () => {
     setModalImportOpen(true);
   };
+  useOpenModalFromUrl(onOpenModalImport);
 
   const onUpdateColor = async (wallet: IWallet, color: string) => {
     updateWallet({ ...wallet, color }, encryptKey);

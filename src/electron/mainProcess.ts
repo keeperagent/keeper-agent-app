@@ -1,6 +1,7 @@
 import { runWalletGroupController } from "./controller/walletGroup";
 import { runWalletController } from "./controller/wallet";
 import { runStatisticController } from "./controller/statistic";
+import { setupController } from "./controller/setup";
 import { runWorkflowRunnerController } from "./controller/workflowRunner";
 import { runWorkflowController } from "./controller/workflow";
 import { runWorkflowGroupController } from "./controller/workflowGroup";
@@ -62,6 +63,7 @@ const runMainProcess = () => {
   runWalletGroupController();
   runWalletController();
   runStatisticController();
+  setupController();
   runWorkflowRunnerController();
   runWorkflowController();
   runWorkflowGroupController();

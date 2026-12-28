@@ -94,7 +94,7 @@ const BrowserDownload = (props: IProps) => {
               type="primary"
               onClick={onDownload}
               ref={ref1}
-              loading={loading}
+              loading={loading || downloadStatus?.isProcessing}
             >
               {translate("browser.download")}
             </Button>
