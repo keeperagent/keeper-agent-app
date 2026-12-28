@@ -2789,7 +2789,7 @@ export type ISchedule = {
   repeatPerDay?: string;
   durationBetweenRun?: number;
   startTime?: number;
-  cronExpr?: string;
+  cronExpr?: string | null;
   isPaused?: boolean;
   lastStartedAt?: number;
   nextRunAt?: number; // when it runs next, not stored in DB

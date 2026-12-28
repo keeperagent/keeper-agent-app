@@ -96,6 +96,7 @@ import {
   useGetCacheEncryptKey,
   useSetCacheEncryptKey,
   useTableScrollHeight,
+  useListReset,
 } from "@/hook";
 import {
   GroupColumnConfig,
@@ -708,6 +709,16 @@ const ManageCampaignProfile = (props: IProps) => {
 
     return <TotalData text={text} />;
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, campaignId],
+    sort: [selectedCampaign?.sortField, selectedCampaign?.sortOrder],
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);

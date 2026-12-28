@@ -26,6 +26,7 @@ import {
   useGetListResourceGroup,
   useTranslation,
   useTableScrollHeight,
+  useListReset,
 } from "@/hook";
 import { actSaveSelectedResourceGroup } from "@/redux/resourceGroup";
 import { getResourceColumn } from "@/service/tableView";
@@ -109,7 +110,6 @@ const ManageResource = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [searchText, onSetSearchText] = useState("");
   const [shouldRefetch, setShouldRefetch] = useState(false);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [encryptKey, setEncryptKey] = useState("");
   const navigate = useNavigate();
 
@@ -191,7 +191,6 @@ const ManageResource = (props: any) => {
 
   // delete wallet
   const onDeleteResource = () => {
-    setBtnLoading(true);
     deleteResource(selectedRowKeys);
   };
 
@@ -199,10 +198,6 @@ const ManageResource = (props: any) => {
     if (!deleteResourceLoading && isSuccess) {
       onSetSelectedRowKeys([]);
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [deleteResourceLoading, isSuccess]);
 
@@ -222,6 +217,15 @@ const ManageResource = (props: any) => {
 
     return <TotalData text={text} />;
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, selectedResourceGroup?.id],
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -393,7 +397,7 @@ const ManageResource = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={deleteResourceLoading}
             />
           </span>
         </Popconfirm>

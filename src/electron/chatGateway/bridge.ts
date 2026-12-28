@@ -29,8 +29,8 @@ import { checkModelCapability } from "@/electron/service/modelCapability";
 import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { getAgentMemoryFile } from "@/electron/agentCore/memoryFile";
 import { extractMemoryFromConversation } from "./memoryExtraction";
+import { looksLikeEncryptKey } from "@/service/encryptKey";
 import {
-  looksLikeEncryptKey,
   isErrorResult,
   extractUsageFromMeta,
   consumeAgentStream,
@@ -46,10 +46,12 @@ import {
   AgentRunType,
   AgentStopReason,
   LLMProvider,
+  type ToolCallState,
   type TurnUsage,
 } from "@/electron/type";
 import { mainWindow } from "@/electron/main";
 import { MESSAGE, getToolDisplayName } from "@/electron/constant";
+import { TurnToolCalls } from "./turnToolCalls";
 import { ChatPlatform, ChatRole } from "./types";
 import type { IChatAdapter, IPlatformMessage } from "./types";
 
@@ -73,6 +75,23 @@ export type AgentSession = {
   pendingSummary: string | null;
   // Set when the agent's last response asked the user for their encryptKey
   expectingEncryptKey: boolean;
+};
+
+export type AgentRunResult = {
+  output: string;
+  steps: Array<{
+    toolName: string;
+    args: unknown;
+    result: string;
+    success: boolean;
+  }>;
+  toolCalls: ToolCallState[];
+  stopped?: boolean;
+  isError?: boolean;
+  errorMsg?: string;
+  runId: string;
+  todoTemplate: string | null;
+  turnUsage: NonNullable<TurnUsage>;
 };
 
 const createSession = (
@@ -152,7 +171,11 @@ const buildHumanMessage = async (
 class AgentChatBridge {
   private sessions = new Map<string, AgentSession>();
   private adapters = new Map<string, IChatAdapter>();
-  pendingPlanApprovals = new Map<string, (approved: boolean) => void>();
+  // sessionId -> the plan that waits for the answer of the user
+  private mapWaitingPlan = new Map<
+    string,
+    { plan: string; onAnswer: (approved: boolean) => void }
+  >();
 
   //  Pre-warmed session created at startup, claimed by the first IPC call.
   private prewarmedSessionId: string | null = null;
@@ -523,21 +546,7 @@ class AgentChatBridge {
       // Raw user message used for experience retrieval (before context injection)
       rawUserMessage?: string;
     },
-  ): Promise<{
-    output: string;
-    steps: Array<{
-      toolName: string;
-      args: unknown;
-      result: string;
-      success: boolean;
-    }>;
-    stopped?: boolean;
-    isError?: boolean;
-    errorMsg?: string;
-    runId: string;
-    todoTemplate: string | null;
-    turnUsage: NonNullable<TurnUsage>;
-  }> => {
+  ): Promise<AgentRunResult> => {
     const session = this.sessions.get(sessionId);
     if (!session) {
       throw new Error("Session not found or has expired");
@@ -547,12 +556,8 @@ class AgentChatBridge {
     let finalOutput = "";
     let finalTodos: any[] | null = null;
     const textBuffers = new Map<string, string>();
-    const steps: Array<{
-      toolName: string;
-      args: unknown;
-      result: string;
-      success: boolean;
-    }> = [];
+    const steps: AgentRunResult["steps"] = [];
+    const turnToolCalls = new TurnToolCalls();
     let turnUsage: NonNullable<TurnUsage> = {
       inputTokens: 0,
       outputTokens: 0,
@@ -568,13 +573,7 @@ class AgentChatBridge {
           : AgentRunType.PLATFORM_CHAT,
       key: this.runKey(sessionId),
       execute: async (runContext) => {
-        runContext.onStop(() => {
-          const pendingApproval = this.pendingPlanApprovals.get(sessionId);
-          if (pendingApproval) {
-            pendingApproval(false);
-            this.pendingPlanApprovals.delete(sessionId);
-          }
-        });
+        runContext.onStop(() => this.answerPlan(sessionId, false));
 
         try {
           const { agent } = await this.getOrCreateAgent(session);
@@ -609,9 +608,12 @@ class AgentChatBridge {
                 new Promise<boolean>((resolve) => {
                   // waiting on the user is not "busy"
                   runContext.setWaitingForUser(true);
-                  this.pendingPlanApprovals.set(sessionId, (approved) => {
-                    runContext.setWaitingForUser(false);
-                    resolve(approved);
+                  this.mapWaitingPlan.set(sessionId, {
+                    plan,
+                    onAnswer: (approved) => {
+                      runContext.setWaitingForUser(false);
+                      resolve(approved);
+                    },
                   });
                   options.ipcEvent!.reply(MESSAGE.DASHBOARD_AGENT_PLAN_REVIEW, {
                     sessionId,
@@ -619,6 +621,7 @@ class AgentChatBridge {
                   });
                 }),
               onStepAdvanced: (stepContent: string, todos: any[]) => {
+                turnToolCalls.updateTodos(todos);
                 options.ipcEvent!.reply(MESSAGE.DASHBOARD_AGENT_STEP_ADVANCED, {
                   sessionId,
                   stepContent,
@@ -695,6 +698,7 @@ class AgentChatBridge {
             onToolStart: (toolName, evtRunId, input, subagentType) => {
               const runIdForReply = evtRunId || `${toolName}_${Date.now()}`;
               toolRunIdMap.set(evtRunId || toolName, runIdForReply);
+              turnToolCalls.start(runIdForReply, toolName, input);
               options?.onToolStart?.(toolName, subagentType);
               options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_START, {
                 sessionId,
@@ -711,19 +715,22 @@ class AgentChatBridge {
                 evtRunId ||
                 `${toolName}_end`;
               toolRunIdMap.delete(evtRunId || toolName);
+              const shortResult = truncateToolResult(result);
+              const isFailed = isErrorResult(result);
+              turnToolCalls.complete(runIdForReply, shortResult, isFailed);
               options?.onToolComplete?.(toolName);
               options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_COMPLETE, {
                 sessionId,
                 toolName,
                 runId: runIdForReply,
-                result: truncateToolResult(result),
+                result: shortResult,
                 endedAt: Date.now(),
               });
               steps.push({
                 toolName,
                 args: input,
                 result,
-                success: !isErrorResult(result),
+                success: !isFailed,
               });
             },
             onModelEnd: (evtRunId, hasToolCalls, usageMeta, isTopLevel) => {
@@ -772,6 +779,7 @@ class AgentChatBridge {
             return {
               output: finalOutput,
               steps,
+              toolCalls: turnToolCalls.finish(),
               stopped: true,
               runId,
               todoTemplate,
@@ -781,7 +789,14 @@ class AgentChatBridge {
 
           // Background compaction
           this.postRunCompaction(sessionId, session);
-          return { output: finalOutput, steps, runId, todoTemplate, turnUsage };
+          return {
+            output: finalOutput,
+            steps,
+            toolCalls: turnToolCalls.finish(),
+            runId,
+            todoTemplate,
+            turnUsage,
+          };
         } catch (err: any) {
           const todoTemplate = finalTodos ? JSON.stringify(finalTodos) : null;
 
@@ -796,6 +811,7 @@ class AgentChatBridge {
             return {
               output: finalOutput,
               steps,
+              toolCalls: turnToolCalls.finish(),
               stopped: true,
               runId,
               todoTemplate,
@@ -816,6 +832,7 @@ class AgentChatBridge {
           return {
             output: errorOutput,
             steps,
+            toolCalls: turnToolCalls.finish(errorMsg),
             isError: true,
             errorMsg,
             runId,
@@ -837,6 +854,18 @@ class AgentChatBridge {
     });
   };
 
+  isRunning = (sessionId: string): boolean =>
+    agentSupervisor.isKeyReserved(this.runKey(sessionId));
+
+  getWaitingPlan = (sessionId: string): string | undefined =>
+    this.mapWaitingPlan.get(sessionId)?.plan;
+
+  answerPlan = (sessionId: string, approved: boolean) => {
+    const waitingPlan = this.mapWaitingPlan.get(sessionId);
+    this.mapWaitingPlan.delete(sessionId);
+    waitingPlan?.onAnswer(approved);
+  };
+
   stopAgent = (sessionId: string) => {
     agentSupervisor.stopByKey(this.runKey(sessionId), AgentStopReason.USER);
   };
@@ -845,11 +874,7 @@ class AgentChatBridge {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error("Session not found or has expired");
 
-    const pendingApproval = this.pendingPlanApprovals.get(sessionId);
-    if (pendingApproval) {
-      pendingApproval(false);
-      this.pendingPlanApprovals.delete(sessionId);
-    }
+    this.answerPlan(sessionId, false);
 
     if (session.agent) {
       await session.agent.cleanup();

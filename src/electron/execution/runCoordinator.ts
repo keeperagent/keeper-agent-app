@@ -14,6 +14,7 @@ import {
   runManager,
 } from "@/electron/simulator/workflow/runManager";
 import { IRunInput } from "@/electron/simulator/workflow/common";
+import { sleep } from "@/electron/simulator/util";
 import {
   IPipelineProgress,
   IPipelineRunInput,
@@ -34,6 +35,10 @@ const WORKFLOW_IS_RUNNING = "This workflow is already running on this campaign";
 const PIPELINE_IS_RUNNING = "This pipeline is already running on this campaign";
 const APP_IS_LOCKED = "App is locked";
 const LIST_SKIP_REASON_IN_HISTORY = [SCHEDULE_IS_RUNNING, APP_IS_LOCKED];
+
+// a stopped run still has to save how it ended
+const WAIT_STOP_INTERVAL_MS = 200;
+const MAX_WAIT_STOP_COUNT = 50; // 10 seconds
 
 export type IStartWorkflowResult = {
   runId?: string;
@@ -174,6 +179,22 @@ class RunCoordinator {
       release();
       throw err;
     }
+  };
+
+  // For Telegram: stops the run of this workflow + campaign that works now, then starts a new one
+  restartWorkflowManually = async (
+    input: IRunInput,
+  ): Promise<IStartWorkflowResult> => {
+    const { workflowId, campaignId } = input;
+    await runManager.find(workflowId, campaignId)?.stopWorkflow();
+
+    const runKey = this.workflowRunKey(workflowId, campaignId);
+    let waitCount = 0;
+    while (this.runningRunKeys.has(runKey) && waitCount < MAX_WAIT_STOP_COUNT) {
+      await sleep(WAIT_STOP_INTERVAL_MS);
+      waitCount += 1;
+    }
+    return this.startWorkflowManually(input);
   };
 
   // ends when the workflow ended, then the next step of the schedule starts

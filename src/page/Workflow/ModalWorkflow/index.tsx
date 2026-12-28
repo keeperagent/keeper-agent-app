@@ -19,7 +19,6 @@ const emptyListVariable: IWorkflowVariable[] = [defaultVariable];
 const ModalWorkflow = (props: any) => {
   const { translate } = useTranslation();
   const { isModalOpen, setModalOpen, selectedWorkflow } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [listVariable, setListVariable] = useState<IWorkflowVariable[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
   const [form] = Form.useForm();
@@ -64,7 +63,6 @@ const ModalWorkflow = (props: any) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedWorkflow(null);
@@ -73,12 +71,10 @@ const ModalWorkflow = (props: any) => {
 
   const onCloseAfterCreate = () => {
     setModalOpen(false);
-    setBtnLoading(false);
   };
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
@@ -90,7 +86,6 @@ const ModalWorkflow = (props: any) => {
         "note",
         "groupId",
       ]);
-      setBtnLoading(true);
 
       if (selectedWorkflow) {
         await updateWorkflow({
@@ -109,7 +104,6 @@ const ModalWorkflow = (props: any) => {
           isFullScreen: true,
         });
         if (!createdWorkflow?.id) {
-          setBtnLoading(false);
           return;
         }
         onCloseAfterCreate();
@@ -170,7 +164,7 @@ const ModalWorkflow = (props: any) => {
       }
       cancelText={translate("cancel")}
       width="45rem"
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       style={{ top: "5rem" }}
       footer={
         <Row justify="end">

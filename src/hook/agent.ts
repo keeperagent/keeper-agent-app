@@ -4,6 +4,7 @@ import { MESSAGE } from "@/electron/constant";
 import { actSaveAgentStats, agentSelector, LLMProvider } from "@/redux/agent";
 import { ChatRole } from "@/electron/chatGateway/types";
 import { type TurnUsage } from "@/electron/type";
+import { looksLikeEncryptKey } from "@/service/encryptKey";
 import {
   type ToolCallState,
   ToolCallStateStatus,
@@ -13,21 +14,17 @@ import {
   TodoItemStatus,
 } from "@/component/AgentChatView/ToolCallCard/util";
 
-const looksLikeEncryptKey = (text: string): boolean => {
-  if (text.length > 128) {
+const ENCRYPT_KEY_PLACEHOLDER = "[ENCRYPT_KEY]";
+
+// after this message, the next user message can be the key itself, so it must be hidden
+const isAskingEncryptKey = (message?: AgentMessage): boolean => {
+  if (message?.role !== ChatRole.AI) {
     return false;
   }
-  if (text.includes("?")) {
-    return false;
-  }
-  if (/[.!]\s+[A-Z]/.test(text)) {
-    return false;
-  }
-  const wordCount = text.trim().split(/\s+/).length;
-  if (wordCount > 5) {
-    return false;
-  }
-  return true;
+  const text = message.content.toLowerCase();
+  return ["encryptkey", "encrypt key", "secret key", "encryption key"].some(
+    (keyword) => text.includes(keyword),
+  );
 };
 
 type AgentToolStep = {
@@ -177,7 +174,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
     persistedSession?.agentStats || null,
   );
   const streamingContentRef = useRef<string>("");
-  const preTurnContentRef = useRef<string>("");
   // Tracks full todo list across write_todos calls — agent sometimes drops earlier items
   const mergedTodosRef = useRef<
     Map<string, { status: TodoItemStatus; type?: string }>
@@ -207,27 +203,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
   dispatchRef.current = dispatch;
   conversationRef.current = conversation;
   profileIdRef.current = profileId;
-
-  const saveMessageToDB = useCallback((msg: AgentMessage) => {
-    window?.electron?.send(MESSAGE.CHAT_HISTORY_SAVE_MESSAGE, {
-      role: msg.role,
-      content: msg.content,
-      timestamp: msg.timestamp || Date.now(),
-      agentProfileId: profileIdRef.current,
-      toolCallSequence: msg.toolCalls ? JSON.stringify(msg.toolCalls) : null,
-    });
-
-    // Detect when the agent asks the user for their encryptKey so the next
-    // user message can be intercepted and redacted before DB/display.
-    if (msg.role === ChatRole.AI) {
-      const lower = msg.content.toLowerCase();
-      expectingEncryptKeyRef.current =
-        lower.includes("encryptkey") ||
-        lower.includes("encrypt key") ||
-        lower.includes("secret key") ||
-        lower.includes("encryption key");
-    }
-  }, []);
 
   // Restore agentStats from the persisted session when switching back to a profile
   // whose session is already ready (CREATE_SESSION_RES won't fire again).
@@ -259,6 +234,9 @@ const useDashboardAgent = (profileId: number | null = null) => {
       if (requestKind === "newest") {
         if (pageMessages.length > 0) {
           setConversation(pageMessages);
+          expectingEncryptKeyRef.current = isAskingEncryptKey(
+            pageMessages[pageMessages.length - 1],
+          );
         }
         setHasLoadedHistory(true);
         return;
@@ -315,8 +293,12 @@ const useDashboardAgent = (profileId: number | null = null) => {
 
   useEffect(() => {
     const handleCreateSession = (_event: any, payload: any) => {
-      setCreatingSession(false);
       const { data, error: errMessage } = payload || {};
+      // the session of another agent, asked for just before the user switched
+      if (data && data.agentProfileId !== profileIdRef.current) {
+        return;
+      }
+      setCreatingSession(false);
       if (errMessage) {
         setError(errMessage);
         return;
@@ -362,183 +344,42 @@ const useDashboardAgent = (profileId: number | null = null) => {
       setError(null);
     };
 
+    // the user can switch to another agent before a reply arrives
+    const isOtherSession = (replySessionId?: string) =>
+      Boolean(replySessionId) && replySessionId !== sessionIdRef.current;
+
+    // the backend has already saved the answer
     const handleRun = (_event: any, payload: any) => {
-      const { data, error: errMessage } = payload || {};
-      if (errMessage) {
-        const failedToolCalls = Array.from(toolCallMapRef.current.values()).map(
-          (toolCall) =>
-            toolCall.state === ToolCallStateStatus.RUNNING
-              ? {
-                  ...toolCall,
-                  state: ToolCallStateStatus.ERROR,
-                  result: errMessage,
-                }
-              : toolCall,
-        );
-        if (failedToolCalls.length > 0) {
-          const errorMessage: AgentMessage = {
-            role: ChatRole.AI,
-            content: `Error: ${errMessage}`,
-            timestamp: Date.now(),
-            toolCalls: failedToolCalls,
-          };
-          setConversation((prev) => [...prev, errorMessage]);
-          saveMessageToDB(errorMessage);
-        } else {
-          setError(errMessage);
-        }
-        setLoading(false);
-        setStreamingContent("");
-        streamingContentRef.current = "";
-        preTurnContentRef.current = "";
-        setExecutingTool(null);
-        toolDepthRef.current = 0;
-        setToolCallStates([]);
-        toolCallMapRef.current.clear();
+      const { data: result, sessionId: payloadSessionId } = payload || {};
+      if (payloadSessionId !== sessionIdRef.current) {
         return;
       }
-
-      const result = data || {};
-      const normalizedSteps = normalizeSteps(result?.steps || []);
-
-      // Mark any tool calls still RUNNING as ERROR (e.g. tool schema validation failed mid-run)
-      const runErrorMsg = result?.isError
-        ? result?.errorMsg || "Unknown error"
-        : null;
-      for (const [runId, toolCall] of toolCallMapRef.current.entries()) {
-        if (toolCall.state === ToolCallStateStatus.RUNNING) {
-          toolCallMapRef.current.set(runId, {
-            ...toolCall,
-            state: ToolCallStateStatus.ERROR,
-            ...(runErrorMsg ? { result: runErrorMsg } : {}),
-          });
-        }
-      }
-
-      // Auto-complete any remaining in_progress todos (communicate steps have no subagent task)
-      if (mergedTodosRef.current.size > 0) {
-        let hasInProgress = false;
-        for (const [content, meta] of mergedTodosRef.current.entries()) {
-          if (meta.status === TodoItemStatus.IN_PROGRESS) {
-            mergedTodosRef.current.set(content, {
-              ...meta,
-              status: TodoItemStatus.COMPLETED,
-            });
-            hasInProgress = true;
-          }
-        }
-        if (hasInProgress) {
-          let lastWriteTodosRunId: string | null = null;
-          for (const [mapRunId, mapEntry] of toolCallMapRef.current.entries()) {
-            if (mapEntry.toolName === "write_todos") {
-              lastWriteTodosRunId = mapRunId;
-            }
-          }
-          if (lastWriteTodosRunId) {
-            const lastWriteTodosEntry =
-              toolCallMapRef.current.get(lastWriteTodosRunId)!;
-            const mergedArray = Array.from(
-              mergedTodosRef.current.entries(),
-            ).map(([content, { status, type }]) => ({ content, status, type }));
-            toolCallMapRef.current.set(lastWriteTodosRunId, {
-              ...lastWriteTodosEntry,
-              input: { todos: mergedArray },
-            });
-          }
-        }
-      }
-
-      // Snapshot completed tool calls before clearing, so they can be attached to the message
-      const completedToolCalls = Array.from(toolCallMapRef.current.values());
-
-      // Combine deferred pre-turn text with remaining streamed content
-      // Pre-turn text was deferred so tool calls appear before it in the UI
-      const preTurnContent = preTurnContentRef.current;
-      preTurnContentRef.current = "";
-      const remainingContent =
-        result?.output || streamingContentRef.current || "";
-      const finalContent = [preTurnContent, remainingContent]
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .join("\n\n");
 
       // Clear streaming state before appending to conversation to prevent
       // a render window where both the streaming bubble and final message are visible
       streamingContentRef.current = "";
       setStreamingContent("");
 
-      if (finalContent) {
-        const assistantMessage: AgentMessage = {
-          role: ChatRole.AI,
-          content: finalContent,
-          timestamp: Date.now(),
-          toolCalls:
-            completedToolCalls.length > 0 ? completedToolCalls : undefined,
-        };
-        setConversation((prev) => [...prev, assistantMessage]);
-        saveMessageToDB(assistantMessage);
-      } else if (result?.isError) {
-        // Top-level run error — show the error message directly
-        const errorMessage: AgentMessage = {
-          role: ChatRole.AI,
-          content: `Error: ${result.errorMsg || "An error occurred."}`,
-          timestamp: Date.now(),
-          toolCalls:
-            completedToolCalls.length > 0 ? completedToolCalls : undefined,
-        };
-        setConversation((prev) => [...prev, errorMessage]);
-        saveMessageToDB(errorMessage);
-      } else {
-        // No streaming content — check if any steps failed and surface the error
-        const failedStep = (result?.steps || []).find((s: any) => !s.success);
-        if (failedStep) {
-          const errorMessage: AgentMessage = {
-            role: ChatRole.AI,
-            content: `Error: ${failedStep.result || "An error occurred while executing the task."}`,
-            timestamp: Date.now(),
-            toolCalls:
-              completedToolCalls.length > 0 ? completedToolCalls : undefined,
-          };
-          setConversation((prev) => [...prev, errorMessage]);
-          saveMessageToDB(errorMessage);
-        } else if (completedToolCalls.length > 0) {
-          // Tools ran but produced no final text — attach tool cards to the last AI message
-          setConversation((prev) => {
-            if (prev.length === 0) {
-              return prev;
-            }
-            const last = prev[prev.length - 1];
-            if (last.role === ChatRole.AI) {
-              return [
-                ...prev.slice(0, -1),
-                { ...last, toolCalls: completedToolCalls },
-              ];
-            }
-
-            // Last entry is not an AI message — append a synthetic assistant turn
-            return [
-              ...prev,
-              {
-                role: ChatRole.AI,
-                content: "",
-                timestamp: Date.now(),
-                toolCalls: completedToolCalls,
-              },
-            ];
-          });
-        }
+      const message: AgentMessage | null = result?.message || null;
+      if (message) {
+        expectingEncryptKeyRef.current = isAskingEncryptKey(message);
+        setConversation((previous) => {
+          // the chat was opened just now, and the history already has this answer
+          const isInHistory =
+            Boolean(message.id) &&
+            previous.some((item) => item.id === message.id);
+          return isInHistory ? previous : [...previous, message];
+        });
       }
 
-      setSteps(normalizedSteps);
+      setSteps(normalizeSteps(result?.steps || []));
       setOutput(result?.output || "");
       setError(null);
       if (result?.turnUsage) {
         setTurnUsage(result.turnUsage);
       }
       setLoading(false);
-      setStreamingContent("");
-      streamingContentRef.current = "";
-      preTurnContentRef.current = "";
+      setPlanReview(null);
       setExecutingTool(null);
       toolDepthRef.current = 0;
       setToolCallStates([]);
@@ -546,7 +387,10 @@ const useDashboardAgent = (profileId: number | null = null) => {
     };
 
     const handleReset = (_event: any, payload: any) => {
-      const { error: errMessage } = payload || {};
+      const { data, error: errMessage } = payload || {};
+      if (isOtherSession(data?.sessionId)) {
+        return;
+      }
       if (errMessage) {
         setError(errMessage);
         return;
@@ -577,10 +421,8 @@ const useDashboardAgent = (profileId: number | null = null) => {
         startedAt,
       } = payload || {};
       if (payloadSessionId === sessionIdRef.current && toolName) {
-        // Defer any accumulated streaming text — save it to preTurnContentRef
-        // so it appears after the tool call group instead of before it
-        if (streamingContentRef.current.trim()) {
-          preTurnContentRef.current = streamingContentRef.current.trim();
+        // Text written before a tool call is part of the final answer, below the tool cards
+        if (streamingContentRef.current) {
           streamingContentRef.current = "";
           setStreamingContent("");
         }
@@ -749,7 +591,10 @@ const useDashboardAgent = (profileId: number | null = null) => {
     };
 
     const handleStop = (_event: any, payload: any) => {
-      const { error: errMessage } = payload || {};
+      const { data, error: errMessage } = payload || {};
+      if (isOtherSession(data?.sessionId)) {
+        return;
+      }
       if (errMessage) {
         setError(errMessage);
       }
@@ -763,7 +608,10 @@ const useDashboardAgent = (profileId: number | null = null) => {
     };
 
     const handleChangeProvider = (_event: any, payload: any) => {
-      const { error: errMessage } = payload || {};
+      const { data, error: errMessage } = payload || {};
+      if (isOtherSession(data?.sessionId)) {
+        return;
+      }
       if (errMessage) {
         setError(errMessage);
         return;
@@ -821,7 +669,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
     return () => {
       unsubscribers.forEach((unsubscribe) => unsubscribe?.());
     };
-  }, [saveMessageToDB]);
+  }, []);
 
   // On mount: if we already have a sessionId but agentReady is false, query the main
   // process for the current agent status. This handles the case where DASHBOARD_AGENT_READY
@@ -859,6 +707,33 @@ const useDashboardAgent = (profileId: number | null = null) => {
       unsubscribe?.();
     };
   }, [sessionId, agentReady]);
+
+  // On mount: the user came back to this chat, and its run can still be going
+  useEffect(() => {
+    if (!sessionId) {
+      return;
+    }
+
+    const handleRunStatus = (_event: any, payload: any) => {
+      const { data } = payload || {};
+      if (data?.sessionId !== sessionIdRef.current || !data?.isRunning) {
+        return;
+      }
+      setLoading(true);
+      if (data?.waitingPlan) {
+        setPlanReview({ sessionId: data.sessionId, plan: data.waitingPlan });
+      }
+    };
+    const unsubscribe = window?.electron?.on(
+      MESSAGE.DASHBOARD_AGENT_GET_STATUS_RES,
+      handleRunStatus,
+    );
+    window?.electron?.send(MESSAGE.DASHBOARD_AGENT_GET_STATUS, { sessionId });
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
 
   // Watch for provider changes from Redux and send IPC to reinit agent.
   // Keep conversation history visible (do not clear); only reset ready state and in-flight UI.
@@ -908,12 +783,15 @@ const useDashboardAgent = (profileId: number | null = null) => {
       // the key — store it in the IPC payload and replace display/DB content
       // with a safe placeholder. Always reset the flag after one message.
       let resolvedEncryptKey = options?.encryptKey;
+      let agentInput = input;
       let displayText = (options?.displayText || input).trim();
       if (expectingEncryptKeyRef.current) {
         expectingEncryptKeyRef.current = false;
         if (displayText && looksLikeEncryptKey(displayText)) {
           resolvedEncryptKey = displayText;
-          displayText = "[ENCRYPT_KEY]";
+          // the AI provider must not see the key. The tools get it from the backend
+          agentInput = input.replace(displayText, ENCRYPT_KEY_PLACEHOLDER);
+          displayText = ENCRYPT_KEY_PLACEHOLDER;
         }
       }
 
@@ -940,7 +818,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
       setError(null);
       setStreamingContent("");
       streamingContentRef.current = "";
-      preTurnContentRef.current = "";
       setExecutingTool(null);
       toolDepthRef.current = 0;
       setToolCallStates([]);
@@ -949,7 +826,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
       setTurnUsage(null);
       window?.electron?.send(MESSAGE.DASHBOARD_AGENT_RUN, {
         sessionId: sessionIdRef.current,
-        input,
+        input: agentInput,
         encryptKey: resolvedEncryptKey,
       });
     },
@@ -967,7 +844,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
     setError(null);
     setStreamingContent("");
     streamingContentRef.current = "";
-    preTurnContentRef.current = "";
     setExecutingTool(null);
     setPlanReview(null);
     toolDepthRef.current = 0;
@@ -1002,7 +878,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
         approved,
       });
     },
-    [planReview, saveMessageToDB],
+    [planReview],
   );
 
   return {

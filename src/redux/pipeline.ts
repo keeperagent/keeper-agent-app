@@ -32,7 +32,7 @@ export const pipelineSlice = createSlice({
     ) => {
       const { payload } = action;
       state.listPipeline = payload?.data;
-      state.totalData = payload?.data?.length;
+      state.totalData = payload?.totalData;
     },
     actSaveCreatePipeline: (
       state: IPipelineState,

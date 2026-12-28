@@ -1,11 +1,7 @@
 import { useDispatch } from "react-redux";
 import { message } from "antd";
 import { uid } from "uid/secure";
-import {
-  MESSAGE,
-  RESPONSE_CODE,
-  UNABLE_TO_GET_PROXY,
-} from "@/electron/constant";
+import { MESSAGE, UNABLE_TO_GET_PROXY } from "@/electron/constant";
 import { ICampaignProfile, IFlowProfile } from "@/electron/type";
 import {
   actSaveCampaignProfileStatus,
@@ -40,6 +36,7 @@ const useDeleteCampaignProfile = () => {
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.DELETE_CAMPAIGN_PROFILE,
     MESSAGE.DELETE_CAMPAIGN_PROFILE_RES,
+    { onError: (error) => message.error(error) },
   );
   const deleteCampaignProfile = (listId: number[]) => execute({ data: listId });
   return { deleteCampaignProfile, loading, isSuccess };
@@ -123,11 +120,9 @@ const useOpenCampaignProfileInBrowser = () => {
     MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER,
     MESSAGE.OPEN_CAMPAIGN_PROFILE_IN_BROWSER_RES,
     {
-      onSuccess: ({ code, error }: any) => {
-        if (code === RESPONSE_CODE.ERROR) {
-          if (error !== UNABLE_TO_GET_PROXY) {
-            message.error(error);
-          }
+      onError: (error) => {
+        if (error !== UNABLE_TO_GET_PROXY) {
+          message.error(error);
         }
       },
     },
@@ -146,6 +141,7 @@ const useCloseCampaignProfileInBrowser = () => {
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER,
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES,
+    { onError: (error) => message.error(error) },
   );
   const closeCampaignProfileInBrowser = (flowProfile?: IFlowProfile) => {
     execute({ flowProfile });

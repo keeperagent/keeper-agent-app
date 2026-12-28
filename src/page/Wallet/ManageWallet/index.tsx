@@ -43,6 +43,7 @@ import {
   useGetWalletGroupDependency,
   useOpenExternalLink,
   useTableScrollHeight,
+  useListReset,
 } from "@/hook";
 import {
   formatTime,
@@ -198,7 +199,6 @@ const ManageWallet = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [searchText, onSetSearchText] = useState("");
   const [shouldRefetch, setShouldRefetch] = useState(false);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [encryptKey, setEncryptKey] = useState("");
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const navigate = useNavigate();
@@ -295,7 +295,6 @@ const ManageWallet = (props: any) => {
 
   // delete wallet
   const onDeleteWallet = () => {
-    setBtnLoading(true);
     deleteWallet(selectedRowKeys);
   };
 
@@ -303,10 +302,6 @@ const ManageWallet = (props: any) => {
     if (!deleteWalletLoading && isSuccess && !hasDependencyError) {
       onSetSelectedRowKeys([]);
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [deleteWalletLoading, isSuccess, hasDependencyError]);
 
@@ -334,6 +329,16 @@ const ManageWallet = (props: any) => {
 
     return <TotalData text={text} />;
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, selectedWalletGroup?.id],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -588,7 +593,7 @@ const ManageWallet = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading || getDependencyLoading}
+              loading={deleteWalletLoading || getDependencyLoading}
             />
           </span>
         </Popconfirm>

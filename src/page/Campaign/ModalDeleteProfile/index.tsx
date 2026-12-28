@@ -18,49 +18,48 @@ const ModalDeleteProfile = (props: IProps) => {
   const [deleteProfileProgress, setDeleteProfileProgress] = useState(0);
   const [deleteScheduleProgress, setDeleteScheduleProgress] = useState(0);
   const [deleteCampaignProgress, setDeleteCampaignProgress] = useState(0);
-  const [deleteCampaignError, setDeleteCampaignError] = useState<string | null>(
-    null,
-  );
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { translate } = useTranslation();
 
   useEffect(() => {
-    window?.electron?.on(
-      MESSAGE.DELETE_PROFILE_FOLDER_PROGRESS_RES,
-      (event: any, payload: any) => {
-        setDeleteFolderProgress(payload?.data);
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    window?.electron?.on(
-      MESSAGE.DELETE_CAMPAIGN_PROFILE_PROGRESS_RES,
-      (event: any, payload: any) => {
-        setDeleteProfileProgress(payload?.data);
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    window?.electron?.on(
-      MESSAGE.DELETE_STEP_RELATED_TO_CAMPAIGN_RES,
-      (_event: any, _payload: any) => {
+    const listUnsubscribe = [
+      window?.electron?.on(
+        MESSAGE.DELETE_PROFILE_FOLDER_PROGRESS_RES,
+        (_event: any, payload: any) => {
+          setDeleteFolderProgress(payload?.data);
+        },
+      ),
+      window?.electron?.on(
+        MESSAGE.DELETE_CAMPAIGN_PROFILE_PROGRESS_RES,
+        (_event: any, payload: any) => {
+          setDeleteProfileProgress(payload?.data);
+        },
+      ),
+      window?.electron?.on(MESSAGE.DELETE_STEP_RELATED_TO_CAMPAIGN_RES, () => {
         setDeleteScheduleProgress(100);
-      },
-    );
-  }, []);
+      }),
+      window?.electron?.on(
+        MESSAGE.DELETE_CAMPAIGN_PROFILE_RES,
+        (_event: any, payload: any) => {
+          setDeleteError(payload?.error || null);
+        },
+      ),
+      window?.electron?.on(
+        MESSAGE.DELETE_CAMPAIGN_RES,
+        (_event: any, payload: any) => {
+          if (payload?.error) {
+            setDeleteError(payload.error);
+            return;
+          }
+          setDeleteCampaignProgress(100);
+        },
+      ),
+    ];
 
-  useEffect(() => {
-    window?.electron?.on(
-      MESSAGE.DELETE_CAMPAIGN_RES,
-      (_event: any, payload: any) => {
-        if (payload?.error) {
-          setDeleteCampaignError(payload.error);
-        }
-        setDeleteCampaignProgress(100);
-      },
-    );
+    return () => {
+      listUnsubscribe.forEach((unsubscribe) => unsubscribe?.());
+    };
   }, []);
 
   const step = useMemo(() => {
@@ -110,12 +109,22 @@ const ModalDeleteProfile = (props: IProps) => {
   ]);
 
   const allowClose = useMemo(() => {
+    if (deleteError) {
+      return true;
+    }
+
     if (isDeleteCampaign) {
       return step === 4 && deleteCampaignProgress === 100;
     }
 
     return step === 2 && deleteProfileProgress === 100;
-  }, [isDeleteCampaign, step, deleteCampaignProgress, deleteProfileProgress]);
+  }, [
+    isDeleteCampaign,
+    step,
+    deleteCampaignProgress,
+    deleteProfileProgress,
+    deleteError,
+  ]);
 
   const onCloseModal = () => {
     setModalOpen(false);
@@ -125,21 +134,25 @@ const ModalDeleteProfile = (props: IProps) => {
       setDeleteProfileProgress(0);
       setDeleteScheduleProgress(0);
       setDeleteCampaignProgress(0);
-      setDeleteCampaignError(null);
+      setDeleteError(null);
     }, 1000);
   };
 
   const getStepStatus = (index: number) => {
-    if (isDeleteCampaign && index === 3 && deleteCampaignError) {
-      return "error";
-    }
     if (step === index) {
-      return "process";
+      return deleteError ? "error" : "process";
     }
     if (step > index) {
       return "finish";
     }
     return "wait";
+  };
+
+  const getStepDescription = (index: number, progress: number) => {
+    if (step === index && deleteError) {
+      return deleteError;
+    }
+    return `${progress}%`;
   };
 
   return (
@@ -167,7 +180,7 @@ const ModalDeleteProfile = (props: IProps) => {
                     {translate("campaign.deleteProfileFolder")}
                   </span>
                 ),
-                description: `${deleteFolderProgress}%`,
+                description: getStepDescription(0, deleteFolderProgress),
                 status: getStepStatus(0),
               },
               {
@@ -176,7 +189,7 @@ const ModalDeleteProfile = (props: IProps) => {
                     {translate("campaign.deleteProfileInDatabase")}
                   </span>
                 ),
-                description: `${deleteProfileProgress}%`,
+                description: getStepDescription(1, deleteProfileProgress),
                 status: getStepStatus(1),
               },
               {
@@ -185,7 +198,7 @@ const ModalDeleteProfile = (props: IProps) => {
                     {translate("campaign.deleteScheduleByCampaign")}
                   </span>
                 ),
-                description: `${deleteScheduleProgress}%`,
+                description: getStepDescription(2, deleteScheduleProgress),
                 status: getStepStatus(2),
               },
               {
@@ -194,9 +207,7 @@ const ModalDeleteProfile = (props: IProps) => {
                     {translate("campaign.deleteCampaignInDatabase")}
                   </span>
                 ),
-                description: deleteCampaignError
-                  ? deleteCampaignError
-                  : `${deleteCampaignProgress}%`,
+                description: getStepDescription(3, deleteCampaignProgress),
                 status: getStepStatus(3),
               },
             ],

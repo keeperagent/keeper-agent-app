@@ -45,7 +45,6 @@ const ModalCampaign = (props: IProps) => {
     isFromWorkflowView,
     selectedWorkflow,
   } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [isUseProxy, setIsUseProxy] = useState(false);
   const [isUseRandomUserAgent, setIsUseRandomUserAgent] = useState(false);
   const [profileType, setProfileType] = useState(PROFILE_TYPE.ALL_PROFILE);
@@ -108,7 +107,6 @@ const ModalCampaign = (props: IProps) => {
 
   const onCloseModal = () => {
     props?.actSetModalCampaignOpen(false);
-    setBtnLoading(false);
 
     if (!isFromWorkflowView) {
       setTimeout(() => {
@@ -123,7 +121,6 @@ const ModalCampaign = (props: IProps) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
 
       if (isFromWorkflowView && updatedData) {
@@ -134,17 +131,10 @@ const ModalCampaign = (props: IProps) => {
         );
       }
     }
-  }, [
-    isUpdateLoading,
-    isUpdateSuccess,
-    isFromWorkflowView,
-    updatedData,
-    selectedWorkflow,
-  ]);
+  }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isCreateLoading, isCreateSuccess]);
@@ -184,7 +174,6 @@ const ModalCampaign = (props: IProps) => {
         "windowHeight",
         "listCampaignProfileId",
       ]);
-      setBtnLoading(true);
 
       const data: ICampaign = {
         name,
@@ -252,7 +241,7 @@ const ModalCampaign = (props: IProps) => {
       mask={{ closable: false }}
       width="50rem"
       style={{ top: "6rem" }}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       footer={null}
     >
       <ModalWrapper>

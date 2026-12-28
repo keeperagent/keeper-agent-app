@@ -56,6 +56,7 @@ import {
   useRunScheduleNow,
   useGetRunningAgentSchedule,
   useOnExecutionUpdated,
+  useListReset,
 } from "@/hook";
 import type { IpcGetListSchedulePayload } from "@/electron/ipcTypes";
 import { IRunningWorkflow, ISchedule } from "@/electron/type";
@@ -322,7 +323,6 @@ const ManageSchedule = (props: any) => {
   const [page, onSetPage] = useState(1);
   const [status, setStatus] = useState<CAMPAIGN_STATUS | undefined>(undefined);
   const [searchText, onSetSearchText] = useState("");
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const navigate = useNavigate();
@@ -437,20 +437,18 @@ const ManageSchedule = (props: any) => {
         status,
       });
       onSetSelectedRowKeys([]);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
-  }, [
-    isDeleteLoading,
-    isDeleteSuccess,
+  }, [isDeleteLoading, isDeleteSuccess]);
+
+  useListReset({
     page,
     pageSize,
-    searchText,
-    sortField,
-    status,
-  ]);
+    totalData,
+    listFilter: [searchText, status, scheduleId],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -485,7 +483,6 @@ const ManageSchedule = (props: any) => {
 
   const onDeleteSchedule = () => {
     deleteSchedule(selectedRowKeys);
-    setBtnLoading(true);
   };
 
   const dataSource: any[] = useMemo(() => {
@@ -675,12 +672,6 @@ const ManageSchedule = (props: any) => {
     [translate],
   );
 
-  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
-    onSetSelectedRowKeys([]);
-    setStatus(value);
-    onSetPage(1);
-  };
-
   const onChangeSortField = (value: string) => {
     props?.actSetSortField({
       ...sortField,
@@ -741,7 +732,7 @@ const ManageSchedule = (props: any) => {
 
         <RunStatusSelect
           value={status}
-          onChange={onChangeStatus}
+          onChange={setStatus}
           style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
           passedText={translate("campaign.succeeded")}
         />
@@ -815,7 +806,7 @@ const ManageSchedule = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={isDeleteLoading}
             />
           </span>
         </Popconfirm>

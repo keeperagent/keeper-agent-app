@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Modal, Form, Input, Alert } from "antd";
 import { HoverLink } from "@/component";
 import { connect } from "react-redux";
@@ -21,7 +21,6 @@ const ModalNodeEndpoint = (props: any) => {
     selectedNodeEndpointGroup,
     setShouldRefetch,
   } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -49,7 +48,6 @@ const ModalNodeEndpoint = (props: any) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedNodeEndpoint(null);
@@ -58,14 +56,12 @@ const ModalNodeEndpoint = (props: any) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
       setShouldRefetch(true);
     }
@@ -74,7 +70,6 @@ const ModalNodeEndpoint = (props: any) => {
   const onSubmitForm = async () => {
     try {
       const { endpoint } = await form.validateFields(["endpoint"]);
-      setBtnLoading(true);
 
       if (selectedNodeEndpoint) {
         updateNodeEndpoint({
@@ -112,7 +107,7 @@ const ModalNodeEndpoint = (props: any) => {
       cancelText={translate("cancel")}
       width="50rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Alert

@@ -59,8 +59,10 @@ const useDeleteWalletGroup = () => {
       },
     },
   );
-  const deleteWalletGroup = (listGroupId: number[]) =>
+  const deleteWalletGroup = (listGroupId: number[]) => {
+    setHasDependencyError(false);
     execute({ data: listGroupId });
+  };
   return {
     deleteWalletGroup,
     loading,

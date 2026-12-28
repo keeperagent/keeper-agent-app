@@ -38,7 +38,6 @@ interface IProps {
 const ModalSchedule = (props: IProps) => {
   const { isModalOpen, selectedSchedule, listRunningWorkflow } = props;
 
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [listScheduleStep, setListScheduleStep] = useState<IScheduleStep[]>([]);
   const [repeatPerDay, setRepeatPerDay] = useState("");
   const [repeatMode, setRepeatMode] = useState("");
@@ -100,14 +99,12 @@ const ModalSchedule = (props: IProps) => {
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isCreateLoading, isCreateSuccess]);
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
@@ -143,7 +140,6 @@ const ModalSchedule = (props: IProps) => {
           "isActive",
           "note",
         ]);
-        setBtnLoading(true);
         const data = {
           name,
           cronExpr,
@@ -179,7 +175,6 @@ const ModalSchedule = (props: IProps) => {
         "durationBetweenRun",
         "note",
       ]);
-      setBtnLoading(true);
 
       let startTime: number;
       if (repeat === SCHEDULE_REPEAT.NO_REPEAT) {
@@ -199,6 +194,8 @@ const ModalSchedule = (props: IProps) => {
         listStep,
         repeat,
         startTime,
+        // remove the old cron, because a saved cron always wins over the normal time
+        cronExpr: null,
         isActive,
         repeatPerDay,
         durationBetweenRun,
@@ -265,7 +262,7 @@ const ModalSchedule = (props: IProps) => {
       width="85rem"
       style={{ top: "6rem" }}
       onCancel={onCloseModal}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       footer={
         <Row justify="end">
           <Button

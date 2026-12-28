@@ -44,7 +44,6 @@ const ModalResource = (props: IModalResourceProps) => {
     selectedResourceGroup,
     listResourceGroup,
   } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
@@ -107,7 +106,6 @@ const ModalResource = (props: IModalResourceProps) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedResource(null);
@@ -116,7 +114,6 @@ const ModalResource = (props: IModalResourceProps) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
 
       const { groupId } = form.getFieldsValue(["groupId"]);
@@ -128,7 +125,6 @@ const ModalResource = (props: IModalResourceProps) => {
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
 
       const { groupId } = form.getFieldsValue(["groupId"]);
@@ -145,7 +141,6 @@ const ModalResource = (props: IModalResourceProps) => {
         "groupId",
         "encryptKey",
       ]);
-      setBtnLoading(true);
 
       if (selectedResource) {
         updateResource({ id: selectedResource?.id, ...rest }, encryptKey);
@@ -188,7 +183,7 @@ const ModalResource = (props: IModalResourceProps) => {
       cancelText={translate("cancel")}
       width="45rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
     >
       <ModalWrapper>
         <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>

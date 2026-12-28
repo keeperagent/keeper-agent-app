@@ -1,4 +1,4 @@
-import { spawn } from "child_process";
+import { execFile } from "child_process";
 import fs from "fs-extra";
 import path from "path";
 import { app } from "electron";
@@ -12,64 +12,74 @@ const tempFolder = removeLastTrailingSlash(
   path.join(app.getPath("userData"), TEMP_FOLDER),
 );
 
-const exportDatabase = async (folderPath: string): Promise<Error | null> => {
-  try {
-    const outputFilename = "database.txt";
-    const tempSqlFileName = "export.sql";
-    const tempFilePath = path.join(tempFolder, tempSqlFileName);
+const safetyCopyPath = path.join(
+  app.getPath("userData"),
+  "ka_app_before_restore.db",
+);
 
-    const err: Error | null = await new Promise((resolve, reject) => {
-      const command = "sqlite3";
-      const args = [getDbPath()];
-      const sqliteProcess = spawn(command, args);
-
-      sqliteProcess.stdout.on("data", (data) => {
-        logEveryWhere({ message: `exportDatabase() stdout: ${data}` });
-      });
-
-      sqliteProcess.stderr.on("data", (data) => {
-        logEveryWhere({
-          message: `exportDatabase() stderr: ${data?.toString()}`,
-        });
-        reject(data?.toString());
-      });
-
-      // Redirect the output of .dump to the file
-      sqliteProcess.stdin.write(`.output "${tempFilePath}"\n`);
-      sqliteProcess.stdin.write(".dump\n");
-      sqliteProcess.stdin.write(".quit\n");
-
-      sqliteProcess.stdin.end();
-
-      sqliteProcess.on("close", (code) => {
-        logEveryWhere({
-          message: `exportDatabase() child process exited with code ${code}`,
-        });
+const runSqlite = (
+  listCommand: string[],
+  errorMessage: string,
+): Promise<Error | null> => {
+  const args = ["-bail", getDbPath(), ".timeout 5000", ...listCommand];
+  return new Promise((resolve) => {
+    execFile("sqlite3", args, (err, _stdout, stderr) => {
+      if (!err) {
         resolve(null);
+        return;
+      }
+      const lineNumber = stderr.match(/near line \d+/)?.[0] || "";
+      logEveryWhere({
+        message: `runSqlite() error: ${errorMessage}, code: ${err.code} ${lineNumber}`,
       });
+      resolve(Error(errorMessage));
     });
+  });
+};
+
+const exportDatabase = async (folderPath: string): Promise<Error | null> => {
+  const tempFilePath = path.join(tempFolder, "export.sql");
+
+  try {
+    const err = await runSqlite(
+      [`.output "${tempFilePath}"`, ".dump"],
+      "Can not back up the database",
+    );
+    if (err) {
+      return err;
+    }
 
     // encrypt file (FILE_KEY so export can be shared between users)
     const sqlCommand = await fs.readFile(tempFilePath, "utf8");
     const encryptedSql = encryptionService.encryptData(sqlCommand, FILE_KEY);
     await fs.writeFile(
-      `${removeLastTrailingSlash(folderPath)}/${outputFilename}`,
+      `${removeLastTrailingSlash(folderPath)}/database.txt`,
       encryptedSql,
     );
-    fs.unlinkSync(tempFilePath);
-
-    return err;
+    return null;
   } catch (err: any) {
-    logEveryWhere({
-      message: `exportDatabase() error: ${err?.message ?? err}`,
-    });
+    logEveryWhere({ message: `exportDatabase() error: ${err?.message}` });
     return err;
+  } finally {
+    await fs.remove(tempFilePath);
   }
 };
 
+const replaceAllData = async (sqlFilePath: string): Promise<Error | null> => {
+  try {
+    await db.drop();
+  } catch (err: any) {
+    logEveryWhere({ message: `replaceAllData() error: ${err?.message}` });
+    return err;
+  }
+  return runSqlite(
+    [`.read "${sqlFilePath}"`],
+    "Can not restore the database, your old data is kept",
+  );
+};
+
 const importDatabase = async (filePath: string): Promise<Error | null> => {
-  const tempSqlFileName = "import.sql";
-  const tempFilePath = path.join(tempFolder, tempSqlFileName);
+  const tempFilePath = path.join(tempFolder, "import.sql");
 
   try {
     if (!fs.existsSync(filePath)) {
@@ -78,51 +88,39 @@ const importDatabase = async (filePath: string): Promise<Error | null> => {
 
     const encryptedSql = await fs.readFile(filePath, "utf8");
     const decryptedSql = encryptionService.decryptData(encryptedSql, FILE_KEY);
-
+    if (!decryptedSql) {
+      return Error("This is not a valid backup file");
+    }
     await fs.writeFile(tempFilePath, decryptedSql);
 
-    // drop all table because in sqlQuery already have create table statement
-    await db.drop();
+    await fs.writeFile(safetyCopyPath, "", { mode: 0o600 });
+    const copyErr = await runSqlite(
+      [`.backup "${safetyCopyPath}"`],
+      "Can not copy the current database, nothing was changed",
+    );
+    if (copyErr) {
+      await fs.remove(safetyCopyPath);
+      return copyErr;
+    }
 
-    const err: Error | null = await new Promise((resolve, reject) => {
-      const command = "sqlite3";
-      const args = [getDbPath()];
-      const sqliteProcess = spawn(command, args);
+    const err = await replaceAllData(tempFilePath);
+    if (err) {
+      const putBackErr = await runSqlite(
+        [`.restore "${safetyCopyPath}"`],
+        `Can not restore the database. Your old data is in this file: ${safetyCopyPath}`,
+      );
+      if (putBackErr) {
+        return putBackErr; // the copy is not deleted, it is the only one left
+      }
+    }
 
-      sqliteProcess.stdout.on("data", (data) => {
-        logEveryWhere({ message: `importDatabase() stdout: ${data}` });
-      });
-
-      sqliteProcess.stderr.on("data", (data) => {
-        logEveryWhere({
-          message: `importDatabase() stderr: ${data?.toString()}`,
-        });
-        reject(data?.toString());
-      });
-
-      // Import the .dump file into the database
-      sqliteProcess.stdin.write(`.read "${tempFilePath}"\n`);
-      sqliteProcess.stdin.write(".quit\n");
-
-      sqliteProcess.stdin.end();
-
-      sqliteProcess.on("close", (code) => {
-        logEveryWhere({
-          message: `importDatabase() child process exited with code ${code}`,
-        });
-        resolve(null);
-      });
-    });
+    await fs.remove(safetyCopyPath);
     return err;
   } catch (err: any) {
-    logEveryWhere({
-      message: `importDatabase() error: ${err?.message ?? err}`,
-    });
+    logEveryWhere({ message: `importDatabase() error: ${err?.message}` });
     return err;
   } finally {
-    try {
-      fs.unlinkSync(tempFilePath);
-    } catch {}
+    await fs.remove(tempFilePath);
   }
 };
 

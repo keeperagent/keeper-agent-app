@@ -60,6 +60,10 @@ const ChatComposer = ({
   const textareaRef = useRef<any>(null);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       historyIndexRef.current = -1;

@@ -27,7 +27,7 @@ const ModalImportConfig = (props: any) => {
         getOneResourceGroup(Number(selectedResourceGroup?.id?.toString()));
       }
     }
-  }, [loading, isSuccess, selectedResourceGroup]);
+  }, [loading, isSuccess]);
 
   const onCloseModal = () => {
     setModalOpen(false);
@@ -67,5 +67,5 @@ export default connect(
   (state: RootState) => ({
     selectedResourceGroup: state?.ResourceGroup?.selectedResourceGroup,
   }),
-  {}
+  {},
 )(ModalImportConfig);

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Modal, Form, Input, InputNumber, Select } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -18,7 +18,6 @@ const { TextArea } = Input;
 const ModalNodeEndpointGroup = (props: any) => {
   const { translate } = useTranslation();
   const { isModalOpen, setModalOpen, selectedNodeEndpointGroup } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
   const { locale } = useTranslation();
@@ -50,7 +49,6 @@ const ModalNodeEndpointGroup = (props: any) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedNodeEndpointGroup(null);
@@ -59,14 +57,12 @@ const ModalNodeEndpointGroup = (props: any) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isCreateLoading, isCreateSuccess]);
@@ -80,7 +76,6 @@ const ModalNodeEndpointGroup = (props: any) => {
           "chainType",
           "requestsPerSecond",
         ]);
-      setBtnLoading(true);
 
       if (selectedNodeEndpointGroup) {
         updateNodeEndpointGroup({
@@ -120,7 +115,7 @@ const ModalNodeEndpointGroup = (props: any) => {
       cancelText={translate("cancel")}
       width="45rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Form.Item

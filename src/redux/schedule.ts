@@ -36,7 +36,7 @@ export const scheduleSlice = createSlice({
     ) => {
       const { payload } = action;
       state.listSchedule = payload?.data;
-      state.totalData = payload?.data?.length;
+      state.totalData = payload?.totalData;
     },
     actSaveCreateSchedule: (
       state: IScheduleState,

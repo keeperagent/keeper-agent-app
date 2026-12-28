@@ -70,7 +70,7 @@ const importWalletFromFile = async (
   listFilePath: string[],
   walletGroupId: number,
   encryptKey?: string,
-): Promise<boolean> => {
+): Promise<Error | null> => {
   const listWallet: IWallet[] = [];
 
   listFilePath.forEach((filePath: string) => {
@@ -101,8 +101,7 @@ const importWalletFromFile = async (
     });
   });
 
-  const err = await walletDB.createBulkWallet(listWallet);
-  return !err;
+  return walletDB.createBulkWallet(listWallet);
 };
 
 const exportWallet = async ({

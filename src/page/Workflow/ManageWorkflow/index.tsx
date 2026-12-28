@@ -66,6 +66,7 @@ import {
   useUpdateWorkflow,
   useGetListRunningWorkflow,
   useOnExecutionUpdated,
+  useListReset,
 } from "@/hook";
 import {
   EditIcon,
@@ -235,7 +236,6 @@ const ManageWorkflow = (props: any) => {
   const [searchText, onSetSearchText] = useState("");
   const [status, setStatus] = useState<CAMPAIGN_STATUS | undefined>(undefined);
   const [isModalOpen, setModalOpen] = useState(false);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
   const [isModalImportOpen, setModalImportOpen] = useState(false);
   const [isModalExportOpen, setModalExportOpen] = useState(false);
@@ -323,7 +323,6 @@ const ManageWorkflow = (props: any) => {
   }, []);
 
   const onChangeWorkflowGroup = (newGroupId: number) => {
-    onSetSelectedRowKeys([]);
     navigate(
       newGroupId
         ? `${pathname}?group=${newGroupId}&mode=${VIEW_MODE.WORKFLOW}`
@@ -346,6 +345,16 @@ const ManageWorkflow = (props: any) => {
       index: (page - 1) * pageSize + index + 1,
     }));
   }, [listWorkflow, page, pageSize]);
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, status, groupId],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -423,7 +432,6 @@ const ManageWorkflow = (props: any) => {
   };
 
   const onDeleteWorkflowGroup = () => {
-    setBtnLoading(true);
     setListDeletingId(selectedRowKeys);
     deleteWorkflow(selectedRowKeys);
   };
@@ -488,10 +496,6 @@ const ManageWorkflow = (props: any) => {
         listKey.filter((key) => !listDeletingId.includes(key)),
       );
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [isDeleteLoading, isSuccess]);
 
@@ -502,12 +506,6 @@ const ManageWorkflow = (props: any) => {
   const onOpenModalExport = (listWorkflowId: number[]) => {
     setListExportId(listWorkflowId);
     setModalExportOpen(true);
-  };
-
-  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
-    onSetSelectedRowKeys([]);
-    setStatus(value);
-    onSetPage(1);
   };
 
   const onChangeSortField = (value: string) => {
@@ -651,7 +649,7 @@ const ManageWorkflow = (props: any) => {
 
         <RunStatusSelect
           value={status}
-          onChange={onChangeStatus}
+          onChange={setStatus}
           style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
         />
 
@@ -725,7 +723,7 @@ const ManageWorkflow = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={isDeleteLoading}
             />
           </span>
         </Popconfirm>

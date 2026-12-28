@@ -17,6 +17,7 @@ import {
   useTranslation,
   useGetListStaticProxyGroup,
   useGetOneStaticProxyGroup,
+  useListReset,
 } from "@/hook";
 import { actSaveSelectedStaticProxy } from "@/redux/staticProxy";
 import { actSetPageSize } from "@/redux/staticProxy";
@@ -99,7 +100,6 @@ const StaticProxyList = (props: any) => {
   } = props;
 
   const [page, onSetPage] = useState(1);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [isModalOpen, setModalOpen] = useState(false);
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
@@ -177,7 +177,6 @@ const StaticProxyList = (props: any) => {
 
   // delete static proxy
   const onDeleteStaticProxy = () => {
-    setBtnLoading(true);
     deleteStaticProxy(selectedRowKeys);
   };
 
@@ -185,10 +184,6 @@ const StaticProxyList = (props: any) => {
     if (!deleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [deleteLoading, isSuccess]);
 
@@ -197,6 +192,15 @@ const StaticProxyList = (props: any) => {
     pagination?.pageSize !== pageSize &&
       props.actSetPageSize(pagination?.pageSize!);
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, group],
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -319,7 +323,7 @@ const StaticProxyList = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={deleteLoading}
             />
           </span>
         </Popconfirm>

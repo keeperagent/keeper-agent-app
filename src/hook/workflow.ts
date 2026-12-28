@@ -196,13 +196,8 @@ const useImportWorkflow = () => {
     MESSAGE.IMPORT_WORKFLOW,
     MESSAGE.IMPORT_WORKFLOW_RES,
     {
-      onSuccess: ({ error }: any) => {
-        if (error) {
-          message?.error(error);
-        } else {
-          message.success(translate("hook.importDataDone"));
-        }
-      },
+      onSuccess: () => message.success(translate("hook.importDataDone")),
+      onError: (error) => message.error(error),
     },
   );
 

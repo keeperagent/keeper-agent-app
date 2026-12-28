@@ -13,6 +13,7 @@ import {
   useGetListStaticProxyGroup,
   useDeleteStaticProxyGroup,
   useTranslation,
+  useListReset,
 } from "@/hook";
 import { actSaveSelectedStaticProxyGroup } from "@/redux/staticProxyGroup";
 import { actSetPageSize } from "@/redux/staticProxyGroup";
@@ -104,7 +105,6 @@ const StaticProxyGroupList = (props: any) => {
   } = props;
 
   const [page, onSetPage] = useState(1);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [isModalOpen, setModalOpen] = useState(false);
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
@@ -136,29 +136,30 @@ const StaticProxyGroupList = (props: any) => {
 
   // delete group
   const onDeleteStaticProxyGroup = () => {
-    setBtnLoading(true);
     deleteStaticProxyGroup(selectedRowKeys);
   };
 
   useEffect(() => {
     if (!deleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
-      setTimeout(() => {
-        setBtnLoading(false);
-        getListStaticProxyGroup({ page, pageSize, searchText });
-      }, 1700);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
+      getListStaticProxyGroup({ page, pageSize, searchText });
     }
-  }, [deleteLoading, isSuccess, page, pageSize, searchText]);
+  }, [deleteLoading, isSuccess]);
 
   const onTableChange = (pagination?: PaginationProps) => {
     pagination?.current !== page && onSetPage(pagination?.current!);
     pagination?.pageSize !== pageSize &&
       props.actSetPageSize(pagination?.pageSize!);
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText],
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -231,7 +232,7 @@ const StaticProxyGroupList = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={deleteLoading}
             />
           </span>
         </Popconfirm>

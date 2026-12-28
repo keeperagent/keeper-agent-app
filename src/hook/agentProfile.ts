@@ -189,6 +189,7 @@ const useSaveAgentProfileMemory = () => {
     useIpcAction<IpcSaveAgentProfileMemoryPayload>(
       MESSAGE.SAVE_AGENT_PROFILE_MEMORY,
       MESSAGE.SAVE_AGENT_PROFILE_MEMORY_RES,
+      { onError: (error) => message.error(error) },
     );
 
   const saveAgentProfileMemory = (agentProfileId: number, content: string) =>

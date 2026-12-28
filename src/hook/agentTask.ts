@@ -97,6 +97,7 @@ const usePauseAgentTask = () => {
     useIpcAction<IpcPauseAgentTaskPayload>(
       MESSAGE.PAUSE_AGENT_TASK,
       MESSAGE.PAUSE_AGENT_TASK_RES,
+      { onError: (error) => message.error(error) },
     );
 
   const pauseAgentTask = (id: number) => execute({ id });

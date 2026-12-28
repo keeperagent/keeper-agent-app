@@ -5,7 +5,7 @@
     /connect  — Link the bot to a chat by saving the chat ID.
     /campaign — List all campaigns (paginated, 15 per page, with search).
     /run      — Start the guided workflow-run flow (see steps below).
-    /stop     — Stop the currently running workflow.
+    /stop     — Stop the last run that was started from Telegram.
 
   Campaign list & search:
     - Both /campaign and /run show paginated results (15 per page).
@@ -31,14 +31,14 @@
 
     Step 4 – Confirm & run
       Shows a summary (campaign, workflow, variables, encrypt key).
-      "Run now" sends the config to the renderer via IPC and saves
-      it for future re-runs. "Cancel" aborts the flow.
+      "Run now" starts the workflow and saves the config
+      for future re-runs. "Cancel" aborts the flow.
 
   Status reporting:
     - After a workflow starts via Telegram, a periodic status report is sent
       every 15 seconds showing progress (completed/total profiles).
-    - When the workflow completes, a final completion message is sent.
-    - Status monitoring stops on workflow completion or /stop command.
+    - When the workflow completes or fails, a final message is sent.
+    - Status monitoring stops when the run ends, wherever it was stopped.
 
   Session management:
     - Each chat gets one ITelegramRunSession stored in runSessionMap.
@@ -54,11 +54,13 @@ import { preferenceService } from "@/electron/service/preference";
 import { campaignDB } from "@/electron/database/campaign";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { workflowDB } from "@/electron/database/workflow";
-import { mainWindow } from "@/electron/main";
 import { TELEGRAM_BOT } from "@/electron/constant";
 import { IWorkflowVariable } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { agentChatBridge } from "@/electron/chatGateway/bridge";
+import { runCoordinator } from "@/electron/execution/runCoordinator";
+import { runManager } from "@/electron/simulator/workflow/runManager";
+import { checkLicense } from "@/electron/simulator/workflow/prepareRun";
 import { ChatPlatform, IPlatformMessage } from "@/electron/chatGateway/types";
 import { createTelegramChatAdapter } from "./chatAdapter";
 import {
@@ -80,6 +82,14 @@ import {
   getRegexAction,
 } from "./util";
 
+// the last run that was started from Telegram
+type ITelegramRun = {
+  runId: string;
+  campaignId: number;
+  workflowName: string;
+  campaignName: string;
+};
+
 class TelegramBotService {
   private mapTelegramBot: Map<string, Telegraf>;
   private runSessionMap = new Map<number, ITelegramRunSession>();
@@ -87,9 +97,7 @@ class TelegramBotService {
   private campaignSearchMap = new Map<number, ICampaignSearchContext>();
   private cleanupIntervalId: ReturnType<typeof setInterval> | null = null;
   private statusMonitorId: ReturnType<typeof setInterval> | null = null;
-  private monitoringCampaignId: number | null = null;
-  private monitoringWorkflowName: string | null = null;
-  private monitoringCampaignName: string | null = null;
+  private monitoredRun: ITelegramRun | null = null;
   // Handler for agent chat — set externally via setFreeTextHandler.
   private freeTextHandler:
     | ((message: IPlatformMessage) => Promise<void>)
@@ -203,99 +211,163 @@ class TelegramBotService {
     }
   };
 
-  startStatusMonitor = (
-    campaignId: number,
-    workflowName: string,
-    campaignName: string,
-  ) => {
+  private startStatusMonitor = (telegramRun: ITelegramRun) => {
     this.stopStatusMonitor();
-    this.monitoringCampaignId = campaignId;
-    this.monitoringWorkflowName = workflowName;
-    this.monitoringCampaignName = campaignName;
+    this.monitoredRun = telegramRun;
+    this.statusMonitorId = setInterval(
+      this.reportStatus,
+      STATUS_REPORT_INTERVAL_MS,
+    );
+  };
 
-    this.statusMonitorId = setInterval(async () => {
-      if (!this.monitoringCampaignId) {
+  private reportStatus = async () => {
+    if (!this.monitoredRun) {
+      return;
+    }
+    const { runId, campaignId, workflowName, campaignName } = this.monitoredRun;
+    if (!runManager.get(runId)) {
+      this.stopStatusMonitor(); // stopped in the app
+      return;
+    }
+
+    try {
+      const [totalProfile, totalUnFinished, err] =
+        await campaignProfileDB.getCampaignProfileStatus(campaignId);
+      if (err) {
         return;
       }
 
-      try {
-        const [totalProfile, totalUnFinished, err] =
-          await campaignProfileDB.getCampaignProfileStatus(
-            this.monitoringCampaignId,
-          );
-        if (err) return;
-
-        const completed = totalProfile - totalUnFinished;
-        const progress =
-          totalProfile > 0 ? Math.round((completed / totalProfile) * 100) : 0;
-
-        const message =
-          `📊 <b>Status Update</b>\n\n` +
-          `<b>Campaign:</b> ${escapeHtml(this.monitoringCampaignName || "")}\n` +
-          `<b>Workflow:</b> ${escapeHtml(this.monitoringWorkflowName || "")}\n` +
-          `<b>Progress:</b> ${completed}/${totalProfile} profiles (${progress}%)`;
-
-        const [preference] = await preferenceService.getOnePreference();
-        await this.sendMessage(
-          preference?.botTokenTelegram || "",
-          message,
-          preference?.chatIdTelegram?.toString() || "",
-        );
-      } catch (error) {
-        logEveryWhere({
-          message: `Status monitor error: ${error}`,
-        });
-      }
-    }, STATUS_REPORT_INTERVAL_MS);
-  };
-
-  isMonitoring = (campaignId?: number) => {
-    if (campaignId !== undefined) {
-      return (
-        this.statusMonitorId !== null &&
-        this.monitoringCampaignId === campaignId
+      const completed = totalProfile - totalUnFinished;
+      const progress =
+        totalProfile > 0 ? Math.round((completed / totalProfile) * 100) : 0;
+      await this.sendToUser(
+        `📊 <b>Status Update</b>\n\n` +
+          `<b>Campaign:</b> ${escapeHtml(campaignName)}\n` +
+          `<b>Workflow:</b> ${escapeHtml(workflowName)}\n` +
+          `<b>Progress:</b> ${completed}/${totalProfile} profiles (${progress}%)`,
       );
+    } catch (error) {
+      logEveryWhere({
+        message: `Status monitor error: ${error}`,
+      });
     }
-    return this.statusMonitorId !== null;
   };
 
-  stopStatusMonitor = () => {
+  private stopStatusMonitor = () => {
     if (this.statusMonitorId) {
       clearInterval(this.statusMonitorId);
       this.statusMonitorId = null;
     }
-    this.monitoringCampaignId = null;
-    this.monitoringWorkflowName = null;
-    this.monitoringCampaignName = null;
+    this.monitoredRun = null;
   };
 
-  reportWorkflowCompleted = async (
-    campaignId: number,
-    workflowName: string,
-    campaignName: string,
-  ) => {
+  // called for every run that ended by itself, also for runs that were not started from Telegram
+  reportRunEnded = async (runId: string, errorMessage?: string) => {
+    if (this.monitoredRun?.runId !== runId) {
+      return;
+    }
+    const { campaignId, workflowName, campaignName } = this.monitoredRun;
     this.stopStatusMonitor();
 
     try {
+      const runInfo =
+        `<b>Campaign:</b> ${escapeHtml(campaignName)}\n` +
+        `<b>Workflow:</b> ${escapeHtml(workflowName)}\n`;
+      if (errorMessage) {
+        await this.sendToUser(
+          `❌ <b>Workflow Failed</b>\n\n${runInfo}` +
+            `<b>Error:</b> ${escapeHtml(errorMessage)}`,
+        );
+        return;
+      }
+
       const [totalProfile, , err] =
         await campaignProfileDB.getCampaignProfileStatus(campaignId);
-
-      const message =
-        `✅ <b>Workflow Completed</b>\n\n` +
-        `<b>Campaign:</b> ${escapeHtml(campaignName)}\n` +
-        `<b>Workflow:</b> ${escapeHtml(workflowName)}\n` +
-        `<b>Total profiles:</b> ${err ? "N/A" : totalProfile}`;
-
-      const [preference] = await preferenceService.getOnePreference();
-      await this.sendMessage(
-        preference?.botTokenTelegram || "",
-        message,
-        preference?.chatIdTelegram?.toString() || "",
+      await this.sendToUser(
+        `✅ <b>Workflow Completed</b>\n\n${runInfo}` +
+          `<b>Total profiles:</b> ${err ? "N/A" : totalProfile}`,
       );
     } catch (error) {
       logEveryWhere({
-        message: `Report workflow completed error: ${error}`,
+        message: `Report workflow ended error: ${error}`,
       });
+    }
+  };
+
+  private sendToUser = async (message: string) => {
+    const [preference] = await preferenceService.getOnePreference();
+    await this.sendMessage(
+      preference?.botTokenTelegram || "",
+      message,
+      preference?.chatIdTelegram?.toString() || "",
+    );
+  };
+
+  private runWorkflow = async (
+    ctx: any,
+    session: ITelegramRunSession,
+    workflowName: string,
+    campaignName: string,
+    overrideListVariable?: IWorkflowVariable[],
+  ) => {
+    const runInfo = `Workflow "<b>${escapeHtml(workflowName)}</b>" from campaign "<b>${escapeHtml(campaignName)}</b>"`;
+    const campaignId = Number(session.campaignId);
+    try {
+      // before the start, so the answer below is not "started" for a run that fails at once
+      const licenseErr = await checkLicense();
+      if (licenseErr) {
+        throw licenseErr;
+      }
+
+      const { runId, reason, isWaiting } =
+        await runCoordinator.restartWorkflowManually({
+          workflowId: Number(session.workflowId),
+          campaignId,
+          encryptKey: session.encryptKey,
+          overrideListVariable,
+          shouldResetRound: true, // every profile runs again
+        });
+      if (!runId) {
+        throw new Error(reason);
+      }
+
+      this.startStatusMonitor({
+        runId,
+        campaignId,
+        workflowName,
+        campaignName,
+      });
+      this.replyHTML(
+        ctx,
+        isWaiting
+          ? `${runInfo} is waiting in the queue ⏳ It starts by itself when another workflow ends`
+          : `${runInfo} started ⚡️`,
+      );
+    } catch (err: any) {
+      this.replyHTML(
+        ctx,
+        `${runInfo} could not start. ${escapeHtml(err?.message || "")}`,
+      );
+    }
+  };
+
+  private stopLastRun = async (ctx: any) => {
+    const telegramRun = this.monitoredRun;
+    const run = telegramRun && runManager.get(telegramRun.runId);
+    this.stopStatusMonitor();
+    if (!telegramRun || !run) {
+      this.replyMessage(ctx, "No workflow started from Telegram is running");
+      return;
+    }
+
+    try {
+      await run.stopWorkflow();
+      this.replyHTML(
+        ctx,
+        `Stopped workflow "<b>${escapeHtml(telegramRun.workflowName)}</b>"`,
+      );
+    } catch (err: any) {
+      this.replyMessage(ctx, `Could not stop cleanly: ${err?.message}`);
     }
   };
 
@@ -1104,33 +1176,20 @@ class TelegramBotService {
           );
         }
 
-        this.replyHTML(
-          ctx,
-          `Workflow "<b>${escapeHtml(workflow?.name || "")}</b>" from campaign "<b>${escapeHtml(campaignFound?.name || "")}</b>" started successfully ⚡️`,
-        );
-
-        mainWindow?.webContents.send(
-          TELEGRAM_BOT.ACTION_RUN_WORKFLOW_USING_TELEGRAM,
-          {
-            workflow,
-            campaignId,
-            encryptKey,
-            overrideListVariable: workflow?.listVariable,
-          },
-        );
-
-        this.startStatusMonitor(
-          Number(campaignId),
-          workflow?.name || "Unknown",
-          campaignFound?.name || "Unknown",
-        );
-
         this.lastRunConfigMap.set(this.getLastRunKey(workflowId, campaignId), {
           variables: { ...variables },
           encryptKey,
         });
 
         this.runSessionMap.delete(chatId);
+
+        await this.runWorkflow(
+          ctx,
+          session,
+          workflow?.name || "Unknown",
+          campaignFound?.name || "Unknown",
+          workflow?.listVariable,
+        );
       });
 
       // Step 4b: Cancel
@@ -1280,13 +1339,7 @@ class TelegramBotService {
       });
 
       // Stop command
-      telegramBot.command(TELEGRAM_BOT.COMMAND_STOP_CAMPAIGN, async (ctx) => {
-        this.stopStatusMonitor();
-        mainWindow?.webContents.send(
-          TELEGRAM_BOT.ACTION_STOP_CAMPAIGN_USING_TELEGRAM,
-        );
-        this.replyMessage(ctx, "Stopped running workflow");
-      });
+      telegramBot.command(TELEGRAM_BOT.COMMAND_STOP_CAMPAIGN, this.stopLastRun);
 
       // Periodically clean expired sessions
       if (this.cleanupIntervalId) {

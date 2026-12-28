@@ -31,7 +31,6 @@ const CreateManual = (props: ICreateManualProps) => {
   const { translate } = useTranslation();
   const { listWalletGroup, selectedWalletGroup, setModalOpen, isModalOpen } =
     props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
@@ -70,7 +69,6 @@ const CreateManual = (props: ICreateManualProps) => {
 
   useEffect(() => {
     if (!loading && isSuccess) {
-      setBtnLoading(false);
       setModalOpen(false);
 
       const { groupId } = form.getFieldsValue(["groupId"]);
@@ -90,7 +88,6 @@ const CreateManual = (props: ICreateManualProps) => {
           "privateKey",
           "encryptKey",
         ]);
-      setBtnLoading(true);
       createWallet({ address, phrase, groupId, privateKey }, encryptKey);
     } catch {}
   };
@@ -198,7 +195,7 @@ const CreateManual = (props: ICreateManualProps) => {
         )}
       </Form>
 
-      <Button type="primary" onClick={onSubmitForm} loading={isBtnLoading}>
+      <Button type="primary" onClick={onSubmitForm} loading={loading}>
         {translate("button.createNew")}
       </Button>
     </FormWrapper>

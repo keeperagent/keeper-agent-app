@@ -23,6 +23,7 @@ import {
   useOnExecutionUpdated,
   useStopPipeline,
   useTranslation,
+  useListReset,
 } from "@/hook";
 import { SearchInput, TotalData } from "@/component";
 import TabAction from "@/component/TabAction";
@@ -386,6 +387,22 @@ const History = (props: IProps) => {
     [translate, listPipeline],
   );
 
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [
+      searchText,
+      status,
+      triggerType,
+      pipelineId,
+      scheduleId,
+      campaignId,
+    ],
+    onSetPage: setPage,
+    onSetSelectedRowKeys: setSelectedRowKeys,
+  });
+
   const onTableChange = (pagination?: PaginationProps) => {
     if (pagination?.current !== page) {
       setPage(pagination?.current!);
@@ -423,10 +440,7 @@ const History = (props: IProps) => {
     <HistoryPageWrapper>
       <div className="toolbar">
         <SearchInput
-          onChange={(value: string) => {
-            setSearchText(value);
-            setPage(1);
-          }}
+          onChange={setSearchText}
           value={searchText}
           placeholder={translate("button.search")}
           style={{ width: "30rem" }}
@@ -442,10 +456,7 @@ const History = (props: IProps) => {
           placeholder={translate("pipelineHistory.pipeline")}
           value={pipelineId}
           options={listPipelineOption}
-          onChange={(value) => {
-            setPipelineId(value);
-            setPage(1);
-          }}
+          onChange={setPipelineId}
         />
         <Select
           size="large"
@@ -455,10 +466,7 @@ const History = (props: IProps) => {
           placeholder={translate("status")}
           value={status}
           options={listStatusOption}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
+          onChange={setStatus}
         />
         <Select
           size="large"
@@ -468,10 +476,7 @@ const History = (props: IProps) => {
           placeholder={translate("pipelineHistory.trigger")}
           value={triggerType}
           options={listTriggerOption}
-          onChange={(value) => {
-            setTriggerType(value);
-            setPage(1);
-          }}
+          onChange={setTriggerType}
         />
 
         <Tooltip title={translate("workflow.setting")}>

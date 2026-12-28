@@ -29,6 +29,7 @@ const useImportWallet = () => {
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.IMPORT_WALLET,
     MESSAGE.IMPORT_WALLET_RES,
+    { onError: (error) => message.error(error) },
   );
   const importWallet = ({
     groupId,
@@ -88,7 +89,10 @@ const useDeleteWallet = () => {
       },
     },
   );
-  const deleteWallet = (listId: number[]) => execute({ data: listId });
+  const deleteWallet = (listId: number[]) => {
+    setHasDependencyError(false);
+    execute({ data: listId });
+  };
   return {
     deleteWallet,
     loading,
