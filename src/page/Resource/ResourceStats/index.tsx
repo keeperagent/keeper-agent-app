@@ -41,14 +41,20 @@ const ResourceStats = (props: IProps) => {
   const listEncryptedColumn = data?.listEncryptedColumn || [];
   const listEncryptedName = _.uniq(_.map(listEncryptedColumn, "name"));
 
-  const listGroupDetail = [
-    `${listGroup.length} ${translate("groupStats.groups")}`,
-  ];
-  if (unusedGroup > 0) {
-    listGroupDetail.push(
-      `${unusedGroup} ${translate("resource.stats.notUsed")}`,
-    );
-  }
+  const groupText = translate(
+    listGroup.length === 1 ? "groupStats.group" : "groupStats.groups",
+  );
+  // e.g. "3 groups · 1 unused"
+  const unusedGroupText =
+    unusedGroup > 0
+      ? ` · ${unusedGroup} ${translate("resource.stats.unused")}`
+      : "";
+
+  const unusedResource = totalResource - assignedResource;
+  const assignedDetail =
+    unusedResource > 0
+      ? `${translate("groupStats.of")} ${totalResource.toLocaleString()} · ${unusedResource.toLocaleString()} ${translate("resource.stats.unused")}`
+      : translate("resource.stats.all");
 
   const listColumnDetail = [
     `${translate("groupStats.of")} ${totalColumn} ${translate("resource.stats.columns")}`,
@@ -87,14 +93,14 @@ const ResourceStats = (props: IProps) => {
       <GroupCard
         label={translate("resource.stats.resources")}
         listGroup={listGroup}
-        detail={listGroupDetail.join(" · ")}
+        detail={`${listGroup.length} ${groupText}${unusedGroupText}`}
       />
 
       <RatioCard
         label={translate("resource.stats.assigned")}
         value={assignedResource}
         total={totalResource}
-        detail={`${translate("groupStats.of")} ${totalResource.toLocaleString()} · ${(totalResource - assignedResource).toLocaleString()} ${translate("resource.stats.free")}`}
+        detail={assignedDetail}
       />
 
       <div className="card">
@@ -108,6 +114,9 @@ const ResourceStats = (props: IProps) => {
             {translate("resource.stats.mostUsed")}:{" "}
             {data?.maxProfilePerResource} {translate("resource.stats.profiles")}
           </div>
+        )}
+        {totalResource > 0 && sharedResource === 0 && (
+          <div className="detail">{translate("resource.stats.noneShared")}</div>
         )}
       </div>
 

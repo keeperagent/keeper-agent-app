@@ -37,25 +37,40 @@ const ProfileStats = (props: IProps) => {
   const biggestGroup = _.maxBy(listGroup, "total");
   const inCampaign = data?.inCampaign || 0;
   const withWallet = data?.withWallet || 0;
-  const withResource = data?.withResource || 0;
   const activeProfile = data?.activeProfile || 0;
   const listDay = data?.listDay || [];
   const maxDayTotal = Math.max(1, ...listDay.map((day) => day.total));
-  const ofTotal = `${translate("groupStats.of")} ${totalProfile.toLocaleString()}`;
+
+  const groupText = translate(
+    listGroup.length === 1 ? "groupStats.group" : "groupStats.groups",
+  );
+
+  // e.g. "of 724 · 84 unused", or "All profiles" when nothing is left
+  const getDetail = (count: number, restText: string): string => {
+    const rest = totalProfile - count;
+    if (rest <= 0) {
+      return translate("profile.stats.all");
+    }
+    return `${translate("groupStats.of")} ${totalProfile.toLocaleString()} · ${rest.toLocaleString()} ${restText}`;
+  };
+  const activeDetail =
+    activeProfile > 0
+      ? getDetail(activeProfile, translate("profile.stats.notRun"))
+      : translate("profile.stats.noRun");
 
   return (
     <TabStatsWrapper>
       <GroupCard
         label={translate("profile.stats.profiles")}
         listGroup={listGroup}
-        detail={`${listGroup.length} ${translate("groupStats.groups")} · ${translate("profile.stats.biggest")}: ${biggestGroup?.name}`}
+        detail={`${listGroup.length} ${groupText} · ${translate("profile.stats.biggest")}: ${biggestGroup?.name}`}
       />
 
       <RatioCard
         label={translate("profile.stats.inCampaigns")}
         value={inCampaign}
         total={totalProfile}
-        detail={`${ofTotal} · ${(totalProfile - inCampaign).toLocaleString()} ${translate("profile.stats.notInCampaign")}`}
+        detail={getDetail(inCampaign, translate("profile.stats.unused"))}
       />
 
       <div className="card">
@@ -84,19 +99,14 @@ const ProfileStats = (props: IProps) => {
           )}
         </div>
 
-        {totalProfile > 0 && (
-          <div className="detail">
-            {ofTotal} · {(totalProfile - activeProfile).toLocaleString()}{" "}
-            {translate("profile.stats.idle")}
-          </div>
-        )}
+        {totalProfile > 0 && <div className="detail">{activeDetail}</div>}
       </div>
 
       <RatioCard
         label={translate("profile.stats.withWallet")}
         value={withWallet}
         total={totalProfile}
-        detail={`${ofTotal} · ${withResource.toLocaleString()} ${translate("profile.stats.withResources")}`}
+        detail={getDetail(withWallet, translate("profile.stats.withoutWallet"))}
       />
     </TabStatsWrapper>
   );

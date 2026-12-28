@@ -120,7 +120,6 @@ export type IGroupTotal = { id: number; name: string; total: number };
 export type IProfileCount = {
   listGroup: IGroupTotal[];
   withWallet: number;
-  withResource: number;
 };
 
 export type IProfileStats = IProfileCount & {

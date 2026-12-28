@@ -14,7 +14,6 @@ import { formatProfileGroup } from "@/electron/service/formatData";
 import {
   ProfileGroupModel,
   ProfileModel,
-  Profile_Resource,
   WalletGroupModel,
   ResourceGroupModel,
 } from "./index";
@@ -46,10 +45,6 @@ class ProfileGroupDB {
         group: ["groupId"],
         raw: true,
       });
-      const withResource = await Profile_Resource.count({
-        distinct: true,
-        col: "profileId",
-      });
 
       const listGroupTotal = listGroup.map((group) => ({
         id: group.id,
@@ -59,7 +54,7 @@ class ProfileGroupDB {
       const withWallet = _.sumBy(listCount, (count) =>
         Number(count.withWallet),
       );
-      return [{ listGroup: listGroupTotal, withWallet, withResource }, null];
+      return [{ listGroup: listGroupTotal, withWallet }, null];
     } catch (err: any) {
       logEveryWhere({ message: `getProfileCount() error: ${err?.message}` });
       return [null, err];
