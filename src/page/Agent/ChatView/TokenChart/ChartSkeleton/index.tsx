@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import SkeletonBar from "@/component/SkeletonBar";
 import { SkeletonWrapper } from "./style";
 
 const TAB_COUNT = 5;
@@ -17,36 +18,35 @@ const ChartSkeleton = (props: IProps) => {
   return (
     <SkeletonWrapper $isVisible={isVisible}>
       {isPriceChart ? (
-        <div className="skeleton-bar skeleton-chart" />
+        <SkeletonBar className="skeleton-chart" />
       ) : (
         <Fragment>
           <div className="skeleton-line">
             {Array.from({ length: TAB_COUNT }, (_item, index) => (
-              <div key={index} className="skeleton-bar skeleton-tab" />
+              <SkeletonBar key={index} className="skeleton-tab" />
             ))}
           </div>
 
           <div className="skeleton-line">
             {Array.from({ length: BOX_COUNT }, (_item, index) => (
-              <div key={index} className="skeleton-bar skeleton-box" />
+              <SkeletonBar key={index} className="skeleton-box" />
             ))}
           </div>
 
-          <div className="skeleton-bar skeleton-header" />
+          <SkeletonBar className="skeleton-header" />
 
           {Array.from({ length: ROW_COUNT }, (_item, index) => (
             <div key={index} className="skeleton-line">
-              <div className="skeleton-bar skeleton-logo" />
-              <div
-                className="skeleton-bar"
+              <SkeletonBar className="skeleton-logo" />
+              <SkeletonBar
                 style={{
                   width: LIST_NAME_WIDTH[index % LIST_NAME_WIDTH.length],
                 }}
               />
               <div className="skeleton-space" />
-              <div className="skeleton-bar skeleton-number" />
-              <div className="skeleton-bar skeleton-number" />
-              <div className="skeleton-bar skeleton-number" />
+              <SkeletonBar className="skeleton-number" />
+              <SkeletonBar className="skeleton-number" />
+              <SkeletonBar className="skeleton-number" />
             </div>
           ))}
         </Fragment>

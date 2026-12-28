@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Row, Col } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -24,6 +24,7 @@ import FolderSizeStatistic from "./FolderSizeStatistic";
 import DatabaseInfo from "./DatabaseInfo";
 
 const REFRESH_TIME_MS = 30_000;
+const FOLDER_LOAD_DISTANCE = "300px"; // starts a bit before the user sees it
 
 type IProps = {
   actSetPageName: (payload: string) => void;
@@ -54,6 +55,8 @@ const HomePage = (props: IProps) => {
     loading: browserFolderLoading,
   } = useGetFolderStatistic("browser");
 
+  const folderSectionRef = useRef<HTMLDivElement | null>(null);
+
   const refreshStats = useCallback(() => {
     getDashboardStats();
   }, []);
@@ -68,10 +71,28 @@ const HomePage = (props: IProps) => {
 
   useEffect(() => {
     getFolderPath();
-    getProfileFolderStatistic(20);
-    getExtensionFolderStatistic(10);
-    getSkillFolderStatistic(10);
-    getBrowserFolderStatistic(2);
+  }, []);
+
+  // reads every file on disk, so it waits until the user scrolls there
+  useEffect(() => {
+    if (!folderSectionRef.current) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) {
+          return;
+        }
+        observer.disconnect();
+        getProfileFolderStatistic(20);
+        getExtensionFolderStatistic(10);
+        getSkillFolderStatistic(10);
+        getBrowserFolderStatistic(2);
+      },
+      { rootMargin: FOLDER_LOAD_DISTANCE },
+    );
+    observer.observe(folderSectionRef.current);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -99,8 +120,15 @@ const HomePage = (props: IProps) => {
         <AgentAnalytic defaultPeriod={90} />
       </div>
 
-      <div className="file-statistic">
-        <Row gutter={12} align="top" style={{ overflow: "hidden" }}>
+      <div className="file-statistic" ref={folderSectionRef}>
+        <Row
+          gutter={12}
+          align="top"
+          style={{
+            overflow: "hidden",
+            marginBottom: "var(--margin-bottom-large)",
+          }}
+        >
           <Col span={12}>
             <DatabaseInfo />
           </Col>

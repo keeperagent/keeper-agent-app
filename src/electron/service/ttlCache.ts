@@ -45,3 +45,12 @@ export const getOrFetch = async <T>(
 
   return promise;
 };
+
+// e.g. clearCache("folderStatistic:") removes every key that starts with it
+export const clearCache = (keyPrefix: string) => {
+  cacheByKey.forEach((_entry, key) => {
+    if (key.startsWith(keyPrefix)) {
+      cacheByKey.delete(key);
+    }
+  });
+};

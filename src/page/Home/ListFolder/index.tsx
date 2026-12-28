@@ -1,6 +1,6 @@
-import { useMemo } from "react";
-import { Spin, Badge } from "antd";
-import { Empty } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Empty, Spin } from "antd";
+import _ from "lodash";
 import { DoubleRightArrowIcon } from "@/component/Icon";
 import { IFolder } from "@/electron/type";
 import { useTranslation } from "@/hook";
@@ -8,7 +8,9 @@ import { formatByte } from "@/service/util";
 import { AnimatedNumber } from "@/component";
 import { Wrapper } from "./style";
 import FolderItem from "./FolderItem";
+import FolderSkeleton from "./FolderSkeleton";
 import BrowserDownload from "./BrowserDownload";
+import CustomChromePath from "./CustomChromePath";
 
 type IProps = {
   title: string;
@@ -38,6 +40,19 @@ const ListFolder = (props: IProps) => {
   } = props;
 
   const { translate } = useTranslation();
+
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const wasLoadingRef = useRef(false);
+
+  useEffect(() => {
+    if (wasLoadingRef.current && !loading) {
+      setHasLoaded(true);
+    }
+    wasLoadingRef.current = loading;
+  }, [loading]);
+
+  const isEmpty = !listData?.length;
+  const isFirstLoad = isEmpty && !hasLoaded;
 
   const folderSize = useMemo(() => {
     return formatByte(totalSize)?.split(" ");
@@ -79,8 +94,19 @@ const ListFolder = (props: IProps) => {
 
       {isBrowser && <BrowserDownload />}
 
-      <Spin spinning={loading}>
+      <Spin spinning={loading && !isEmpty}>
         <div className="list-folder">
+          {isFirstLoad &&
+            _.times(itemPerRow, (index) => (
+              <div
+                className="item"
+                key={index}
+                style={{ flexBasis: `${100 / itemPerRow}%` }}
+              >
+                <FolderSkeleton />
+              </div>
+            ))}
+
           {listData?.map((folder: IFolder, index: number) => (
             <div
               className="item"
@@ -93,7 +119,9 @@ const ListFolder = (props: IProps) => {
         </div>
       </Spin>
 
-      <div className="empty">{listData?.length === 0 && <Empty />}</div>
+      <div className="empty">{!isFirstLoad && isEmpty && <Empty />}</div>
+
+      {isBrowser && <CustomChromePath />}
     </Wrapper>
   );
 };

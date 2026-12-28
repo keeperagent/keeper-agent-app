@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Empty, Modal, Segmented, Slider, Spin, Tooltip, message } from "antd";
+import { Empty, Modal, Segmented, Slider, Tooltip, message } from "antd";
 import copy from "copy-to-clipboard";
 import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
+import SkeletonBar from "@/component/SkeletonBar";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { CheckIcon, CopyIcon, PlayIcon, StopIcon } from "@/component/Icon";
@@ -618,11 +619,7 @@ const ModalWalletTradeReplay = (props: IProps) => {
           </div>
         </div>
 
-        {loading ? (
-          <div className="empty-state">
-            <Spin />
-          </div>
-        ) : null}
+        {loading ? <SkeletonBar className="chart-skeleton" /> : null}
 
         {!loading && data && data.tradeDetails.length < 1 ? (
           <div className="empty-state">

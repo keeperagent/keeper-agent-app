@@ -96,6 +96,11 @@ const Wrapper = styled.div`
     background: ${(props: { theme: ITheme }) => props.theme.colorBgWorkflow};
   }
 
+  .chart-skeleton {
+    height: 40rem;
+    border-radius: 1.2rem;
+  }
+
   .controls {
     display: flex;
     align-items: center;

@@ -1,11 +1,13 @@
 import fs from "fs-extra";
+import _ from "lodash";
 import path from "path";
 import { getDbPath } from "@/electron/database/common";
 import { IFolder, IFile } from "@/electron/type";
 import { logEveryWhere } from "./util";
-import { getOrFetch } from "./ttlCache";
+import { clearCache, getOrFetch } from "./ttlCache";
 
-const FOLDER_STATISTIC_CACHE_TTL_MS = 30000;
+const FOLDER_STATISTIC_CACHE_TTL_MS = 3 * 60 * 1000;
+const FOLDER_STATISTIC_CACHE_KEY = "folderStatistic:";
 
 type IFolderStatisticRaw = {
   listFolder: IFolder[];
@@ -34,11 +36,12 @@ const getDatabaseFileStatistic = async (): Promise<
 
 const fetchFolderStatisticRaw = (folderPath: string, limit: number) =>
   getOrFetch<IFolderStatisticRaw>(
-    `folderStatistic:${folderPath}:${limit}`,
+    `${FOLDER_STATISTIC_CACHE_KEY}${folderPath}:${limit}`,
     FOLDER_STATISTIC_CACHE_TTL_MS,
     async () => {
       try {
-        const listFolder: IFolder[] = [];
+        const listFolderSize: { name: string; path: string; size: number }[] =
+          [];
         let totalFolder = 0;
         const files = await fs.readdir(folderPath, { withFileTypes: true });
         let totalSize = 0;
@@ -57,22 +60,26 @@ const fetchFolderStatisticRaw = (folderPath: string, limit: number) =>
             continue;
           }
           totalSize += folderSize;
+          listFolderSize.push({
+            name: file?.name,
+            path: subFolderPath,
+            size: folderSize,
+          });
+        }
 
-          if (listFolder.length >= limit) {
-            continue;
-          }
-
-          const [lastEditTime, editErr] =
-            await getLastEditTimeOfFolder(subFolderPath);
+        const listBiggest = _.orderBy(listFolderSize, "size", "desc").slice(
+          0,
+          limit,
+        );
+        const listFolder: IFolder[] = [];
+        for (const folder of listBiggest) {
+          const [lastEditTime, editErr] = await getLastEditTimeOfFolder(
+            folder.path,
+          );
           if (editErr || !lastEditTime) {
             continue;
           }
-          listFolder.push({
-            name: file?.name,
-            path: subFolderPath,
-            lastEdit: lastEditTime,
-            size: folderSize,
-          });
+          listFolder.push({ ...folder, lastEdit: lastEditTime });
         }
 
         return [{ listFolder, totalFolder, totalSize }, null];
@@ -84,6 +91,10 @@ const fetchFolderStatisticRaw = (folderPath: string, limit: number) =>
       }
     },
   );
+
+const clearFolderStatisticCache = () => {
+  clearCache(FOLDER_STATISTIC_CACHE_KEY);
+};
 
 const getFolderStatistic = async (
   folderPath: string,
@@ -156,4 +167,9 @@ const deleteFolder = async (folderPath: string): Promise<Error | null> => {
   }
 };
 
-export { getFolderStatistic, getDatabaseFileStatistic, deleteFolder };
+export {
+  getFolderStatistic,
+  clearFolderStatisticCache,
+  getDatabaseFileStatistic,
+  deleteFolder,
+};

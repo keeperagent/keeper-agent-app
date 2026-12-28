@@ -7,14 +7,14 @@ const Wrapper = styled.div`
   padding: 1.2rem 1rem;
   border-radius: var(--border-radius);
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 0.5px solid transparent;
 
   &.dark-mode {
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    border: 0.5px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
   }
 
   &:hover {
-    border: 1px dashed
+    border: 0.5px dashed
       ${({ theme }: { theme: ITheme }) => theme?.colorBorderInput};
   }
 

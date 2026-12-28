@@ -58,5 +58,5 @@ export default connect(
   (state: RootState) => ({
     isLightMode: state?.Layout?.isLightMode,
   }),
-  {}
+  {},
 )(FolderItem);

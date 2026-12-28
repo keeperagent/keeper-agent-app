@@ -1,56 +1,38 @@
 import { useEffect, useState, useRef, Fragment } from "react";
-import {
-  Badge,
-  Button,
-  Collapse,
-  Input,
-  Progress,
-  Tour,
-  TourProps,
-  message,
-} from "antd";
+import { Badge, Button, Progress, Tour, TourProps } from "antd";
 import { connect } from "react-redux";
 import qs from "qs";
 import { useLocation } from "react-router-dom";
-import { IPreference } from "@/electron/type";
 import { RootState } from "@/redux/store";
-import { useTranslation, useCheckDeviceType, useGetPreference } from "@/hook";
 import {
   useDownloadBrowser,
   useGetFolderStatistic,
-  useUpdatePreference,
+  useGetPreference,
+  useTranslation,
 } from "@/hook";
 import { IDownloadStatus } from "@/redux/browser";
 import { Wrapper } from "./style";
 
 type IProps = {
   downloadStatus: IDownloadStatus;
-  preference: IPreference | null;
 };
 
 const BrowserDownload = (props: IProps) => {
-  const { downloadStatus, preference } = props;
+  const { downloadStatus } = props;
   const { translate } = useTranslation();
 
   const [isTourOpen, setTourOpen] = useState(false);
-  const [customChromePath, setCustomChromePath] = useState("");
   const ref1 = useRef(null);
 
   const { loading, isExist, downloadBrowser } = useDownloadBrowser();
   const { getFolderStatistic: getBrowserFolderStatistic } =
     useGetFolderStatistic("browser");
-  const { updatePreference } = useUpdatePreference();
-  const { isWindow } = useCheckDeviceType();
   const { getPreference } = useGetPreference();
 
   const location = useLocation();
   const { search } = location;
   const { showTour } = qs.parse(search, { ignoreQueryPrefix: true });
   const isInstalled = isExist || downloadStatus?.isAvailable;
-
-  useEffect(() => {
-    setCustomChromePath(preference?.customChromePath || "");
-  }, [preference]);
 
   useEffect(() => {
     let timeoutId: any = null;
@@ -84,25 +66,6 @@ const BrowserDownload = (props: IProps) => {
     setTourOpen(false);
   };
 
-  const onChangeCustomChromePath = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    setCustomChromePath(event?.target?.value);
-  };
-
-  const onUpdateCustomChromePath = async () => {
-    await updatePreference({
-      id: preference?.id,
-      customChromePath,
-    });
-
-    if (customChromePath) {
-      message.success(translate("home.notiUseCustomChromePath"));
-    } else {
-      message.info(translate("home.notiUseChromium"));
-    }
-  };
-
   const steps: TourProps["steps"] = [
     {
       title: translate("tour.clickToDownloadBrowser"),
@@ -113,31 +76,6 @@ const BrowserDownload = (props: IProps) => {
       },
     },
   ];
-
-  const renderCustomChromePath = () => (
-    <div className="advanced">
-      <Input
-        size="middle"
-        placeholder={
-          isWindow
-            ? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
-            : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        }
-        className="custom-input"
-        value={customChromePath}
-        onChange={onChangeCustomChromePath}
-      />
-
-      <Button
-        size="middle"
-        style={{ marginLeft: "1rem" }}
-        type="primary"
-        onClick={onUpdateCustomChromePath}
-      >
-        {translate("save")}
-      </Button>
-    </div>
-  );
 
   return (
     <Wrapper>
@@ -175,18 +113,6 @@ const BrowserDownload = (props: IProps) => {
             style={{ marginTop: "var(--margin-top)" }}
           />
         )}
-
-        <Collapse
-          bordered={false}
-          ghost
-          items={[
-            {
-              label: translate("browser.customChromePath"),
-              children: renderCustomChromePath(),
-            },
-          ]}
-          className="collapse"
-        />
       </Fragment>
 
       <Tour
@@ -201,5 +127,4 @@ const BrowserDownload = (props: IProps) => {
 
 export default connect((state: RootState) => ({
   downloadStatus: state?.Browser?.downloadStatus,
-  preference: state?.Preference?.preference,
 }))(BrowserDownload);
