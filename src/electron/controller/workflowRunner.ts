@@ -6,6 +6,7 @@ import {
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { runManager } from "@/electron/simulator/workflow/runManager";
+import { setOpenInEditor } from "@/electron/simulator/workflow/monitor";
 import { getOpenedProfiles } from "@/electron/simulator/openedProfiles";
 import { runCoordinator } from "@/electron/execution/runCoordinator";
 import { executeCodeWithVariable } from "@/electron/simulator/util";
@@ -18,6 +19,8 @@ import type {
   IpcStartWorkflowPayload,
   IpcStopWorkflowPayload,
   IpcSyncWorkflowPayload,
+  IpcSetOpenInEditorPayload,
+  IpcGetThreadVariablePayload,
   IpcGetSampleContractSniperResultPayload,
   IpcGetPriceCheckingDataPayload,
   IpcGetMarketcapCheckingDataPayload,
@@ -37,9 +40,10 @@ export const runWorkflowRunnerController = () => {
     MESSAGE.TERMINATE_THREAD,
     MESSAGE.TERMINATE_THREAD_RES,
     async (event, payload) => {
-      const { threadID, requestId, runId, campaignId, workflowId } = payload;
+      const { listThreadID, requestId, runId, campaignId, workflowId } =
+        payload;
       const run = findRun(runId, workflowId, campaignId);
-      await run?.deleteThread(threadID);
+      await run?.deleteThreads(listThreadID);
 
       event.reply(MESSAGE.TERMINATE_THREAD_RES, {
         isDone: true,
@@ -99,9 +103,32 @@ export const runWorkflowRunnerController = () => {
       event.reply(MESSAGE.WORKFLOW_SYNC_DATA_TO_UI_RES, {
         workflowId,
         campaignId,
-        // a run in the queue counts as running, so the user can stop it
-        data: run ? { ...run.monitor.syncDataToUI(), isRunning: true } : null,
+        // a run in the queue is active too, so the user can stop it. A run that is closing is not
+        data: run
+          ? { ...run.monitor.syncDataToUI(), isRunning: run.isActive }
+          : null,
         mapOpenProfileId: getOpenedProfiles().getMapOpenProfileId(campaignId),
+      });
+    },
+  );
+
+  onIpc<IpcSetOpenInEditorPayload>(
+    MESSAGE.WORKFLOW_SET_OPEN_IN_EDITOR,
+    MESSAGE.WORKFLOW_SET_OPEN_IN_EDITOR_RES,
+    async (_event, payload) => {
+      setOpenInEditor(payload.workflowId, payload.campaignId);
+    },
+  );
+
+  onIpc<IpcGetThreadVariablePayload>(
+    MESSAGE.GET_THREAD_VARIABLE,
+    MESSAGE.GET_THREAD_VARIABLE_RES,
+    async (event, payload) => {
+      const { requestId, runId, threadID } = payload;
+      const run = runManager.get(runId);
+      event.reply(MESSAGE.GET_THREAD_VARIABLE_RES, {
+        requestId,
+        data: run?.monitor.getThreadVariableForUI(threadID) || [],
       });
     },
   );
@@ -240,9 +267,10 @@ export const runWorkflowRunnerController = () => {
     async (event, payload) => {
       try {
         const { code, listVariable = [] } = payload;
-        const result = await executeCodeWithVariable(code, listVariable);
+        const [result, err] = await executeCodeWithVariable(code, listVariable);
         event.reply(MESSAGE.RUN_JAVASCRIPT_CODE_RES, {
           data: result,
+          error: err?.message,
         });
       } catch (error: any) {
         logEveryWhere({

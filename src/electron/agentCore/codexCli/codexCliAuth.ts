@@ -86,7 +86,7 @@ class CodexCliAuth {
     if (!isExpiringSoon) {
       const tokenExpiry = expiresAt || Date.now() + 3600 * 1000;
       logEveryWhere({
-        message: `codexCliAuth: token loaded from auth.json, accessToken: ${access_token}, expiresAt: ${tokenExpiry}`,
+        message: `codexCliAuth: token loaded from auth.json, expiresAt: ${tokenExpiry}`,
       });
       this.cachedToken = { accessToken: access_token, expiresAt: tokenExpiry };
       return access_token;

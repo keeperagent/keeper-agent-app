@@ -4,13 +4,13 @@ import { connect } from "react-redux";
 import { uid } from "uid";
 import { LOG_TYPE } from "@/electron/constant";
 import { useTranslation } from "@/hook";
-import { actAppendLog } from "@/redux/systemLog";
+import { actAppendLogs, IRawLog } from "@/redux/systemLog";
 import { formatDurationBetween, formatTimeToDate } from "@/service/util";
 
 const POPUP_SECONDS = 5 * 60;
 
 type IProps = {
-  actAppendLog: (payload: { id: string; message: string }) => void;
+  actAppendLogs: (payload: IRawLog[]) => void;
 };
 
 const NetworkListener = (props: IProps) => {
@@ -20,10 +20,9 @@ const NetworkListener = (props: IProps) => {
 
   useEffect(() => {
     const writeLog = (message: string, type: LOG_TYPE) => {
-      props.actAppendLog({
-        id: uid(15),
-        message: JSON.stringify({ message, type }),
-      });
+      props.actAppendLogs([
+        { id: uid(15), message: JSON.stringify({ message, type }) },
+      ]);
     };
 
     const onOffline = () => {
@@ -64,4 +63,4 @@ const NetworkListener = (props: IProps) => {
   return null;
 };
 
-export default connect(null, { actAppendLog })(NetworkListener);
+export default connect(null, { actAppendLogs })(NetworkListener);

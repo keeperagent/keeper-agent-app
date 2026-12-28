@@ -14,7 +14,7 @@ import {
   actSaveUpdateWorkflow,
   actSaveSelectedWorkflow,
 } from "@/redux/workflow";
-import { actClearAgentReferences } from "@/redux/workflowRunner";
+import { actClearAgentReferences } from "@/redux/workflowAgent";
 import type { IpcGetListWorkflowPayload } from "@/electron/ipcTypes";
 import { useTranslation } from "./useTranslation";
 import { useIpcAction } from "./useIpcAction";

@@ -18,6 +18,7 @@ import profileReducer from "./profile";
 import profileGroupReducer from "./profileGroup";
 import extensionReducer from "./extension";
 import workflowRunnerReducer from "./workflowRunner";
+import workflowAgentReducer from "./workflowAgent";
 import workflowReducer from "./workflow";
 import workflowGroupReducer from "./workflowGroup";
 import campaignReducer from "./campaign";
@@ -54,6 +55,7 @@ const reducers = combineReducers({
   ProfileGroup: profileGroupReducer,
   Extension: extensionReducer,
   WorkflowRunner: workflowRunnerReducer,
+  WorkflowAgent: workflowAgentReducer,
   Workflow: workflowReducer,
   WorkflowGroup: workflowGroupReducer,
   Campaign: campaignReducer,
@@ -111,7 +113,7 @@ const persistedReducer = persistReducer(
     transforms: [stripSensitiveListTransform],
     whitelist: [
       "Layout",
-      "WorkflowRunner",
+      "WorkflowAgent",
       "Preference",
       "WalletGroup",
       "ResourceGroup",
@@ -122,7 +124,6 @@ const persistedReducer = persistReducer(
       "Campaign",
       "Schedule",
       "Pipeline",
-      "SystemLog",
       "Agent",
       "McpServer",
       "AgentSkill",

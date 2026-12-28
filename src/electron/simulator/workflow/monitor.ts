@@ -1,11 +1,43 @@
-import { IFlowProfile } from "@/electron/type";
+import _ from "lodash";
+import { IFlowProfile, IWorkflowVariable } from "@/electron/type";
 import { sendToRenderer } from "@/electron/main";
 import { MESSAGE } from "@/electron/constant";
 
 const SEND_TO_UI_INTERVAL_MS = 500;
+const HIDDEN_VALUE = "••••••";
+
+const hideSecretValue = (variable: IWorkflowVariable): IWorkflowVariable => {
+  if (!variable?.isSecret || !variable?.value) {
+    return variable;
+  }
+  return { ...variable, value: HIDDEN_VALUE };
+};
+
+// the workflow and campaign the user has open in the editor, 0 when the editor is closed
+let openInEditor = { workflowId: 0, campaignId: 0 };
+
+export const setOpenInEditor = (workflowId: number, campaignId: number) => {
+  openInEditor = { workflowId, campaignId };
+};
+
+// The copy of a thread for the UI. It has only what the canvas and the queue window show,
+// for example no node config. The variables are loaded on request, see getThreadVariableForUI()
+const createThreadForUI = (flowProfile: IFlowProfile): IFlowProfile => ({
+  ..._.pick(flowProfile, [
+    "threadID",
+    "nodeID",
+    "edgeID",
+    "isPaused",
+    "initialTimestamp",
+    "startTimestamp",
+    "nextRunTimestamp",
+    "lastRunDuration",
+  ]),
+  profile: _.pick(flowProfile.profile, ["id", "round"]),
+});
 
 // Keeps the state of one run: what every thread, profile and node does now. While the run works,
-// it sends the state to the UI every 0.5 second, when something changed
+// it sends the state to the UI every 0.5 second, when something changed and the workflow is open in the editor
 export class Monitor {
   private runId: string;
   private workflowId: number;
@@ -34,7 +66,7 @@ export class Monitor {
   syncDataToUI = () => {
     return {
       runId: this.runId,
-      mapThread: this.mapThread,
+      mapThread: _.mapValues(this.mapThread, createThreadForUI),
       mapNodeError: this.mapNodeError,
       isRunning: this.isRunning,
       mapMinMaxDuration: this.mapMinMaxDuration,
@@ -42,6 +74,19 @@ export class Monitor {
       isSleeping: this.isSleeping,
       mapNodeSlots: this.mapNodeSlots,
     };
+  };
+
+  // the values of encrypted resource columns are hidden, the nodes keep using the real ones
+  getThreadVariableForUI = (threadID: string): IWorkflowVariable[] => {
+    const listVariable = this.mapThread[threadID]?.listVariable || [];
+    return listVariable.map(hideSecretValue);
+  };
+
+  private isOpenInEditor = (): boolean => {
+    return (
+      openInEditor.workflowId === this.workflowId &&
+      openInEditor.campaignId === this.campaignId
+    );
   };
 
   // every message says which run it is about, the UI ignores the runs it does not show
@@ -63,10 +108,12 @@ export class Monitor {
     );
   };
 
-  // sends the last state to the UI, then forgets what the threads did
+  // sends the last state to the UI: no threads, but still the errors and times of the nodes
   stop = () => {
     this.isRunning = false;
     this.isSleeping = false;
+    this.mapThread = {};
+    this.mapNodeSlots = {};
     if (this.syncIntervalId) {
       clearInterval(this.syncIntervalId);
       this.syncIntervalId = null;
@@ -74,10 +121,8 @@ export class Monitor {
     this.markPendingUpdate(); // the UI must hear about it, also when nothing else changed
     this.flushPendingUpdates();
 
-    this.mapThread = {};
     this.mapMinMaxDuration = {};
     this.mapNodeError = {};
-    this.mapNodeSlots = {};
   };
 
   setCurrentRound = (round: number) => {
@@ -91,7 +136,7 @@ export class Monitor {
   };
 
   private flushPendingUpdates = () => {
-    if (!this.hasPendingUpdates) {
+    if (!this.hasPendingUpdates || !this.isOpenInEditor()) {
       return;
     }
 
@@ -104,6 +149,9 @@ export class Monitor {
   };
 
   setNodeSlotCount = (nodeId: string, runningCount: number) => {
+    if (!this.isRunning) {
+      return;
+    }
     this.mapNodeSlots[nodeId] = runningCount;
     this.markPendingUpdate();
   };

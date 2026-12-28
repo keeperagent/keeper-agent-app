@@ -12,7 +12,6 @@ import {
   BackgroundVariant,
   MarkerType,
   ConnectionMode,
-  getConnectedEdges,
   Connection,
   ReactFlowInstance,
   NodeChange,
@@ -29,7 +28,7 @@ import { RootState } from "@/redux/store";
 import { INodeData, IWorkflowData } from "@/types/interface";
 import { IPreference, IWorkflow } from "@/electron/type";
 import {
-  IWorkflowRunnerState,
+  IUndoRedo,
   actInitFlowData,
   actSetNodes,
   actSetEdges,
@@ -44,7 +43,6 @@ import {
   EXTENSION_NAME_SEARCH,
   NODE_STATUS,
   NODE_TYPE,
-  WORKFLOW_TYPE,
 } from "@/electron/constant";
 import { EDGE_TYPE, EDGE_HANDLE } from "@/config/constant";
 import { EdgeConditionType } from "@/electron/simulator/workflow/common";
@@ -75,7 +73,6 @@ import CustomConnectionLine from "./CustomConnectionLine";
 import {
   edgeColorDarkMode,
   edgeColorLightMode,
-  hasCycle,
   ConnectError,
   getConnectError,
   LayoutDirection,
@@ -127,7 +124,9 @@ const edgeTypes = {
 };
 
 type IProps = {
-  workflowState: IWorkflowRunnerState;
+  flowData: IUndoRedo | null;
+  selectedNodeID: string | null;
+  isAgentPanelOpen: boolean;
   actSetSidebarOpen: (payload: boolean) => void;
   selectedWorkflow: IWorkflow | null;
   preference: IPreference | null;
@@ -145,7 +144,9 @@ type IProps = {
 
 const Workflow = (props: IProps) => {
   const {
-    workflowState,
+    flowData,
+    selectedNodeID,
+    isAgentPanelOpen,
     selectedWorkflow,
     preference,
     isLightMode,
@@ -160,9 +161,7 @@ const Workflow = (props: IProps) => {
     actSetSelectedWorkflowType,
   } = props;
   const { translate } = useTranslation();
-  const { selectedNodeID, flowData = null } = workflowState;
   const { nodes = [], edges = [] } = flowData?.present || {};
-  const isAgentPanelOpen = Boolean(workflowState?.isWorkflowAgentPanelOpen);
   const [agentPanelWidth, setAgentPanelWidth] =
     useState<number>(readSavedPanelWidth);
 
@@ -210,7 +209,8 @@ const Workflow = (props: IProps) => {
       );
 
       actSetNodes({ nodes: layoutedNodes as Node[], saveHistory: true });
-      actSetEdges({ edges: cleanedEdges, saveHistory: true });
+      // saveHistory: false, so one undo reverts both
+      actSetEdges({ edges: cleanedEdges, saveHistory: false });
 
       refitCanvas();
     },
@@ -227,16 +227,6 @@ const Workflow = (props: IProps) => {
       actSaveSelectedEdge(null);
     };
   }, []);
-
-  const listLoopNodeId = useMemo(() => {
-    const listId = nodes
-      .filter(
-        (node: any) => node?.data?.config?.workflowType === WORKFLOW_TYPE.LOOP,
-      )
-      .map((loopNode) => loopNode.id);
-
-    return listId;
-  }, [nodes]);
 
   const getCanvasCenter = () => {
     const reactFlowBounds = reactFlowWrapper?.current?.getBoundingClientRect();
@@ -416,22 +406,27 @@ const Workflow = (props: IProps) => {
     [edges, nodes, translate],
   );
 
-  const onNodesDelete = useCallback(
-    (deleted: any[]) => {
-      const newEdges = deleted.reduce((acc, node: Node) => {
-        const connectedEdgesOfNode = getConnectedEdges([node], acc);
-        return acc.filter((edge: Edge) => !connectedEdgesOfNode.includes(edge));
-      }, edges);
+  // one step in the undo history for everything that was deleted: nodes and their lines
+  const onDelete = useCallback(
+    (deleted: { nodes: Node[]; edges: Edge[] }) => {
+      const deletedNodeIds = new Set(deleted.nodes.map((node) => node.id));
+      const deletedEdgeIds = new Set(deleted.edges.map((edge) => edge.id));
+      const newNodes = nodes.filter((node) => !deletedNodeIds.has(node.id));
+      const newEdges = edges.filter((edge) => !deletedEdgeIds.has(edge.id));
 
-      const isHasCycle = hasCycle(newEdges, listLoopNodeId);
-      if (!isHasCycle) {
-        // Clean up orphaned edges after deleting nodes
-        const cleanedEdges = cleanUpWrongEdge(newEdges, nodes);
-        actSetEdges({ edges: cleanedEdges, saveHistory: true });
+      actSetNodes({ nodes: newNodes, saveHistory: true });
+      actSetEdges({
+        edges: cleanUpWrongEdge(newEdges, newNodes),
+        saveHistory: false,
+      });
+      if (deletedNodeIds.size > 0) {
+        actSaveSelectedNode(null);
       }
-      actSaveSelectedNode(null);
+      if (deletedEdgeIds.size > 0) {
+        actSaveSelectedEdge(null);
+      }
     },
-    [edges, listLoopNodeId, nodes],
+    [edges, nodes],
   );
 
   const onNodesChange = useCallback(
@@ -441,6 +436,9 @@ const Workflow = (props: IProps) => {
 
       const firstChange = changes?.[0];
       const changeType = firstChange?.type;
+      if (changeType === "remove") {
+        return; // onDelete() does it, together with the edges
+      }
       switch (changeType) {
         case "select":
           // when select a Node
@@ -502,15 +500,11 @@ const Workflow = (props: IProps) => {
 
   const onEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
-      let saveHistory = true;
-
-      const firstChange = changes?.[0];
-      const changeType = firstChange?.type;
-      if (changeType === "select") {
-        saveHistory = false;
-      } else if (changeType === "remove") {
-        actSaveSelectedEdge(null);
+      const changeType = changes?.[0]?.type;
+      if (changeType === "remove") {
+        return; // onDelete() does it, together with the nodes
       }
+      const saveHistory = changeType !== "select";
 
       const newEdges = applyEdgeChanges(changes, edges);
       actSetEdges({ edges: newEdges, saveHistory });
@@ -526,8 +520,6 @@ const Workflow = (props: IProps) => {
 
   const onStartStopNode = useCallback(
     (isStart: boolean) => {
-      const { selectedNodeID } = workflowState;
-
       const newNodes = nodes.map((node: Node) => {
         if (selectedNodeID !== null && node?.id !== selectedNodeID) {
           return node;
@@ -555,7 +547,7 @@ const Workflow = (props: IProps) => {
 
       actSetNodes({ nodes: newNodes, saveHistory: true });
     },
-    [nodes, workflowState],
+    [nodes, selectedNodeID],
   );
 
   const onAskAgent = () => {
@@ -595,6 +587,9 @@ const Workflow = (props: IProps) => {
       event.preventDefault();
 
       const data = event.dataTransfer.getData("data");
+      if (!data) {
+        return; // a file or a text, not a node from the panel
+      }
       const nodeData: INodeData = JSON.parse(data);
 
       if (!nodeData?.config?.workflowType) {
@@ -774,7 +769,7 @@ const Workflow = (props: IProps) => {
               edges={edgesWithColor}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
-              onNodesDelete={onNodesDelete}
+              onDelete={onDelete}
               onConnect={onConnect}
               isValidConnection={isValidConnection}
               onInit={setReactFlowInstance}
@@ -886,7 +881,9 @@ const Workflow = (props: IProps) => {
 
 export default connect(
   (state: RootState) => ({
-    workflowState: state?.WorkflowRunner,
+    flowData: state?.WorkflowRunner?.flowData,
+    selectedNodeID: state?.WorkflowRunner?.selectedNodeID,
+    isAgentPanelOpen: Boolean(state?.WorkflowRunner?.isWorkflowAgentPanelOpen),
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
     preference: state?.Preference?.preference,
     isLightMode: state?.Layout?.isLightMode,

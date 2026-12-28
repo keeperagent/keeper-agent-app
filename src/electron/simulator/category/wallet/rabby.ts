@@ -20,6 +20,7 @@ import {
   getSecretValue,
 } from "@/electron/simulator/util";
 import { unlockIfAlreadySetUp } from "./existingWallet";
+import { fillSecret } from "./fillSecret";
 import {
   IMPORT_WALLET_TYPE,
   RABBY_ADD_NETWORK_TYPE,
@@ -70,10 +71,14 @@ export class RabbyWallet {
         .click({ timeout: 5000 });
 
       await sleep(100);
-      await tempPage?.locator("#password").fill(password);
+      await fillSecret(tempPage?.locator("#password"), password, "password");
 
       await sleep(100);
-      await tempPage?.locator("#confirmPassword").fill(password);
+      await fillSecret(
+        tempPage?.locator("#confirmPassword"),
+        password,
+        "confirm password",
+      );
 
       await sleep(100);
       // click "Next" button
@@ -162,11 +167,15 @@ export class RabbyWallet {
         .click({ timeout: 5000 });
 
       // type password
-      await tempPage?.locator("#password").fill(password);
+      await fillSecret(tempPage?.locator("#password"), password, "password");
 
       // type confirm pasword
       await sleep(100);
-      await tempPage?.locator("#confirmPassword").fill(password);
+      await fillSecret(
+        tempPage?.locator("#confirmPassword"),
+        password,
+        "confirm password",
+      );
 
       // click "Next" button
       await sleep(100);

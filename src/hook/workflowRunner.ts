@@ -10,7 +10,7 @@ import {
   IWorkflowVariable,
 } from "@/electron/type";
 import {
-  actClearWhenStop,
+  actClearThreads,
   actSetIsRun,
   actSetRunId,
   actSetListRunningWorkflow,
@@ -48,16 +48,16 @@ const useStopThread = () => {
   const stopThread = async (
     workflowId: number,
     campaignId: number,
-    threadID?: string,
+    listThreadID: string[],
     runId?: string | null,
   ) => {
     console.warn(
-      `Stop campaign:${campaignId}, workflow: "${workflowId}, threadID: ${threadID}`,
+      `Stop campaign:${campaignId}, workflow: "${workflowId}, threads: ${listThreadID.join(", ")}`,
     );
     const uniqRequestId = uid(10);
     window?.electron?.send(MESSAGE.TERMINATE_THREAD, {
       runId,
-      threadID,
+      listThreadID,
       workflowId,
       campaignId,
       requestId: uniqRequestId,
@@ -263,7 +263,7 @@ const useStopWorkflow = () => {
         return;
       }
       dispatch(actSetIsRun(false));
-      dispatch(actClearWhenStop());
+      dispatch(actClearThreads());
     };
     const unsubscribe = window?.electron?.on(
       MESSAGE.STOP_WORKFLOW_RES,
@@ -414,8 +414,8 @@ const useRunJavaScriptCode = () => {
 
   useEffect(() => {
     const handler = (_event: any, payload: any) => {
-      const { data } = payload;
-      setResult(data);
+      const { data, error } = payload;
+      setResult(error || data);
       setLoading(false);
     };
     const unsubscribe = window?.electron?.on(
@@ -441,8 +441,41 @@ const useRunJavaScriptCode = () => {
   return { runJavaScriptCode, loading, result };
 };
 
+// the variables of one thread of a run, as they are now
+const useGetThreadVariable = () => {
+  const [listVariable, setListVariable] = useState<IWorkflowVariable[]>([]);
+  const requestIdRef = useRef("");
+
+  useEffect(() => {
+    const handler = (_event: any, payload: any) => {
+      if (payload?.requestId === requestIdRef.current) {
+        setListVariable(payload?.data || []);
+      }
+    };
+    const unsubscribe = window?.electron?.on(
+      MESSAGE.GET_THREAD_VARIABLE_RES,
+      handler,
+    );
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  const getThreadVariable = (runId: string, threadID: string) => {
+    requestIdRef.current = uid(10);
+    window?.electron?.send(MESSAGE.GET_THREAD_VARIABLE, {
+      requestId: requestIdRef.current,
+      runId,
+      threadID,
+    });
+  };
+
+  return { listVariable, getThreadVariable };
+};
+
 export {
   useStopThread,
+  useGetThreadVariable,
   useGetSampleContractSniperResult,
   useStartWorkflow,
   useStopWorkflow,

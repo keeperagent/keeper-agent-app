@@ -619,7 +619,6 @@ export {
   getVariableFromCampaign,
   edgeColorDarkMode,
   edgeColorLightMode,
-  hasCycle,
   convertCamelCaseToVariable,
   getDragPosition,
   getLayoutedElements,

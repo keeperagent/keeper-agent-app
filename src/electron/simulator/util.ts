@@ -185,6 +185,15 @@ export const saveSecret = (
   }
 };
 
+// "bad key 0x4c08…" → "bad key [hidden]", for the seed phrases and private keys of this run
+export const hideSecretsInError = (error: any) => {
+  getNodeContext()?.mapSecret.forEach((secret) => {
+    if (secret && error?.message?.includes(secret)) {
+      error.message = error.message.replaceAll(secret, "[hidden]");
+    }
+  });
+};
+
 // returns a new list: a rerun starts again with the old one
 export const updateVariable = (
   listVariable: IWorkflowVariable[],
@@ -205,6 +214,7 @@ export const updateVariable = (
       ...oldVariable,
       value: variable?.value,
       sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
+      isSecret: oldVariable.isSecret || variable?.isSecret,
     };
     const indexOfVariable = _.findIndex(newListVariable, {
       variable: variable?.variable,
@@ -215,6 +225,7 @@ export const updateVariable = (
       value: variable?.value,
       variable: variable?.variable!,
       sourceType: WorkflowVariableSourceType.OTHER_WORKFLOW,
+      isSecret: variable?.isSecret,
     });
   }
 

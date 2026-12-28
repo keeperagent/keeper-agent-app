@@ -13,6 +13,7 @@ import RequireAuth from "./RequireAuth";
 import { routesConfig } from "./config";
 import LoadingFallback from "./LoadingFallback";
 import NetworkListener from "./NetworkListener";
+import LogListener from "./LogListener";
 
 const light: ThemeConfig = {
   token: { colorPrimary: "#4f46e5" },
@@ -50,6 +51,7 @@ const AppRoute = (props: any) => {
           <OverideAntdStyle />
           <GlobalStyle locale={locale} />
           <NetworkListener />
+          <LogListener />
 
           <HashRouter>
             <Suspense fallback={<LoadingFallback />}>

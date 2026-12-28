@@ -10,11 +10,13 @@ import {
   actSetEdges,
   actSetNodes,
   actSetWorkflowAgentPanelOpen,
+  IUndoRedo,
+} from "@/redux/workflowRunner";
+import {
   actSetAgentReferences,
   actClearAgentReferences,
-  IUndoRedo,
   IWorkflowAgentReferences,
-} from "@/redux/workflowRunner";
+} from "@/redux/workflowAgent";
 import type { ICampaign, IWorkflow, IWorkflowVariable } from "@/electron/type";
 import { useTranslation, useUpdateWorkflow, useWorkflowAgent } from "@/hook";
 import AgentConversation from "@/component/WorkflowAgent/AgentConversation";
@@ -362,7 +364,7 @@ export default connect(
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
     selectedCampaign: state?.Campaign?.selectedCampaign,
     agentReferencesByWorkflowId:
-      state?.WorkflowRunner?.agentReferencesByWorkflowId,
+      state?.WorkflowAgent?.agentReferencesByWorkflowId,
   }),
   {
     actSetWorkflowAgentPanelOpen,

@@ -46,6 +46,10 @@ const Wrapper = styled.div`
         border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
       }
 
+      &.waiting .value {
+        color: var(--color-yellow);
+      }
+
       .label {
         font-size: 0.8rem;
         color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};

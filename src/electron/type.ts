@@ -244,6 +244,7 @@ export type IProfile = {
 // Structured log payload for logEveryWhere: message + optional context (campaign, workflow, thread, type)
 export type IStructuredLogPayload = {
   message?: string;
+  time?: number; // set by logEveryWhere()
   type?: LOG_TYPE;
   campaignId?: number | null;
   workflowId?: number | null;
@@ -681,6 +682,7 @@ export type IWorkflowVariable = {
   value?: any;
   sourceLabel?: string;
   sourceType?: WorkflowVariableSourceType;
+  isSecret?: boolean; // from an encrypted resource column, the UI never gets its value
 };
 
 export type IStaticProxyGroup = {
@@ -3070,6 +3072,7 @@ export type ISorter = {
 };
 
 export type ColumnConfig = {
+  isSecret?: boolean; // the encrypt switch of the resource column is on
   variable: string | null | undefined;
   dataIndex: string | null | undefined;
   title: string | null | undefined;

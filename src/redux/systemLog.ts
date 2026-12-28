@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, current, PayloadAction } from "@reduxjs/toolkit";
 import { LOG_TYPE } from "@/electron/constant";
 import { IStructuredLogPayload } from "@/electron/type";
 
@@ -13,6 +13,42 @@ export type ILogMessage = {
   workflowName?: string;
   threadId?: string;
   type?: LOG_TYPE;
+};
+
+export type IRawLog = {
+  id: string;
+  message: string;
+};
+
+const MAX_LOGS = 5000;
+
+// most errors are logged without a type, so look at the text
+const getLogType = (content: IStructuredLogPayload): LOG_TYPE | undefined => {
+  if (!content?.type && /\b(error|failed)\b/i.test(content?.message || "")) {
+    return LOG_TYPE.ERROR;
+  }
+  return content?.type;
+};
+
+const parseLog = (rawLog: IRawLog): ILogMessage | null => {
+  let content: IStructuredLogPayload;
+  try {
+    content = JSON.parse(rawLog?.message || "{}");
+  } catch {
+    return null;
+  }
+
+  return {
+    id: rawLog?.id,
+    workflowId: content?.workflowId || 0,
+    campaignId: content?.campaignId || 0,
+    message: content?.message || "",
+    time: dayjs(content?.time || Date.now()).format("HH:mm:ss"),
+    campaignName: content?.campaignName,
+    workflowName: content?.workflowName,
+    threadId: content?.threadId != null ? String(content.threadId) : undefined,
+    type: getLogType(content),
+  };
 };
 
 interface ISystemLogState {
@@ -31,38 +67,17 @@ export const systemLogSlice = createSlice({
   name: "SystemLog",
   initialState,
   reducers: {
-    actAppendLog: (state: ISystemLogState, action: PayloadAction<any>) => {
-      const { payload } = action;
-      let message: IStructuredLogPayload;
-      try {
-        message = JSON.parse(payload?.message || "{}");
-      } catch {
-        return; // skip malformed payload so one bad log doesn't break the rest
-      }
-
-      // prevent duplicate log by checking @id
-      if (state?.logs?.find((log) => log.id === payload?.id)) {
+    actAppendLogs: (
+      state: ISystemLogState,
+      action: PayloadAction<IRawLog[]>,
+    ) => {
+      const newLogs = action.payload
+        .map(parseLog)
+        .filter((log): log is ILogMessage => log !== null);
+      if (newLogs.length === 0) {
         return;
       }
-
-      state.logs.push({
-        id: payload?.id,
-        workflowId: message?.workflowId || 0,
-        campaignId: message?.campaignId || 0,
-        message: message?.message || "",
-        time: dayjs().format("HH:mm:ss"),
-        campaignName: message?.campaignName,
-        workflowName: message?.workflowName,
-        threadId:
-          message?.threadId != null ? String(message.threadId) : undefined,
-        type: message?.type,
-      });
-
-      // truncate logs if logs > 5000 lines
-      const maxLength = 5000;
-      if (state.logs.length > maxLength) {
-        state.logs = state.logs.slice(state.logs.length - maxLength);
-      }
+      state.logs = [...current(state.logs), ...newLogs].slice(-MAX_LOGS);
     },
     actSetIsShowLog: (
       state: ISystemLogState,
@@ -80,6 +95,6 @@ export const systemLogSlice = createSlice({
   },
 });
 
-export const { actAppendLog, actSetIsShowLog, actSetIsFilterByWorkflow } =
+export const { actAppendLogs, actSetIsShowLog, actSetIsFilterByWorkflow } =
   systemLogSlice.actions;
 export default systemLogSlice.reducer;

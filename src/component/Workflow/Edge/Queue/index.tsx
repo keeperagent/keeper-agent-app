@@ -1,12 +1,13 @@
 import { useMemo, useEffect } from "react";
-import { connect } from "react-redux";
+import { connect, useStore } from "react-redux";
 import {
   actSaveSelectedEdge,
   actSaveSelectedNode,
   actSetModalQueueOpen,
+  threadCountSelector,
 } from "@/redux/workflowRunner";
 import { RootState } from "@/redux/store";
-import { ICampaign, IFlowProfile, IWorkflow } from "@/electron/type";
+import { ICampaign, IWorkflow } from "@/electron/type";
 import { useTranslation } from "@/hook";
 import { QueueWrapper } from "./style";
 
@@ -16,50 +17,41 @@ type IQueueProps = {
   conditionLabel?: string;
   conditionColor?: string;
   maxConcurrency?: number;
-  mapThread: {
-    [threadID: string]: IFlowProfile;
-  };
+  numberOfFlowProfile: number;
   selected: boolean;
   actSaveSelectedEdge: (payload: string | null) => void;
   actSaveSelectedNode: (payload: string | null) => void;
   selectedWorkflow: IWorkflow | null;
   selectedCampaign: ICampaign | null;
-  selectedEdgeID: string | null;
   actSetModalQueueOpen: (payload: boolean) => any;
 };
 
-let previousSelected: any = null;
-
 const Queue = (props: IQueueProps) => {
   const { translate } = useTranslation();
+  const store = useStore<RootState>();
   const {
     style,
     selectedWorkflow,
-    mapThread,
+    numberOfFlowProfile,
     edgeID,
     selected,
     selectedCampaign,
-    selectedEdgeID,
     conditionLabel,
     conditionColor,
   } = props;
 
   useEffect(() => {
-    if (previousSelected === selected) {
-      return;
-    }
-
-    if (!selected && selectedEdgeID !== edgeID) {
-      return;
-    }
-
-    previousSelected = selected;
-    props?.actSaveSelectedEdge(selected ? edgeID : null);
-
     if (selected) {
+      props?.actSaveSelectedEdge(edgeID);
       props?.actSaveSelectedNode(null);
+      return;
     }
-  }, [selected, selectedEdgeID, edgeID]);
+    // another line can be selected already, keep that one
+    const { selectedEdgeID } = store.getState().WorkflowRunner;
+    if (selectedEdgeID === edgeID) {
+      props?.actSaveSelectedEdge(null);
+    }
+  }, [selected, edgeID]);
 
   const onSetSelectedWhenClick = () => {
     props?.actSaveSelectedEdge(edgeID);
@@ -70,17 +62,6 @@ const Queue = (props: IQueueProps) => {
       selectedCampaign?.numberOfThread || selectedWorkflow?.numberOfThread || 1
     );
   }, [selectedCampaign, selectedWorkflow]);
-
-  const numberOfFlowProfile = useMemo(() => {
-    let count = 0;
-    Object.values(mapThread).forEach((flowProfile: IFlowProfile) => {
-      if (flowProfile?.edgeID === edgeID) {
-        count += 1;
-      }
-    });
-
-    return count;
-  }, [mapThread, edgeID]);
 
   const percentage = useMemo(() => {
     return Math.round((numberOfFlowProfile * 100) / totalThread);
@@ -124,9 +105,9 @@ const Queue = (props: IQueueProps) => {
 };
 
 export default connect(
-  (state: RootState) => ({
-    mapThread: state?.WorkflowRunner.mapThread,
-    selectedEdgeID: state?.WorkflowRunner.selectedEdgeID,
+  (state: RootState, ownProps: { edgeID: string }) => ({
+    numberOfFlowProfile:
+      threadCountSelector(state).mapEdgeCount[ownProps.edgeID] || 0,
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
     selectedCampaign: state?.Campaign?.selectedCampaign,
   }),

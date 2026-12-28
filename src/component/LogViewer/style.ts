@@ -5,17 +5,18 @@ import {
   sidebarWidth,
 } from "@/component/DashboardLayout/style";
 
-interface LogViewerProps {
+interface LogPanelProps {
   isSidebarOpen: boolean;
   isFullScreen: boolean;
 }
 
-const LogViewerWrapper = styled.div<LogViewerProps>`
+const LogPanelWrapper = styled.div<LogPanelProps>`
   position: fixed;
   bottom: 0;
   right: 0;
-  left: ${(p) => (p.isSidebarOpen ? sidebarWidth : collapsedSidebarWidth)};
-  height: ${(p) => (p.isFullScreen ? "100vh" : "39rem")};
+  left: ${(props) =>
+    props.isSidebarOpen ? sidebarWidth : collapsedSidebarWidth};
+  height: ${(props) => (props.isFullScreen ? "100vh" : "39rem")};
   transition: height 0.3s ease;
   z-index: 999;
 
@@ -202,4 +203,4 @@ const SearchBarWrapper = styled.div`
   }
 `;
 
-export { LogViewerWrapper, LogToggleButtonWrapper, SearchBarWrapper };
+export { LogPanelWrapper, LogToggleButtonWrapper, SearchBarWrapper };

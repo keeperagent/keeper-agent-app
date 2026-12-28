@@ -7,6 +7,7 @@ import {
   removeTempProfile,
   sleep,
   processSkipSetting,
+  hideSecretsInError,
   safeCloseSimulator,
 } from "@/electron/simulator/util";
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
@@ -417,6 +418,7 @@ export class ThreadManager {
           taskError = null;
           break;
         } catch (retryErr: any) {
+          hideSecretsInError(retryErr); // before the log, the node and Telegram get it
           taskError = retryErr;
           if (getNodeContext()?.signal.aborted) {
             break; // stopped by the user

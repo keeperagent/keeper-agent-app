@@ -1,45 +1,33 @@
+import { ReactNode } from "react";
 import { Popover } from "antd";
-import { connect } from "react-redux";
-import _ from "lodash";
-import { RootState } from "@/redux/store";
 import { EyeOpenIcon } from "@/component/Icon";
-import { IWorkflowVariable } from "@/electron/type";
+import { IconButtonWrapper } from "@/component/Button/IconButton/style";
 import { useTranslation } from "@/hook";
-import { Wrapper } from "./style";
-import Variable from "./Variable";
+import { PopupContentWrapper } from "./style";
 
 type IProps = {
-  listVariable: IWorkflowVariable[];
-  hideLabel?: boolean;
+  children: ReactNode; // created again each time the popup opens
 };
 
-const FlowProfileDetail = (props: IProps) => {
+const FlowProfileDetail = ({ children }: IProps) => {
   const { translate } = useTranslation();
-  let { listVariable, hideLabel } = props;
-
-  const renderListVariable = () => {
-    listVariable = _.sortBy(
-      listVariable,
-      (variable: IWorkflowVariable) => variable?.variable,
-    );
-
-    return listVariable?.map((variable: IWorkflowVariable, index: number) => (
-      <Variable variable={variable} key={index} hideLabel={hideLabel} />
-    ));
-  };
 
   return (
     <Popover
-      content={renderListVariable()}
+      content={<PopupContentWrapper>{children}</PopupContentWrapper>}
       placement="right"
       title={translate("profile.profileInfo")}
       zIndex={3}
+      destroyOnHidden={true}
     >
-      <Wrapper>
-        <EyeOpenIcon />
-      </Wrapper>
+      <IconButtonWrapper
+        type="button"
+        aria-label={translate("profile.profileInfo")}
+      >
+        <EyeOpenIcon color="currentColor" />
+      </IconButtonWrapper>
     </Popover>
   );
 };
 
-export default connect((_state: RootState) => ({}), {})(FlowProfileDetail);
+export default FlowProfileDetail;

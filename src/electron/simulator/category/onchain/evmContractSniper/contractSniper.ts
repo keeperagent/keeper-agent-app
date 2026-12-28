@@ -15,6 +15,7 @@ import {
 const NODE_TIMEOUT = 10_000;
 const RETRY_DELAY_MS = 1_000; // after an error of the endpoint
 const MIN_WAIT_MS = 200;
+const MAX_WAITING_EVENT = 1_000;
 
 // @ContractSniper extract Event and push to @results, other service will read result from @results
 class ContractSniper {
@@ -104,6 +105,12 @@ class ContractSniper {
     while (!this.shouldStop) {
       const blockTime = await this.getBlockTime();
       const waitTime = Math.max((blockTime / 3) * 1000, MIN_WAIT_MS);
+      // Enough events wait for a profile: read the next blocks later.
+      // Nothing is lost, it goes on from the same block
+      if (this.results.length >= MAX_WAITING_EVENT) {
+        await sleep(waitTime);
+        continue;
+      }
       if (this.latestBlock === null) {
         this.latestBlock = await this.getLastestBlockNumber();
       }
@@ -260,16 +267,18 @@ class ContractSniper {
       if (this.shouldStop) {
         return null;
       }
-      const events = listLogs?.map((log) => ({
+      const events = (listLogs || []).map((log) => ({
         detail: this.parseLog(iface, log),
         txHash: log.transactionHash,
         contractAddress: log.address?.toLowerCase(),
         logIndex: log.logIndex,
         blockNumber: log.blockNumber,
       }));
-      logEveryWhere({
-        message: `Monitor fromBlock ${fromBlock}, toBlock ${toBlock}, contract: ${this.contractAddress}, total event: ${events?.length}`,
-      });
+      if (events.length > 0) {
+        logEveryWhere({
+          message: `Monitor fromBlock ${fromBlock}, toBlock ${toBlock}, contract: ${this.contractAddress}, total event: ${events.length}`,
+        });
+      }
 
       events.forEach((event) => {
         if (!event.detail) {
