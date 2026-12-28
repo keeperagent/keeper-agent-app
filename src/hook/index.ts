@@ -91,7 +91,7 @@ export {
   useSaveClipboardImage,
   useReadFileAsDataUrl,
 } from "./dialog";
-export { useGetStatistic } from "./statistic";
+export { useGetDashboardStats } from "./statistic";
 export { useApollo } from "./apolloClient";
 export {
   useGetListStaticProxyGroup,

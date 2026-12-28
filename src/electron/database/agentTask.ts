@@ -1,6 +1,11 @@
 import _ from "lodash";
 import { Op, literal } from "sequelize";
-import { IAgentTask, AgentTaskStatus } from "@/electron/type";
+import {
+  IAgentTask,
+  AgentTaskStatus,
+  FailureType,
+  IFailureItem,
+} from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { formatAgentTask } from "@/electron/service/formatData";
 import { AgentTaskModel, AgentProfileModel } from "./index";
@@ -343,6 +348,39 @@ class AgentTaskDB {
     }
   }
 
+  async getListFailedTask(
+    fromTimestamp: number,
+  ): Promise<[IFailureItem[], Error | null]> {
+    try {
+      const listTask: any[] = await AgentTaskModel.findAll({
+        where: {
+          status: AgentTaskStatus.FAILED,
+          [Op.or]: [
+            { completedAt: { [Op.gte]: fromTimestamp } },
+            {
+              completedAt: { [Op.is]: null },
+              updateAt: { [Op.gte]: fromTimestamp },
+            },
+          ],
+        },
+        attributes: ["id", "title", "errorMessage", "completedAt", "updateAt"],
+        raw: true,
+      });
+      const listFailed = listTask.map((task) => ({
+        type: FailureType.AGENT_TASK_FAILED,
+        id: task.id,
+        name: task.title || "",
+        errorMessage: task.errorMessage,
+        time: task.completedAt || task.updateAt,
+      }));
+
+      return [listFailed, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getListFailedTask() error: ${err?.message}` });
+      return [[], err];
+    }
+  }
+
   async getAgentAnalytics(fromTimestamp: number): Promise<[any, Error | null]> {
     try {
       const now = Date.now();
@@ -350,14 +388,6 @@ class AgentTaskDB {
       // tasks completed/failed/cancelled/expired within period
       const periodTasks = await AgentTaskModel.findAll({
         where: { createAt: { [Op.gte]: fromTimestamp } },
-        include: [
-          {
-            model: AgentProfileModel,
-            as: "assignedAgent",
-            attributes: ["id", "name"],
-            required: false,
-          },
-        ],
         raw: false,
       });
 
@@ -464,59 +494,6 @@ class AgentTaskDB {
         }
       }
 
-      // Per-agent stats
-      const agentMap: Record<
-        number,
-        {
-          agentId: number;
-          name: string;
-          done: number;
-          failed: number;
-          durationsMs: number[];
-        }
-      > = {};
-      for (const task of periodTasks as any[]) {
-        const agentId = task.assignedAgentId;
-        if (!agentId) {
-          continue;
-        }
-
-        if (!agentMap[agentId]) {
-          agentMap[agentId] = {
-            agentId,
-            name: task.assignedAgent?.name || `Agent #${agentId}`,
-            done: 0,
-            failed: 0,
-            durationsMs: [],
-          };
-        }
-
-        if (task.status === AgentTaskStatus.DONE) {
-          agentMap[agentId].done += 1;
-          if (task.completedAt && task.startedAt) {
-            agentMap[agentId].durationsMs.push(
-              task.completedAt - task.startedAt,
-            );
-          }
-        } else if (task.status === AgentTaskStatus.FAILED) {
-          agentMap[agentId].failed += 1;
-        }
-      }
-
-      const perAgentStats = Object.values(agentMap).map((agentEntry) => ({
-        agentId: agentEntry.agentId,
-        name: agentEntry.name,
-        done: agentEntry.done,
-        failed: agentEntry.failed,
-        avgDurationMs:
-          agentEntry.durationsMs.length > 0
-            ? Math.round(
-                agentEntry.durationsMs.reduce((sum, value) => sum + value, 0) /
-                  agentEntry.durationsMs.length,
-              )
-            : 0,
-      }));
-
       return [
         {
           totalDone,
@@ -527,7 +504,6 @@ class AgentTaskDB {
           inProgressNow,
           dailyActivity,
           hourlyActivity,
-          perAgentStats,
         },
         null,
       ];

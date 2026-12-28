@@ -1,14 +1,15 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { Row, Col } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import {
-  useGetStatistic,
+  useGetDashboardStats,
+  useOnExecutionUpdated,
   useTranslation,
   useGetFolderStatistic,
   useGetFolderPath,
 } from "@/hook";
-import { IStatistic } from "@/electron/type";
+import { useAgentTaskRealtime } from "@/hook/agentTask";
 import AgentAnalytic from "@/component/AgentAnalytic";
 import RelationshipGraph from "@/component/RelationshipGraph";
 import { actSetPageName } from "@/redux/layout";
@@ -16,23 +17,25 @@ import { COLORS, FOLDER_TYPE } from "@/config/constant";
 import { IFolderPath, IFolderState } from "@/redux/folder";
 import { MESSAGE } from "@/electron/constant";
 import { Wrapper } from "./style";
-import StatisticItem from "./StatisticItem";
+import DashboardStats from "./DashboardStats";
+import RecentFailure from "./RecentFailure";
 import ListFolder from "./ListFolder";
 import FolderSizeStatistic from "./FolderSizeStatistic";
 import DatabaseInfo from "./DatabaseInfo";
 
+const REFRESH_TIME_MS = 30_000;
+
 type IProps = {
-  statistic: IStatistic | null;
   actSetPageName: (payload: string) => void;
   folderState: IFolderState;
   folderPath: IFolderPath;
 };
 
 const HomePage = (props: IProps) => {
-  const { statistic, folderState, folderPath } = props;
+  const { folderState, folderPath } = props;
   const { translate } = useTranslation();
 
-  const { getStatistic } = useGetStatistic();
+  const { data: dashboardStats, getDashboardStats } = useGetDashboardStats();
   const { getFolderPath } = useGetFolderPath();
   const {
     getFolderStatistic: getProfileFolderStatistic,
@@ -51,8 +54,19 @@ const HomePage = (props: IProps) => {
     loading: browserFolderLoading,
   } = useGetFolderStatistic("browser");
 
+  const refreshStats = useCallback(() => {
+    getDashboardStats();
+  }, []);
+  useOnExecutionUpdated(refreshStats);
+  useAgentTaskRealtime(refreshStats);
+
   useEffect(() => {
-    getStatistic();
+    refreshStats();
+    const timer = setInterval(refreshStats, REFRESH_TIME_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     getFolderPath();
     getProfileFolderStatistic(20);
     getExtensionFolderStatistic(10);
@@ -74,40 +88,8 @@ const HomePage = (props: IProps) => {
     <Wrapper>
       <title>{translate("sidebar.dashboard")}</title>
 
-      <div className="data-statistic">
-        <StatisticItem
-          label={translate("home.numberCampaign")}
-          value={statistic?.totalCampaign || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberWorkflow")}
-          value={statistic?.totalWorkflow || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberProfileGroup")}
-          value={statistic?.totalProfileGroup || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberProfile")}
-          value={statistic?.totalProfile || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberWalletGroup")}
-          value={statistic?.totalWalletGroup || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberWallet")}
-          value={statistic?.totalWallet || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberMcpServer")}
-          value={statistic?.totalMcpServer || 0}
-        />
-        <StatisticItem
-          label={translate("home.numberAgentSkill")}
-          value={statistic?.totalAgentSkill || 0}
-        />
-      </div>
+      <DashboardStats data={dashboardStats} />
+      <RecentFailure listFailure={dashboardStats?.listFailure} />
 
       <div className="relationship-graph">
         <RelationshipGraph />
@@ -195,7 +177,6 @@ const HomePage = (props: IProps) => {
 
 export default connect(
   (state: RootState) => ({
-    statistic: state?.Preference?.statistic,
     folderState: state?.Folder,
     folderPath: state?.Folder?.folderPath,
   }),

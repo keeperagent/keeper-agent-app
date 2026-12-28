@@ -2696,20 +2696,6 @@ export type IMcpConnection = {
   clientInfo?: string;
 };
 
-// Statistic
-export type IStatistic = {
-  totalWalletGroup: number;
-  totalWallet: number;
-  totalProfileGroup: number;
-  totalProfile: number;
-  totalResourceGroup: number;
-  totalResource: number;
-  totalCampaign: number;
-  totalWorkflow: number;
-  totalMcpServer: number;
-  totalAgentSkill: number;
-};
-
 // Dashboard relationship graph
 export type IGraphNodeType =
   | "WALLET"
@@ -3050,6 +3036,43 @@ export type IPipelineStats = IPipelineRunStats & {
   listRunning: IRunningPipeline[];
   nextRun: INextRun | null;
   isScheduleStopped: boolean;
+};
+
+// a workflow or a pipeline that runs or waits now. A workflow inside a pipeline is not listed
+export type IRunningItem = {
+  key: string;
+  name: string;
+  startedAt: number;
+  isWaiting: boolean;
+  workflowId?: number;
+  pipelineExecutionId?: number;
+};
+
+export enum FailureType {
+  PIPELINE_FAILED = "PIPELINE_FAILED",
+  WORKFLOW_FAILED = "WORKFLOW_FAILED",
+  AGENT_TASK_FAILED = "AGENT_TASK_FAILED",
+}
+
+export type IFailureItem = {
+  type: FailureType;
+  id: number; // id of the run or the agent task
+  name: string;
+  campaignName?: string;
+  errorMessage?: string;
+  time?: number;
+};
+
+export type IDashboardStats = {
+  listDay: IRunDay[];
+  pipelineRunCount: number; // the other runs in listDay are workflows
+  listRunning: IRunningItem[];
+  nextSchedule: INextSchedule | null;
+  pausedCount: number;
+  isScheduleStopped: boolean;
+  walletActivity: IWalletActivityStats;
+  walletCount: IWalletCount;
+  listFailure: IFailureItem[];
 };
 
 export enum ProfileOutcome {

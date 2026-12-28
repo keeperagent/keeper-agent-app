@@ -14,6 +14,8 @@ import {
   IWorkflowRunStats,
   PipelineExecutionTrigger,
   StepType,
+  FailureType,
+  IFailureItem,
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import {
@@ -876,6 +878,79 @@ class PipelineExecutionDB {
         message: `getRunningPipelineExecutions() error: ${err?.message}`,
       });
       return [[], err];
+    }
+  };
+
+  getDashboardRunStats = async (): Promise<
+    [
+      {
+        listDay: IRunDay[];
+        pipelineRunCount: number;
+        listFailed: IFailureItem[];
+      } | null,
+      Error | null,
+    ]
+  > => {
+    try {
+      const listRow: any[] = await PipelineExecutionModel.findAll({
+        where: {
+          status: {
+            [Op.in]: [AgentScheduleStatus.SUCCESS, AgentScheduleStatus.ERROR],
+          },
+          startedAt: { [Op.gte]: getDayStart(6) },
+        },
+        attributes: [
+          "id",
+          "pipelineId",
+          "workflowId",
+          "campaignId",
+          "status",
+          "startedAt",
+        ],
+        order: [["startedAt", "DESC"]],
+        raw: true,
+      });
+      const listNewest = _.uniqBy(
+        listRow,
+        (row) => `${row.pipelineId}:${row.workflowId}:${row.campaignId}`,
+      );
+      const listFailedId = _.map(
+        _.filter(listNewest, { status: AgentScheduleStatus.ERROR }),
+        "id",
+      );
+
+      const listFailedRow: any[] = await PipelineExecutionModel.findAll({
+        where: { id: { [Op.in]: listFailedId } },
+        include: EXECUTION_INCLUDE,
+        raw: false,
+      });
+      const listFailed: IFailureItem[] = listFailedRow
+        .map((row) => formatPipelineExecution(row))
+        .filter((execution) => execution.pipeline || execution.workflow)
+        .map((execution) => ({
+          type: execution.pipeline
+            ? FailureType.PIPELINE_FAILED
+            : FailureType.WORKFLOW_FAILED,
+          id: execution.id!,
+          name: execution.pipeline?.name || execution.workflow?.name || "",
+          campaignName: execution.campaign?.name,
+          errorMessage: execution.errorMessage,
+          time: execution.finishedAt || execution.startedAt,
+        }));
+
+      return [
+        {
+          listDay: countRunByDay(listRow),
+          pipelineRunCount: _.filter(listRow, "pipelineId").length,
+          listFailed,
+        },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getDashboardRunStats() error: ${err?.message}`,
+      });
+      return [null, err];
     }
   };
 

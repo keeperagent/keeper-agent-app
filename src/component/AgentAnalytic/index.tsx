@@ -7,7 +7,7 @@ import { AnimatedNumber } from "@/component";
 import { useGetAgentAnalytics } from "@/hook/agentTask";
 import { useTranslation } from "@/hook";
 import RealtimeIndicator from "@/component/RealtimeIndicator";
-import { formatTime, trimText } from "@/service/util";
+import { formatTime } from "@/service/util";
 import { Wrapper, StatStrip, ChartGrid, ChartBox } from "./style";
 
 const PERIODS = [
@@ -189,123 +189,6 @@ const AgentAnalytic = ({
     };
   }, [analytics, theme, translate]);
 
-  const perAgentChartOptions = useMemo(() => {
-    if (!analytics?.perAgentStats || analytics.perAgentStats.length === 0) {
-      return {};
-    }
-
-    const bubbleData = analytics.perAgentStats.map((agent: any) => {
-      const total = agent.done + agent.failed;
-      const failureRate =
-        total > 0 ? Math.round((agent.failed / total) * 1000) / 10 : 0;
-      const color =
-        failureRate < 5 ? "#52c41a" : failureRate < 15 ? "#fa8c16" : "#fa541c";
-
-      return {
-        value: [agent.done, failureRate, agent.avgDurationMs],
-        name: agent.name,
-        itemStyle: {
-          color: color + "bb",
-          borderColor: color,
-          borderWidth: 1,
-        },
-      };
-    });
-
-    const allZ = bubbleData.map(
-      (bubbleItem: any) => bubbleItem.value[2] as number,
-    );
-    const minZ = Math.min(...allZ);
-    const maxZ = Math.max(...allZ);
-
-    const allY = bubbleData.map(
-      (bubbleItem: any) => bubbleItem.value[1] as number,
-    );
-    const minY = Math.max(0, Math.floor(Math.min(...allY) - 2));
-
-    const subtleColor = isLightMode ? "#aaa" : "#555";
-
-    const axisBase = {
-      axisLabel: { color: theme.text, fontSize: 11 },
-      axisLine: { lineStyle: { color: theme.axis } },
-      axisTick: { lineStyle: { color: theme.axis } },
-      splitLine: { lineStyle: { color: theme.grid, opacity: 0.6 } },
-    };
-
-    return {
-      backgroundColor: "transparent",
-      grid: { top: 20, right: 10, bottom: 20, left: 30, containLabel: true },
-      xAxis: {
-        type: "value",
-        name: translate("agentAnalytic.axis.tasksDone"),
-        nameLocation: "middle",
-        nameGap: 25,
-        nameTextStyle: { color: theme.text, fontSize: 12 },
-        ...axisBase,
-      },
-      yAxis: {
-        type: "value",
-        min: minY,
-        name: translate("agentAnalytic.axis.failureRatePercent"),
-        nameLocation: "middle",
-        nameGap: 40,
-        nameTextStyle: { color: theme.text, fontSize: 12 },
-        ...axisBase,
-      },
-      tooltip: {
-        trigger: "item",
-        backgroundColor: theme.tooltipBg,
-        borderColor: theme.tooltipBorder,
-        textStyle: { color: theme.text, fontSize: 12 },
-        formatter: (params: any) => {
-          const [x, y, z] = params.value;
-          return (
-            `<strong>${trimText(params.name || "", 15)}</strong><br/>` +
-            `${translate("agentAnalytic.tooltip.done")}: ${x}<br/>` +
-            `${translate("agentAnalytic.tooltip.failureRate")}: ${y}%<br/>` +
-            `${translate("agentAnalytic.tooltip.avgDuration")}: ${formatDuration(z)}`
-          );
-        },
-      },
-      legend: { show: false },
-      graphic: [
-        {
-          type: "text",
-          right: 16,
-          top: 16,
-          style: {
-            text: "avg duration = bubble size",
-            fill: subtleColor,
-            fontSize: 11,
-          },
-        },
-      ],
-      series: [
-        {
-          type: "scatter",
-          symbolSize: (dataValues: number[]) => {
-            const z = dataValues[2];
-            const minSize = bubbleData.length > 50 ? 6 : 20;
-            const maxSize = bubbleData.length > 50 ? 50 : 70;
-            if (maxZ === minZ) {
-              return (minSize + maxSize) / 2;
-            }
-            const ratio = (z - minZ) / (maxZ - minZ);
-            return minSize + Math.sqrt(ratio) * (maxSize - minSize);
-          },
-          label: {
-            show: bubbleData.length <= 25,
-            position: "right",
-            formatter: (params: any) => trimText(params.name, 15),
-            color: subtleColor,
-            fontSize: 11,
-          },
-          data: bubbleData,
-        },
-      ],
-    };
-  }, [analytics, theme, isLightMode, translate]);
-
   const peakHoursChartOptions = useMemo(() => {
     if (!analytics?.hourlyActivity || analytics.hourlyActivity.length === 0) {
       return { backgroundColor: "transparent" };
@@ -473,24 +356,6 @@ const AgentAnalytic = ({
         )}
 
         <ChartGrid>
-          <ChartBox className="full-width">
-            <div className="chart-title">
-              {translate("agentAnalytic.chart.perAgentPerformance")}
-            </div>
-
-            {analytics?.perAgentStats?.length > 0 ? (
-              <ReactECharts
-                option={perAgentChartOptions}
-                style={{ height: "320px", width: "100%" }}
-                notMerge={true}
-              />
-            ) : (
-              <div className="no-data">
-                {translate("agentAnalytic.empty.noAgentData")}
-              </div>
-            )}
-          </ChartBox>
-
           <ChartBox>
             <div className="chart-title">
               {showToolbar

@@ -6,7 +6,7 @@ export const Wrapper = styled.div`
   flex-direction: column;
   gap: 1.2rem;
   background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSecondary};
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+  border: 0.5px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
   border-radius: 1rem;
   padding: 1.8rem 2rem;
 
@@ -17,8 +17,11 @@ export const Wrapper = styled.div`
   }
 
   .header-title {
-    font-size: 1.5rem;
+    font-size: 1.1rem;
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 
   .header-search {
