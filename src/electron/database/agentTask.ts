@@ -2,6 +2,7 @@ import _ from "lodash";
 import { Op, col, fn, literal } from "sequelize";
 import {
   IAgentTask,
+  IAgentTaskAnalytics,
   IAgentTaskBoard,
   IAgentTaskColumn,
   IAgentTaskColumnRequest,
@@ -528,55 +529,45 @@ class AgentTaskDB {
     }
   }
 
-  async getAgentAnalytics(fromTimestamp: number): Promise<[any, Error | null]> {
+  // @listDayStart: midnight of each day to show, oldest first
+  async getAgentTaskAnalytics(
+    listDayStart: number[],
+  ): Promise<[IAgentTaskAnalytics | null, Error | null]> {
     try {
-      const now = Date.now();
-
-      // tasks completed/failed/cancelled/expired within period
-      const periodTasks = await AgentTaskModel.findAll({
-        where: { createAt: { [Op.gte]: fromTimestamp } },
-        raw: false,
+      const fromTimestamp = listDayStart[0];
+      const listRow: any[] = await AgentTaskModel.findAll({
+        where: {
+          status: [AgentTaskStatus.DONE, AgentTaskStatus.FAILED],
+          [Op.or]: [
+            { completedAt: { [Op.gte]: fromTimestamp } },
+            {
+              completedAt: { [Op.is]: null },
+              updateAt: { [Op.gte]: fromTimestamp },
+            },
+          ],
+        },
+        attributes: ["status", "startedAt", "completedAt", "updateAt"],
+        raw: true,
+      });
+      const [listDone, listFailed] = _.partition(listRow, {
+        status: AgentTaskStatus.DONE,
       });
 
-      const doneTasks = periodTasks.filter(
-        (task: any) => task.status === AgentTaskStatus.DONE,
-      );
-      const failedTasks = periodTasks.filter(
-        (task: any) => task.status === AgentTaskStatus.FAILED,
-      );
+      const countByDay = (listTask: any[]): Record<string, number> =>
+        _.countBy(listTask, (task) =>
+          _.findLast(
+            listDayStart,
+            (date) => (task.completedAt || task.updateAt) >= date,
+          ),
+        );
+      const doneByDay = countByDay(listDone);
+      const failedByDay = countByDay(listFailed);
 
-      const totalDone = doneTasks.length;
-      const totalFailed = failedTasks.length;
+      const listDuration = listDone
+        .filter((task) => task.completedAt && task.startedAt)
+        .map((task) => task.completedAt - task.startedAt);
 
-      // Avg duration: completedAt - startedAt for DONE tasks
-      const durationsMs = doneTasks
-        .filter((task: any) => task.completedAt && task.startedAt)
-        .map((task: any) => task.completedAt - task.startedAt);
-      const avgDurationMs =
-        durationsMs.length > 0
-          ? Math.round(
-              durationsMs.reduce(
-                (sum: number, value: number) => sum + value,
-                0,
-              ) / durationsMs.length,
-            )
-          : 0;
-
-      // Avg wait time: startedAt - createAt for tasks that were started in period
-      const waitTimesMs = periodTasks
-        .filter((task: any) => task.startedAt && task.createAt)
-        .map((task: any) => task.startedAt - task.createAt);
-      const avgWaitTimeMs =
-        waitTimesMs.length > 0
-          ? Math.round(
-              waitTimesMs.reduce(
-                (sum: number, value: number) => sum + value,
-                0,
-              ) / waitTimesMs.length,
-            )
-          : 0;
-
-      // Live counts (ignore period)
+      // these two are the current numbers, not the ones of the period
       const pendingNow = await AgentTaskModel.count({
         where: { status: AgentTaskStatus.INIT },
       });
@@ -584,78 +575,25 @@ class AgentTaskDB {
         where: { status: AgentTaskStatus.IN_PROGRESS },
       });
 
-      // Daily activity: bucket tasks by day
-      const dayBuckets: Record<string, { done: number; failed: number }> = {};
-      const msPerDay = 86400000;
-      const startOfDay = new Date(fromTimestamp);
-      startOfDay.setHours(0, 0, 0, 0);
-      const startOfDayTimestamp = startOfDay.getTime();
-      const totalDays = Math.max(
-        1,
-        Math.ceil((now - startOfDayTimestamp) / msPerDay),
-      );
-
-      for (let dayIndex = 0; dayIndex < totalDays; dayIndex++) {
-        const date = new Date(startOfDayTimestamp + dayIndex * msPerDay);
-        const dateKey = `${date.getMonth() + 1}/${date.getDate()}`;
-        dayBuckets[dateKey] = { done: 0, failed: 0 };
-      }
-
-      for (const task of periodTasks as any[]) {
-        const taskDate = new Date(task.createAt);
-        const dateKey = `${taskDate.getMonth() + 1}/${taskDate.getDate()}`;
-        if (!dayBuckets[dateKey]) {
-          continue;
-        }
-
-        if (task.status === AgentTaskStatus.DONE) {
-          dayBuckets[dateKey].done += 1;
-        } else if (task.status === AgentTaskStatus.FAILED) {
-          dayBuckets[dateKey].failed += 1;
-        }
-      }
-      const dailyActivity = Object.entries(dayBuckets).map(
-        ([date, counts]) => ({ date, ...counts }),
-      );
-
-      // Hourly activity heatmap: [hour(0-23), weekday(Mon=0..Sun=6), count]
-      const hourlyMap: Record<string, number> = {};
-      for (let weekday = 0; weekday < 7; weekday++) {
-        for (let hour = 0; hour < 24; hour++) {
-          hourlyMap[`${weekday}-${hour}`] = 0;
-        }
-      }
-      for (const task of periodTasks as any[]) {
-        const taskDate = new Date(task.createAt);
-        const hour = taskDate.getHours();
-        const weekday = (taskDate.getDay() + 6) % 7; // Sun=0 -> Mon=0
-        const key = `${weekday}-${hour}`;
-        if (hourlyMap[key] !== undefined) {
-          hourlyMap[key] += 1;
-        }
-      }
-      const hourlyActivity: number[][] = [];
-      for (let weekday = 0; weekday < 7; weekday++) {
-        for (let hour = 0; hour < 24; hour++) {
-          hourlyActivity.push([hour, weekday, hourlyMap[`${weekday}-${hour}`]]);
-        }
-      }
-
       return [
         {
-          totalDone,
-          totalFailed,
-          avgDurationMs,
-          avgWaitTimeMs,
+          totalDone: listDone.length,
+          totalFailed: listFailed.length,
+          avgDurationMs: Math.round(_.mean(listDuration) || 0),
           pendingNow,
           inProgressNow,
-          dailyActivity,
-          hourlyActivity,
+          listDay: listDayStart.map((date) => ({
+            date,
+            done: doneByDay[date] || 0,
+            failed: failedByDay[date] || 0,
+          })),
         },
         null,
       ];
     } catch (err: any) {
-      logEveryWhere({ message: `getAgentAnalytics() error: ${err?.message}` });
+      logEveryWhere({
+        message: `getAgentTaskAnalytics() error: ${err?.message}`,
+      });
       return [null, err];
     }
   }

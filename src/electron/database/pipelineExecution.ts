@@ -1,4 +1,5 @@
 import _ from "lodash";
+import dayjs from "dayjs";
 import { Op, literal } from "sequelize";
 import {
   AgentScheduleStatus,
@@ -11,11 +12,14 @@ import {
   IRunDay,
   IRunSummary,
   IScheduleRunStats,
+  IWorkflowAgentHistory,
+  IWorkflowAgentRun,
   IWorkflowRunStats,
   PipelineExecutionTrigger,
   StepType,
   FailureType,
   IFailureItem,
+  ToolCallStateStatus,
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import {
@@ -90,6 +94,61 @@ const latestRowIds = (
   return literal(
     `(SELECT MAX("id") FROM "${tableName}" WHERE ${listCondition.join(" AND ")} GROUP BY ${listGroup})`,
   );
+};
+
+type IAgentRunInput = {
+  agentProfileId: number;
+  startedAt: number;
+  isFailed: boolean;
+  listToolCall: { toolName: string; state: string }[];
+};
+
+export const parseAgentRuns = (
+  agentRuns?: string | null,
+): IWorkflowAgentRun[] => {
+  try {
+    return JSON.parse(agentRuns || "[]");
+  } catch {
+    return [];
+  }
+};
+
+// adds one run to the counts of its agent and hour
+const countAgentRun = (
+  listAgentRun: IWorkflowAgentRun[],
+  { agentProfileId, startedAt, isFailed, listToolCall }: IAgentRunInput,
+): IWorkflowAgentRun[] => {
+  const hourStart = dayjs(startedAt).startOf("hour").valueOf();
+  const current: IWorkflowAgentRun = _.find(listAgentRun, {
+    agentProfileId,
+    hourStart,
+  }) || {
+    agentProfileId,
+    hourStart,
+    total: 0,
+    failed: 0,
+    listTool: [],
+  };
+
+  const mapTool = _.keyBy(current.listTool, "toolName");
+  listToolCall.forEach(({ toolName, state }) => {
+    const tool = mapTool[toolName] || { toolName, total: 0, failed: 0 };
+    mapTool[toolName] = {
+      toolName,
+      total: tool.total + 1,
+      failed: tool.failed + Number(state === ToolCallStateStatus.ERROR),
+    };
+  });
+
+  return [
+    ..._.without(listAgentRun, current),
+    {
+      ...current,
+      total: current.total + 1,
+      failed: current.failed + Number(isFailed),
+      listTool: Object.values(mapTool),
+    },
+  ];
 };
 
 // the big text columns are only needed when one execution is opened
@@ -695,6 +754,78 @@ class PipelineExecutionDB {
     } catch (err: any) {
       logEveryWhere({
         message: `getListAgentStepHistory() error: ${err?.message}`,
+      });
+      return [];
+    }
+  };
+
+  // the last change of agentRuns, the next one waits for it
+  private lastAgentRunChange: Promise<void> = Promise.resolve();
+
+  /**
+   * Counts one "Run agent" node on its workflow run. One change after another:
+   * two profiles that end together would both read 19 and both write 20.
+   */
+  addAgentRun = (id: number, input: IAgentRunInput): Promise<void> => {
+    this.lastAgentRunChange = this.lastAgentRunChange.then(async () => {
+      try {
+        const row: any = await PipelineExecutionModel.findOne({
+          where: { id },
+          attributes: ["agentRuns"],
+          raw: true,
+        });
+        const listAgentRun = countAgentRun(
+          parseAgentRuns(row?.agentRuns),
+          input,
+        );
+        await PipelineExecutionModel.update(
+          { agentRuns: JSON.stringify(listAgentRun) },
+          { where: { id } },
+        );
+      } catch (err: any) {
+        logEveryWhere({ message: `addAgentRun() error: ${err?.message}` });
+      }
+    });
+    return this.lastAgentRunChange;
+  };
+
+  // workflow runs that used this agent, newest first. `beforeCreateAt` is the cursor.
+  getListWorkflowAgentHistory = async (
+    agentProfileId: number,
+    limit: number,
+    beforeCreateAt?: number,
+  ): Promise<IWorkflowAgentHistory[]> => {
+    try {
+      // the "," at the end: agent 2 must not find agent 20
+      const where: any = {
+        agentRuns: { [Op.like]: `%"agentProfileId":${agentProfileId},%` },
+      };
+      if (beforeCreateAt) {
+        where.createAt = { [Op.lt]: beforeCreateAt };
+      }
+      const listRow: any[] = await PipelineExecutionModel.findAll({
+        where,
+        include: EXECUTION_INCLUDE,
+        order: [
+          ["createAt", "DESC"],
+          ["id", "DESC"],
+        ],
+        limit,
+      });
+
+      return listRow.map((row) => {
+        const listAgentRun = _.filter(parseAgentRuns(row.agentRuns), {
+          agentProfileId,
+        });
+        return {
+          execution: formatPipelineExecution(row),
+          total: _.sumBy(listAgentRun, "total"),
+          failed: _.sumBy(listAgentRun, "failed"),
+        };
+      });
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListWorkflowAgentHistory() error: ${err?.message}`,
       });
       return [];
     }

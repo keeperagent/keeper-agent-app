@@ -83,6 +83,7 @@ const Wrapper = styled.div`
 
     .item {
       padding: 0.5rem 0.5rem;
+      min-width: 0;
     }
   }
 

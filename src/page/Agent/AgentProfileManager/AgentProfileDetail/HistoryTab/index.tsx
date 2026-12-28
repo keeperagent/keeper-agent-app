@@ -5,6 +5,7 @@ import { useGetAgentProfileHistory } from "@/hook/agentProfile";
 import { useTranslation } from "@/hook/useTranslation";
 import HistoryItem from "./HistoryItem";
 import PipelineStepItem from "./PipelineStepItem";
+import WorkflowAgentItem from "./WorkflowAgentItem";
 import { HistoryWrapper } from "./style";
 
 const PAGE_SIZE = 10;
@@ -78,6 +79,14 @@ const HistoryTab = ({ agentProfileId }: Props) => {
                 step={item.step}
                 isExpanded={expandedKeys.has(item.key)}
                 onToggle={() => toggleExpand(item.key)}
+              />
+            );
+          }
+          if (item.workflowAgent) {
+            return (
+              <WorkflowAgentItem
+                key={item.key}
+                workflowAgent={item.workflowAgent}
               />
             );
           }

@@ -4,6 +4,7 @@ import _ from "lodash";
 import { MESSAGE } from "@/electron/constant";
 import {
   AgentTaskStatus,
+  IAgentAnalytics,
   IAgentTask,
   IAgentTaskColumnRequest,
   IAgentTaskExecution,
@@ -203,7 +204,7 @@ const useAgentTaskRealtime = (onChanged: () => void) => {
 };
 
 const useGetAgentAnalytics = () => {
-  const [analytics, setAnalytics] = useState<any>(null);
+  const [analytics, setAnalytics] = useState<IAgentAnalytics | null>(null);
 
   const { execute, loading } = useIpcAction<IpcGetAgentAnalyticsPayload>(
     MESSAGE.GET_AGENT_ANALYTICS,
@@ -215,8 +216,8 @@ const useGetAgentAnalytics = () => {
     },
   );
 
-  const getAgentAnalytics = (fromTimestamp: number) =>
-    execute({ fromTimestamp });
+  const getAgentAnalytics = (totalDay: number, withUsage: boolean) =>
+    execute({ totalDay, withUsage });
 
   return { loading, analytics, getAgentAnalytics };
 };

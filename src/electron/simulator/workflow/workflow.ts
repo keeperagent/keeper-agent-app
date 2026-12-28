@@ -658,6 +658,7 @@ export class Workflow {
               listTransaction: work.listTransaction,
               mapSecret: work.mapSecret,
               waitOutsideNodeSlot,
+              pipelineExecutionId: this.input.pipelineExecutionId,
               logInfo: {
                 campaignId: this.campaignId,
                 workflowId: this.workflowId,

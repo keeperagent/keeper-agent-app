@@ -8,13 +8,36 @@ import {
   MESSAGE,
   RESPONSE_CODE,
   PROFILE_FOLDER,
+  BASE_PROFILE_FOLDER,
   EXTENSION_FOLDER,
   TEMP_FOLDER,
   BROWSER_FOLDER,
   KA_SKILL_FOLDER,
 } from "@/electron/constant";
-import { onIpc } from "./helpers";
+import { TEMP_PROFILE_FOLDER } from "@/electron/simulator/constant";
+import { campaignProfileDB } from "@/electron/database/campaignProfile";
+import type { IFolder } from "@/electron/type";
 import type { IpcFolderStatisticPayload } from "@/electron/ipcTypes";
+import { onIpc } from "./helpers";
+
+// used by many runs, so no profile owns them
+const LIST_SHARED_FOLDER = [BASE_PROFILE_FOLDER, TEMP_PROFILE_FOLDER];
+
+// the names are read each time, they can change while the sizes are still cached
+const addProfileName = async (listFolder: IFolder[]): Promise<IFolder[]> => {
+  const [mapProfile] = await campaignProfileDB.getMapProfileOfFolder(
+    listFolder.map((folder) => folder.name),
+  );
+  if (!mapProfile) {
+    return listFolder;
+  }
+  return listFolder.map((folder) => ({
+    ...folder,
+    ...mapProfile[folder.name],
+    isWithoutProfile:
+      !mapProfile[folder.name] && !LIST_SHARED_FOLDER.includes(folder.name),
+  }));
+};
 
 export const fileController = () => {
   onIpc<IpcFolderStatisticPayload>(
@@ -34,7 +57,7 @@ export const fileController = () => {
       }
 
       event.reply(MESSAGE.GET_PROFILE_FOLDER_STATISTIC_RES, {
-        data: listFolder,
+        data: await addProfileName(listFolder),
         totalFolder,
         totalSize,
       });

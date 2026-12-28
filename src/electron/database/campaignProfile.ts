@@ -634,6 +634,38 @@ class CampaignProfileDB {
     }
   }
 
+  getMapProfileOfFolder = async (
+    listProfileFolder: string[],
+  ): Promise<
+    [
+      Record<string, { profileName: string; campaignName: string }> | null,
+      Error | null,
+    ]
+  > => {
+    try {
+      const listRow: any[] = await CampaignProfileModel.findAll({
+        where: { profileFolder: listProfileFolder },
+        attributes: ["name", "profileFolder"],
+        include: [
+          { model: CampaignModel, as: "campaign", attributes: ["name"] },
+        ],
+      });
+      const mapRow = _.keyBy(listRow, "profileFolder");
+      return [
+        _.mapValues(mapRow, (row) => ({
+          profileName: row.name || "",
+          campaignName: row.campaign?.name || "",
+        })),
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getMapProfileOfFolder() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  };
+
   getListCampaignByWalletGroupId = async (
     walletGroupId: number,
   ): Promise<[ICampaign[], Error | null]> => {

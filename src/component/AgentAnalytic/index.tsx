@@ -1,14 +1,21 @@
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { connect } from "react-redux";
-import { Segmented } from "antd";
+import { Segmented, Tooltip } from "antd";
 import ReactECharts from "echarts-for-react";
+import _ from "lodash";
+import dayjs from "dayjs";
 import { RootState } from "@/redux/store";
+import { actSetAnalyticPeriod } from "@/redux/agent";
 import { AnimatedNumber } from "@/component";
+import { QuestionIcon } from "@/component/Icon";
 import { useGetAgentAnalytics } from "@/hook/agentTask";
 import { useTranslation } from "@/hook";
 import RealtimeIndicator from "@/component/RealtimeIndicator";
 import { formatTime } from "@/service/util";
 import { Wrapper, StatStrip, ChartGrid, ChartBox } from "./style";
+import AgentDonut from "./AgentDonut";
+import ToolFlow from "./ToolFlow";
+import { buildTheme, getListAgentSlice } from "./util";
 
 const PERIODS = [
   { label: "7D", value: 7 },
@@ -31,14 +38,6 @@ const formatDuration = (ms: number): string => {
   return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
 };
 
-const buildTheme = (isLightMode: boolean) => ({
-  text: isLightMode ? "#555" : "#c8c8c8",
-  grid: isLightMode ? "#ebebeb" : "#252525",
-  axis: isLightMode ? "#ddd" : "#383838",
-  tooltipBg: isLightMode ? "#fff" : "#1c1c1c",
-  tooltipBorder: isLightMode ? "#e0e0e0" : "#383838",
-});
-
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOURS = Array.from({ length: 24 }, (_, index) => `${index}h`);
 
@@ -48,24 +47,29 @@ type OwnProps = {
   defaultPeriod?: number;
 };
 
-type Props = OwnProps & { isLightMode: boolean };
+type Props = OwnProps & {
+  isLightMode: boolean;
+  savedAnalyticPeriod: number | null;
+  actSetAnalyticPeriod: (payload: number) => void;
+};
 
 const AgentAnalytic = ({
   isLightMode,
+  savedAnalyticPeriod,
+  actSetAnalyticPeriod,
   showToolbar = false,
   showStatStrip = false,
   defaultPeriod = 7,
 }: Props) => {
-  const { translate } = useTranslation();
-  const [activePeriod, setActivePeriod] = useState(defaultPeriod);
+  const { translate, locale } = useTranslation();
+  const activePeriod = (showToolbar && savedAnalyticPeriod) || defaultPeriod;
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [, setTick] = useState(0);
   const { analytics, getAgentAnalytics } = useGetAgentAnalytics();
 
   useEffect(() => {
-    const fromTimestamp = Date.now() - activePeriod * 86400000;
-    getAgentAnalytics(fromTimestamp);
-  }, [activePeriod]);
+    getAgentAnalytics(activePeriod, showToolbar);
+  }, [activePeriod, showToolbar]);
 
   useEffect(() => {
     setLastUpdatedAt(Date.now());
@@ -86,28 +90,29 @@ const AgentAnalytic = ({
     inProgressNow: analytics?.inProgressNow || 0,
   };
 
-  const successRate = useMemo(() => {
-    const total = stats.totalDone + stats.totalFailed;
-    if (total === 0) {
-      return 0;
-    }
-    return Math.round((stats.totalDone / total) * 100);
-  }, [analytics]);
+  const finishedCount = stats.totalDone + stats.totalFailed;
+  const successRate = Math.round((stats.totalDone / finishedCount) * 100);
+
+  const listToolUse = useMemo(() => analytics?.listToolUse || [], [analytics]);
+  const listSlice = useMemo(
+    () =>
+      getListAgentSlice(
+        analytics?.listAgent || [],
+        translate("agentAnalytic.others"),
+      ),
+    [analytics, locale],
+  );
 
   const activityChartOptions = useMemo(() => {
-    if (!analytics?.dailyActivity) {
+    if (!analytics) {
       return { backgroundColor: "transparent" };
     }
 
-    const categories = analytics.dailyActivity.map(
-      (dailyItem: any) => dailyItem.date,
+    const categories = analytics.listDay.map((day) =>
+      dayjs(day.date).format("M/D"),
     );
-    const doneData = analytics.dailyActivity.map(
-      (dailyItem: any) => dailyItem.done,
-    );
-    const failedData = analytics.dailyActivity.map(
-      (dailyItem: any) => dailyItem.failed,
-    );
+    const doneData = _.map(analytics.listDay, "done");
+    const failedData = _.map(analytics.listDay, "failed");
 
     const axisBase = {
       axisLabel: { color: theme.text, fontSize: 11 },
@@ -147,6 +152,7 @@ const AgentAnalytic = ({
           lineStyle: { color: "#ff4d4f", width: 1 },
           itemStyle: { color: "#ff4d4f" },
           symbolSize: 5,
+          showSymbol: false,
           emphasis: { focus: "series" },
           areaStyle: {
             color: {
@@ -170,6 +176,7 @@ const AgentAnalytic = ({
           lineStyle: { color: "#52c41a", width: 1 },
           itemStyle: { color: "#52c41a" },
           symbolSize: 5,
+          showSymbol: false,
           emphasis: { focus: "series" },
           areaStyle: {
             color: {
@@ -190,25 +197,22 @@ const AgentAnalytic = ({
   }, [analytics, theme, translate]);
 
   const peakHoursChartOptions = useMemo(() => {
-    if (!analytics?.hourlyActivity || analytics.hourlyActivity.length === 0) {
+    if (!analytics) {
       return { backgroundColor: "transparent" };
     }
 
-    const maxHeatmapValue = Math.max(
-      ...analytics.hourlyActivity.map((hourlyItem: any) => hourlyItem[2]),
-      1,
+    const mapHour = _.keyBy(
+      analytics.listHour,
+      ({ weekday, hour }) => `${weekday}_${hour}`,
     );
-
-    const activityMap = new Map<string, number>();
-    analytics.hourlyActivity.forEach((hourlyItem: any) => {
-      activityMap.set(`${hourlyItem[0]}_${hourlyItem[1]}`, hourlyItem[2]);
-    });
-    const fullGrid: [number, number, number][] = [];
-    for (let day = 0; day < 7; day++) {
-      for (let hour = 0; hour < 24; hour++) {
-        fullGrid.push([hour, day, activityMap.get(`${hour}_${day}`) || 0]);
-      }
-    }
+    // [hour, weekday, total, messages, agent runs]
+    const fullGrid = _.flatMap(DAYS, (_day, weekday) =>
+      HOURS.map((_hour, hour) => {
+        const activity = mapHour[`${weekday}_${hour}`];
+        return [hour, weekday, activity?.total || 0];
+      }),
+    );
+    const maxHeatmapValue = Math.max(...fullGrid.map((item) => item[2]), 1);
 
     const axisBase = {
       axisLine: { lineStyle: { color: theme.axis } },
@@ -235,9 +239,14 @@ const AgentAnalytic = ({
       visualMap: {
         min: 0,
         max: maxHeatmapValue,
+        dimension: 2, // color by the total
         show: false,
+        range: [1, maxHeatmapValue],
         inRange: {
-          color: [isLightMode ? "#f0f0f0" : "#2a2a2a", "#52c41a"],
+          color: [isLightMode ? "#dcf1d1" : "#2b4022", "#52c41a"],
+        },
+        outOfRange: {
+          color: isLightMode ? "#f0f0f0" : "#2a2a2a",
         },
       },
       tooltip: {
@@ -246,13 +255,11 @@ const AgentAnalytic = ({
         borderColor: theme.tooltipBorder,
         textStyle: { color: theme.text, fontSize: 12 },
         formatter: (params: any) => {
-          const hourIndex = params.data[0];
-          const dayIndex = params.data[1];
-          const value = params.data[2];
-          return (
-            `<b>${DAYS[dayIndex]}</b> ${hourIndex}:00<br/>` +
-            `${translate("agentAnalytic.tooltip.tasks")}: <b>${value}</b>`
+          const [hour, weekday, total] = params.data;
+          const unit = translate(
+            total === 1 ? "agentAnalytic.run" : "agentAnalytic.runs",
           );
+          return `<b>${DAYS[weekday]} ${hour}:00</b><br/>${total} ${unit}`;
         },
       },
       series: [
@@ -266,8 +273,9 @@ const AgentAnalytic = ({
           },
           emphasis: {
             itemStyle: {
-              shadowBlur: 8,
-              shadowColor: "#52c41a",
+              color: "inherit",
+              borderWidth: 1,
+              borderColor: isLightMode ? "#ccc" : "#555",
             },
           },
           label: { show: false },
@@ -276,13 +284,23 @@ const AgentAnalytic = ({
     };
   }, [analytics, theme, isLightMode, translate]);
 
+  const runHelp = (
+    <Tooltip title={translate("agentAnalytic.runHelp")}>
+      <span className="help">
+        <QuestionIcon />
+      </span>
+    </Tooltip>
+  );
+
+  const periodText = ` · ${activePeriod} ${translate("agentAnalytic.days")}`;
+
   return (
     <Wrapper>
       {showToolbar && (
         <div className="toolbar">
           <Segmented
             value={activePeriod}
-            onChange={(value) => setActivePeriod(value as number)}
+            onChange={(value) => actSetAnalyticPeriod(value as number)}
             options={PERIODS}
           />
           <RealtimeIndicator
@@ -319,7 +337,13 @@ const AgentAnalytic = ({
                 className="stat-value"
                 style={{ color: "var(--color-primary)" }}
               >
-                <AnimatedNumber value={successRate} />%
+                {finishedCount > 0 ? (
+                  <Fragment>
+                    <AnimatedNumber value={successRate} />%
+                  </Fragment>
+                ) : (
+                  "—"
+                )}
               </div>
               <div className="stat-label">
                 {translate("agentAnalytic.stat.successRate")}
@@ -360,41 +384,87 @@ const AgentAnalytic = ({
             <div className="chart-title">
               {showToolbar
                 ? translate("agentAnalytic.chart.taskActivity")
-                : translate("agentAnalytic.chart.agentTaskActivity")}
+                : `${translate("agentAnalytic.chart.agentTaskActivity")}${periodText}`}
             </div>
 
-            <ReactECharts
-              option={activityChartOptions}
-              style={{ height: "240px", width: "100%" }}
-              notMerge={true}
-            />
+            {analytics && finishedCount === 0 ? (
+              <div className="no-data">
+                <span>{translate("agentAnalytic.empty.noFinishedTask")}</span>
+              </div>
+            ) : (
+              <ReactECharts
+                option={activityChartOptions}
+                style={{ height: "240px", width: "100%" }}
+                notMerge={true}
+              />
+            )}
           </ChartBox>
 
           <ChartBox>
             <div className="chart-title">
               {showToolbar
                 ? translate("agentAnalytic.chart.peakHours")
-                : translate("agentAnalytic.chart.agentPeakHours")}
+                : `${translate("agentAnalytic.chart.agentPeakHours")}${periodText}`}
+              {runHelp}
             </div>
 
-            {analytics?.hourlyActivity?.length > 0 ? (
+            {analytics?.listHour.length === 0 ? (
+              <div className="no-data">
+                <span>{translate("agentAnalytic.empty.noAgentData")}</span>
+              </div>
+            ) : (
               <ReactECharts
                 option={peakHoursChartOptions}
                 style={{ height: "240px", width: "100%" }}
                 notMerge={true}
               />
-            ) : (
-              <div className="no-data">
-                <span>{translate("agentAnalytic.empty.noAgentData")}</span>
-              </div>
             )}
           </ChartBox>
         </ChartGrid>
+
+        {showToolbar && analytics && (
+          <ChartGrid className="usage">
+            <ChartBox>
+              <div className="chart-title">
+                {translate("agentAnalytic.chart.activeAgents")}
+                {runHelp}
+              </div>
+              {listSlice.length > 0 ? (
+                <AgentDonut listSlice={listSlice} theme={theme} />
+              ) : (
+                <div className="no-data">
+                  <span>{translate("agentAnalytic.empty.noAgentData")}</span>
+                </div>
+              )}
+            </ChartBox>
+
+            <ChartBox>
+              <div className="chart-title">
+                {translate("agentAnalytic.chart.toolFlow")}
+              </div>
+              {listToolUse.length > 0 ? (
+                <ToolFlow
+                  listToolUse={listToolUse}
+                  listSlice={listSlice}
+                  theme={theme}
+                />
+              ) : (
+                <div className="no-data">
+                  <span>{translate("agentAnalytic.empty.noTool")}</span>
+                </div>
+              )}
+            </ChartBox>
+          </ChartGrid>
+        )}
       </Fragment>
     </Wrapper>
   );
 };
 
-export default connect((state: RootState) => ({
-  isLightMode: state?.Layout?.isLightMode ?? true,
-}))(AgentAnalytic);
+export default connect(
+  (state: RootState) => ({
+    isLightMode: state?.Layout?.isLightMode ?? true,
+    savedAnalyticPeriod: state?.Agent?.analyticPeriod || null,
+  }),
+  { actSetAnalyticPeriod },
+)(AgentAnalytic);

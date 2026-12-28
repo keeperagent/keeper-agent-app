@@ -31,6 +31,7 @@ interface IAgentState {
   agentContextMap: Record<number, IAgentContext>;
   layoutMode: AGENT_LAYOUT_MODE;
   splitPercent: number;
+  analyticPeriod: number | null;
   chatListWidth: number;
   agentStats: {
     subAgentsCount: number;
@@ -45,6 +46,7 @@ const initialState: IAgentState = {
   agentContextMap: {},
   layoutMode: AGENT_LAYOUT_MODE.TRADE_OPTIMIZE,
   splitPercent: 50,
+  analyticPeriod: null,
   chatListWidth: 280,
   agentStats: null,
 };
@@ -154,6 +156,12 @@ export const agentSlice = createSlice({
     actSetSplitPercent: (state: IAgentState, action: PayloadAction<number>) => {
       state.splitPercent = action.payload;
     },
+    actSetAnalyticPeriod: (
+      state: IAgentState,
+      action: PayloadAction<number>,
+    ) => {
+      state.analyticPeriod = action.payload;
+    },
     actSetChatListWidth: (
       state: IAgentState,
       action: PayloadAction<number>,
@@ -195,6 +203,7 @@ export const {
   actSetActiveTab,
   actSetLayoutMode,
   actSetSplitPercent,
+  actSetAnalyticPeriod,
   actSetChatListWidth,
   actSaveAgentStats,
 } = agentSlice.actions;
