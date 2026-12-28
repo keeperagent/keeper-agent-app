@@ -128,6 +128,50 @@ export type IProfileStats = IProfileCount & {
   listDay: { date: number; total: number }[]; // the same, for each day
 };
 
+export type IAgentTaskAnalytics = {
+  totalDone: number;
+  totalFailed: number;
+  avgDurationMs: number;
+  pendingNow: number;
+  inProgressNow: number;
+  listDay: { date: number; done: number; failed: number }[]; // by the day the task finished
+};
+
+// who started the work of an agent
+export enum AgentWorkOrigin {
+  CHAT = "chat",
+  TASK = "task",
+  PIPELINE = "pipeline",
+  WORKFLOW = "workflow",
+}
+
+// total = runs: each chat message, task run, agent step of a pipeline, and "Run agent" node
+export type IAgentUsage = {
+  id: number;
+  name: string;
+  total: number;
+  failed: number;
+};
+
+export type IAgentToolUse = {
+  origin: AgentWorkOrigin;
+  agentId: number;
+  toolName: string;
+  total: number;
+  failed: number;
+};
+
+export type IAgentAnalytics = IAgentTaskAnalytics & {
+  listAgent: IAgentUsage[];
+  listToolUse: IAgentToolUse[];
+  // when the agents worked, by local time. Hours without activity are left out
+  listHour: {
+    weekday: number; // Monday = 0
+    hour: number;
+    total: number;
+  }[];
+};
+
 export type IResourceStats = {
   listGroup: IGroupTotal[];
   unusedGroup: number; // groups that no profile group uses
@@ -2742,6 +2786,9 @@ export type IFolder = {
   path: string;
   lastEdit: number;
   size: number;
+  profileName?: string; // only for the browser folder of a campaign profile
+  campaignName?: string;
+  isWithoutProfile?: boolean; // its campaign profile was deleted
 };
 
 export type IFile = {
@@ -2902,12 +2949,31 @@ export type IAgentTaskExecution = {
   updateAt?: number;
 };
 
+/**
+ * What one agent did in the "Run agent" nodes of one workflow run, in one hour.
+ * Example: 20 profiles ran the Trader between 15:00 and 15:59 -> total 20
+ */
+export type IWorkflowAgentRun = {
+  agentProfileId: number;
+  hourStart: number;
+  total: number;
+  failed: number;
+  listTool: { toolName: string; total: number; failed: number }[];
+};
+
+export type IWorkflowAgentHistory = {
+  execution: IPipelineExecution;
+  total: number;
+  failed: number;
+};
+
 export type IAgentHistoryItem = {
   key: string;
-  kind: "task" | "pipelineStep";
+  kind: "task" | "pipelineStep" | "workflow";
   createAt: number;
   taskExecution?: IAgentTaskExecution;
   step?: IPipelineExecutionStep;
+  workflowAgent?: IWorkflowAgentHistory;
 };
 
 export type IAgentHistoryResponse = {

@@ -19,7 +19,9 @@ import {
   createLLM,
   ToolContext,
 } from "@/electron/agentCore";
+import { extractToolCalls } from "@/electron/agentCore/extractToolCalls";
 import { agentProfileDB } from "@/electron/database/agentProfile";
+import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import { ILlmSetting } from "@/electron/type";
 import { getLlmSetting } from "@/electron/agentCore/utils";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
@@ -31,10 +33,36 @@ import {
 } from "@/electron/simulator/util";
 import {
   getNodeContext,
+  NODE_TIMEOUT_MESSAGE,
+  runInBackground,
   throwIfNodeStopped,
 } from "@/electron/simulator/nodeContext";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
 import { ThreadManager } from "./threadManager";
+
+// counts one run of an agent, for its charts and its history
+const saveAgentRun = (
+  agentProfileId: number,
+  startedAt: number,
+  listMessage: any[],
+  err?: any,
+) => {
+  const { pipelineExecutionId, signal } = getNodeContext() || {};
+  if (!pipelineExecutionId) {
+    return;
+  }
+  const isStoppedByUser =
+    Boolean(signal?.aborted) &&
+    signal?.reason?.message !== NODE_TIMEOUT_MESSAGE;
+  runInBackground("saveAgentRun", () =>
+    pipelineExecutionDB.addAgentRun(pipelineExecutionId, {
+      agentProfileId,
+      startedAt,
+      isFailed: Boolean(err) && !isStoppedByUser,
+      listToolCall: extractToolCalls(listMessage),
+    }),
+  );
+};
 
 export class AgentWorkflow {
   threadManager: ThreadManager;
@@ -142,25 +170,36 @@ export class AgentWorkflow {
           listVariable,
         );
         const toolContext = new ToolContext();
-        const { agent, cleanup } = await createAgentFromProfile({
-          profile,
-          toolContext,
-        });
+        const startedAt = Date.now();
+        let cleanup: (() => Promise<void>) | null = null;
 
         let resultValue: any = "";
+        // kept outside the try so a failed run still saves its tool calls,
+        // ex: a swap that ran before the node timed out
+        let listMessage: any[] = [];
         try {
+          const agentCreator = await createAgentFromProfile({
+            profile,
+            toolContext,
+          });
+          const { agent } = agentCreator;
+          cleanup = agentCreator.cleanup;
           throwIfNodeStopped();
-          const response = await (agent as any).invoke(
+          // "values" sends the full state after each step
+          const stateStream = await (agent as any).stream(
             { messages: [new HumanMessage(prompt)] },
             {
+              streamMode: "values",
               signal: getNodeContext()?.signal,
               configurable: {
                 thread_id: `workflow_agent_profile_${agentProfileId}_${Date.now()}`,
               },
             },
           );
-          const lastMessage =
-            response?.messages?.[response.messages.length - 1];
+          for await (const state of stateStream) {
+            listMessage = state?.messages || [];
+          }
+          const lastMessage = listMessage[listMessage.length - 1];
 
           if (config?.outputFormat === RUN_AGENT_OUTPUT_FORMAT.JSON) {
             const rawText = normalizeAgentMessageContent(lastMessage?.content);
@@ -172,8 +211,12 @@ export class AgentWorkflow {
           } else {
             resultValue = normalizeAgentMessageContent(lastMessage?.content);
           }
+          saveAgentRun(agentProfileId, startedAt, listMessage);
+        } catch (err: any) {
+          saveAgentRun(agentProfileId, startedAt, listMessage, err);
+          throw err;
         } finally {
-          cleanup().catch(() => {});
+          cleanup?.().catch(() => {});
         }
 
         const newListVariable = updateVariable(listVariable, {

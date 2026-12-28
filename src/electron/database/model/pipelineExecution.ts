@@ -62,6 +62,10 @@ export default (db: Sequelize) =>
         type: DataTypes.INTEGER,
         allowNull: true,
       },
+      agentRuns: {
+        type: DataTypes.TEXT, // JSON, IWorkflowAgentRun[]
+        allowNull: true,
+      },
       createAt: {
         type: DataTypes.INTEGER,
         allowNull: false,

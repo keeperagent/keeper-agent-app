@@ -29,11 +29,20 @@ const Wrapper = styled.div`
     flex-direction: column;
     justify-content: space-between;
     flex-grow: 1;
+    min-width: 0;
 
     .name {
       font-size: 1.2rem;
       font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+
+      .campaign {
+        font-weight: 400;
+        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+      }
     }
 
     .statistic {
@@ -54,4 +63,29 @@ const Wrapper = styled.div`
   }
 `;
 
-export { Wrapper };
+const TooltipContent = styled.div`
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 1.6rem;
+  align-items: baseline;
+  padding: 0.3rem 0.2rem;
+  font-size: 1.1rem;
+  line-height: 1.4;
+
+  .label {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .value {
+    color: white;
+    font-weight: 500;
+    word-break: break-word;
+  }
+
+  .folder-name {
+    color: rgba(255, 255, 255, 0.75);
+    font-weight: 400;
+  }
+`;
+
+export { TooltipContent, Wrapper };

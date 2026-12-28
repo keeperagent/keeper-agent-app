@@ -146,6 +146,7 @@ const saveAgentAnswer = async (
     toolCallSequence: message.toolCalls
       ? JSON.stringify(message.toolCalls)
       : null,
+    runOutcome: result.isError ? "error" : null,
   });
   return { ...message, id: savedMessage?.id };
 };

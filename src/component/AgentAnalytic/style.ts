@@ -55,6 +55,11 @@ export const ChartGrid = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1.6rem;
+
+  &.usage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    margin-bottom: 2.4rem;
+  }
 `;
 
 export const ChartBox = styled.div`
@@ -72,6 +77,18 @@ export const ChartBox = styled.div`
     margin-bottom: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
+  }
+
+  .help {
+    display: inline-flex;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+    cursor: help;
+
+    svg {
+      width: 1.2rem;
+      height: 1.2rem;
+    }
   }
 
   .no-data {

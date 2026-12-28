@@ -1,6 +1,13 @@
-import { AgentTaskStatus } from "@/electron/type";
+import _ from "lodash";
+import dayjs from "dayjs";
+import { AgentTaskStatus, IAgentAnalytics } from "@/electron/type";
 import { MESSAGE } from "@/electron/constant";
 import { agentTaskDB } from "@/electron/database/agentTask";
+import {
+  agentAnalyticsDB,
+  getListToolUse,
+  type IAgentWork,
+} from "@/electron/database/agentAnalytics";
 import { agentTaskExecutionDB } from "@/electron/database/agentTaskExecution";
 import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
 import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
@@ -20,6 +27,23 @@ import type {
   IpcGetLiveToolCallsPayload,
 } from "@/electron/ipcTypes";
 import { onIpc } from "./helpers";
+
+// "1-15" = Tuesday 15:00-15:59, in local time
+const getHourKey = (time: number): string => {
+  const date = dayjs(time);
+  const weekday = (date.day() + 6) % 7; // Sunday is 0 in dayjs, here Monday is 0
+  return `${weekday}-${date.hour()}`;
+};
+
+const getListHour = (listWork: IAgentWork[]): IAgentAnalytics["listHour"] => {
+  // the answer in a chat is not a run, only the message of the user is
+  const listRun = listWork.filter(({ total }) => total > 0);
+  const mapWork = _.groupBy(listRun, ({ time }) => getHourKey(time));
+  return Object.keys(mapWork).map((key) => {
+    const [weekday, hour] = key.split("-").map(Number);
+    return { weekday, hour, total: _.sumBy(mapWork[key], "total") };
+  });
+};
 
 export const agentTaskController = () => {
   onIpc<IpcGetAgentTaskBoardPayload>(
@@ -190,9 +214,40 @@ export const agentTaskController = () => {
     MESSAGE.GET_AGENT_ANALYTICS,
     MESSAGE.GET_AGENT_ANALYTICS_RES,
     async (event, payload) => {
-      const { fromTimestamp } = payload;
-      const [result] = await agentTaskDB.getAgentAnalytics(fromTimestamp);
-      event.reply(MESSAGE.GET_AGENT_ANALYTICS_RES, { data: result });
+      const { totalDay, withUsage } = payload;
+      const listDayStart = _.range(totalDay - 1, -1).map((daysAgo) =>
+        dayjs().startOf("day").subtract(daysAgo, "day").valueOf(),
+      );
+      const [taskAnalytics, taskError] =
+        await agentTaskDB.getAgentTaskAnalytics(listDayStart);
+      const [listWork, workError] = await agentAnalyticsDB.getListWork(
+        listDayStart[0],
+        Boolean(withUsage),
+      );
+      const [listAgent, agentError] = withUsage
+        ? await agentAnalyticsDB.getListAgentUsage(listWork)
+        : [[], null];
+      const error = taskError || workError || agentError;
+      if (error || !taskAnalytics) {
+        event.reply(MESSAGE.GET_AGENT_ANALYTICS_RES, { error: error?.message });
+        return;
+      }
+
+      // same as listAgent: a deleted agent is left out
+      const listAgentId = _.map(listAgent, "id");
+      const listToolUse = withUsage
+        ? getListToolUse(listWork).filter(({ agentId }) =>
+            listAgentId.includes(agentId),
+          )
+        : [];
+
+      const data: IAgentAnalytics = {
+        ...taskAnalytics,
+        listAgent,
+        listToolUse,
+        listHour: getListHour(listWork),
+      };
+      event.reply(MESSAGE.GET_AGENT_ANALYTICS_RES, { data });
     },
   );
 

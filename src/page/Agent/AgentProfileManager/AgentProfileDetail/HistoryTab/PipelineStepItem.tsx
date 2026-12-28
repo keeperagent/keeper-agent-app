@@ -8,7 +8,7 @@ import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
 import StoredToolCalls from "@/component/StoredToolCalls";
 import { HistoryItemWrapper } from "./HistoryItem/style";
 
-const statusColorMap: Record<string, string> = {
+export const statusColorMap: Record<string, string> = {
   [AgentScheduleStatus.SUCCESS]: "green",
   [AgentScheduleStatus.ERROR]: "red",
   [AgentScheduleStatus.INTERRUPTED]: "red",

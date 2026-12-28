@@ -620,7 +620,8 @@ export type IpcRerunAgentTaskPayload = {
   id: number;
 };
 export type IpcGetAgentAnalyticsPayload = {
-  fromTimestamp: number;
+  totalDay: number; // 7 = today and the 6 days before
+  withUsage?: boolean; // also count the runs and tool calls of each agent, slower
 };
 
 // AgentCore

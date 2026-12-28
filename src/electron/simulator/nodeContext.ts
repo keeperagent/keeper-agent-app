@@ -11,7 +11,11 @@ export type INodeContext = {
   logInfo: IStructuredLogPayload;
   mapSecret: Map<string, string>; // variable name -> key
   waitOutsideNodeSlot?: <T>(task: () => Promise<T>) => Promise<T>;
+  pipelineExecutionId?: number; // the entry of this run in the run history
 };
+
+// why the signal of a node is aborted when its time is over
+export const NODE_TIMEOUT_MESSAGE = "Timeout";
 
 const storage = new AsyncLocalStorage<INodeContext | undefined>();
 

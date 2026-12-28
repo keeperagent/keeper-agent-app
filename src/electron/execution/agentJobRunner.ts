@@ -5,6 +5,7 @@ import {
   createLLM,
 } from "@/electron/agentCore";
 import { ToolContext } from "@/electron/agentCore/toolContext";
+import { extractToolCalls } from "@/electron/agentCore/extractToolCalls";
 import { agentProfileDB } from "@/electron/database/agentProfile";
 import { pipelineStepDB } from "@/electron/database/pipelineStep";
 import { preferenceService } from "@/electron/service/preference";
@@ -119,28 +120,6 @@ export const runAgentStep = async (
     await notifyStepFailure(containerName, job, err?.message);
     return { status: AgentScheduleStatus.ERROR, step };
   }
-};
-
-const extractToolCalls = (listMessage: any[]): IToolCallEntry[] => {
-  const mapToolCall = new Map<string, IToolCallEntry>();
-  for (const message of listMessage || []) {
-    for (const toolCall of message?.tool_calls || []) {
-      const runId = toolCall?.id || `${mapToolCall.size}`;
-      mapToolCall.set(runId, {
-        runId,
-        toolName: toolCall?.name || "",
-        input: toolCall?.args || {},
-        state: "running",
-      });
-    }
-    const resultOfRunId = message?.tool_call_id;
-    const entry = resultOfRunId ? mapToolCall.get(resultOfRunId) : undefined;
-    if (entry) {
-      entry.result = normalizeAgentMessageContent(message?.content);
-      entry.state = message?.status === "error" ? "error" : "done";
-    }
-  }
-  return [...mapToolCall.values()];
 };
 
 const invokeAgent = async (

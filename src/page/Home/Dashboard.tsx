@@ -117,7 +117,7 @@ const Dashboard = (props: IProps) => {
       </div>
 
       <div className="chart">
-        <AgentAnalytic defaultPeriod={90} />
+        <AgentAnalytic defaultPeriod={30} />
       </div>
 
       <div className="file-statistic" ref={folderSectionRef}>

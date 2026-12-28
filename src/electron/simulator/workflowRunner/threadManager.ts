@@ -27,6 +27,7 @@ import {
   raceWithSignal,
   runInNode,
   waitWithSignal,
+  NODE_TIMEOUT_MESSAGE,
 } from "@/electron/simulator/nodeContext";
 import {
   canSendAgain,
@@ -482,7 +483,10 @@ export class ThreadManager {
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (timeout) {
-      timer = setTimeout(() => controller.abort(Error("Timeout")), timeout);
+      timer = setTimeout(
+        () => controller.abort(Error(NODE_TIMEOUT_MESSAGE)),
+        timeout,
+      );
     }
 
     const running = runInNode(
@@ -492,6 +496,7 @@ export class ThreadManager {
         logInfo: nodeContext?.logInfo || {},
         mapSecret: nodeContext?.mapSecret || new Map(),
         waitOutsideNodeSlot: nodeContext?.waitOutsideNodeSlot,
+        pipelineExecutionId: nodeContext?.pipelineExecutionId,
       },
       task,
     );

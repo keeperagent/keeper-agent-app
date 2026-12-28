@@ -203,18 +203,24 @@ export const agentProfileController = () => {
     MESSAGE.GET_AGENT_PROFILE_HISTORY_RES,
     async (event, payload) => {
       const { agentProfileId, pageSize, cursor } = payload;
-      const [listTaskExecution, listStep] = await Promise.all([
-        agentTaskExecutionDB.getListByAgentProfile(
-          agentProfileId,
-          pageSize,
-          cursor,
-        ),
-        pipelineExecutionDB.getListAgentStepHistory(
-          agentProfileId,
-          pageSize,
-          cursor,
-        ),
-      ]);
+      const [listTaskExecution, listStep, listWorkflowAgent] =
+        await Promise.all([
+          agentTaskExecutionDB.getListByAgentProfile(
+            agentProfileId,
+            pageSize,
+            cursor,
+          ),
+          pipelineExecutionDB.getListAgentStepHistory(
+            agentProfileId,
+            pageSize,
+            cursor,
+          ),
+          pipelineExecutionDB.getListWorkflowAgentHistory(
+            agentProfileId,
+            pageSize,
+            cursor,
+          ),
+        ]);
 
       const listItem: IAgentHistoryItem[] = [
         ...listTaskExecution.map((taskExecution) => ({
@@ -229,6 +235,12 @@ export const agentProfileController = () => {
           createAt: step.createAt || 0,
           step,
         })),
+        ...listWorkflowAgent.map((workflowAgent) => ({
+          key: `workflow-${workflowAgent.execution.id}`,
+          kind: "workflow" as const,
+          createAt: workflowAgent.execution.createAt || 0,
+          workflowAgent,
+        })),
       ];
       const sortedItem = _.orderBy(listItem, ["createAt"], ["desc"]);
       const items = sortedItem.slice(0, pageSize);
@@ -236,7 +248,8 @@ export const agentProfileController = () => {
       const mayHaveMore =
         sortedItem.length > pageSize ||
         listTaskExecution.length === pageSize ||
-        listStep.length === pageSize;
+        listStep.length === pageSize ||
+        listWorkflowAgent.length === pageSize;
       const response: IAgentHistoryResponse = {
         items,
         nextCursor:
