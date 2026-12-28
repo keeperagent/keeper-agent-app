@@ -4,7 +4,7 @@ import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
-import { formatTime, getPortfolioAppImg, trimText } from "@/service/util";
+import { formatTime, getPortfolioAppImg } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import {
@@ -14,6 +14,7 @@ import {
   EyeOpenIcon,
 } from "@/component/Icon";
 import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import {
   useGetListWalletGroup,
   useDeleteWalletGroup,
@@ -72,7 +73,7 @@ const renderColumns = (
     width: "38%",
     render: (value: string, record: IWalletGroup) => (
       <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
-        <div className="name">
+        <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
             searchWords={[searchText]}
@@ -80,9 +81,9 @@ const renderColumns = (
           />
         </div>
 
-        <div className="note">
+        <div className="note" onMouseEnter={onShowFullText}>
           <Highlighter
-            textToHighlight={trimText(record?.note || "", 80)}
+            textToHighlight={record?.note || ""}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />

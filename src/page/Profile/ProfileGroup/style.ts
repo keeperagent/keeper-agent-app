@@ -46,6 +46,14 @@ const LinkHoverWrapper = styled.span`
     }
   }
 
+  .name,
+  .note {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .note {
     font-size: 1.2rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};

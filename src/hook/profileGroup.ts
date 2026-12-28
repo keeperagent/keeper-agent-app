@@ -8,7 +8,7 @@ import {
   actSaveUpdateProfileGroup,
 } from "@/redux/profileGroup";
 import type { IpcGetListProfileGroupPayload } from "@/electron/ipcTypes";
-import { IProfileGroup } from "@/electron/type";
+import { IProfileGroup, IProfileStats } from "@/electron/type";
 import { useTranslation } from "./useTranslation";
 import { useIpcAction } from "./useIpcAction";
 
@@ -23,6 +23,20 @@ const useGetListProfileGroup = () => {
       },
     );
   return { loading, getListProfileGroup };
+};
+
+const useGetProfileStats = () => {
+  const [data, setData] = useState<IProfileStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_PROFILE_STATS,
+    MESSAGE.GET_PROFILE_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getProfileStats = () => execute({});
+
+  return { data, loading, getProfileStats };
 };
 
 const useGetOneProfileGroup = () => {
@@ -85,6 +99,7 @@ const useCreateProfileGroup = () => {
 };
 
 export {
+  useGetProfileStats,
   useGetListProfileGroup,
   useDeleteProfileGroup,
   useUpdateProfileGroup,

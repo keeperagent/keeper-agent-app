@@ -1,4 +1,5 @@
 import _ from "lodash";
+import dayjs from "dayjs";
 import { profileGroupDB } from "@/electron/database/profileGroup";
 import { profileDB } from "@/electron/database/profile";
 import { MESSAGE } from "@/electron/constant";
@@ -12,8 +13,70 @@ import type {
 } from "@/electron/ipcTypes";
 import { ICampaign, IProfileGroup } from "../type";
 import { campaignDB } from "../database/campaign";
+import { pipelineExecutionDB } from "../database/pipelineExecution";
+
+const ACTIVE_PROFILE_DAYS = 7;
 
 export const profileGroupController = () => {
+  onIpc(
+    MESSAGE.GET_PROFILE_STATS,
+    MESSAGE.GET_PROFILE_STATS_RES,
+    async (event, _payload) => {
+      const [profileCount, countError] = await profileGroupDB.getProfileCount();
+      if (!profileCount) {
+        event.reply(MESSAGE.GET_PROFILE_STATS_RES, {
+          error: countError?.message,
+        });
+        return;
+      }
+
+      const { listGroup } = profileCount;
+      const listDayStart = _.range(ACTIVE_PROFILE_DAYS - 1, -1).map((daysAgo) =>
+        dayjs().startOf("day").subtract(daysAgo, "day").valueOf(),
+      );
+      const [listCampaign, campaignError] =
+        await campaignDB.getListCampaignByProfileGroupId(
+          _.map(listGroup, "id"),
+        );
+      const [listRun, runError] = await pipelineExecutionDB.getListCampaignRun(
+        listDayStart[0],
+      );
+      const error = campaignError || runError;
+      if (error) {
+        event.reply(MESSAGE.GET_PROFILE_STATS_RES, { error: error.message });
+        return;
+      }
+
+      // 2 campaigns can use the same group: its profiles are counted once
+      const countProfile = (listCampaignId: number[]): number => {
+        const listGroupId = listCampaign
+          .filter((campaign) => listCampaignId.includes(campaign.id!))
+          .map((campaign) => campaign.profileGroupId);
+        return _.sumBy(
+          listGroup.filter((group) => listGroupId.includes(group.id)),
+          "total",
+        );
+      };
+      const runByDay = _.groupBy(listRun, (run) =>
+        _.findLast(listDayStart, (date) => run.startedAt >= date),
+      );
+
+      event.reply(MESSAGE.GET_PROFILE_STATS_RES, {
+        data: {
+          ...profileCount,
+          inCampaign: countProfile(
+            listCampaign.map((campaign) => campaign.id!),
+          ),
+          activeProfile: countProfile(_.map(listRun, "campaignId")),
+          listDay: listDayStart.map((date) => ({
+            date,
+            total: countProfile(_.map(runByDay[date], "campaignId")),
+          })),
+        },
+      });
+    },
+  );
+
   onIpc<IpcGetListProfileGroupPayload>(
     MESSAGE.GET_LIST_PROFILE_GROUP,
     MESSAGE.GET_LIST_PROFILE_GROUP_RES,

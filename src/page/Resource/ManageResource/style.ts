@@ -113,7 +113,30 @@ const OptionWrapper = styled.div`
   }
 `;
 
-const TableSectionWrapper = styled(TableFillWrapper)``;
+const SecretTitle = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 100%;
+
+  .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  svg {
+    flex-shrink: 0;
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+`;
+
+const TableSectionWrapper = styled(TableFillWrapper)`
+  .ant-table-row:not(:hover) .edit:not(:focus-visible) {
+    opacity: 0;
+  }
+`;
 
 export {
   PageWrapper,
@@ -121,5 +144,6 @@ export {
   ExpandRowWrapper,
   ModalWrapper,
   OptionWrapper,
+  SecretTitle,
   TableSectionWrapper,
 };

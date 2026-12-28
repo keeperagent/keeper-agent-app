@@ -22,6 +22,7 @@ export {
   useGetWalletStats,
 } from "./wallet";
 export {
+  useGetResourceStats,
   useGetListResourceGroup,
   useDeleteResourceGroup,
   useUpdateResourceGroup,
@@ -39,6 +40,7 @@ export {
   useExportResource,
 } from "./resource";
 export {
+  useGetProfileStats,
   useGetListProfileGroup,
   useDeleteProfileGroup,
   useUpdateProfileGroup,

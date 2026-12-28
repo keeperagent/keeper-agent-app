@@ -115,6 +115,30 @@ export type IWalletActivityStats = {
 
 export type IWalletStats = IWalletCount & IWalletActivityStats;
 
+export type IGroupTotal = { id: number; name: string; total: number };
+
+export type IProfileCount = {
+  listGroup: IGroupTotal[];
+  withWallet: number;
+  withResource: number;
+};
+
+export type IProfileStats = IProfileCount & {
+  inCampaign: number; // profiles in a group that a campaign uses
+  activeProfile: number; // profiles in a group that ran in the last 7 days
+  listDay: { date: number; total: number }[]; // the same, for each day
+};
+
+export type IResourceStats = {
+  listGroup: IGroupTotal[];
+  unusedGroup: number; // groups that no profile group uses
+  assignedResource: number; // resources used by at least 1 profile
+  sharedResource: number; // resources used by 2 or more profiles
+  maxProfilePerResource: number;
+  totalColumn: number;
+  listEncryptedColumn: { name: string; groupName: string }[];
+};
+
 export type ICampaignSummary = {
   id: number;
   name: string;
@@ -282,16 +306,10 @@ export type IWorkflowGroup = {
   totalWorkflow?: number;
 };
 
-export enum ResourceGroupSource {
-  AGENT = "agent",
-  USER = "user",
-}
-
 export type IResourceGroup = {
   id?: number;
   name?: string;
   note?: string;
-  source?: ResourceGroupSource;
   createAt?: number;
   updateAt?: number;
   col1Variable?: string;

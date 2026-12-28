@@ -10,6 +10,7 @@ export { default as UploadIcon } from "./Upload";
 export { default as CloseIcon } from "./Close";
 export { default as WalletIcon } from "./Wallet";
 export { default as EditIcon } from "./Edit";
+export { default as LockIcon } from "./Lock";
 export { default as SparkleIcon } from "./Sparkle";
 export { default as CopyIcon } from "./Copy";
 export { default as QRCodeIcon } from "./QRCode";

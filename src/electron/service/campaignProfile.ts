@@ -1,3 +1,4 @@
+import _ from "lodash";
 import {
   ICampaign,
   ICampaignProfile,
@@ -169,9 +170,10 @@ const convertCampaignProfileDataToExcelData = async (
       row.push(profileData?.wallet?.privateKey);
     }
 
-    profileGroup?.listResourceGroup?.forEach((resourceGroup, index) => {
+    profileGroup?.listResourceGroup?.forEach((resourceGroup) => {
       const columnConfig = getResourceColumn(resourceGroup);
-      const resource: any = profileData?.listResource?.[index] || {};
+      const resource: any =
+        _.find(profileData?.listResource, { groupId: resourceGroup?.id }) || {};
       columnConfig?.forEach((column) => {
         row.push(resource[column?.dataIndex!]);
       });

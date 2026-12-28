@@ -1,17 +1,97 @@
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
 import _ from "lodash";
 import { resourceDB } from "./resource";
-import { ProfileGroupModel, ResourceGroupModel } from "./index";
-import { IResourceGroup, IGetListResponse, ISorter } from "@/electron/type";
+import {
+  ProfileGroupModel,
+  Profile_Resource,
+  Profile_ResourceGroup,
+  ResourceGroupModel,
+  ResourceModel,
+} from "./index";
+import {
+  IResourceGroup,
+  IResourceStats,
+  IGetListResponse,
+  ISorter,
+} from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
-import { SORT_ORDER } from "@/electron/constant";
+import { NUMBER_OF_COLUMN, SORT_ORDER } from "@/electron/constant";
 import { formatResourceGroup } from "../service/formatData";
+
+type IGroupColumn = { name: string; groupName: string; isEncrypted: boolean };
+
+const getListColumn = (group: any): IGroupColumn[] =>
+  _.range(1, NUMBER_OF_COLUMN + 1)
+    .map((index) => ({
+      name: group[`col${index}Label`] || group[`col${index}Variable`] || "",
+      groupName: group.name || "",
+      isEncrypted: Boolean(group[`col${index}IsEncrypt`]),
+    }))
+    .filter((column) => column.name);
 
 class ResourceGroupDB {
   async totalData(): Promise<[number | null, Error | null]> {
     try {
       return [await ResourceGroupModel.count(), null];
     } catch (err: any) {
+      return [null, err];
+    }
+  }
+
+  // counts only, the resource values are never read
+  async getResourceStats(): Promise<[IResourceStats | null, Error | null]> {
+    try {
+      const listGroup: any[] = await ResourceGroupModel.findAll({ raw: true });
+      const listCount: any[] = await ResourceModel.findAll({
+        attributes: [
+          "groupId",
+          [Sequelize.fn("COUNT", Sequelize.col("id")), "total"],
+        ],
+        group: ["groupId"],
+        raw: true,
+      });
+      const listUsedGroup: any[] = await Profile_ResourceGroup.findAll({
+        attributes: ["resourceGroupId"],
+        raw: true,
+      });
+
+      // one row for each resource that a profile uses
+      const listAssigned: any[] = await Profile_Resource.findAll({
+        attributes: [
+          "resourceId",
+          [Sequelize.fn("COUNT", Sequelize.col("profileId")), "total"],
+        ],
+        group: ["resourceId"],
+        raw: true,
+      });
+
+      const listUsedGroupId = _.map(listUsedGroup, "resourceGroupId");
+      const listProfileTotal = listAssigned.map((row) => Number(row.total));
+      const listColumn = listGroup.flatMap(getListColumn);
+      const listEncrypted = listColumn.filter((column) => column.isEncrypted);
+
+      return [
+        {
+          listGroup: listGroup.map((group) => ({
+            id: group.id,
+            name: group.name || "",
+            total: Number(_.find(listCount, { groupId: group.id })?.total || 0),
+          })),
+          unusedGroup: listGroup.filter(
+            (group) => !listUsedGroupId.includes(group.id),
+          ).length,
+          assignedResource: listAssigned.length,
+          sharedResource: listProfileTotal.filter((total) => total > 1).length,
+          maxProfilePerResource: _.max(listProfileTotal) || 0,
+          totalColumn: listColumn.length,
+          listEncryptedColumn: listEncrypted.map((column) =>
+            _.pick(column, ["name", "groupName"]),
+          ),
+        },
+        null,
+      ];
+    } catch (err: any) {
+      logEveryWhere({ message: `getResourceStats() error: ${err?.message}` });
       return [null, err];
     }
   }
