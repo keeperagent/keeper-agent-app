@@ -1,17 +1,6 @@
 import styled from "styled-components";
 
-const Wrapper = styled.div`
-  .node-provider-option {
-    display: flex;
-    justify-content: space-between;
-    margin-top: var(--margin-top);
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 48%;
-    }
-  }
-`;
+const Wrapper = styled.div``;
 
 const ChainWrapper = styled.div`
   display: flex;

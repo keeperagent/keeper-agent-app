@@ -351,10 +351,6 @@ export type IpcGetListSchedulePayload = IpcPagePayload & {
   scheduleId?: number;
   status?: CAMPAIGN_STATUS;
 };
-
-export type IpcGetOneSchedulePayload = {
-  scheduleId: number;
-};
 export type IpcCreateSchedulePayload = {
   data: ISchedule;
 };
@@ -403,15 +399,6 @@ export type IpcStopPipelinePayload = {
 export type IpcGetPipelineProgressPayload = {
   pipelineId: number;
   campaignId: number;
-};
-
-// Job
-export type IpcUpdateStepPayload = {
-  id: number;
-  llmProvider?: string;
-  prompt?: string;
-  agentProfileId?: number | null;
-  handoffToNext?: boolean;
 };
 
 // Extension
@@ -581,9 +568,6 @@ export type IpcGetAgentProfileHistoryPayload = {
 export type IpcGetListAgentTaskPayload = Record<string, never>;
 export type IpcGetAgentTaskLogPayload = { taskId: number };
 export type IpcGetLiveToolCallsPayload = { taskId: number };
-export type IpcGetOneAgentTaskPayload = {
-  id: number;
-};
 export type IpcCreateAgentTaskPayload = {
   data: Partial<IAgentTask>;
 };

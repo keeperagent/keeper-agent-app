@@ -5,7 +5,6 @@ import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import { runCoordinator } from "@/electron/execution/runCoordinator";
 import type {
   IpcGetListSchedulePayload,
-  IpcGetOneSchedulePayload,
   IpcCreateSchedulePayload,
   IpcUpdateSchedulePayload,
   IpcDeletePayload,
@@ -83,20 +82,6 @@ export const runScheduleController = () => {
 
       event.reply(MESSAGE.GET_LIST_SCHEDULE_RES, {
         data: res,
-      });
-    },
-  );
-
-  onIpc<IpcGetOneSchedulePayload>(
-    MESSAGE.GET_ONE_SCHEDULE,
-    MESSAGE.GET_ONE_SCHEDULE_RES,
-    async (event, payload) => {
-      const { scheduleId } = payload;
-
-      const [schedule] = await scheduleDB.getOneSchedule(scheduleId);
-
-      event.reply(MESSAGE.GET_ONE_SCHEDULE_RES, {
-        data: schedule,
       });
     },
   );

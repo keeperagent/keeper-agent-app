@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { ISchedule, ISorter } from "@/electron/type";
-import { RootState } from "./store";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
 
 interface IScheduleState {
@@ -59,14 +58,6 @@ export const scheduleSlice = createSlice({
         payload,
       );
     },
-    actSaveScheduleQueue: (
-      state: IScheduleState,
-      action: PayloadAction<any>,
-    ) => {
-      const { payload } = action;
-
-      state.scheduleJobQueue = payload;
-    },
     actSaveSelectedSchedule: (
       state: IScheduleState,
       action: PayloadAction<ISchedule | null>,
@@ -106,7 +97,6 @@ export const scheduleSlice = createSlice({
 
 export const {
   actSaveGetListSchedule,
-  actSaveScheduleQueue,
   actSaveSelectedSchedule,
   actSetModalOpen,
   actSetTableViewMode,
@@ -116,5 +106,4 @@ export const {
   actSetPageSize,
   actSetActiveAgentRuns,
 } = scheduleSlice.actions;
-export const scheduleSelector = (state: RootState) => state.Schedule;
 export default scheduleSlice.reducer;

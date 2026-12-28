@@ -204,16 +204,6 @@ export const runPipelineController = () => {
     },
   );
 
-  onIpc(
-    MESSAGE.GET_RUNNING_PIPELINE_IDS,
-    MESSAGE.GET_RUNNING_PIPELINE_IDS_RES,
-    async (event) => {
-      event.reply(MESSAGE.GET_RUNNING_PIPELINE_IDS_RES, {
-        data: runCoordinator.getRunningPipelineIds(),
-      });
-    },
-  );
-
   onIpc<IpcStopPipelinePayload>(
     MESSAGE.STOP_PIPELINE,
     MESSAGE.STOP_PIPELINE_RES,

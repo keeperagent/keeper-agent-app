@@ -113,7 +113,6 @@ export { default as ImageIcon } from "./Image";
 export { default as OpenFolderIcon } from "./OpenFolder";
 export { default as ChartIcon } from "./Chart";
 export { default as PaperClipIcon } from "./PaperClip";
-export { default as CustomizationIcon } from "./Customization";
 export { default as SettingWindowIcon } from "./SettingWindow";
 export { default as CalendarIcon } from "./Calendar";
 export { default as DistributeIcon } from "./Distribute";

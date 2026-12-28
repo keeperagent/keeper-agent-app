@@ -16,14 +16,6 @@ export const HistoryWrapper = styled.div`
     gap: 1.2rem;
   }
 
-  .history-pagination {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    padding: 1.2rem 1.6rem;
-    flex-shrink: 0;
-  }
-
   .loading-center {
     display: flex;
     justify-content: center;

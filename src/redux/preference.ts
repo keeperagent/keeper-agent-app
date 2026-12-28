@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { IPreference, IStatistic } from "@/electron/type";
-import { RootState } from "./store";
 
 interface IPreferenceState {
   preference: IPreference | null;
@@ -30,58 +29,52 @@ export const preferenceSlice = createSlice({
   reducers: {
     actSaveGetOnePreference: (
       state: IPreferenceState,
-      action: PayloadAction<IPreference>
+      action: PayloadAction<IPreference>,
     ) => {
       const { payload } = action;
       state.preference = payload;
     },
     actSaveUpdatePreference: (
       state: IPreferenceState,
-      action: PayloadAction<IPreference>
+      action: PayloadAction<IPreference>,
     ) => {
       const { payload } = action;
       state.preference = payload;
     },
     actSaveGetStatistic: (
       state: IPreferenceState,
-      action: PayloadAction<IStatistic | null>
+      action: PayloadAction<IStatistic | null>,
     ) => {
       const { payload } = action;
       state.statistic = payload;
     },
     actSetShouldShowResourceHelpAlert: (
       state: IPreferenceState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.showResourceHelpAlert = action.payload;
     },
-    actSetShouldShowCampaignHelpAlert: (
-      state: IPreferenceState,
-      action: PayloadAction<boolean>
-    ) => {
-      state.showCampaignHelpAlert = action.payload;
-    },
     actSetShouldShowUploadWalletHelpAlert: (
       state: IPreferenceState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.showUploadWalletHelpAlert = action.payload;
     },
     actSetShouldShowUploadWorkflowHelpAlert: (
       state: IPreferenceState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.showUploadWorkflowHelpAlert = action.payload;
     },
     actSetShouldShowUploadResourceHelpAlert: (
       state: IPreferenceState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.showUploadResourceHelpAlert = action.payload;
     },
     actSetShowPreferenceHelpAlert: (
       state: IPreferenceState,
-      action: PayloadAction<boolean>
+      action: PayloadAction<boolean>,
     ) => {
       state.showPreferenceHelpAlert = action.payload;
     },
@@ -93,11 +86,9 @@ export const {
   actSaveUpdatePreference,
   actSaveGetStatistic,
   actSetShouldShowResourceHelpAlert,
-  actSetShouldShowCampaignHelpAlert,
   actSetShouldShowUploadWalletHelpAlert,
   actSetShouldShowUploadWorkflowHelpAlert,
   actSetShouldShowUploadResourceHelpAlert,
   actSetShowPreferenceHelpAlert,
 } = preferenceSlice.actions;
-export const preferenceSelector = (state: RootState) => state.Preference;
 export default preferenceSlice.reducer;

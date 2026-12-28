@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IResourceGroup, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IResourceGroupState {
   listResourceGroup: IResourceGroup[];
@@ -71,17 +70,6 @@ export const resourceGroupSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteResourceGroup: (
-      state: IResourceGroupState,
-      action: PayloadAction<IResourceGroup>,
-    ) => {
-      const { payload } = action;
-
-      state.listResourceGroup = updateOrDelete(
-        payload?.id!,
-        state?.listResourceGroup,
-      );
-    },
     actSetSortField: (
       state: IResourceGroupState,
       action: PayloadAction<ISorter | null>,
@@ -103,9 +91,7 @@ export const {
   actSaveSelectedResourceGroup,
   actSaveCreateResourceGroup,
   actSaveUpdateResourceGroup,
-  actSaveDeleteResourceGroup,
   actSetSortField,
   actSetPageSize,
 } = resourceGroupSlice.actions;
-export const resourceGroupSelector = (state: RootState) => state.ResourceGroup;
 export default resourceGroupSlice.reducer;

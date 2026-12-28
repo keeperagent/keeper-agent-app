@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { cardStyle } from "@/style/card";
 
 const Wrapper = styled.div`
   display: grid;
@@ -107,9 +108,7 @@ const NextStepBadge = styled.div`
 `;
 
 const StepCard = styled.div`
-  background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSurface};
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  border-radius: 0.5rem;
+  ${cardStyle}
   padding: 1.2rem 1.6rem;
   width: 25rem;
   height: 12rem;
@@ -117,7 +116,6 @@ const StepCard = styled.div`
   flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
-  transition: border-color 0.15s ease;
 
   &.disabled {
     opacity: 0.5;

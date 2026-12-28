@@ -3,7 +3,6 @@ import { MESSAGE } from "@/electron/constant";
 import { onIpc } from "./helpers";
 import type {
   IpcGetListWorkflowGroupPayload,
-  IpcIdPayload,
   IpcCreateWorkflowGroupPayload,
   IpcUpdateWorkflowGroupPayload,
   IpcDeletePayload,
@@ -29,25 +28,6 @@ export const runWorkflowGroupController = () => {
       }
 
       event.reply(MESSAGE.GET_LIST_WORKFLOW_GROUP_RES, {
-        data: res,
-      });
-    },
-  );
-
-  onIpc<IpcIdPayload>(
-    MESSAGE.GET_ONE_WORKFLOW_GROUP,
-    MESSAGE.GET_ONE_WORKFLOW_GROUP_RES,
-    async (event, payload) => {
-      const { id } = payload;
-      const [res, err] = await workflowGroupDB.getOneWorkflowGroup(id);
-      if (err) {
-        event.reply(MESSAGE.GET_ONE_WORKFLOW_GROUP_RES, {
-          error: err?.message,
-        });
-        return;
-      }
-
-      event.reply(MESSAGE.GET_ONE_WORKFLOW_GROUP_RES, {
         data: res,
       });
     },

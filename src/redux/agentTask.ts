@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IAgentTask } from "@/electron/type";
 import { updateOrDelete } from "./util";
-import { RootState } from "./store";
 
 interface IAgentTaskState {
   listAgentTask: IAgentTask[];
@@ -51,16 +50,6 @@ export const agentTaskSlice = createSlice({
         state.selectedTask = payload;
       }
     },
-    actSaveDeleteAgentTask: (
-      state: IAgentTaskState,
-      action: PayloadAction<number>,
-    ) => {
-      const id = action.payload;
-      state.listAgentTask = updateOrDelete(id, state.listAgentTask);
-      if (state.selectedTask?.id === id) {
-        state.selectedTask = null;
-      }
-    },
     actSetSelectedTask: (
       state: IAgentTaskState,
       action: PayloadAction<IAgentTask | null>,
@@ -74,8 +63,6 @@ export const {
   actSaveGetListAgentTask,
   actSaveCreateAgentTask,
   actSaveUpdateAgentTask,
-  actSaveDeleteAgentTask,
   actSetSelectedTask,
 } = agentTaskSlice.actions;
-export const agentTaskSelector = (state: RootState) => state.AgentTask;
 export default agentTaskSlice.reducer;

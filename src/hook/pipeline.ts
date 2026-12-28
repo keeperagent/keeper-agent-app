@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { message } from "antd";
-import { useDispatch } from "react-redux";
 import { MESSAGE } from "@/electron/constant";
 import {
   actSaveCreatePipeline,
   actSaveUpdatePipeline,
   actSaveGetListPipeline,
-  actSetRunningPipelineIds,
   actSaveSelectedPipeline,
   actSetModalOpen,
 } from "@/redux/pipeline";
@@ -86,19 +84,6 @@ const useGetListPipeline = () => {
     window?.electron?.send(MESSAGE.GET_LIST_PIPELINE, payload);
   };
   return { getListPipeline, loading, isSuccess, reloadListPipeline };
-};
-
-const useGetOnePipeline = () => {
-  const { execute, loading, isSuccess } = useIpcAction(
-    MESSAGE.GET_ONE_PIPELINE,
-    MESSAGE.GET_ONE_PIPELINE_RES,
-    {
-      onSuccess: (payload, dispatch) =>
-        dispatch(actSaveUpdatePipeline(payload?.data)),
-    },
-  );
-  const getOnePipeline = (pipelineId: number) => execute({ pipelineId });
-  return { getOnePipeline, loading, isSuccess };
 };
 
 const useOpenPipelineById = () => {
@@ -218,37 +203,10 @@ const useGetPipelineProgress = () => {
   return { getPipelineProgress, progress, loading };
 };
 
-const useGetRunningPipelineIds = () => {
-  const dispatch = useDispatch();
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const handler = (_event: any, payload: any) => {
-      dispatch(actSetRunningPipelineIds(payload?.data || []));
-      setLoading(false);
-    };
-    const unsubscribe = window?.electron?.on(
-      MESSAGE.GET_RUNNING_PIPELINE_IDS_RES,
-      handler,
-    );
-    return () => {
-      unsubscribe?.();
-    };
-  }, []);
-
-  const getRunningPipelineIds = () => {
-    setLoading(true);
-    window?.electron?.send(MESSAGE.GET_RUNNING_PIPELINE_IDS, {});
-  };
-
-  return { getRunningPipelineIds, loading };
-};
-
 export {
   useCreatePipeline,
   useUpdatePipeline,
   useGetListPipeline,
-  useGetOnePipeline,
   useOpenPipelineById,
   useDeletePipeline,
   useDuplicatePipeline,
@@ -256,5 +214,4 @@ export {
   useStopPipeline,
   useGetPipelineProgress,
   useGetPipelineStats,
-  useGetRunningPipelineIds,
 };

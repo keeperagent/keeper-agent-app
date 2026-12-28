@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IResource } from "@/electron/type";
 import { updateOrDelete, DEFAULT_PAGE_SIZE, getNewPageSize } from "./util";
-import { RootState } from "./store";
 
 interface IResourceState {
   listResource: IResource[];
@@ -69,14 +68,6 @@ export const resourceSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteResource: (
-      state: IResourceState,
-      action: PayloadAction<IResource>,
-    ) => {
-      const { payload } = action;
-
-      state.listResource = updateOrDelete(payload?.id!, state?.listResource);
-    },
     actSetPageSize: (state: IResourceState, action: PayloadAction<number>) => {
       state.pageSize = getNewPageSize(state.pageSize, action.payload);
     },
@@ -88,8 +79,6 @@ export const {
   actSaveSelectedResource,
   actSaveCreateResource,
   actSaveUpdateResource,
-  actSaveDeleteResource,
   actSetPageSize,
 } = resourceSlice.actions;
-export const resourceSelector = (state: RootState) => state.Resource;
 export default resourceSlice.reducer;

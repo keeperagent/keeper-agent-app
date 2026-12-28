@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { IPipelineExecution } from "@/electron/type";
-import { RootState } from "./store";
 import { DEFAULT_PAGE_SIZE, getNewPageSize } from "./util";
 
 interface IPipelineExecutionState {
@@ -44,6 +43,4 @@ export const {
   actSaveGetListPipelineExecution,
   actSetPipelineExecutionPageSize,
 } = pipelineExecutionSlice.actions;
-export const pipelineExecutionSelector = (state: RootState) =>
-  state.PipelineExecution;
 export default pipelineExecutionSlice.reducer;

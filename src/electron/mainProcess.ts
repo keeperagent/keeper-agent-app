@@ -28,7 +28,6 @@ import { telegramController } from "./controller/telegram";
 import { runScheduleController } from "./controller/schedule";
 import { runPipelineController } from "./controller/pipeline";
 import { pipelineExecutionController } from "./controller/pipelineExecution";
-import { runStepController } from "./controller/pipelineStep";
 import { masterPasswordController } from "./controller/masterPassword";
 import { runEncryptKeyController } from "./controller/encryptKeyCache";
 import { telegramBotService } from "./chatGateway/adapters/telegram";
@@ -86,7 +85,6 @@ const runMainProcess = () => {
   runScheduleController();
   runPipelineController();
   pipelineExecutionController();
-  runStepController();
   masterPasswordController();
   runEncryptKeyController();
   agentController();

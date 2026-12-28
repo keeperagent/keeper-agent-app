@@ -2,7 +2,6 @@ import dayjs from "dayjs";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { LOG_TYPE } from "@/electron/constant";
 import { IStructuredLogPayload } from "@/electron/type";
-import { RootState } from "./store";
 
 export type ILogMessage = {
   workflowId: number;
@@ -83,5 +82,4 @@ export const systemLogSlice = createSlice({
 
 export const { actAppendLog, actSetIsShowLog, actSetIsFilterByWorkflow } =
   systemLogSlice.actions;
-export const systemLogSelector = (state: RootState) => state.SystemLog;
 export default systemLogSlice.reducer;

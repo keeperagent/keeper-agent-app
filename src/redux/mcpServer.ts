@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IMcpServer, IGetListResponse, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IMcpServerState {
   listMcpServer: IMcpServer[];
@@ -105,5 +104,4 @@ export const {
   actSetModalOpenMcpServer,
   actSaveSelectedMcpServer,
 } = mcpServerSlice.actions;
-export const mcpServerSelector = (state: RootState) => state.McpServer;
 export default mcpServerSlice.reducer;

@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { IFile, IFolder } from "@/electron/type";
-import { RootState } from "./store";
 
 export type IFolderPath = {
   profileFolderPath: string;
@@ -154,5 +153,4 @@ export const {
   actSaveDatabaseStatistic,
   actSaveFolderPath,
 } = folderSlice.actions;
-export const folderSelector = (state: RootState) => state.Extension;
 export default folderSlice.reducer;

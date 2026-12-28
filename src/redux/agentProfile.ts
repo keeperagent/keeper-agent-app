@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IAgentProfile } from "@/electron/type";
 import { DEFAULT_PAGE_SIZE, getNewPageSize, updateOrDelete } from "./util";
-import { RootState } from "./store";
 
 interface IAgentProfileState {
   listAgentProfile: IAgentProfile[];
@@ -81,5 +80,4 @@ export const {
   actSaveDeleteAgentProfile,
   actSaveSelectedAgentProfile,
 } = agentProfileSlice.actions;
-export const agentProfileSelector = (state: RootState) => state.AgentProfile;
 export default agentProfileSlice.reducer;

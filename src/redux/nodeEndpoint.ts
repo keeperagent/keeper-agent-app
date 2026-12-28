@@ -1,7 +1,6 @@
-import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { INodeEndpoint } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface INodeEndpointState {
   listNodeEndpoint: INodeEndpoint[];
@@ -39,24 +38,6 @@ export const nodeEndpointSlice = createSlice({
     ) => {
       state.selectedNodeEndpoint = action.payload;
     },
-    actSaveCreateNodeEndpoint: (
-      state: INodeEndpointState,
-      action: PayloadAction<INodeEndpoint>,
-    ) => {
-      const { payload } = action;
-      let newListData = current(state.listNodeEndpoint);
-
-      if (newListData.length < state.pageSize) {
-        newListData = [payload, ...newListData];
-      } else {
-        newListData = [
-          payload,
-          ...newListData.slice(0, newListData.length - 1),
-        ];
-      }
-
-      state.listNodeEndpoint = newListData;
-    },
     actSaveUpdateNodeEndpoint: (
       state: INodeEndpointState,
       action: PayloadAction<INodeEndpoint>,
@@ -67,17 +48,6 @@ export const nodeEndpointSlice = createSlice({
         payload?.id!,
         state?.listNodeEndpoint,
         payload,
-      );
-    },
-    actSaveDeleteNodeEndpoint: (
-      state: INodeEndpointState,
-      action: PayloadAction<INodeEndpoint>,
-    ) => {
-      const { payload } = action;
-
-      state.listNodeEndpoint = updateOrDelete(
-        payload?.id!,
-        state?.listNodeEndpoint,
       );
     },
     actSetPageSize: (
@@ -92,10 +62,7 @@ export const nodeEndpointSlice = createSlice({
 export const {
   actSaveGetListNodeEndpoint,
   actSaveSelectedNodeEndpoint,
-  actSaveCreateNodeEndpoint,
   actSaveUpdateNodeEndpoint,
-  actSaveDeleteNodeEndpoint,
   actSetPageSize,
 } = nodeEndpointSlice.actions;
-export const nodeEndpointSelector = (state: RootState) => state.NodeEndpoint;
 export default nodeEndpointSlice.reducer;

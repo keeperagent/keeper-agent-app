@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { ICampaign, ISorter } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface ICampaignState {
   listCampaign: ICampaign[];
@@ -70,15 +69,6 @@ export const campaignSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteCampaign: (
-      state: ICampaignState,
-      action: PayloadAction<ICampaign>,
-    ) => {
-      const { payload } = action;
-      const newListData = current(state.listCampaign);
-
-      state.listCampaign = updateOrDelete(payload?.id as number, newListData);
-    },
     actSetModalCampaignOpen: (
       state: ICampaignState,
       action: PayloadAction<boolean>,
@@ -121,7 +111,6 @@ export const {
   actSaveSelectedCampaign,
   actSaveCreateCampaign,
   actSaveUpdateCampaign,
-  actSaveDeleteCampaign,
   actSetModalCampaignOpen,
   actSetCurrentModalStep,
   actSetSortField,
@@ -129,5 +118,4 @@ export const {
   actShowProfileStatistic,
   actSetPageSize,
 } = campaignSlice.actions;
-export const campaignSelector = (state: RootState) => state.Campaign;
 export default campaignSlice.reducer;

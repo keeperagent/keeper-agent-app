@@ -33,10 +33,6 @@ const PasswordInputWrapper = styled(Form.Item)`
     position: relative;
     border-radius: 4px;
 
-    &.no-margin {
-      margin-bottom: 0 !important;
-    }
-
     .ant-form-item-row {
       width: 100%;
     }

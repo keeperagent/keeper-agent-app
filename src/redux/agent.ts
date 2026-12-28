@@ -170,15 +170,6 @@ export const agentSlice = createSlice({
     ) => {
       state.agentStats = action.payload;
     },
-    actRemoveAgentContext: (
-      state: IAgentState,
-      action: PayloadAction<number>,
-    ) => {
-      delete state.agentContextMap[action.payload];
-      if (state.selectedAgentProfile?.id === action.payload) {
-        state.selectedAgentProfile = null;
-      }
-    },
   },
   extraReducers: (builder) => {
     // Keep selectedAgentProfile fresh when the profile is updated
@@ -206,7 +197,6 @@ export const {
   actSetSplitPercent,
   actSetChatListWidth,
   actSaveAgentStats,
-  actRemoveAgentContext,
 } = agentSlice.actions;
 
 export { LLMProvider };

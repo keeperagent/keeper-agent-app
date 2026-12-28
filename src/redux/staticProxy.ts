@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IStaticProxy } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IStaticProxyState {
   listStaticProxy: IStaticProxy[];
@@ -69,17 +68,6 @@ export const staticProxySlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteStaticProxy: (
-      state: IStaticProxyState,
-      action: PayloadAction<IStaticProxy>,
-    ) => {
-      const { payload } = action;
-
-      state.listStaticProxy = updateOrDelete(
-        payload?.id!,
-        state?.listStaticProxy,
-      );
-    },
     actSetPageSize: (
       state: IStaticProxyState,
       action: PayloadAction<number>,
@@ -94,8 +82,6 @@ export const {
   actSaveSelectedStaticProxy,
   actSaveCreateStaticProxy,
   actSaveUpdateStaticProxy,
-  actSaveDeleteStaticProxy,
   actSetPageSize,
 } = staticProxySlice.actions;
-export const staticProxySelector = (state: RootState) => state.StaticProxy;
 export default staticProxySlice.reducer;

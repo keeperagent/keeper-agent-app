@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IWallet } from "@/electron/type";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
-import { RootState } from "./store";
 
 interface IWalletState {
   listWallet: IWallet[];
@@ -68,14 +67,6 @@ export const walletSlice = createSlice({
         payload,
       );
     },
-    actSaveDeleteWallet: (
-      state: IWalletState,
-      action: PayloadAction<IWallet>,
-    ) => {
-      const { payload } = action;
-
-      state.listWallet = updateOrDelete(payload?.id!, state?.listWallet);
-    },
     actSetTableViewMode: (
       state: IWalletState,
       action: PayloadAction<string>,
@@ -94,9 +85,7 @@ export const {
   actSaveSelectedWallet,
   actSaveCreateWallet,
   actSaveUpdateWallet,
-  actSaveDeleteWallet,
   actSetTableViewMode,
   actSetPageSize,
 } = walletSlice.actions;
-export const walletSelector = (state: RootState) => state.Wallet;
 export default walletSlice.reducer;

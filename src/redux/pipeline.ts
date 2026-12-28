@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
 import { IPipeline, ISorter } from "@/electron/type";
-import { RootState } from "./store";
 import { getNewPageSize, updateOrDelete, DEFAULT_PAGE_SIZE } from "./util";
 
 interface IPipelineState {
@@ -11,7 +10,6 @@ interface IPipelineState {
   pageSize: number;
   tableViewMode: string | null;
   sortField: ISorter | {};
-  runningPipelineIds: number[];
 }
 
 const initialState: IPipelineState = {
@@ -22,7 +20,6 @@ const initialState: IPipelineState = {
   pageSize: DEFAULT_PAGE_SIZE,
   tableViewMode: null,
   sortField: {},
-  runningPipelineIds: [],
 };
 
 export const pipelineSlice = createSlice({
@@ -85,12 +82,6 @@ export const pipelineSlice = createSlice({
     actSetPageSize: (state: IPipelineState, action: PayloadAction<number>) => {
       state.pageSize = getNewPageSize(state.pageSize, action.payload);
     },
-    actSetRunningPipelineIds: (
-      state: IPipelineState,
-      action: PayloadAction<number[]>,
-    ) => {
-      state.runningPipelineIds = action.payload;
-    },
   },
 });
 
@@ -103,7 +94,5 @@ export const {
   actSetTableViewMode,
   actSetSortField,
   actSetPageSize,
-  actSetRunningPipelineIds,
 } = pipelineSlice.actions;
-export const pipelineSelector = (state: RootState) => state.Pipeline;
 export default pipelineSlice.reducer;

@@ -1,5 +1,4 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { RootState } from "./store";
 
 interface ILayoutState {
   isSidebarOpen: boolean;
@@ -132,12 +131,6 @@ export const layoutSlice = createSlice({
     ) => {
       state.isReadPipelineInstruction = action.payload;
     },
-    actSetShowBalance: (
-      state: ILayoutState,
-      action: PayloadAction<boolean>,
-    ) => {
-      state.isShowBalance = action?.payload;
-    },
   },
 });
 
@@ -157,7 +150,5 @@ export const {
   actSetReadHistoryInstruction,
   actSetReadScheduleInstruction,
   actSetReadPipelineInstruction,
-  actSetShowBalance,
 } = layoutSlice.actions;
-export const layoutSelector = (state: RootState) => state.Layout;
 export default layoutSlice.reducer;
