@@ -1,14 +1,15 @@
 import { createSlice, PayloadAction, current } from "@reduxjs/toolkit";
-import { IAgentTask } from "@/electron/type";
-import { updateOrDelete } from "./util";
+import _ from "lodash";
+import { AGENT_TASK_COLUMNS } from "@/config/agentTask";
+import { IAgentTask, IAgentTaskBoard } from "@/electron/type";
 
 interface IAgentTaskState {
-  listAgentTask: IAgentTask[];
+  taskBoard: IAgentTaskBoard;
   selectedTask: IAgentTask | null;
 }
 
 const initialState: IAgentTaskState = {
-  listAgentTask: [],
+  taskBoard: { column: {}, runningCount: {} },
   selectedTask: null,
 };
 
@@ -16,38 +17,57 @@ export const agentTaskSlice = createSlice({
   name: "AgentTask",
   initialState,
   reducers: {
-    actSaveGetListAgentTask: (
+    // the payload can have only some columns, e.g. only "Done" after a scroll
+    actSaveAgentTaskBoard: (
       state: IAgentTaskState,
-      action: PayloadAction<IAgentTask[]>,
+      action: PayloadAction<IAgentTaskBoard>,
     ) => {
-      state.listAgentTask = action.payload || [];
-      if (state.selectedTask) {
-        const updated = (action.payload || []).find(
-          (task) => task.id === state.selectedTask!.id,
-        );
-        state.selectedTask = updated || null;
-      }
-    },
-    actSaveCreateAgentTask: (
-      state: IAgentTaskState,
-      action: PayloadAction<IAgentTask>,
-    ) => {
-      const payload = action.payload;
-      const list = current(state.listAgentTask);
-      state.listAgentTask = [payload, ...list];
+      const { column, runningCount } = action.payload;
+      state.taskBoard = {
+        column: { ...state.taskBoard.column, ...column },
+        runningCount,
+      };
     },
     actSaveUpdateAgentTask: (
       state: IAgentTaskState,
       action: PayloadAction<IAgentTask>,
     ) => {
-      const payload = action.payload;
-      state.listAgentTask = updateOrDelete(
-        payload?.id!,
-        state.listAgentTask,
-        payload,
+      const task = action.payload;
+      const { column } = state.taskBoard;
+      const oldColumn = Object.values(column).find((item) =>
+        item.listTask.some(({ id }) => id === task.id),
       );
-      if (state.selectedTask?.id === payload.id) {
-        state.selectedTask = payload;
+      const newKey = AGENT_TASK_COLUMNS.find(({ listStatus }) =>
+        listStatus.includes(task.status!),
+      )?.key;
+      const newColumn = newKey && column[newKey];
+
+      if (oldColumn && newColumn && oldColumn !== newColumn) {
+        _.remove(oldColumn.listTask, ({ id }) => id === task.id);
+        oldColumn.matchCount -= 1;
+        oldColumn.totalCount -= 1;
+        newColumn.listTask.unshift(task);
+        newColumn.matchCount += 1;
+        newColumn.totalCount += 1;
+      } else if (oldColumn) {
+        const index = _.findIndex(oldColumn.listTask, { id: task.id });
+        oldColumn.listTask[index] = task;
+      }
+
+      if (state.selectedTask?.id === task.id) {
+        state.selectedTask = task;
+      }
+    },
+    actSaveSelectedTaskDetail: (
+      state: IAgentTaskState,
+      action: PayloadAction<{ id: number; task: IAgentTask | null }>,
+    ) => {
+      const { id, task } = action.payload;
+      if (!state.selectedTask || state.selectedTask.id !== id) {
+        return;
+      }
+      if (!_.isEqual(current(state.selectedTask), task)) {
+        state.selectedTask = task;
       }
     },
     actSetSelectedTask: (
@@ -60,9 +80,9 @@ export const agentTaskSlice = createSlice({
 });
 
 export const {
-  actSaveGetListAgentTask,
-  actSaveCreateAgentTask,
+  actSaveAgentTaskBoard,
   actSaveUpdateAgentTask,
+  actSaveSelectedTaskDetail,
   actSetSelectedTask,
 } = agentTaskSlice.actions;
 export default agentTaskSlice.reducer;

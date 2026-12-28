@@ -215,7 +215,7 @@ const DroppableColumn = ({
       </div>
 
       <div ref={setBodyRef} className="column-body" onScroll={onScroll}>
-        {listTask.length === 0 && (
+        {column && listTask.length === 0 && (
           <div className="column-empty">
             {isFiltered
               ? translate("agentTaskColumnEmptyFiltered")
