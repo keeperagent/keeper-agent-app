@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { connect } from "react-redux";
 import { Button, Pagination, Select, Spin } from "antd";
 import { SearchInput } from "@/component/Input";
-import { PlusIcon } from "@/component/Icon";
-import { PrimaryButton } from "@/component/Button";
+import { PuzzleIcon } from "@/component/Icon";
+import EmptyBox from "@/component/EmptyBox";
 import {
   useGetListMcpServer,
   useDeleteMcpServer,
@@ -144,6 +144,9 @@ const McpServerManager = (props: any) => {
     updateMcpServer({ ...toolsModal.item, disabledTools: updatedDisabled });
   };
 
+  const isListEmpty = listMcpServer?.length === 0;
+  const showAddInBox = isListEmpty && !searchText;
+
   return (
     <Wrapper>
       <div className="actions">
@@ -178,27 +181,22 @@ const McpServerManager = (props: any) => {
           loading={loading}
         />
 
-        <Button type="primary" onClick={handleAdd} className="btn-add">
-          {translate("agent.addServer")}
-        </Button>
+        {!showAddInBox && (
+          <Button type="primary" onClick={handleAdd} className="btn-add">
+            {translate("agent.addServer")}
+          </Button>
+        )}
       </div>
 
-      {!loading && listMcpServer?.length === 0 && (
-        <div className="empty-state">
-          <div className="empty-title">{translate("agent.noMcpServer")}</div>
-
-          <div className="empty-description">
-            {translate("agent.addMcpServerDesc")}
-          </div>
-
-          <span>
-            <PrimaryButton
-              icon={<PlusIcon />}
-              onClick={handleAdd}
-              text={translate("agent.addServer")}
-            />
-          </span>
-        </div>
+      {!loading && isListEmpty && (
+        <EmptyBox
+          icon={<PuzzleIcon />}
+          title={translate("agent.noMcpServer")}
+          description={translate("agent.addMcpServerDesc")}
+          buttonText={translate("agent.addServer")}
+          onAdd={handleAdd}
+          searchText={searchText}
+        />
       )}
 
       <Spin size="medium" spinning={loading} style={{ minHeight: "70vh" }}>

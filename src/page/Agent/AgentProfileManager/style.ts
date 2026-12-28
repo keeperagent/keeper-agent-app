@@ -44,27 +44,6 @@ const Wrapper = styled.div`
     min-height: 20rem;
   }
 
-  .empty-state {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 6rem 2rem;
-    color: var(--color-text-secondary);
-
-    &__title {
-      font-size: 1.6rem;
-      font-weight: 600;
-      margin-bottom: 0.8rem;
-    }
-
-    &__desc {
-      font-size: 1.3rem;
-      margin-bottom: 2rem;
-    }
-  }
-
   .pagination {
     display: flex;
     justify-content: center;
