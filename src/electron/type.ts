@@ -3377,6 +3377,29 @@ export type IAgentTask = {
   updateAt?: number;
 };
 
+export type IAgentTaskFilter = {
+  keyword?: string;
+  priority?: AgentTaskPriority | null;
+  assignedAgentId?: number | null;
+};
+
+export type IAgentTaskColumnRequest = {
+  key: AgentTaskStatus; // e.g. INIT for the "To do" column
+  listStatus: AgentTaskStatus[]; // e.g. [INIT, PAUSED]
+  limit: number;
+};
+
+export type IAgentTaskColumn = {
+  listTask: IAgentTask[]; // only the first @limit tasks
+  matchCount: number; // all tasks that match the filter
+  totalCount: number; // all tasks, without the filter
+};
+
+export type IAgentTaskBoard = {
+  column: Record<string, IAgentTaskColumn>;
+  runningCount: Record<number, number>; // agent id -> running tasks
+};
+
 export type IAgentProfile = {
   id?: number;
   name: string;

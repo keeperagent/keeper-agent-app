@@ -1,13 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { message } from "antd";
+import _ from "lodash";
 import { MESSAGE } from "@/electron/constant";
-import { IAgentTask, IAgentTaskExecution } from "@/electron/type";
 import {
-  actSaveGetListAgentTask,
-  actSaveCreateAgentTask,
+  AgentTaskStatus,
+  IAgentTask,
+  IAgentTaskColumnRequest,
+  IAgentTaskExecution,
+  IAgentTaskFilter,
+} from "@/electron/type";
+import {
+  actSaveAgentTaskBoard,
+  actSaveSelectedTaskDetail,
   actSaveUpdateAgentTask,
 } from "@/redux/agentTask";
 import type {
+  IpcGetAgentTaskBoardPayload,
+  IpcGetOneAgentTaskPayload,
+  IpcDeleteAllAgentTaskPayload,
+  IpcRetryFailedAgentTaskPayload,
   IpcCreateAgentTaskPayload,
   IpcUpdateAgentTaskPayload,
   IpcDeletePayload,
@@ -19,19 +30,58 @@ import type {
 } from "@/electron/ipcTypes";
 import { useIpcAction } from "./useIpcAction";
 
-const useGetListAgentTask = () => {
-  const { execute, loading, isSuccess } = useIpcAction(
-    MESSAGE.GET_LIST_AGENT_TASK,
-    MESSAGE.GET_LIST_AGENT_TASK_RES,
+const useGetAgentTaskBoard = () => {
+  // column key -> id of its newest request, an older answer is ignored
+  const newestRequestRef = useRef<Record<string, number>>({});
+  const requestIdRef = useRef(0);
+
+  const { execute } = useIpcAction<IpcGetAgentTaskBoardPayload>(
+    MESSAGE.GET_AGENT_TASK_BOARD,
+    MESSAGE.GET_AGENT_TASK_BOARD_RES,
     {
-      onSuccess: (payload: any, dispatch) =>
-        dispatch(actSaveGetListAgentTask(payload?.data || [])),
+      onSuccess: (payload: any, dispatch) => {
+        const { requestId, data } = payload;
+        const column = _.pickBy(
+          data.column,
+          (_column, key) => newestRequestRef.current[key] === requestId,
+        );
+        dispatch(actSaveAgentTaskBoard({ ...data, column }));
+      },
+      onError: (error) => message.error(error),
     },
   );
 
-  const getListAgentTask = () => execute();
+  const getAgentTaskBoard = (
+    listColumn: IAgentTaskColumnRequest[],
+    filter: IAgentTaskFilter,
+  ) => {
+    requestIdRef.current += 1;
+    const requestId = requestIdRef.current;
+    listColumn.forEach(({ key }) => {
+      newestRequestRef.current[key] = requestId;
+    });
+    execute({ requestId, listColumn, filter });
+  };
 
-  return { loading, isSuccess, getListAgentTask };
+  return { getAgentTaskBoard };
+};
+
+const useGetSelectedTaskDetail = () => {
+  const { execute } = useIpcAction<IpcGetOneAgentTaskPayload>(
+    MESSAGE.GET_ONE_AGENT_TASK,
+    MESSAGE.GET_ONE_AGENT_TASK_RES,
+    {
+      onSuccess: (payload: any, dispatch) =>
+        dispatch(
+          actSaveSelectedTaskDetail({ id: payload.id, task: payload.data }),
+        ),
+      onError: (error) => message.error(error),
+    },
+  );
+
+  const getSelectedTaskDetail = (id: number) => execute({ id });
+
+  return { getSelectedTaskDetail };
 };
 
 const useCreateAgentTask = () => {
@@ -40,11 +90,6 @@ const useCreateAgentTask = () => {
       MESSAGE.CREATE_AGENT_TASK,
       MESSAGE.CREATE_AGENT_TASK_RES,
       {
-        onSuccess: (payload, dispatch) => {
-          if (payload?.data) {
-            dispatch(actSaveCreateAgentTask(payload.data));
-          }
-        },
         onError: (error) => message.error(error),
       },
     );
@@ -87,9 +132,36 @@ const useDeleteAgentTask = () => {
   );
 
   const deleteAgentTask = (id: number) => execute({ data: [id] });
-  const bulkDeleteAgentTask = (ids: number[]) => execute({ data: ids });
 
-  return { loading, isSuccess, deleteAgentTask, bulkDeleteAgentTask };
+  return { loading, isSuccess, deleteAgentTask };
+};
+
+const useDeleteAllAgentTask = () => {
+  const { execute } = useIpcAction<IpcDeleteAllAgentTaskPayload>(
+    MESSAGE.DELETE_ALL_AGENT_TASK,
+    MESSAGE.DELETE_ALL_AGENT_TASK_RES,
+    { onError: (error) => message.error(error) },
+  );
+
+  const deleteAllAgentTask = (
+    listStatus: AgentTaskStatus[],
+    filter: IAgentTaskFilter,
+  ) => execute({ listStatus, filter });
+
+  return { deleteAllAgentTask };
+};
+
+const useRetryFailedAgentTask = () => {
+  const { execute } = useIpcAction<IpcRetryFailedAgentTaskPayload>(
+    MESSAGE.RETRY_FAILED_AGENT_TASK,
+    MESSAGE.RETRY_FAILED_AGENT_TASK_RES,
+    { onError: (error) => message.error(error) },
+  );
+
+  const retryFailedAgentTask = (id: number) => execute({ id });
+  const retryAllFailedAgentTask = () => execute({});
+
+  return { retryFailedAgentTask, retryAllFailedAgentTask };
 };
 
 const usePauseAgentTask = () => {
@@ -178,10 +250,13 @@ const useGetLiveToolCalls = (onSuccess: (data: any[]) => void) => {
 };
 
 export {
-  useGetListAgentTask,
+  useGetAgentTaskBoard,
+  useGetSelectedTaskDetail,
   useCreateAgentTask,
   useUpdateAgentTask,
   useDeleteAgentTask,
+  useDeleteAllAgentTask,
+  useRetryFailedAgentTask,
   usePauseAgentTask,
   useRerunAgentTask,
   useAgentTaskRealtime,
