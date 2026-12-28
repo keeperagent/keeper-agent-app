@@ -384,6 +384,7 @@ const formatSetting = (raw: any): ISetting => {
         maxBrowsers: parsed.maxBrowsers,
         maxBackgroundAgents: parsed.maxBackgroundAgents,
         isScreenCaptureProtectionOn: parsed.isScreenCaptureProtectionOn,
+        isSetupDone: parsed.isSetupDone,
       };
       formatedData.generalSetting = generalSetting;
     } else if (formatedData.type === SETTING_TYPE.LLM_SETTING) {

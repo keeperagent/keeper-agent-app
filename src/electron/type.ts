@@ -115,6 +115,29 @@ export type IWalletActivityStats = {
 
 export type IWalletStats = IWalletCount & IWalletActivityStats;
 
+export type IGroupTotal = { id: number; name: string; total: number };
+
+export type IProfileCount = {
+  listGroup: IGroupTotal[];
+  withWallet: number;
+};
+
+export type IProfileStats = IProfileCount & {
+  inCampaign: number; // profiles in a group that a campaign uses
+  activeProfile: number; // profiles in a group that ran in the last 7 days
+  listDay: { date: number; total: number }[]; // the same, for each day
+};
+
+export type IResourceStats = {
+  listGroup: IGroupTotal[];
+  unusedGroup: number; // groups that no profile group uses
+  assignedResource: number; // resources used by at least 1 profile
+  sharedResource: number; // resources used by 2 or more profiles
+  maxProfilePerResource: number;
+  totalColumn: number;
+  listEncryptedColumn: { name: string; groupName: string }[];
+};
+
 export type ICampaignSummary = {
   id: number;
   name: string;
@@ -282,16 +305,10 @@ export type IWorkflowGroup = {
   totalWorkflow?: number;
 };
 
-export enum ResourceGroupSource {
-  AGENT = "agent",
-  USER = "user",
-}
-
 export type IResourceGroup = {
   id?: number;
   name?: string;
   note?: string;
-  source?: ResourceGroupSource;
   createAt?: number;
   updateAt?: number;
   col1Variable?: string;
@@ -2622,6 +2639,7 @@ export type IPreference = {
   hideMinimap?: boolean;
   deviceId?: string;
   isChromeDownloaded?: boolean;
+  isSetupDone?: boolean; // the welcome page is finished or skipped
   defaultMaxBrowsers?: number; // based on the RAM, not stored
   isStopAllSchedule?: boolean;
   isStopAllAgentTask?: boolean;
@@ -2676,20 +2694,6 @@ export type IMcpConnection = {
   tokenName: string;
   connectedAt: number;
   clientInfo?: string;
-};
-
-// Statistic
-export type IStatistic = {
-  totalWalletGroup: number;
-  totalWallet: number;
-  totalProfileGroup: number;
-  totalProfile: number;
-  totalResourceGroup: number;
-  totalResource: number;
-  totalCampaign: number;
-  totalWorkflow: number;
-  totalMcpServer: number;
-  totalAgentSkill: number;
 };
 
 // Dashboard relationship graph
@@ -3034,6 +3038,55 @@ export type IPipelineStats = IPipelineRunStats & {
   isScheduleStopped: boolean;
 };
 
+// a workflow or a pipeline that runs or waits now. A workflow inside a pipeline is not listed
+export type IRunningItem = {
+  key: string;
+  name: string;
+  startedAt: number;
+  isWaiting: boolean;
+  workflowId?: number;
+  pipelineExecutionId?: number;
+};
+
+export enum FailureType {
+  PIPELINE_FAILED = "PIPELINE_FAILED",
+  WORKFLOW_FAILED = "WORKFLOW_FAILED",
+  AGENT_TASK_FAILED = "AGENT_TASK_FAILED",
+}
+
+export type IFailureItem = {
+  type: FailureType;
+  id: number; // id of the run or the agent task
+  name: string;
+  campaignName?: string;
+  errorMessage?: string;
+  time?: number;
+};
+
+export type IDashboardStats = {
+  listDay: IRunDay[];
+  pipelineRunCount: number; // the other runs in listDay are workflows
+  listRunning: IRunningItem[];
+  nextSchedule: INextSchedule | null;
+  pausedCount: number;
+  isScheduleStopped: boolean;
+  walletActivity: IWalletActivityStats;
+  walletCount: IWalletCount;
+  listFailure: IFailureItem[];
+};
+
+// what the user already has, for the welcome page
+export type ISetupStatus = {
+  lastWorkflowId: number | null;
+  hasWorkflowRun: boolean;
+  lastProfileGroupId: number | null;
+  hasProfile: boolean;
+  hasReadyCampaign: boolean; // has a profile group, and a workflow or a pipeline
+  incompleteCampaignId: number | null; // has a profile group, but nothing to run
+  lastWalletGroupId: number | null;
+  hasWallet: boolean;
+};
+
 export enum ProfileOutcome {
   SUCCESS = "SUCCESS",
   FAILED = "FAILED",
@@ -3167,6 +3220,7 @@ export type IGeneralSetting = {
   maxBrowsers?: number; // empty: based on the RAM
   maxBackgroundAgents?: number;
   isScreenCaptureProtectionOn?: boolean;
+  isSetupDone?: boolean;
 };
 
 export type ILlmSetting = {
@@ -3334,6 +3388,29 @@ export type IAgentTask = {
   isPinned?: boolean;
   createAt?: number;
   updateAt?: number;
+};
+
+export type IAgentTaskFilter = {
+  keyword?: string;
+  priority?: AgentTaskPriority | null;
+  assignedAgentId?: number | null;
+};
+
+export type IAgentTaskColumnRequest = {
+  key: AgentTaskStatus; // e.g. INIT for the "To do" column
+  listStatus: AgentTaskStatus[]; // e.g. [INIT, PAUSED]
+  limit: number;
+};
+
+export type IAgentTaskColumn = {
+  listTask: IAgentTask[]; // only the first @limit tasks
+  matchCount: number; // all tasks that match the filter
+  totalCount: number; // all tasks, without the filter
+};
+
+export type IAgentTaskBoard = {
+  column: Record<string, IAgentTaskColumn>;
+  runningCount: Record<number, number>; // agent id -> running tasks
 };
 
 export type IAgentProfile = {

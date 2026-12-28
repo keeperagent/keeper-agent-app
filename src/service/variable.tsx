@@ -21,7 +21,7 @@ const getResourceGroupColumn = (
   listResourceGroup: IResourceGroup[],
 ): GroupColumnConfig[] => {
   const listColumn: GroupColumnConfig[] = [];
-  listResourceGroupId?.forEach((groupId: number, index: number) => {
+  listResourceGroupId?.forEach((groupId: number) => {
     const resourceGroup = _.find(listResourceGroup, { id: groupId });
     if (!resourceGroup) {
       return;
@@ -31,7 +31,8 @@ const getResourceGroupColumn = (
       ...config,
       width: RESOURCE_COLUMN_WIDTH,
       render: (value: any, record: any) => {
-        const text = record?.listResource?.[index]?.[config?.dataIndex as any];
+        const resource: any = _.find(record?.listResource, { groupId });
+        const text = resource?.[config?.dataIndex as any];
         return text ? <TrimText text={text} maxLength={25} /> : EMPTY_STRING;
       },
     }));

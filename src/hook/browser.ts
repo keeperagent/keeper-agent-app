@@ -33,7 +33,7 @@ const useDownloadBrowser = () => {
             downloadedBytes: 0,
             totalBytes: 0,
             isDone: false,
-            isProcessing: false,
+            isProcessing: Boolean(payload?.isDownloading),
             isAvailable: false,
           }),
         );

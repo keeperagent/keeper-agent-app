@@ -1,9 +1,8 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { IPreference, IStatistic } from "@/electron/type";
+import { IPreference } from "@/electron/type";
 
 interface IPreferenceState {
   preference: IPreference | null;
-  statistic: IStatistic | null;
   showResourceHelpAlert: boolean;
   showCampaignHelpAlert: boolean;
   showUploadWalletHelpAlert: boolean;
@@ -14,7 +13,6 @@ interface IPreferenceState {
 
 const initialState: IPreferenceState = {
   preference: null,
-  statistic: null,
   showResourceHelpAlert: true,
   showCampaignHelpAlert: true,
   showUploadWalletHelpAlert: true,
@@ -40,13 +38,6 @@ export const preferenceSlice = createSlice({
     ) => {
       const { payload } = action;
       state.preference = payload;
-    },
-    actSaveGetStatistic: (
-      state: IPreferenceState,
-      action: PayloadAction<IStatistic | null>,
-    ) => {
-      const { payload } = action;
-      state.statistic = payload;
     },
     actSetShouldShowResourceHelpAlert: (
       state: IPreferenceState,
@@ -84,7 +75,6 @@ export const preferenceSlice = createSlice({
 export const {
   actSaveGetOnePreference,
   actSaveUpdatePreference,
-  actSaveGetStatistic,
   actSetShouldShowResourceHelpAlert,
   actSetShouldShowUploadWalletHelpAlert,
   actSetShouldShowUploadWorkflowHelpAlert,

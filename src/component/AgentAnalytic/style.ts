@@ -18,7 +18,7 @@ export const StatStrip = styled.div`
   display: flex;
   align-items: stretch;
   background: ${({ theme }: { theme: ITheme }) => theme.colorBgSecondary};
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  border: 0.5px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
   border-radius: 1rem;
 
   .stat-item {
@@ -31,7 +31,7 @@ export const StatStrip = styled.div`
     gap: 0.6rem;
 
     & + .stat-item {
-      border-left: 1px solid
+      border-left: 0.5px solid
         ${({ theme }: { theme: ITheme }) => theme.colorBorder};
     }
   }
@@ -55,15 +55,11 @@ export const ChartGrid = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1.6rem;
-
-  .full-width {
-    grid-column: 1 / -1;
-  }
 `;
 
 export const ChartBox = styled.div`
   background: ${({ theme }: { theme: ITheme }) => theme.colorBgSecondary};
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  border: 0.5px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
   border-radius: 1rem;
   padding: 1.8rem 2rem;
   min-width: 0;

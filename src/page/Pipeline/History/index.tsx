@@ -184,6 +184,7 @@ const History = (props: IProps) => {
     pipelineId: pipelineIdQuery,
     scheduleId: scheduleIdQuery,
     campaignId: campaignIdQuery,
+    executionId: executionIdQuery,
   } = qs.parse(location.search, { ignoreQueryPrefix: true });
 
   useEffect(() => {
@@ -259,6 +260,14 @@ const History = (props: IProps) => {
     [fetchList, detailId],
   );
   useOnExecutionUpdated(onExecutionUpdated);
+
+  // a link from the dashboard opens this run
+  useEffect(() => {
+    const executionIdValue = Number(executionIdQuery?.toString());
+    if (executionIdValue > 0) {
+      setDetailId(executionIdValue);
+    }
+  }, [executionIdQuery]);
 
   useEffect(() => {
     if (detailId) {

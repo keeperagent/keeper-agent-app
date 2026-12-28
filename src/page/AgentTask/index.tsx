@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { connect } from "react-redux";
+import _ from "lodash";
 import { Alert, Button, Select, Switch, Tooltip, message } from "antd";
 import {
   DndContext,
@@ -15,6 +16,8 @@ import { actSetSelectedTask } from "@/redux/agentTask";
 import { RootState } from "@/redux/store";
 import {
   IAgentTask,
+  IAgentTaskColumn,
+  IAgentTaskFilter,
   IAgentProfile,
   IPreference,
   AgentTaskStatus,
@@ -22,58 +25,30 @@ import {
   LLMProvider,
 } from "@/electron/type";
 import {
-  useGetListAgentTask,
+  useGetAgentTaskBoard,
+  useGetSelectedTaskDetail,
   useUpdateAgentTask,
   useDeleteAgentTask,
+  useDeleteAllAgentTask,
+  useRetryFailedAgentTask,
   usePauseAgentTask,
   useRerunAgentTask,
   useAgentTaskRealtime,
 } from "@/hook/agentTask";
-
+import { AGENT_TASK_COLUMNS } from "@/config/agentTask";
 import { useGetListAgentProfile } from "@/hook/agentProfile";
 import { useUpdatePreference } from "@/hook";
-import { formatTime } from "@/service/util";
 import { useTranslation } from "@/hook/useTranslation";
 import { SearchInput } from "@/component";
-import RealtimeIndicator from "@/component/RealtimeIndicator";
 import { ModalAgentTask } from "./ModalAgentTask";
 import { TaskCardDragOverlay } from "./TaskCard";
 import { Wrapper, OptionWrapper } from "./style";
 import DroppableColumn from "./DroppableColumn";
+import LastUpdated from "./LastUpdated";
 
-interface ColumnDef {
-  dropStatus: AgentTaskStatus;
-  displayStatuses: AgentTaskStatus[];
-  labelKey: string;
-}
-
-const COLUMNS: ColumnDef[] = [
-  {
-    dropStatus: AgentTaskStatus.INIT,
-    displayStatuses: [AgentTaskStatus.INIT, AgentTaskStatus.PAUSED],
-    labelKey: "agentTaskColumnInit",
-  },
-  {
-    dropStatus: AgentTaskStatus.IN_PROGRESS,
-    displayStatuses: [AgentTaskStatus.IN_PROGRESS],
-    labelKey: "agentTaskColumnInProgress",
-  },
-  {
-    dropStatus: AgentTaskStatus.DONE,
-    displayStatuses: [AgentTaskStatus.DONE],
-    labelKey: "agentTaskColumnDone",
-  },
-  {
-    dropStatus: AgentTaskStatus.FAILED,
-    displayStatuses: [AgentTaskStatus.FAILED],
-    labelKey: "agentTaskColumnFailed",
-  },
-  {
-    dropStatus: AgentTaskStatus.CANCELLED,
-    displayStatuses: [AgentTaskStatus.CANCELLED, AgentTaskStatus.EXPIRED],
-    labelKey: "agentTaskColumnCancelled",
-  },
-];
+const TASK_PER_LOAD = 30;
+const SEARCH_DELAY_MS = 300;
+const RELOAD_DELAY_MS = 500; // many changes at once make one reload
 
 const PRIORITY_FILTER_OPTIONS = [
   { label: "Urgent", value: AgentTaskPriority.URGENT },
@@ -119,9 +94,14 @@ const isLLMConfigured = (
   }
 };
 
+const getFirstLimit = (): Record<string, number> =>
+  Object.fromEntries(
+    AGENT_TASK_COLUMNS.map((column) => [column.key, TASK_PER_LOAD]),
+  );
+
 const AgentTaskPage = (props: any) => {
   const {
-    listAgentTask,
+    taskBoard,
     listAgentProfile,
     preference,
     selectedTask,
@@ -130,10 +110,14 @@ const AgentTaskPage = (props: any) => {
   } = props;
   const { translate } = useTranslation();
 
-  const { getListAgentTask } = useGetListAgentTask();
+  const { getAgentTaskBoard } = useGetAgentTaskBoard();
+  const { getSelectedTaskDetail } = useGetSelectedTaskDetail();
   const { getListAgentProfile } = useGetListAgentProfile();
   const { updateAgentTask } = useUpdateAgentTask();
-  const { deleteAgentTask, bulkDeleteAgentTask } = useDeleteAgentTask();
+  const { deleteAgentTask } = useDeleteAgentTask();
+  const { deleteAllAgentTask } = useDeleteAllAgentTask();
+  const { retryFailedAgentTask, retryAllFailedAgentTask } =
+    useRetryFailedAgentTask();
   const { pauseAgentTask } = usePauseAgentTask();
   const { rerunAgentTask } = useRerunAgentTask();
   const { updatePreference } = useUpdatePreference();
@@ -149,12 +133,10 @@ const AgentTaskPage = (props: any) => {
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [activeDragStatus, setActiveDragStatus] =
     useState<AgentTaskStatus | null>(null);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<number>(Date.now());
-  const [lastUpdatedText, setLastUpdatedText] = useState("just now");
-  const [filterKeyword, setFilterKeyword] = useState("");
-  const [filterPriority, setFilterPriority] =
-    useState<AgentTaskPriority | null>(null);
-  const [filterAgentId, setFilterAgentId] = useState<number | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [filter, setFilter] = useState<IAgentTaskFilter>({});
+  // column key -> how many tasks to load, grows by 30 when the user scrolls
+  const limitRef = useRef(getFirstLimit());
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 5 },
@@ -166,31 +148,67 @@ const AgentTaskPage = (props: any) => {
   }, [translate]);
 
   useEffect(() => {
-    getListAgentTask();
     getListAgentProfile({ page: 1, pageSize: 200 });
   }, []);
 
-  useEffect(() => {
-    setLastUpdatedAt(Date.now());
-  }, [listAgentTask]);
+  const loadColumn = (listKey: AgentTaskStatus[]) => {
+    const listColumn = AGENT_TASK_COLUMNS.filter((column) =>
+      listKey.includes(column.key),
+    ).map(({ key, listStatus }) => ({
+      key,
+      listStatus,
+      limit: limitRef.current[key],
+    }));
+    getAgentTaskBoard(listColumn, filter);
+  };
+
+  const loadAllColumn = () => {
+    loadColumn(AGENT_TASK_COLUMNS.map((column) => column.key));
+  };
 
   useEffect(() => {
-    setLastUpdatedText(formatTime(lastUpdatedAt));
-    const interval = setInterval(() => {
-      setLastUpdatedText(formatTime(lastUpdatedAt));
-    }, 10_000);
+    const keyword = searchText.trim();
+    const timer = setTimeout(() => {
+      setFilter((oldFilter) =>
+        (oldFilter.keyword || "") === keyword
+          ? oldFilter
+          : { ...oldFilter, keyword },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
-    return () => clearInterval(interval);
-  }, [lastUpdatedAt]);
+  useEffect(() => {
+    limitRef.current = getFirstLimit();
+    loadAllColumn();
+  }, [filter]);
 
-  const onTasksChanged = useCallback(() => {
-    getListAgentTask();
-  }, []);
+  const onLoadMore = (key: AgentTaskStatus) => {
+    const column: IAgentTaskColumn | undefined = taskBoard.column[key];
+    if (!column || column.listTask.length < limitRef.current[key]) {
+      return;
+    }
+    limitRef.current[key] += TASK_PER_LOAD;
+    loadColumn([key]);
+  };
 
+  const reloadRef = useRef<() => void>(() => {});
+  reloadRef.current = () => {
+    loadAllColumn();
+    if (selectedTask?.id) {
+      getSelectedTaskDetail(selectedTask.id);
+    }
+  };
+  const onTasksChanged = useMemo(
+    () => _.throttle(() => reloadRef.current(), RELOAD_DELAY_MS),
+    [],
+  );
+  useEffect(() => () => onTasksChanged.cancel(), []);
   useAgentTaskRealtime(onTasksChanged);
 
-  const hasActiveFilter =
-    Boolean(filterKeyword) || filterPriority !== null || filterAgentId !== null;
+  const hasActiveFilter = Boolean(
+    filter.keyword || filter.priority || filter.assignedAgentId,
+  );
   const isAgentTaskPaused = Boolean(preference?.isStopAllAgentTask);
 
   const onToggleAgentTask = async (checked: boolean) => {
@@ -206,49 +224,8 @@ const AgentTaskPage = (props: any) => {
     }
   };
 
-  const applyFilters = (tasks: IAgentTask[]): IAgentTask[] => {
-    return tasks.filter((task) => {
-      if (filterKeyword) {
-        const keyword = filterKeyword.toLowerCase();
-        const matchesTitle = task.title?.toLowerCase().includes(keyword);
-        const matchesDesc = task.description?.toLowerCase().includes(keyword);
-        if (!matchesTitle && !matchesDesc) {
-          return false;
-        }
-      }
-      if (filterPriority !== null && task.priority !== filterPriority) {
-        return false;
-      }
-      if (filterAgentId !== null && task.assignedAgentId !== filterAgentId) {
-        return false;
-      }
-      return true;
-    });
-  };
-
-  const getTasksByStatuses = (statuses: AgentTaskStatus[]): IAgentTask[] => {
-    const all = (listAgentTask || []).filter((task: IAgentTask) =>
-      statuses.includes(task.status!),
-    );
-    const filtered = applyFilters(all);
-
-    return [...filtered].sort((taskA, taskB) => {
-      if (taskA.isPinned && !taskB.isPinned) {
-        return -1;
-      }
-      if (!taskA.isPinned && taskB.isPinned) {
-        return 1;
-      }
-      return 0;
-    });
-  };
-
   const onPinAgentTask = (id: number, isPinned: boolean) => {
     updateAgentTask(id, { isPinned });
-  };
-
-  const onRetryAgentTask = (id: number) => {
-    updateAgentTask(id, { status: AgentTaskStatus.INIT });
   };
 
   const onResumeAgentTask = (id: number) => {
@@ -265,25 +242,6 @@ const AgentTaskPage = (props: any) => {
     rerunAgentTask(id);
   };
 
-  const onBulkDeleteAgentTasks = (ids: number[]) => {
-    bulkDeleteAgentTask(ids);
-  };
-
-  const onBulkRetryAllFailed = () => {
-    (listAgentTask || [])
-      .filter((task: IAgentTask) => task.status === AgentTaskStatus.FAILED)
-      .forEach((task: IAgentTask) => {
-        if (task.id) {
-          onRetryAgentTask(task.id);
-        }
-      });
-  };
-
-  const getTotalByStatuses = (statuses: AgentTaskStatus[]): number =>
-    (listAgentTask || []).filter((task: IAgentTask) =>
-      statuses.includes(task.status!),
-    ).length;
-
   const onOpenCreate = () => {
     actSetSelectedTask(null);
     setModalOpen(true);
@@ -292,6 +250,7 @@ const AgentTaskPage = (props: any) => {
   const onOpenEdit = (task: IAgentTask) => {
     actSetSelectedTask(task);
     setModalOpen(true);
+    getSelectedTaskDetail(task.id!);
   };
 
   const onCloseModal = () => {
@@ -299,12 +258,17 @@ const AgentTaskPage = (props: any) => {
     setTimeout(() => actSetSelectedTask(null), 300);
   };
 
+  const findTask = (taskId: number): IAgentTask | undefined => {
+    const listColumn: IAgentTaskColumn[] = Object.values(taskBoard.column);
+    return listColumn
+      .flatMap((column) => column.listTask)
+      .find((task) => task.id === taskId);
+  };
+
   const onDragStart = (event: DragStartEvent) => {
     const draggedId = String(event.active.id);
     setActiveDragId(draggedId);
-    const draggedTask = (listAgentTask || []).find(
-      (task: IAgentTask) => String(task.id) === draggedId,
-    );
+    const draggedTask = findTask(Number(draggedId));
     setActiveDragStatus(draggedTask?.status || null);
   };
 
@@ -329,9 +293,7 @@ const AgentTaskPage = (props: any) => {
     const draggedTaskId = Number(active.id);
     const newStatus = over.id as AgentTaskStatus;
 
-    const draggedTask = (listAgentTask || []).find(
-      (task: IAgentTask) => task.id === draggedTaskId,
-    );
+    const draggedTask = findTask(draggedTaskId);
 
     if (draggedTask?.status === newStatus) {
       return;
@@ -348,27 +310,15 @@ const AgentTaskPage = (props: any) => {
   };
 
   const activeDragTask =
-    activeDragId != null
-      ? (listAgentTask || []).find(
-          (task: IAgentTask) => String(task.id) === activeDragId,
-        )
-      : null;
+    activeDragId != null ? findTask(Number(activeDragId)) : null;
 
-  const agentOptions = (listAgentProfile || []).map((agent: any) => {
-    const activeCount = (listAgentTask || []).filter(
-      (task: IAgentTask) =>
-        task.assignedAgentId === agent.id &&
-        task.status === AgentTaskStatus.IN_PROGRESS,
-    ).length;
-
-    return {
-      label: agent.name,
-      value: agent.id,
-      activeCount,
-      description: agent.description || "",
-      llmProvider: agent.llmProvider || LLMProvider.CLAUDE,
-    };
-  });
+  const agentOptions = (listAgentProfile || []).map((agent: any) => ({
+    label: agent.name,
+    value: agent.id,
+    activeCount: taskBoard.runningCount[agent.id] || 0,
+    description: agent.description || "",
+    llmProvider: agent.llmProvider || LLMProvider.CLAUDE,
+  }));
 
   return (
     <Wrapper>
@@ -376,8 +326,8 @@ const AgentTaskPage = (props: any) => {
         <div className="header-filters">
           <SearchInput
             placeholder={translate("agentTaskFilterSearchPlaceholder")}
-            value={filterKeyword}
-            onChange={setFilterKeyword}
+            value={searchText}
+            onChange={setSearchText}
             style={{ width: "30rem" }}
           />
 
@@ -385,8 +335,8 @@ const AgentTaskPage = (props: any) => {
             className="filter-select custom-select"
             placeholder={translate("agentTaskFilterPriorityPlaceholder")}
             options={PRIORITY_FILTER_OPTIONS}
-            value={filterPriority}
-            onChange={(value) => setFilterPriority(value || null)}
+            value={filter.priority}
+            onChange={(value) => setFilter({ ...filter, priority: value })}
             allowClear
             size="large"
           />
@@ -395,8 +345,10 @@ const AgentTaskPage = (props: any) => {
             className="filter-select custom-select"
             placeholder={translate("agentTaskFilterAgentPlaceholder")}
             options={agentOptions}
-            value={filterAgentId}
-            onChange={(value) => setFilterAgentId(value || null)}
+            value={filter.assignedAgentId}
+            onChange={(value) =>
+              setFilter({ ...filter, assignedAgentId: value })
+            }
             allowClear
             size="large"
             optionRender={(option) => (
@@ -428,7 +380,7 @@ const AgentTaskPage = (props: any) => {
         </div>
 
         <div className="header-right">
-          <RealtimeIndicator text={`Last updated: ${lastUpdatedText}`} />
+          <LastUpdated taskBoard={taskBoard} />
 
           <Button type="primary" onClick={onOpenCreate}>
             {translate("agentTaskNewTaskButton")}
@@ -450,29 +402,28 @@ const AgentTaskPage = (props: any) => {
         onDragEnd={onDragEnd}
       >
         <div className="board">
-          {COLUMNS.map((column) => (
+          {AGENT_TASK_COLUMNS.map((column) => (
             <DroppableColumn
-              key={column.dropStatus}
-              dropStatus={column.dropStatus}
-              displayStatuses={column.displayStatuses}
+              key={column.key}
+              dropStatus={column.key}
               label={translate(column.labelKey)}
-              tasks={getTasksByStatuses(column.displayStatuses)}
-              totalCount={getTotalByStatuses(column.displayStatuses)}
+              column={taskBoard.column[column.key]}
               isFiltered={hasActiveFilter}
+              filter={filter}
+              onLoadMore={() => onLoadMore(column.key)}
               activeDragId={activeDragId}
               isInvalidTarget={
-                Boolean(activeDragStatus) &&
-                !isValidDropTarget(column.dropStatus)
+                Boolean(activeDragStatus) && !isValidDropTarget(column.key)
               }
               onEdit={onOpenEdit}
               onDelete={deleteAgentTask}
               onPin={onPinAgentTask}
-              onRetry={onRetryAgentTask}
+              onRetry={retryFailedAgentTask}
               onRerun={onRerunAgentTask}
               onPause={onPauseAgentTask}
               onResume={onResumeAgentTask}
-              onBulkDelete={onBulkDeleteAgentTasks}
-              onBulkRetryAll={onBulkRetryAllFailed}
+              onBulkDelete={() => deleteAllAgentTask(column.listStatus, filter)}
+              onBulkRetryAll={retryAllFailedAgentTask}
             />
           ))}
         </div>
@@ -495,7 +446,7 @@ const AgentTaskPage = (props: any) => {
 
 export default connect(
   (state: RootState) => ({
-    listAgentTask: state?.AgentTask?.listAgentTask,
+    taskBoard: state?.AgentTask?.taskBoard,
     listAgentProfile: state?.AgentProfile?.listAgentProfile,
     preference: state?.Preference?.preference,
     selectedTask: state?.AgentTask?.selectedTask,

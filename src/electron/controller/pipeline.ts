@@ -24,7 +24,7 @@ import type {
 import { findPipelineIdsByStatus } from "@/electron/service/lastRun";
 import { onIpc } from "./helpers";
 
-const getListRunningPipeline = async (): Promise<IRunningPipeline[]> => {
+export const getListRunningPipeline = async (): Promise<IRunningPipeline[]> => {
   const [listExecution] =
     await pipelineExecutionDB.getRunningPipelineExecutions();
   const listRunningWorkflow = runManager.list();

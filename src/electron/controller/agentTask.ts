@@ -6,7 +6,10 @@ import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
 import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
 import { sendToRenderer } from "@/electron/main";
 import type {
-  IpcGetListAgentTaskPayload,
+  IpcGetAgentTaskBoardPayload,
+  IpcGetOneAgentTaskPayload,
+  IpcDeleteAllAgentTaskPayload,
+  IpcRetryFailedAgentTaskPayload,
   IpcCreateAgentTaskPayload,
   IpcUpdateAgentTaskPayload,
   IpcDeletePayload,
@@ -19,16 +22,65 @@ import type {
 import { onIpc } from "./helpers";
 
 export const agentTaskController = () => {
-  onIpc<IpcGetListAgentTaskPayload>(
-    MESSAGE.GET_LIST_AGENT_TASK,
-    MESSAGE.GET_LIST_AGENT_TASK_RES,
-    async (event, _payload) => {
-      const [result, err] = await agentTaskDB.getListAgentTask();
-      if (err) {
-        event.reply(MESSAGE.GET_LIST_AGENT_TASK_RES, { error: err.message });
-        return;
-      }
-      event.reply(MESSAGE.GET_LIST_AGENT_TASK_RES, { data: result });
+  onIpc<IpcGetAgentTaskBoardPayload>(
+    MESSAGE.GET_AGENT_TASK_BOARD,
+    MESSAGE.GET_AGENT_TASK_BOARD_RES,
+    async (event, payload) => {
+      const { requestId, listColumn, filter } = payload;
+      const [result, err] = await agentTaskDB.getAgentTaskBoard(
+        listColumn,
+        filter,
+      );
+      event.reply(MESSAGE.GET_AGENT_TASK_BOARD_RES, {
+        requestId,
+        data: result,
+        error: err?.message,
+      });
+    },
+  );
+
+  onIpc<IpcGetOneAgentTaskPayload>(
+    MESSAGE.GET_ONE_AGENT_TASK,
+    MESSAGE.GET_ONE_AGENT_TASK_RES,
+    async (event, payload) => {
+      const { id } = payload;
+      const [task, err] = await agentTaskDB.getOneAgentTask(id);
+      event.reply(MESSAGE.GET_ONE_AGENT_TASK_RES, {
+        id,
+        data: task,
+        error: err?.message,
+      });
+    },
+  );
+
+  onIpc<IpcDeleteAllAgentTaskPayload>(
+    MESSAGE.DELETE_ALL_AGENT_TASK,
+    MESSAGE.DELETE_ALL_AGENT_TASK_RES,
+    async (event, payload) => {
+      const { listStatus, filter } = payload;
+      const [count, err] = await agentTaskDB.deleteAllAgentTask(
+        listStatus,
+        filter,
+      );
+      event.reply(MESSAGE.DELETE_ALL_AGENT_TASK_RES, {
+        data: count,
+        error: err?.message,
+      });
+      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
+    },
+  );
+
+  onIpc<IpcRetryFailedAgentTaskPayload>(
+    MESSAGE.RETRY_FAILED_AGENT_TASK,
+    MESSAGE.RETRY_FAILED_AGENT_TASK_RES,
+    async (event, payload) => {
+      const [count, err] = await agentTaskDB.retryFailedTask(payload.id);
+      event.reply(MESSAGE.RETRY_FAILED_AGENT_TASK_RES, {
+        data: count,
+        error: err?.message,
+      });
+      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
+      agentTaskDispatcher.dispatch();
     },
   );
 

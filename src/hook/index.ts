@@ -22,6 +22,7 @@ export {
   useGetWalletStats,
 } from "./wallet";
 export {
+  useGetResourceStats,
   useGetListResourceGroup,
   useDeleteResourceGroup,
   useUpdateResourceGroup,
@@ -39,6 +40,7 @@ export {
   useExportResource,
 } from "./resource";
 export {
+  useGetProfileStats,
   useGetListProfileGroup,
   useDeleteProfileGroup,
   useUpdateProfileGroup,
@@ -89,7 +91,9 @@ export {
   useSaveClipboardImage,
   useReadFileAsDataUrl,
 } from "./dialog";
-export { useGetStatistic } from "./statistic";
+export { useGetDashboardStats } from "./statistic";
+export { useGetSetupStatus, useFinishSetup } from "./setup";
+export { useOpenModalFromUrl } from "./useOpenModalFromUrl";
 export { useApollo } from "./apolloClient";
 export {
   useGetListStaticProxyGroup,

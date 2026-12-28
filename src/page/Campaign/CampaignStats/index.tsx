@@ -6,22 +6,17 @@ import dayjs from "dayjs";
 import { Popover } from "antd";
 import { AnimatedNumber } from "@/component";
 import Duration from "@/component/StatCards/Duration";
-import { Wrapper } from "@/component/StatCards/style";
+import { StatList, Wrapper } from "@/component/StatCards/style";
+import { formatPercent } from "@/component/StatCards/util";
 import { CAMPAIGN_VIEW_MODE, DEFAULT_COLOR_PICKER } from "@/config/constant";
 import { ICampaign, IRunningWorkflow } from "@/electron/type";
 import { useGetCampaignStats, useTranslation } from "@/hook";
 import { RootState } from "@/redux/store";
 import { trimText } from "@/service/util";
-import { CampaignList } from "./style";
 
 const REFRESH_TIME_MS = 30_000;
 const MAX_NAME_LENGTH = 22;
 const MAX_CAMPAIGN_IN_LIST = 10;
-
-const formatPercent = (ratio: number): string => {
-  const percent = Math.round(ratio * 100);
-  return percent === 0 ? "<1%" : `${percent}%`;
-};
 
 type IProps = {
   listCampaign: ICampaign[];
@@ -95,7 +90,7 @@ const CampaignStats = (props: IProps) => {
   };
 
   const renderCampaignList = () => (
-    <CampaignList>
+    <StatList>
       {listShown.map((campaign) => (
         <div key={campaign.id} className="row">
           <span
@@ -124,7 +119,7 @@ const CampaignStats = (props: IProps) => {
           </span>
         </div>
       )}
-    </CampaignList>
+    </StatList>
   );
 
   return (

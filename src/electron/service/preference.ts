@@ -313,6 +313,18 @@ class PreferenceService {
     }
   };
 
+  finishSetup = async (): Promise<[boolean, Error | null]> => {
+    try {
+      await this.patchSetting(SETTING_TYPE.GENERAL_SETTING, {
+        isSetupDone: true,
+      });
+      return [true, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `finishSetup() error: ${err?.message}` });
+      return [false, err];
+    }
+  };
+
   updateMasterPasswordVerifier = async (
     verifier: string,
   ): Promise<[boolean, Error | null]> => {

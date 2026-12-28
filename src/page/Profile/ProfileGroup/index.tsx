@@ -11,7 +11,7 @@ import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { useNavigate, useLocation } from "react-router-dom";
 import qs from "qs";
-import { formatTime, trimText } from "@/service/util";
+import { formatTime } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import TabAction from "@/component/TabAction";
 import { SearchInput } from "@/component/Input";
@@ -31,6 +31,7 @@ import {
   useTranslation,
   useTableScrollHeight,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import {
   actSaveSelectedProfileGroup,
@@ -46,6 +47,9 @@ import {
 import { IProfileGroup, ISorter } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
 import { SORT_ORDER } from "@/electron/constant";
+import { IListItem, onShowFullText } from "@/component/ListItemCell";
+import { VIEW_MODE as RESOURCE_VIEW_MODE } from "@/page/Resource/constant";
+import { VIEW_MODE as WALLET_VIEW_MODE } from "@/page/Wallet/constant";
 import ModalProfileGroup from "./ModalProfileGroup";
 import ProfileGroupChart from "./ProfileGroupChart";
 import {
@@ -57,6 +61,7 @@ import {
   TableSectionWrapper,
 } from "./style";
 import { VIEW_MODE } from "../constant";
+import ProfileStats from "../ProfileStats";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
@@ -64,6 +69,31 @@ let searchTimeOut: any = null;
 const GROUP_VIEW_MODE = {
   CHART: "CHART",
   LIST: "LIST",
+};
+
+// the wallet group first, then the resource groups
+const getListContent = (
+  profileGroup: IProfileGroup,
+  translate: any,
+): IListItem[] => {
+  const { walletGroup, listResourceGroup } = profileGroup;
+  const listContent: IListItem[] = (listResourceGroup || []).map(
+    (resourceGroup) => ({
+      key: `resource-${resourceGroup.id}`,
+      name: resourceGroup.name,
+      description: translate("resource.resourceGroup"),
+      link: `/dashboard/resource?group=${resourceGroup.id}&mode=${RESOURCE_VIEW_MODE.RESOURCE}`,
+    }),
+  );
+  if (walletGroup?.id) {
+    listContent.unshift({
+      key: `wallet-${walletGroup.id}`,
+      name: walletGroup.name,
+      description: translate("wallet.walletGroup"),
+      link: `/dashboard/wallet?group=${walletGroup.id}&mode=${WALLET_VIEW_MODE.WALLET}`,
+    });
+  }
+  return listContent;
 };
 
 const renderColumns = (
@@ -81,10 +111,10 @@ const renderColumns = (
   {
     title: translate("profileGroup.name"),
     dataIndex: "name",
-    width: "45%",
+    width: "25%",
     render: (value: string, record: IProfileGroup) => (
       <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
-        <div className="name">
+        <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
             searchWords={[searchText]}
@@ -92,9 +122,9 @@ const renderColumns = (
           />
         </div>
 
-        <div className="note">
+        <div className="note" onMouseEnter={onShowFullText}>
           <Highlighter
-            textToHighlight={trimText(record?.note || "", 80)}
+            textToHighlight={record?.note || ""}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />
@@ -103,15 +133,23 @@ const renderColumns = (
     ),
   },
   {
+    title: translate("profileGroup.walletAndResource"),
+    dataIndex: "content",
+    width: "25%",
+    render: (_value: unknown, record: IProfileGroup) => (
+      <ListItemCell listItem={getListContent(record, translate)} />
+    ),
+  },
+  {
     title: translate("profileGroup.totalProfile"),
     dataIndex: "totalProfile",
-    width: "15%",
+    width: "12%",
     render: (value: number) => <AnimatedNumber value={value || 0} />,
   },
   {
     title: translate("usedByCampaign"),
     dataIndex: "totalUsed",
-    width: "15%",
+    width: "20%",
     render: (_value: unknown, record: IProfileGroup) => (
       <ListItemCell
         listItem={(record?.listCampaign || []).map((campaign) => ({
@@ -160,7 +198,7 @@ const ProfileGroup = (props: any) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { search } = location;
-  const { groupID, groupMode } = qs.parse(search, {
+  const { groupID, groupMode, mode } = qs.parse(search, {
     ignoreQueryPrefix: true,
   });
 
@@ -272,6 +310,7 @@ const ProfileGroup = (props: any) => {
   const onOpenModalProfileGroup = () => {
     setModalOpen(true);
   };
+  useOpenModalFromUrl(onOpenModalProfileGroup, mode !== VIEW_MODE.PROFILE);
 
   const onShowTotalData = () => {
     let text = `${totalData} ${translate("data")}`;
@@ -347,6 +386,9 @@ const ProfileGroup = (props: any) => {
 
   return (
     <ProfileGroupWrapper>
+      {/* the chart needs the full height */}
+      {viewMode === GROUP_VIEW_MODE.LIST && <ProfileStats />}
+
       <div className="heading">
         <SearchInput
           onChange={onSetSearchText}

@@ -270,7 +270,7 @@ ProfileGroupModel.belongsTo(WalletGroupModel, {
 });
 
 // junction table for ProfileGroup and ResourceGroup
-const Profile_ResourceGroup = db.define(
+export const Profile_ResourceGroup = db.define(
   "Profile_ResourceGroup",
   {},
   { timestamps: false },

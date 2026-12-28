@@ -2,7 +2,7 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const Wrapper = styled.div`
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  border: 0.5px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
   border-radius: var(--border-radius);
   padding: var(--padding);
   margin-bottom: var(--margin-bottom-large);

@@ -1,13 +1,20 @@
-import { Fragment, useState } from "react";
-import type { CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties, UIEvent } from "react";
 import { Dropdown, Popconfirm } from "antd";
 import type { MenuProps } from "antd";
 import { useDroppable } from "@dnd-kit/core";
-import { AgentTaskStatus, IAgentTask } from "@/electron/type";
+import {
+  AgentTaskStatus,
+  IAgentTask,
+  IAgentTaskColumn,
+  IAgentTaskFilter,
+} from "@/electron/type";
 import { AnimatedNumber } from "@/component";
 import { useTranslation } from "@/hook/useTranslation";
 import { TaskCard } from "../TaskCard";
 import { ColumnWrapper } from "./style";
+
+const LOAD_MORE_DISTANCE_PX = 400;
 
 const getStatusColor = (status: AgentTaskStatus): string => {
   switch (status) {
@@ -28,11 +35,11 @@ const getStatusColor = (status: AgentTaskStatus): string => {
 
 export interface DroppableColumnProps {
   dropStatus: AgentTaskStatus;
-  displayStatuses: AgentTaskStatus[];
   label: string;
-  tasks: IAgentTask[];
-  totalCount: number;
+  column?: IAgentTaskColumn;
   isFiltered: boolean;
+  filter: IAgentTaskFilter;
+  onLoadMore: () => void;
   activeDragId: string | null;
   isInvalidTarget: boolean;
   onEdit: (task: IAgentTask) => void;
@@ -42,16 +49,17 @@ export interface DroppableColumnProps {
   onRerun: (id: number) => void;
   onPause?: (task: IAgentTask) => void;
   onResume?: (id: number) => void;
-  onBulkDelete?: (ids: number[]) => void;
+  onBulkDelete?: () => void;
   onBulkRetryAll?: () => void;
 }
 
 const DroppableColumn = ({
   dropStatus,
   label,
-  tasks,
-  totalCount,
+  column,
   isFiltered,
+  filter,
+  onLoadMore,
   activeDragId,
   isInvalidTarget,
   onEdit,
@@ -70,10 +78,36 @@ const DroppableColumn = ({
   const [pendingAction, setPendingAction] = useState<"delete" | "retry" | null>(
     null,
   );
+  const listTask = column?.listTask || [];
+  const matchCount = column?.matchCount || 0;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [filter]);
+
+  const setBodyRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      bodyRef.current = node;
+      setNodeRef(node);
+    },
+    [setNodeRef],
+  );
+
+  const onScroll = (event: UIEvent<HTMLDivElement>) => {
+    const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+    if (
+      listTask.length < matchCount &&
+      distanceToBottom < LOAD_MORE_DISTANCE_PX
+    ) {
+      onLoadMore();
+    }
+  };
 
   const onBulkConfirm = () => {
     if (pendingAction === "delete" && onBulkDelete) {
-      onBulkDelete(tasks.map((task) => task.id!));
+      onBulkDelete();
     } else if (pendingAction === "retry" && onBulkRetryAll) {
       onBulkRetryAll();
     }
@@ -95,7 +129,7 @@ const DroppableColumn = ({
 
     if (
       onBulkDelete &&
-      tasks.length > 0 &&
+      matchCount > 0 &&
       (dropStatus === AgentTaskStatus.DONE ||
         dropStatus === AgentTaskStatus.FAILED ||
         dropStatus === AgentTaskStatus.CANCELLED)
@@ -113,7 +147,7 @@ const DroppableColumn = ({
 
     if (
       onBulkRetryAll &&
-      tasks.length > 0 &&
+      matchCount > 0 &&
       dropStatus === AgentTaskStatus.FAILED
     ) {
       items.push({
@@ -144,12 +178,12 @@ const DroppableColumn = ({
 
         <div className="column-header-right">
           <span className="column-count">
-            <AnimatedNumber value={tasks.length} />
+            <AnimatedNumber value={matchCount} />
 
             {isFiltered && (
               <Fragment>
                 {" / "}
-                <AnimatedNumber value={totalCount} />
+                <AnimatedNumber value={column?.totalCount || 0} />
               </Fragment>
             )}
           </span>
@@ -180,8 +214,8 @@ const DroppableColumn = ({
         </div>
       </div>
 
-      <div ref={setNodeRef} className="column-body">
-        {tasks.length === 0 && (
+      <div ref={setBodyRef} className="column-body" onScroll={onScroll}>
+        {column && listTask.length === 0 && (
           <div className="column-empty">
             {isFiltered
               ? translate("agentTaskColumnEmptyFiltered")
@@ -189,7 +223,7 @@ const DroppableColumn = ({
           </div>
         )}
 
-        {tasks.map((task) => (
+        {listTask.map((task) => (
           <TaskCard
             key={task.id}
             task={task}

@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, ComponentType } from "react";
 import { Table, PaginationProps, Button, Popconfirm, Select } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { RootState } from "@/redux/store";
-import { formatTime, getPortfolioAppImg, trimText } from "@/service/util";
+import { formatTime, getPortfolioAppImg } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import {
@@ -14,6 +14,7 @@ import {
   EyeOpenIcon,
 } from "@/component/Icon";
 import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import {
   useGetListWalletGroup,
   useDeleteWalletGroup,
@@ -21,6 +22,7 @@ import {
   useGetWalletGroupDependency,
   useTableScrollHeight,
   useListReset,
+  useOpenModalFromUrl,
 } from "@/hook";
 import {
   actSaveSelectedWalletGroup,
@@ -72,7 +74,7 @@ const renderColumns = (
     width: "38%",
     render: (value: string, record: IWalletGroup) => (
       <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
-        <div className="name">
+        <div className="name" onMouseEnter={onShowFullText}>
           <Highlighter
             textToHighlight={record?.name || EMPTY_STRING}
             searchWords={[searchText]}
@@ -80,9 +82,9 @@ const renderColumns = (
           />
         </div>
 
-        <div className="note">
+        <div className="note" onMouseEnter={onShowFullText}>
           <Highlighter
-            textToHighlight={trimText(record?.note || "", 80)}
+            textToHighlight={record?.note || ""}
             searchWords={[searchText]}
             highlightClassName="highlight"
           />
@@ -161,6 +163,7 @@ const WalletGroup = (props: any) => {
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const listSortField = useMemo(
     () => [
@@ -280,6 +283,11 @@ const WalletGroup = (props: any) => {
   const onOpenModalWalletGroup = () => {
     setModalOpen(true);
   };
+
+  useOpenModalFromUrl(
+    onOpenModalWalletGroup,
+    searchParams.get("mode") !== VIEW_MODE.WALLET,
+  );
 
   const onShowTotalData = () => {
     let text = `${totalData} ${translate("data")}`;

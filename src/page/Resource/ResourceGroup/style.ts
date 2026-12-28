@@ -74,13 +74,22 @@ const ExpandRowWrapper = styled.div`
 const LinkHoverWrapper = styled.span`
   cursor: pointer;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
 
   &:hover {
     .name {
       color: var(--color-text-hover);
     }
+  }
+
+  .name,
+  .note {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .note {

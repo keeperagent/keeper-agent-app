@@ -1,5 +1,12 @@
 import { useState, useEffect, useMemo, ComponentType } from "react";
-import { Table, PaginationProps, Button, Select, Segmented } from "antd";
+import {
+  Table,
+  PaginationProps,
+  Button,
+  Select,
+  Segmented,
+  Popconfirm,
+} from "antd";
 import _ from "lodash";
 import { useLocation } from "react-router-dom";
 import qs from "qs";
@@ -24,7 +31,7 @@ import { WalletAddress, TotalData, SecretText } from "@/component";
 import TabAction from "@/component/TabAction";
 import { actSaveSelectedProfile, actSetTableViewMode } from "@/redux/profile";
 import { actSetPageSize } from "@/redux/profile";
-import { DeleteButton, UploadButton } from "@/component/Button";
+import { DeleteButton, IconButton, UploadButton } from "@/component/Button";
 import { IProfile, IProfileGroup } from "@/electron/type";
 import {
   useGetListProfile,
@@ -87,9 +94,12 @@ const renderColumns = (
       render: (value: string, record: IProfile) => (
         <ProfileNameWrapper onClick={() => onOpenModalProfileName(record)}>
           <div className="name">{value || EMPTY_STRING}</div>
-          <div className="icon">
-            <EditIcon />
-          </div>
+          <IconButton
+            className="edit"
+            title=""
+            aria-label={translate("button.edit")}
+            icon={<EditIcon />}
+          />
         </ProfileNameWrapper>
       ),
     },
@@ -516,11 +526,29 @@ const ManageProfile = (props: any) => {
           {translate("button.createNew")}
         </Button>
 
-        <DeleteButton
-          text={translate("button.delete")}
-          onClick={onDeleteProfile}
-          loading={deleteProfileLoading}
-        />
+        <Popconfirm
+          title={
+            <span
+              style={{
+                width: "30rem",
+                display: "block",
+              }}
+            >
+              {translate("profile.confirm.deleteSelected")}
+            </span>
+          }
+          onConfirm={onDeleteProfile}
+          placement="left"
+          disabled={selectedRowKeys?.length === 0}
+        >
+          <span>
+            <DeleteButton
+              text={translate("button.delete")}
+              loading={deleteProfileLoading}
+              disabled={selectedRowKeys?.length === 0}
+            />
+          </span>
+        </Popconfirm>
       </TabAction>
 
       <TableSectionWrapper ref={tableSectionRef}>

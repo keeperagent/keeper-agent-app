@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, ComponentType } from "react";
-import { Table, PaginationProps, Button, Popconfirm, Select, Tag } from "antd";
+import { Table, PaginationProps, Button, Popconfirm, Select } from "antd";
 import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { useNavigate } from "react-router-dom";
-import { formatTime, trimText } from "@/service/util";
+import { formatTime } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import TabAction from "@/component/TabAction";
 import { SearchInput } from "@/component/Input";
@@ -14,6 +14,7 @@ import {
   UpArrowIcon,
 } from "@/component/Icon";
 import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
+import { onShowFullText } from "@/component/ListItemCell";
 import { RootState } from "@/redux/store";
 import {
   useGetListResourceGroup,
@@ -28,7 +29,7 @@ import {
   actSetPageSize,
 } from "@/redux/resourceGroup";
 import { actSaveGetListResource } from "@/redux/resource";
-import { IResourceGroup, ISorter, ResourceGroupSource } from "@/electron/type";
+import { IResourceGroup, ISorter } from "@/electron/type";
 import {
   EMPTY_STRING,
   TABLE_PAGE_OPTION,
@@ -37,6 +38,7 @@ import {
 import { SORT_ORDER } from "@/electron/constant";
 import { VIEW_MODE as PROFILE_VIEW_MODE } from "@/page/Profile/constant";
 import ModalResourceGroup from "./ModalResourceGroup";
+import ColumnCell from "./ColumnCell";
 import {
   PageWrapper,
   ExpandIconWrapper,
@@ -45,6 +47,7 @@ import {
   TableSectionWrapper,
 } from "./style";
 import { VIEW_MODE } from "../constant";
+import ResourceStats from "../ResourceStats";
 
 const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
 
@@ -65,45 +68,45 @@ const renderColumns = (
   {
     title: translate("resourceGroup.name"),
     dataIndex: "name",
-    width: "45%",
+    width: "25%",
     render: (_value: string, record: IResourceGroup) => (
       <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
-        <div className="main">
-          <div className="name">
-            <Highlighter
-              textToHighlight={record?.name || EMPTY_STRING}
-              searchWords={[searchText]}
-              highlightClassName="highlight"
-            />
-          </div>
-
-          <div className="note">
-            <Highlighter
-              textToHighlight={trimText(record?.note || "", 80)}
-              searchWords={[searchText]}
-              highlightClassName="highlight"
-            />
-          </div>
+        <div className="name" onMouseEnter={onShowFullText}>
+          <Highlighter
+            textToHighlight={record?.name || EMPTY_STRING}
+            searchWords={[searchText]}
+            highlightClassName="highlight"
+          />
         </div>
 
-        {record?.source === ResourceGroupSource.AGENT && (
-          <Tag color="gold" style={{ margin: 0 }}>
-            Agent
-          </Tag>
-        )}
+        <div className="note" onMouseEnter={onShowFullText}>
+          <Highlighter
+            textToHighlight={record?.note || ""}
+            searchWords={[searchText]}
+            highlightClassName="highlight"
+          />
+        </div>
       </LinkHoverWrapper>
+    ),
+  },
+  {
+    title: translate("resourceGroup.columns"),
+    dataIndex: "columns",
+    width: "25%",
+    render: (_value: unknown, record: IResourceGroup) => (
+      <ColumnCell resourceGroup={record} />
     ),
   },
   {
     title: translate("resource.totalResource"),
     dataIndex: "totalResource",
-    width: "15%",
+    width: "12%",
     render: (value: number) => <AnimatedNumber value={value || 0} />,
   },
   {
     title: translate("usedByProfileGroup"),
     dataIndex: "totalUsed",
-    width: "15%",
+    width: "20%",
     render: (_value: unknown, record: IResourceGroup) => (
       <ListItemCell
         listItem={(record?.listProfileGroup || []).map((profileGroup) => ({
@@ -317,6 +320,8 @@ const ResourceGroup = (props: any) => {
 
   return (
     <PageWrapper>
+      <ResourceStats />
+
       <div className="heading">
         <SearchInput
           onChange={onSetSearchText}

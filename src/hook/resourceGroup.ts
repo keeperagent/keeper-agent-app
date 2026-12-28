@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { message } from "antd";
 import { MESSAGE } from "@/electron/constant";
 import {
@@ -7,7 +8,7 @@ import {
   actSaveSelectedResourceGroup,
 } from "@/redux/resourceGroup";
 import type { IpcGetListResourceGroupPayload } from "@/electron/ipcTypes";
-import { IResourceGroup } from "@/electron/type";
+import { IResourceGroup, IResourceStats } from "@/electron/type";
 import { useTranslation } from "./useTranslation";
 import { useIpcAction } from "./useIpcAction";
 
@@ -22,6 +23,20 @@ const useGetListResourceGroup = () => {
       },
     );
   return { loading, getListResourceGroup };
+};
+
+const useGetResourceStats = () => {
+  const [data, setData] = useState<IResourceStats | null>(null);
+  const { execute, loading } = useIpcAction(
+    MESSAGE.GET_RESOURCE_STATS,
+    MESSAGE.GET_RESOURCE_STATS_RES,
+    {
+      onSuccess: (payload: any) => setData(payload?.data || null),
+    },
+  );
+  const getResourceStats = () => execute({});
+
+  return { data, loading, getResourceStats };
 };
 
 const useGetOneResourceGroup = () => {
@@ -122,6 +137,7 @@ const useImportResourceGroupConfig = () => {
 };
 
 export {
+  useGetResourceStats,
   useGetListResourceGroup,
   useDeleteResourceGroup,
   useUpdateResourceGroup,

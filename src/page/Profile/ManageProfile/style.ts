@@ -110,22 +110,17 @@ const ProfileNameWrapper = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+  cursor: pointer;
 
-  .name {
-  }
-
-  .icon {
-    margin-left: 1rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    cursor: pointer;
+  .edit {
+    width: 1.8rem;
+    height: 1.8rem;
+    border-radius: 0.5rem;
 
     svg {
-      width: 1.1rem;
-      height: 1.1rem;
-      min-width: 1.1rem;
-      min-height: 1.1rem;
+      width: 1rem;
+      height: 1rem;
     }
   }
 `;
@@ -164,7 +159,11 @@ const IconWrapper = styled.span`
   }
 `;
 
-const TableSectionWrapper = styled(TableFillWrapper)``;
+const TableSectionWrapper = styled(TableFillWrapper)`
+  .ant-table-row:not(:hover) .edit:not(:focus-visible) {
+    opacity: 0;
+  }
+`;
 
 export {
   PageWrapper,

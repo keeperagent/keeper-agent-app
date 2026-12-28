@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { connect } from "react-redux";
 import { Button, Pagination, Spin } from "antd";
 import { SearchInput } from "@/component/Input";
+import { AgentIcon } from "@/component/Icon";
+import EmptyBox from "@/component/EmptyBox";
 import {
   useGetListAgentProfile,
   useGetOneAgentProfile,
@@ -147,6 +149,9 @@ const AgentProfileManager = (props: Props) => {
     );
   }
 
+  const isListEmpty = listAgentProfile?.length === 0;
+  const showAddInBox = isListEmpty && !searchText;
+
   return (
     <Wrapper>
       <div className="header">
@@ -159,7 +164,7 @@ const AgentProfileManager = (props: Props) => {
           />
         </div>
 
-        {listAgentProfile.length > 0 && (
+        {!showAddInBox && (
           <Button
             className="header-add-btn"
             type="primary"
@@ -189,23 +194,15 @@ const AgentProfileManager = (props: Props) => {
             ))}
           </div>
 
-          {listAgentProfile.length === 0 && (
-            <div className="empty-state">
-              <div className="empty-state__title">
-                {translate("agent.noProfileAgents")}
-              </div>
-              <div className="empty-state__desc">
-                {translate("agent.addProfileDesc")}
-              </div>
-
-              <Button
-                className="header-add-btn"
-                type="primary"
-                onClick={onOpenCreate}
-              >
-                {translate("agent.addProfile")}
-              </Button>
-            </div>
+          {isListEmpty && (
+            <EmptyBox
+              icon={<AgentIcon />}
+              title={translate("agent.noProfileAgents")}
+              description={translate("agent.addProfileDesc")}
+              buttonText={translate("agent.addProfile")}
+              onAdd={onOpenCreate}
+              searchText={searchText}
+            />
           )}
 
           {totalData > PAGE_SIZE && (

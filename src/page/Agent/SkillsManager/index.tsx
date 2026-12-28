@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { connect } from "react-redux";
 import { Button, Pagination, Select, Spin } from "antd";
 import { SearchInput } from "@/component/Input";
-import { PlusIcon } from "@/component/Icon";
-import { PrimaryButton } from "@/component/Button";
+import { BookIcon } from "@/component/Icon";
+import EmptyBox from "@/component/EmptyBox";
 import {
   useGetListAgentSkill,
   useDeleteAgentSkill,
@@ -114,6 +114,9 @@ const SkillsManager = (props: any) => {
     updateAgentSkill({ ...item, isEnabled: !item.isEnabled });
   };
 
+  const isListEmpty = listAgentSkill?.length === 0;
+  const showAddInBox = isListEmpty && !searchText;
+
   return (
     <Wrapper>
       <div className="header">
@@ -149,28 +152,23 @@ const SkillsManager = (props: any) => {
             loading={loading}
           />
 
-          <Button type="primary" onClick={handleAdd} className="btn-add">
-            {translate("agent.addSkill")}
-          </Button>
+          {!showAddInBox && (
+            <Button type="primary" onClick={handleAdd} className="btn-add">
+              {translate("agent.addSkill")}
+            </Button>
+          )}
         </div>
       </div>
 
-      {!loading && listAgentSkill?.length === 0 && (
-        <div className="empty-state">
-          <div className="empty-title">{translate("agent.noSkill")}</div>
-
-          <div className="empty-description">
-            {translate("agent.addSkillDescription")}
-          </div>
-
-          <span>
-            <PrimaryButton
-              icon={<PlusIcon />}
-              onClick={handleAdd}
-              text={translate("agent.addSkill")}
-            />
-          </span>
-        </div>
+      {!loading && isListEmpty && (
+        <EmptyBox
+          icon={<BookIcon />}
+          title={translate("agent.noSkill")}
+          description={translate("agent.addSkillDescription")}
+          buttonText={translate("agent.addSkill")}
+          onAdd={handleAdd}
+          searchText={searchText}
+        />
       )}
 
       <Spin size="medium" spinning={loading} style={{ minHeight: "70vh" }}>

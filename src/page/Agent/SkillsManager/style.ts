@@ -35,31 +35,6 @@ export const Wrapper = styled.div`
     display: flex;
     justify-content: center;
   }
-
-  .empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 9rem 2rem;
-    text-align: center;
-    background: ${({ theme }: { theme: ITheme }) => theme?.colorBgPrimary};
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-    border-radius: var(--border-radius);
-
-    .empty-title {
-      font-size: 1.7rem;
-      font-weight: 600;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      margin-bottom: 1rem;
-    }
-
-    .empty-description {
-      font-size: 14px;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      margin-bottom: 3rem;
-    }
-  }
 `;
 
 export const HelperWrapper = styled.div`

@@ -5,7 +5,12 @@ import qs from "qs";
 import { useLocation, useNavigate } from "react-router-dom";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { RootState } from "@/redux/store";
-import { DownArrowIcon, UpArrowIcon, EditIcon } from "@/component/Icon";
+import {
+  DownArrowIcon,
+  UpArrowIcon,
+  EditIcon,
+  LockIcon,
+} from "@/component/Icon";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
 import { TotalData } from "@/component";
@@ -42,6 +47,7 @@ import {
   ExpandIconWrapper,
   ExpandRowWrapper,
   OptionWrapper,
+  SecretTitle,
   TableSectionWrapper,
 } from "./style";
 import ModalExportResource from "./ModalExportResource";
@@ -65,7 +71,14 @@ const renderColumns = (
     width: 60,
   },
   ...listColumn?.map((config: ColumnConfig) => ({
-    title: config?.title!,
+    title: config?.isSecret ? (
+      <SecretTitle>
+        <span className="text">{config?.title}</span>
+        <LockIcon />
+      </SecretTitle>
+    ) : (
+      config?.title
+    ),
     dataIndex: config?.dataIndex!,
     width: config?.width,
     render: (value: string) =>
@@ -84,6 +97,7 @@ const renderColumns = (
     render: (text: any, record: any) => (
       <IconButtonGroup>
         <IconButton
+          className="edit"
           title={translate("button.edit")}
           icon={<EditIcon />}
           onClick={() => onOpenModalResource(record)}

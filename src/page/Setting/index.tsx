@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { connect } from "react-redux";
+import { useSearchParams } from "react-router-dom";
 import { Row, Col, Tabs, Divider } from "antd";
 import { useTranslation, useGetPreference } from "@/hook";
 import { actSetPageName } from "@/redux/layout";
@@ -45,7 +46,10 @@ const SettingSection = ({ label, children }: SettingSectionProps) => (
 const SettingPage = (props: any) => {
   const { translate } = useTranslation();
   const { getPreference } = useGetPreference();
-  const [activeTab, setActiveTab] = useState(TAB.GENERAL_SETTING);
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(
+    searchParams.get("tab") || TAB.GENERAL_SETTING,
+  );
 
   useEffect(() => {
     getPreference();

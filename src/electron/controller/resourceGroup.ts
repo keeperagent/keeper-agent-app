@@ -17,6 +17,18 @@ import type {
 } from "@/electron/ipcTypes";
 
 export const runResourceGroupController = () => {
+  onIpc(
+    MESSAGE.GET_RESOURCE_STATS,
+    MESSAGE.GET_RESOURCE_STATS_RES,
+    async (event, _payload) => {
+      const [data, error] = await resourceGroupDB.getResourceStats();
+      event.reply(MESSAGE.GET_RESOURCE_STATS_RES, {
+        data,
+        error: error?.message,
+      });
+    },
+  );
+
   onIpc<IpcGetListResourceGroupPayload>(
     MESSAGE.GET_LIST_RESOURCE_GROUP,
     MESSAGE.GET_LIST_RESOURCE_GROUP_RES,

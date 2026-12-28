@@ -5,7 +5,10 @@ import type {
   IAgentProfile,
   ISetting,
   IAgentSkill,
+  AgentTaskStatus,
   IAgentTask,
+  IAgentTaskColumnRequest,
+  IAgentTaskFilter,
   ICampaign,
   ICampaignProfile,
   ICheckTokenPriceNodeConfig,
@@ -588,7 +591,19 @@ export type IpcGetAgentProfileHistoryPayload = {
 };
 
 // AgentTask
-export type IpcGetListAgentTaskPayload = Record<string, never>;
+export type IpcGetAgentTaskBoardPayload = {
+  requestId: number;
+  listColumn: IAgentTaskColumnRequest[];
+  filter: IAgentTaskFilter;
+};
+export type IpcGetOneAgentTaskPayload = { id: number };
+export type IpcRetryFailedAgentTaskPayload = {
+  id?: number; // empty: retry every failed task
+};
+export type IpcDeleteAllAgentTaskPayload = {
+  listStatus: AgentTaskStatus[];
+  filter: IAgentTaskFilter;
+};
 export type IpcGetAgentTaskLogPayload = { taskId: number };
 export type IpcGetLiveToolCallsPayload = { taskId: number };
 export type IpcCreateAgentTaskPayload = {

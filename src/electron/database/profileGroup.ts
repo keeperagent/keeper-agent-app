@@ -1,7 +1,8 @@
-import { Model, Op } from "sequelize";
+import { Model, Op, Sequelize } from "sequelize";
 import _ from "lodash";
 import { walletDB } from "./wallet";
 import {
+  IProfileCount,
   IProfileGroup,
   IGetListResponse,
   IResourceGroup,
@@ -12,6 +13,7 @@ import { profileDB } from "./profile";
 import { formatProfileGroup } from "@/electron/service/formatData";
 import {
   ProfileGroupModel,
+  ProfileModel,
   WalletGroupModel,
   ResourceGroupModel,
 } from "./index";
@@ -23,6 +25,38 @@ class ProfileGroupDB {
     try {
       return [await ProfileGroupModel.count(), null];
     } catch (err: any) {
+      return [null, err];
+    }
+  }
+
+  async getProfileCount(): Promise<[IProfileCount | null, Error | null]> {
+    try {
+      const listGroup: any[] = await ProfileGroupModel.findAll({
+        attributes: ["id", "name"],
+        raw: true,
+      });
+      // COUNT("walletId") skips the profiles without a wallet
+      const listCount: any[] = await ProfileModel.findAll({
+        attributes: [
+          "groupId",
+          [Sequelize.fn("COUNT", Sequelize.col("id")), "total"],
+          [Sequelize.fn("COUNT", Sequelize.col("walletId")), "withWallet"],
+        ],
+        group: ["groupId"],
+        raw: true,
+      });
+
+      const listGroupTotal = listGroup.map((group) => ({
+        id: group.id,
+        name: group.name || "",
+        total: Number(_.find(listCount, { groupId: group.id })?.total || 0),
+      }));
+      const withWallet = _.sumBy(listCount, (count) =>
+        Number(count.withWallet),
+      );
+      return [{ listGroup: listGroupTotal, withWallet }, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getProfileCount() error: ${err?.message}` });
       return [null, err];
     }
   }
