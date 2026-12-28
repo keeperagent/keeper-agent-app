@@ -233,10 +233,18 @@ export const agentTaskController = () => {
         return;
       }
 
+      // same as listAgent: a deleted agent is left out
+      const listAgentId = _.map(listAgent, "id");
+      const listToolUse = withUsage
+        ? getListToolUse(listWork).filter(({ agentId }) =>
+            listAgentId.includes(agentId),
+          )
+        : [];
+
       const data: IAgentAnalytics = {
         ...taskAnalytics,
         listAgent,
-        listToolUse: withUsage ? getListToolUse(listWork) : [],
+        listToolUse,
         listHour: getListHour(listWork),
       };
       event.reply(MESSAGE.GET_AGENT_ANALYTICS_RES, { data });

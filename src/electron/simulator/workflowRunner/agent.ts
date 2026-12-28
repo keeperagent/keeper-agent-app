@@ -174,6 +174,9 @@ export class AgentWorkflow {
         let cleanup: (() => Promise<void>) | null = null;
 
         let resultValue: any = "";
+        // kept outside the try so a failed run still saves its tool calls,
+        // ex: a swap that ran before the node timed out
+        let listMessage: any[] = [];
         try {
           const agentCreator = await createAgentFromProfile({
             profile,
@@ -182,17 +185,21 @@ export class AgentWorkflow {
           const { agent } = agentCreator;
           cleanup = agentCreator.cleanup;
           throwIfNodeStopped();
-          const response = await (agent as any).invoke(
+          // "values" sends the full state after each step
+          const stateStream = await (agent as any).stream(
             { messages: [new HumanMessage(prompt)] },
             {
+              streamMode: "values",
               signal: getNodeContext()?.signal,
               configurable: {
                 thread_id: `workflow_agent_profile_${agentProfileId}_${Date.now()}`,
               },
             },
           );
-          const lastMessage =
-            response?.messages?.[response.messages.length - 1];
+          for await (const state of stateStream) {
+            listMessage = state?.messages || [];
+          }
+          const lastMessage = listMessage[listMessage.length - 1];
 
           if (config?.outputFormat === RUN_AGENT_OUTPUT_FORMAT.JSON) {
             const rawText = normalizeAgentMessageContent(lastMessage?.content);
@@ -204,9 +211,9 @@ export class AgentWorkflow {
           } else {
             resultValue = normalizeAgentMessageContent(lastMessage?.content);
           }
-          saveAgentRun(agentProfileId, startedAt, response?.messages || []);
+          saveAgentRun(agentProfileId, startedAt, listMessage);
         } catch (err: any) {
-          saveAgentRun(agentProfileId, startedAt, [], err);
+          saveAgentRun(agentProfileId, startedAt, listMessage, err);
           throw err;
         } finally {
           cleanup?.().catch(() => {});
