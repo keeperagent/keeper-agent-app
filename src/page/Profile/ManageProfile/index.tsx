@@ -33,6 +33,7 @@ import {
   useGetListProfileGroup,
   useTranslation,
   useTableScrollHeight,
+  useListReset,
 } from "@/hook";
 import { actSaveSelectedProfileGroup } from "@/redux/profileGroup";
 import {
@@ -132,7 +133,6 @@ const ManageProfile = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [searchText, onSetSearchText] = useState("");
   const [shouldRefetch, setShouldRefetch] = useState(false);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [encryptKey, setEncryptKey] = useState("");
   const [expandedRowKeys, setExpanedRowKeys] = useState<any[]>([]);
   const [isModalExportOpen, setModalExportOpen] = useState(false);
@@ -222,7 +222,6 @@ const ManageProfile = (props: any) => {
 
   // delete wallet
   const onDeleteProfile = () => {
-    setBtnLoading(true);
     deleteProfile(selectedRowKeys);
   };
 
@@ -230,10 +229,6 @@ const ManageProfile = (props: any) => {
     if (!deleteProfileLoading && isSuccess) {
       onSetSelectedRowKeys([]);
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [deleteProfileLoading, isSuccess]);
 
@@ -253,6 +248,15 @@ const ManageProfile = (props: any) => {
 
     return <TotalData text={text} />;
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, selectedProfileGroup?.id],
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -515,7 +519,7 @@ const ManageProfile = (props: any) => {
         <DeleteButton
           text={translate("button.delete")}
           onClick={onDeleteProfile}
-          loading={isBtnLoading}
+          loading={deleteProfileLoading}
         />
       </TabAction>
 

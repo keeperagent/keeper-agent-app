@@ -46,8 +46,11 @@ const ModalProfileName = (props: IProps) => {
         name,
         note,
       };
-      await updateCampaignProfile(updatedData, encryptKey);
+      const savedProfile = await updateCampaignProfile(updatedData, encryptKey);
       setBtnLoading(false);
+      if (!savedProfile) {
+        return;
+      }
       setModalOpen(false);
     } catch {}
   };
@@ -93,5 +96,5 @@ export default connect(
   (state: RootState) => ({
     selectedCampaignProfile: state?.CampaignProfile?.selectedCampaignProfile,
   }),
-  {}
+  {},
 )(ModalProfileName);

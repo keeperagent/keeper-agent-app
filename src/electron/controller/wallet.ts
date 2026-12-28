@@ -27,9 +27,9 @@ export const runWalletController = () => {
     MESSAGE.IMPORT_WALLET_RES,
     async (event, payload) => {
       const { listFilePath = [], groupId, encryptKey } = payload;
-      const res = await importWalletFromFile(listFilePath, groupId, encryptKey);
+      const err = await importWalletFromFile(listFilePath, groupId, encryptKey);
       event.reply(MESSAGE.IMPORT_WALLET_RES, {
-        data: res,
+        error: err?.message,
       });
     },
   );

@@ -20,6 +20,7 @@ import {
   useDeleteResourceGroup,
   useTranslation,
   useTableScrollHeight,
+  useListReset,
 } from "@/hook";
 import {
   actSaveSelectedResourceGroup,
@@ -143,7 +144,6 @@ const ResourceGroup = (props: any) => {
   } = props;
 
   const [page, onSetPage] = useState(1);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [isModalOpen, setModalOpen] = useState(false);
   const [searchText, onSetSearchText] = useState("");
   const [currentStep, setCurrentStep] = useState(0);
@@ -216,20 +216,26 @@ const ResourceGroup = (props: any) => {
 
   useEffect(() => {
     if (!loading && isSuccess) {
-      setBtnLoading(true);
       onSetSelectedRowKeys([]);
-      setTimeout(() => {
-        setBtnLoading(false);
-        getListResourceGroup({ page, pageSize, searchText, sortField });
-      }, 1700);
+      getListResourceGroup({ page, pageSize, searchText, sortField });
     }
-  }, [loading, isSuccess, page, pageSize, searchText, sortField]);
+  }, [loading, isSuccess]);
 
   const onTableChange = (pagination?: PaginationProps) => {
     pagination?.current !== page && onSetPage(pagination?.current!);
     pagination?.pageSize !== pageSize &&
       props.actSetPageSize(pagination?.pageSize!);
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -375,7 +381,7 @@ const ResourceGroup = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={loading}
               disabled={selectedRowKeys?.length === 0}
             />
           </span>

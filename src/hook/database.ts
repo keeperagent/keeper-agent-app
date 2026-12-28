@@ -13,7 +13,10 @@ const useExportDatabase = () => {
     useIpcAction<IpcExportDatabasePayload>(
       MESSAGE.EXPORT_DATABASE,
       MESSAGE.EXPORT_DATABASE_RES,
-      { onSuccess: () => message.success(translate("hook.exportDataDone")) },
+      {
+        onSuccess: () => message.success(translate("hook.exportDataDone")),
+        onError: (error) => message.error(error),
+      },
     );
   return { loading, exportDatabase };
 };
@@ -26,16 +29,12 @@ const useImportDatabase = () => {
       MESSAGE.IMPORT_DATABASE,
       MESSAGE.IMPORT_DATABASE_RES,
       {
-        onSuccess: ({ error }: any) => {
-          if (error) {
-            message.error(error);
-          } else {
-            notification.success({
-              title: translate("hook.syncDataDone"),
-              duration: 15,
-            });
-          }
-        },
+        onSuccess: () =>
+          notification.success({
+            title: translate("hook.syncDataDone"),
+            duration: 15,
+          }),
+        onError: (error) => message.error(error),
       },
     );
   return { loading, importDatabase };

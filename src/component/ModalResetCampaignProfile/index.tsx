@@ -69,7 +69,7 @@ const ModalResetCampaignProfile = (props: IProps) => {
         selectedWorkflow?.id || 0,
       );
     }
-  }, [loading, isSuccess, selectedCampaign, selectedWorkflow]);
+  }, [loading, isSuccess]);
 
   const onChangeField = (value: any) => {
     setListField(value);

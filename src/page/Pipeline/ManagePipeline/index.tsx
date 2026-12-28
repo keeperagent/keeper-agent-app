@@ -60,6 +60,7 @@ import {
   useGetPipelineProgress,
   useOnExecutionUpdated,
   useTranslation,
+  useListReset,
 } from "@/hook";
 import {
   EditIcon,
@@ -389,7 +390,6 @@ const ManagePipeline = (props: any) => {
   const [campaignIdToRun, setCampaignIdToRun] = useState<number | undefined>(
     undefined,
   );
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [shouldRefetch, setShouldRefetch] = useState(false);
   const [expandedRowKeys, setExpandedRowKeys] = useState<number[]>([]);
@@ -478,6 +478,16 @@ const ManagePipeline = (props: any) => {
     }));
   }, [listPipeline, page, pageSize]);
 
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, status],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
+
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
   };
@@ -534,7 +544,6 @@ const ManagePipeline = (props: any) => {
   };
 
   const onDeletePipeline = () => {
-    setBtnLoading(true);
     deletePipeline(selectedRowKeys);
   };
 
@@ -587,10 +596,6 @@ const ManagePipeline = (props: any) => {
     if (!isDeleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [isDeleteLoading, isSuccess]);
 
@@ -599,12 +604,6 @@ const ManagePipeline = (props: any) => {
       setShouldRefetch(true);
     }
   }, [isModalOpen]);
-
-  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
-    onSetSelectedRowKeys([]);
-    setStatus(value);
-    onSetPage(1);
-  };
 
   const onChangeSortField = (value: string) => {
     props?.actSetSortField({ field: value } as ISorter);
@@ -684,7 +683,7 @@ const ManagePipeline = (props: any) => {
 
         <RunStatusSelect
           value={status}
-          onChange={onChangeStatus}
+          onChange={setStatus}
           style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
           listHidden={LIST_HIDDEN_STATUS}
           passedText={translate("campaign.succeeded")}
@@ -741,7 +740,7 @@ const ManagePipeline = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={isDeleteLoading}
             />
           </span>
         </Popconfirm>

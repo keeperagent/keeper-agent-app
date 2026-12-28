@@ -192,11 +192,7 @@ const ModalContractSniperResult = (props: IProps) => {
   }, [sampleContractSniperResults, searchText]);
 
   const onShowTotalData = () => {
-    const text = `${translate("from")} ${translate(
-      "total",
-    )} ${totalContractSniperResult} Events`;
-
-    return <TotalData text={text} />;
+    return <TotalData text={`${totalContractSniperResult} events`} />;
   };
 
   const onRefresh = () => {

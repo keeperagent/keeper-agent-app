@@ -46,23 +46,7 @@ export const alertNodeError = (
   sendMessageTelegram(errorMessage);
 };
 
-export const notifyRunEnded = (
-  payload: IRunEndedPayload,
-  campaignId: number,
-  workflow: IWorkflow | null,
-  campaign: ICampaign | null,
-) => {
+export const notifyRunEnded = (payload: IRunEndedPayload) => {
   sendToRenderer(MESSAGE.WORKFLOW_RUN_ENDED, payload);
-
-  if (
-    !payload.error &&
-    campaignId &&
-    telegramBotService.isMonitoring(campaignId)
-  ) {
-    telegramBotService.reportWorkflowCompleted(
-      campaignId,
-      workflow?.name || "Unknown",
-      campaign?.name || "Unknown",
-    );
-  }
+  telegramBotService.reportRunEnded(payload.runId, payload.error);
 };

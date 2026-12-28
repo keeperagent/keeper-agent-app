@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Modal, Form, Input } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -18,7 +18,6 @@ const { TextArea } = Input;
 const ModalProxyIpGroup = (props: any) => {
   const { translate } = useTranslation();
   const { isModalOpen, setModalOpen, selectedStaticProxyGroup } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -47,7 +46,6 @@ const ModalProxyIpGroup = (props: any) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedStaticProxyGroup(null);
@@ -56,14 +54,12 @@ const ModalProxyIpGroup = (props: any) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isCreateLoading, isCreateSuccess]);
@@ -71,7 +67,6 @@ const ModalProxyIpGroup = (props: any) => {
   const onSubmitForm = async () => {
     try {
       const { name, note } = await form.validateFields(["name", "note"]);
-      setBtnLoading(true);
 
       if (selectedStaticProxyGroup) {
         updateStaticProxyGroup({
@@ -103,7 +98,7 @@ const ModalProxyIpGroup = (props: any) => {
       cancelText={translate("cancel")}
       width="45rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Form.Item

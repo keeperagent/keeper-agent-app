@@ -2,7 +2,12 @@ import { ipcMain } from "electron";
 import { onIpc } from "./helpers";
 import { MESSAGE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
-import { agentChatBridge } from "@/electron/chatGateway/bridge";
+import {
+  agentChatBridge,
+  type AgentRunResult,
+} from "@/electron/chatGateway/bridge";
+import { ChatPlatform, ChatRole } from "@/electron/chatGateway/types";
+import { chatHistoryDB } from "@/electron/database/chatHistory";
 import { workflowAgentBridge } from "@/electron/chatGateway/workflowAgentBridge";
 import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { LLMProvider } from "@/electron/type";
@@ -89,6 +94,62 @@ const parseToolContextFromInput = (
   }
 };
 
+// a run that could not start has no run id, todos or usage
+type AgentAnswerResult = Pick<
+  AgentRunResult,
+  "output" | "steps" | "toolCalls" | "isError" | "errorMsg"
+> &
+  Partial<AgentRunResult>;
+
+const getAnswerText = (result: AgentAnswerResult): string => {
+  const output = result.output.trim();
+  if (output) {
+    return output;
+  }
+  const failedStep = result.steps.find((step) => !step.success);
+  if (failedStep) {
+    return `Error: ${failedStep.result || "An error occurred while executing the task."}`;
+  }
+  return "";
+};
+
+// Saved here and not by the chat page: the user can open another page before the answer is ready
+const saveAgentAnswer = async (
+  sessionId: string,
+  result: AgentAnswerResult,
+) => {
+  const content = getAnswerText(result);
+  const { toolCalls } = result;
+  if (!content && toolCalls.length === 0) {
+    return null;
+  }
+
+  const message = {
+    role: ChatRole.AI,
+    content,
+    timestamp: Date.now(),
+    toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+  };
+  // no session: the agent was deleted during the run
+  const session = agentChatBridge.getSession(sessionId);
+  if (!session) {
+    return message;
+  }
+
+  const [savedMessage] = await chatHistoryDB.saveMessage({
+    role: message.role,
+    content,
+    timestamp: message.timestamp,
+    platformId: ChatPlatform.KEEPER,
+    platformChatId: ChatPlatform.KEEPER,
+    agentProfileId: session.agentProfileId,
+    toolCallSequence: message.toolCalls
+      ? JSON.stringify(message.toolCalls)
+      : null,
+  });
+  return { ...message, id: savedMessage?.id };
+};
+
 const createResponse = (
   event: Electron.IpcMainEvent,
   channel: string,
@@ -136,6 +197,7 @@ export const agentController = () => {
       createResponse(event, MESSAGE.DASHBOARD_AGENT_CREATE_SESSION_RES, {
         data: {
           sessionId,
+          agentProfileId,
           agentReady: Boolean(session.agent),
           noApiKey: !keyExists,
           ...(session.agent && {
@@ -153,6 +215,7 @@ export const agentController = () => {
     MESSAGE.DASHBOARD_AGENT_RUN_RES,
     async (event, payload) => {
       const { sessionId, input, encryptKey } = payload || {};
+      let result: AgentAnswerResult;
 
       try {
         if (!sessionId) {
@@ -175,56 +238,52 @@ export const agentController = () => {
         }
         session.toolContext.update(parsedCtx);
 
-        const result = await agentChatBridge.runAgent(sessionId, input, {
+        const runResult = await agentChatBridge.runAgent(sessionId, input, {
           ipcEvent: event,
           attachedFiles: parsedCtx.attachedFiles,
           rawUserMessage: input,
         });
+        result = runResult;
 
         // Record experience non-blocking
         experienceRecorder
           .record({
-            runId: result.runId,
+            runId: runResult.runId,
             userMessage: input,
             toolCallSequence:
-              result.steps.length > 0
-                ? JSON.stringify(result.steps.map((step) => step.toolName))
+              runResult.steps.length > 0
+                ? JSON.stringify(runResult.steps.map((step) => step.toolName))
                 : null,
-            todoTemplate: result.todoTemplate,
-            isSuccess: !result.isError && !result.stopped,
-            errorMsg: result.errorMsg,
+            todoTemplate: runResult.todoTemplate,
+            isSuccess: !runResult.isError && !runResult.stopped,
+            errorMsg: runResult.errorMsg,
             provider: session.provider,
           })
           .catch(() => {});
-
-        createResponse(event, MESSAGE.DASHBOARD_AGENT_RUN_RES, {
-          data: {
-            output: result.output,
-            steps: result.steps,
-            stopped: result.stopped,
-            isError: result.isError,
-            errorMsg: result.errorMsg,
-            runId: result.runId,
-            todoTemplate: result.todoTemplate,
-            turnUsage: result.turnUsage,
-          },
-          sessionId,
-        });
       } catch (err: any) {
         const errorMsg = err?.message || "Failed to run agent";
         logEveryWhere({
           message: `[AgentController] Run error: ${errorMsg}`,
         });
-        createResponse(event, MESSAGE.DASHBOARD_AGENT_RUN_RES, {
-          data: {
-            output: `Error: ${errorMsg}`,
-            steps: [],
-            isError: true,
-            errorMsg,
-          },
-          sessionId,
-        });
+        result = {
+          output: `Error: ${errorMsg}`,
+          steps: [],
+          toolCalls: [],
+          isError: true,
+          errorMsg,
+        };
       }
+
+      const message = await saveAgentAnswer(sessionId, result);
+      createResponse(event, MESSAGE.DASHBOARD_AGENT_RUN_RES, {
+        data: {
+          message,
+          output: result.output,
+          steps: result.steps,
+          turnUsage: result.turnUsage,
+        },
+        sessionId,
+      });
     },
   );
 
@@ -302,6 +361,8 @@ export const agentController = () => {
         data: {
           sessionId,
           ready: !!session?.agent,
+          isRunning: Boolean(sessionId && agentChatBridge.isRunning(sessionId)),
+          waitingPlan: sessionId && agentChatBridge.getWaitingPlan(sessionId),
           ...(session?.agent && {
             subAgentsCount: session.agent.subAgentsCount,
             toolsCount: session.agent.toolsCount,
@@ -344,11 +405,7 @@ export const agentController = () => {
     MESSAGE.DASHBOARD_AGENT_PLAN_APPROVAL,
     (_event, payload: { sessionId: string; approved: boolean }) => {
       const { sessionId, approved } = payload || {};
-      const resolve = agentChatBridge.pendingPlanApprovals.get(sessionId);
-      if (resolve) {
-        resolve(approved === true);
-        agentChatBridge.pendingPlanApprovals.delete(sessionId);
-      }
+      agentChatBridge.answerPlan(sessionId, approved === true);
     },
   );
 };

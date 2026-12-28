@@ -162,6 +162,7 @@ const useStopPipeline = () => {
   const { execute, loading } = useIpcAction<IpcStopPipelinePayload>(
     MESSAGE.STOP_PIPELINE,
     MESSAGE.STOP_PIPELINE_RES,
+    { onError: (error) => message.error(error) },
   );
   const stopPipeline = (pipelineId: number, campaignId: number) =>
     execute({ pipelineId, campaignId });

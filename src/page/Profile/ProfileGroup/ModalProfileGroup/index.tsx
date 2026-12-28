@@ -37,7 +37,6 @@ const ModalProfileGroup = (props: IModalProps) => {
     setCurrentStep,
     currentStep,
   } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [walletGroupId, setWalletGroupId] = useState<number | null>(null);
   const [listResourceGroupId, setListResourceGroupId] = useState<number[]>([]);
   const navigate = useNavigate();
@@ -67,7 +66,6 @@ const ModalProfileGroup = (props: IModalProps) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedProfileGroup(null);
@@ -77,14 +75,12 @@ const ModalProfileGroup = (props: IModalProps) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
 
       if (createdData) {
@@ -98,7 +94,6 @@ const ModalProfileGroup = (props: IModalProps) => {
   const onSubmitForm = async () => {
     try {
       const { name, note } = await form.validateFields(["name", "note"]);
-      setBtnLoading(true);
 
       let profileGroup: IProfileGroup = {
         name,
@@ -150,7 +145,7 @@ const ModalProfileGroup = (props: IModalProps) => {
       cancelText={translate("cancel")}
       width="60rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       footer={null}
     >
       <ModalWrapper>

@@ -27,7 +27,6 @@ const ModalResourceGroup = (props: any) => {
     setCurrentStep,
     currentStep,
   } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [config, setConfig] = useState<IColumnConfig>({});
   const [form] = Form.useForm();
 
@@ -53,7 +52,6 @@ const ModalResourceGroup = (props: any) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
     setTimeout(() => {
       props?.actSaveSelectedResourceGroup(null);
       setCurrentStep(0);
@@ -62,14 +60,12 @@ const ModalResourceGroup = (props: any) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isCreateLoading, isCreateSuccess]);
@@ -77,7 +73,6 @@ const ModalResourceGroup = (props: any) => {
   const onSubmitForm = async () => {
     try {
       const { name, note } = await form.validateFields(["name", "note"]);
-      setBtnLoading(true);
 
       if (selectedResourceGroup) {
         updateResourceGroup({
@@ -119,7 +114,7 @@ const ModalResourceGroup = (props: any) => {
       mask={{ closable: false }}
       width="70rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       footer={null}
     >
       <ModalWrapper>

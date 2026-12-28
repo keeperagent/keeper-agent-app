@@ -76,13 +76,9 @@ const useSyncCampaignProfile = () => {
     MESSAGE.SYNC_CAMPAIGN_PROFILE,
     MESSAGE.SYNC_CAMPAIGN_PROFILE_RES,
     {
-      onSuccess: ({ error }: any) => {
-        if (error) {
-          message.error(error);
-        } else {
-          message.success(translate("campaign.syncProfileSuccess"));
-        }
-      },
+      onSuccess: () =>
+        message.success(translate("campaign.syncProfileSuccess")),
+      onError: (error) => message.error(error),
     },
   );
   const syncCampaignProfile = (campaignId: number) => execute({ campaignId });
@@ -126,13 +122,8 @@ const useExportCampaignProfile = () => {
     MESSAGE.EXPORT_CAMPAIGN_PROFILE,
     MESSAGE.EXPORT_CAMPAIGN_PROFILE_RES,
     {
-      onSuccess: ({ error }: any) => {
-        if (error) {
-          message?.error(error);
-        } else {
-          message.success(translate("hook.exportDataDone"));
-        }
-      },
+      onSuccess: () => message.success(translate("hook.exportDataDone")),
+      onError: (error) => message.error(error),
     },
   );
   const exportCampaignProfile = ({
@@ -155,13 +146,8 @@ const useExportCampaignConfig = () => {
     MESSAGE.EXPORT_CAMPAIGN,
     MESSAGE.EXPORT_CAMPAIGN_RES,
     {
-      onSuccess: ({ error }: any) => {
-        if (error) {
-          message?.error(error);
-        } else {
-          message.success(translate("hook.exportDataDone"));
-        }
-      },
+      onSuccess: () => message.success(translate("hook.exportDataDone")),
+      onError: (error) => message.error(error),
     },
   );
   const exportCampaignConfig = ({
@@ -182,13 +168,8 @@ const useImportCampaignConfig = () => {
     MESSAGE.IMPORT_CAMPAIGN,
     MESSAGE.IMPORT_CAMPAIGN_RES,
     {
-      onSuccess: ({ error }: any) => {
-        if (error) {
-          message?.error(error);
-        } else {
-          message.success(translate("hook.importDataDone"));
-        }
-      },
+      onSuccess: () => message.success(translate("hook.importDataDone")),
+      onError: (error) => message.error(error),
     },
   );
   const importCampaignConfig = (campaignId: number, filePath: string) =>

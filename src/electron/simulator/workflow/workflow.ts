@@ -258,19 +258,14 @@ export class Workflow {
 
   private notifyEnded = (runError: Error | null) => {
     const { success, failed, skipped } = this.getProfileCount();
-    notifyRunEnded(
-      {
-        runId: this.runId,
-        isRunWithCampaign: Boolean(this.campaignId),
-        error: runError?.message,
-        success,
-        failed,
-        skipped,
-      },
-      this.campaignId,
-      this.workflow,
-      this.campaign,
-    );
+    notifyRunEnded({
+      runId: this.runId,
+      isRunWithCampaign: Boolean(this.campaignId),
+      error: runError?.message,
+      success,
+      failed,
+      skipped,
+    });
   };
 
   // Override workflow variables if provided (e.g. from Telegram bot)

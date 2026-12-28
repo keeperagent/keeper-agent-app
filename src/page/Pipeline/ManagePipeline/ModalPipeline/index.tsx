@@ -42,7 +42,6 @@ interface IProps {
 const ModalPipeline = (props: IProps) => {
   const { isModalOpen, selectedPipeline, listRunningWorkflow } = props;
 
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [listStep, setListStep] = useState<IPipelineStepDraft[]>([]);
 
   const { translate } = useTranslation();
@@ -84,14 +83,12 @@ const ModalPipeline = (props: IProps) => {
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isCreateLoading, isCreateSuccess]);
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
@@ -135,7 +132,6 @@ const ModalPipeline = (props: IProps) => {
   const onSubmitForm = async () => {
     try {
       const { name, note } = await form.validateFields(["name", "note"]);
-      setBtnLoading(true);
 
       const data = {
         name,
@@ -167,7 +163,7 @@ const ModalPipeline = (props: IProps) => {
       width="85rem"
       style={{ top: "6rem" }}
       onCancel={onCloseModal}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       footer={
         <Row justify="end">
           <Button

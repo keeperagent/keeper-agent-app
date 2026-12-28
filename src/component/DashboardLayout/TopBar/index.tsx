@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { Alert } from "antd";
 import { connect } from "react-redux";
 import { useLocation } from "react-router-dom";
@@ -7,8 +7,7 @@ import ThemeSwitch from "@/component/ThemeSwitch";
 import { QuestionIcon } from "@/component/Icon";
 import { RootState } from "@/redux/store";
 import { ICampaign, IPreference } from "@/electron/type";
-import { useHandleWorkflowUsingTelegram, useTranslation } from "@/hook";
-import { TELEGRAM_BOT } from "@/electron/constant";
+import { useTranslation } from "@/hook";
 import { actSetModalInstructionOpen } from "@/redux/layout";
 import { trimText } from "@/service/util";
 import { EMPTY_STRING, CAMPAIGN_VIEW_MODE } from "@/config/constant";
@@ -40,8 +39,6 @@ const TopBar = (props: IProps) => {
   const { pathname, search } = useLocation();
   const { workflowId, mode } = qs.parse(search, { ignoreQueryPrefix: true });
 
-  const { onRunWorkflowUsingTelegram, onStopRunWorkflowUsingTelegram } =
-    useHandleWorkflowUsingTelegram();
   const { translate } = useTranslation();
 
   const isWorkflow = useMemo(() => {
@@ -73,24 +70,6 @@ const TopBar = (props: IProps) => {
   const isSchedulePage = useMemo(() => {
     return pathname === "/dashboard/schedule";
   }, [pathname]);
-
-  useEffect(() => {
-    window?.electron?.on(
-      TELEGRAM_BOT.ACTION_RUN_WORKFLOW_USING_TELEGRAM,
-      (event: any, args: any) => {
-        onRunWorkflowUsingTelegram(args);
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    window?.electron?.on(
-      TELEGRAM_BOT.ACTION_STOP_CAMPAIGN_USING_TELEGRAM,
-      () => {
-        onStopRunWorkflowUsingTelegram();
-      },
-    );
-  }, []);
 
   const onOpenModalInstruction = () => {
     props?.actSetModalInstructionOpen(true);

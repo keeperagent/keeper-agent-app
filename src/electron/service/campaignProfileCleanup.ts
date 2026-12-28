@@ -59,7 +59,10 @@ export const deleteProfileRecordsByIds = async (
   let totalDeleted = 0;
 
   for (const idChunk of chunks) {
-    await campaignProfileDB.deleteCampaignProfile(idChunk);
+    const [, err] = await campaignProfileDB.deleteCampaignProfile(idChunk);
+    if (err) {
+      throw err;
+    }
     totalDeleted += idChunk.length;
     const percent = Math.round((totalDeleted / totalCount) * 100);
     if (percent > 1) {

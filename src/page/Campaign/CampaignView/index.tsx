@@ -53,6 +53,7 @@ import {
   useUpdateCampaign,
   useGetListRunningWorkflow,
   useOnExecutionUpdated,
+  useListReset,
 } from "@/hook";
 import { useTableScrollHeight } from "@/hook/useTableScrollHeight";
 import { TableFillWrapper } from "@/style/layout";
@@ -341,6 +342,16 @@ const ManageCampaign = (props: any) => {
     }
   }, [tableViewMode, dataSource]);
 
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, status],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
+
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
   };
@@ -414,19 +425,9 @@ const ManageCampaign = (props: any) => {
   useEffect(() => {
     if (!isDeleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
-      setTimeout(() => {
-        getListCampaign({ page, pageSize, searchText, sortField, status });
-      }, 1700);
+      getListCampaign({ page, pageSize, searchText, sortField, status });
     }
-  }, [
-    isDeleteLoading,
-    isSuccess,
-    page,
-    pageSize,
-    sortField,
-    searchText,
-    status,
-  ]);
+  }, [isDeleteLoading, isSuccess]);
 
   useEffect(() => {
     if (isDeleteLoading) {
@@ -628,12 +629,6 @@ const ManageCampaign = (props: any) => {
     updateCampaign({ ...campaign, color });
   };
 
-  const onChangeStatus = (value?: CAMPAIGN_STATUS) => {
-    onSetSelectedRowKeys([]);
-    setStatus(value);
-    onSetPage(1);
-  };
-
   const onChangeSortField = (value: string) => {
     props?.actSetSortField({ field: value } as ISorter);
   };
@@ -658,7 +653,7 @@ const ManageCampaign = (props: any) => {
 
         <RunStatusSelect
           value={status}
-          onChange={onChangeStatus}
+          onChange={setStatus}
           style={{ marginLeft: "var(--margin-left)", width: "15rem" }}
         />
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import { Modal, Input, Form } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -16,7 +16,6 @@ const { TextArea } = Input;
 const ModalProfileName = (props: IProps) => {
   const { translate } = useTranslation();
   const { isModalOpen, setModalOpen, selectedProfile } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -37,7 +36,6 @@ const ModalProfileName = (props: IProps) => {
 
   useEffect(() => {
     if (!loading && isSuccess) {
-      setBtnLoading(false);
       setModalOpen(false);
     }
   }, [loading, isSuccess]);
@@ -50,7 +48,6 @@ const ModalProfileName = (props: IProps) => {
         name,
         note,
       });
-      setBtnLoading(true);
     } catch {}
   };
 
@@ -67,7 +64,7 @@ const ModalProfileName = (props: IProps) => {
       cancelText={translate("cancel")}
       width="45rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={loading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Form.Item label={translate("campaign.profileName")} name="name">
@@ -95,5 +92,5 @@ export default connect(
   (state: RootState) => ({
     selectedProfile: state?.Profile?.selectedProfile,
   }),
-  {}
+  {},
 )(ModalProfileName);

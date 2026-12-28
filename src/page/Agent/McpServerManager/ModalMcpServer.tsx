@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { connect } from "react-redux";
 import { Form, Input, Modal, Switch } from "antd";
 import CodeEditor from "@/component/CodeEditor";
@@ -51,16 +51,21 @@ const ConfigJsonEditor = (props: JsonEditorProps) => {
 const ModalMcpServer = (props: any) => {
   const { translate } = useTranslation();
   const { isModalOpen, selectedMcpServer } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
 
-  const { createMcpServer, isSuccess: createSuccess } = useCreateMcpServer();
-  const { updateMcpServer, isSuccess: updateSuccess } = useUpdateMcpServer();
+  const {
+    createMcpServer,
+    loading: isCreateLoading,
+    isSuccess: createSuccess,
+  } = useCreateMcpServer();
+  const {
+    updateMcpServer,
+    loading: isUpdateLoading,
+    isSuccess: updateSuccess,
+  } = useUpdateMcpServer();
 
   useEffect(() => {
     if (isModalOpen) {
-      setBtnLoading(false);
-
       form.setFieldsValue({
         name: selectedMcpServer?.name || "",
         description: selectedMcpServer?.description || "",
@@ -72,7 +77,6 @@ const ModalMcpServer = (props: any) => {
 
   useEffect(() => {
     if (createSuccess || updateSuccess) {
-      setBtnLoading(false);
       props?.actSetModalOpenMcpServer(false);
       props?.actSaveSelectedMcpServer(null);
       form.resetFields();
@@ -82,7 +86,6 @@ const ModalMcpServer = (props: any) => {
   const onCloseModal = () => {
     props?.actSetModalOpenMcpServer(false);
     props?.actSaveSelectedMcpServer(null);
-    setBtnLoading(false);
     setTimeout(() => form.resetFields(), 300);
   };
 
@@ -95,7 +98,6 @@ const ModalMcpServer = (props: any) => {
           "config",
           "isEnabled",
         ]);
-      setBtnLoading(true);
       const configStr = config?.trim();
       const payload: IMcpServer = {
         name,
@@ -110,9 +112,7 @@ const ModalMcpServer = (props: any) => {
       } else {
         createMcpServer(payload);
       }
-    } catch {
-      setBtnLoading(false);
-    }
+    } catch {}
   };
 
   return (
@@ -133,7 +133,7 @@ const ModalMcpServer = (props: any) => {
       cancelText={translate("cancel")}
       width="65rem"
       mask={{ closable: false }}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
       style={{ top: "6rem" }}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>

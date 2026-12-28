@@ -20,6 +20,7 @@ import {
   useTranslation,
   useGetWalletGroupDependency,
   useTableScrollHeight,
+  useListReset,
 } from "@/hook";
 import {
   actSaveSelectedWalletGroup,
@@ -156,7 +157,6 @@ const WalletGroup = (props: any) => {
   } = props;
 
   const [page, onSetPage] = useState(1);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [isModalOpen, setModalOpen] = useState(false);
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
@@ -251,29 +251,27 @@ const WalletGroup = (props: any) => {
   };
 
   useEffect(() => {
-    if (!loading && isSuccess && !hasDependencyError) {
-      setBtnLoading(true);
+    if (!loading && isSuccess) {
       onSetSelectedRowKeys([]);
-      setTimeout(() => {
-        setBtnLoading(false);
-        getListWalletGroup({ page, pageSize, searchText, sortField });
-      }, 1700);
+      getListWalletGroup({ page, pageSize, searchText, sortField });
     }
-  }, [
-    loading,
-    isSuccess,
-    page,
-    pageSize,
-    searchText,
-    hasDependencyError,
-    sortField,
-  ]);
+  }, [loading, isSuccess]);
 
   const onTableChange = (pagination?: PaginationProps) => {
     pagination?.current !== page && onSetPage(pagination?.current!);
     pagination?.pageSize !== pageSize &&
       props.actSetPageSize(pagination?.pageSize!);
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText],
+    sort: sortField,
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -414,7 +412,7 @@ const WalletGroup = (props: any) => {
             <span>
               <DeleteButton
                 text={translate("button.delete")}
-                loading={isBtnLoading || getDependencyLoading}
+                loading={loading || getDependencyLoading}
                 disabled={selectedRowKeys?.length === 0}
               />
             </span>

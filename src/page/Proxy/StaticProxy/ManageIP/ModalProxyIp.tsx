@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment } from "react";
+import { useEffect, useRef, Fragment } from "react";
 import { Modal, Form, Input, Select, InputNumber } from "antd";
 import { connect } from "react-redux";
 import { isIP } from "is-ip";
@@ -28,7 +28,6 @@ const ModalProxyIp = (props: any) => {
     selectedStaticProxyGroup,
     setShouldRefetch,
   } = props;
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -61,7 +60,6 @@ const ModalProxyIp = (props: any) => {
 
   const onCloseModal = () => {
     setModalOpen(false);
-    setBtnLoading(false);
 
     setTimeout(() => {
       props?.actSaveSelectedStaticProxy(null);
@@ -70,14 +68,12 @@ const ModalProxyIp = (props: any) => {
 
   useEffect(() => {
     if (!isUpdateLoading && isUpdateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
     }
   }, [isUpdateLoading, isUpdateSuccess]);
 
   useEffect(() => {
     if (!isCreateLoading && isCreateSuccess) {
-      setBtnLoading(false);
       onCloseModal();
       setShouldRefetch(true);
     }
@@ -94,7 +90,6 @@ const ModalProxyIp = (props: any) => {
           "username",
           "password",
         ]);
-      setBtnLoading(true);
 
       if (selectedStaticProxy) {
         updateStaticProxy({
@@ -136,7 +131,7 @@ const ModalProxyIp = (props: any) => {
       cancelText={translate("cancel")}
       width="47rem"
       onOk={onSubmitForm}
-      confirmLoading={isBtnLoading}
+      confirmLoading={isCreateLoading || isUpdateLoading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Form.Item

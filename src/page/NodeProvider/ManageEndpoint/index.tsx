@@ -16,6 +16,7 @@ import {
   useTranslation,
   useGetListNodeEndpointGroup,
   useGetOneNodeEndpointGroup,
+  useListReset,
 } from "@/hook";
 import {
   actSaveSelectedNodeEndpoint,
@@ -102,7 +103,6 @@ const NodeEndpoint = (props: any) => {
   } = props;
 
   const [page, onSetPage] = useState(1);
-  const [isBtnLoading, setBtnLoading] = useState(false);
   const [isModalOpen, setModalOpen] = useState(false);
   const [lastUpdate, setLastUpdate] = useState<number | null>(null);
   const [searchText, onSetSearchText] = useState("");
@@ -197,7 +197,6 @@ const NodeEndpoint = (props: any) => {
 
   // delete group
   const onDeleteNodeEndpoint = () => {
-    setBtnLoading(true);
     deleteNodeEndpoint(selectedRowKeys);
   };
 
@@ -205,10 +204,6 @@ const NodeEndpoint = (props: any) => {
     if (!deleteLoading && isSuccess) {
       onSetSelectedRowKeys([]);
       setShouldRefetch(true);
-
-      setTimeout(() => {
-        setBtnLoading(false);
-      }, 3000);
     }
   }, [deleteLoading, isSuccess]);
 
@@ -217,6 +212,15 @@ const NodeEndpoint = (props: any) => {
     pagination?.pageSize !== pageSize &&
       props.actSetPageSize(pagination?.pageSize!);
   };
+
+  useListReset({
+    page,
+    pageSize,
+    totalData,
+    listFilter: [searchText, group],
+    onSetPage,
+    onSetSelectedRowKeys,
+  });
 
   const onRowSelectionChange = (selectedKeys: any) => {
     onSetSelectedRowKeys(selectedKeys);
@@ -350,7 +354,7 @@ const NodeEndpoint = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
-              loading={isBtnLoading}
+              loading={deleteLoading}
             />
           </span>
         </Popconfirm>

@@ -905,8 +905,6 @@ export const TELEGRAM_BOT = {
   ACTION_RUN_CAMPAIGN: "run_campaign_",
   ACTION_RUN_A_CAMPAIGN: "run_a_campaign_",
   ACTION_RUN_WORKFLOW: "run_workflow_",
-  ACTION_RUN_WORKFLOW_USING_TELEGRAM: "run_workflow_using_telegram",
-  ACTION_STOP_CAMPAIGN_USING_TELEGRAM: "stop_campaign_using_telegram",
   ACTION_ENTER_ENCRYPT_KEY: "enter_encrypt_key_campaign",
   ACTION_SKIP_ENCRYPT_KEY: "skip_encrypt_key_campaign",
   ACTION_SET_VARIABLES: "set_variables_",

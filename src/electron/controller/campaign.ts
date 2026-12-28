@@ -147,7 +147,7 @@ export const campaignController = () => {
       const [campaign, err] = await campaignDB.getOneCampaign(campaignId);
       if (err || !campaign) {
         event.reply(MESSAGE.SYNC_CAMPAIGN_PROFILE_RES, {
-          error: err?.message,
+          error: err?.message || "Campaign not found",
         });
         return;
       }

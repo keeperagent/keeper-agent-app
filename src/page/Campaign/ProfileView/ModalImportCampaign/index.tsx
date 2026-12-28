@@ -27,7 +27,7 @@ const ModalImportCampaign = (props: any) => {
         getOneCampaign(Number(selectedCampaign?.id?.toString()));
       }
     }
-  }, [loading, isSuccess, selectedCampaign]);
+  }, [loading, isSuccess]);
 
   const onCloseModal = () => {
     setModalOpen(false);
@@ -67,5 +67,5 @@ export default connect(
   (state: RootState) => ({
     selectedCampaign: state?.Campaign?.selectedCampaign,
   }),
-  {}
+  {},
 )(ModalImportCampaign);
