@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import CandleSkeleton from "@/component/CandleSkeleton";
 import SkeletonBar from "@/component/SkeletonBar";
 import { SkeletonWrapper } from "./style";
 
@@ -18,7 +19,7 @@ const ChartSkeleton = (props: IProps) => {
   return (
     <SkeletonWrapper $isVisible={isVisible}>
       {isPriceChart ? (
-        <SkeletonBar className="skeleton-chart" />
+        <CandleSkeleton />
       ) : (
         <Fragment>
           <div className="skeleton-line">

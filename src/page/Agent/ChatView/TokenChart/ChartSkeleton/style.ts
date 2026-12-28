@@ -53,8 +53,4 @@ export const SkeletonWrapper = styled.div<{ $isVisible: boolean }>`
   .skeleton-number {
     width: 9%;
   }
-
-  .skeleton-chart {
-    flex: 1;
-  }
 `;

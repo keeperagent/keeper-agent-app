@@ -3,12 +3,13 @@ import { Empty, Modal, Segmented, Slider, Tooltip, message } from "antd";
 import copy from "copy-to-clipboard";
 import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
-import SkeletonBar from "@/component/SkeletonBar";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
-import { CheckIcon, CopyIcon, PlayIcon, StopIcon } from "@/component/Icon";
+import { CheckIcon, CopyIcon, PauseIcon, PlayIcon } from "@/component/Icon";
+import SkeletonBar from "@/component/SkeletonBar";
 import { useGetWalletTradeReplay, useTranslation } from "@/hook";
 import { ICandle, IReplayPoint, ITradeDetail } from "@/electron/type";
+import ReplaySkeleton from "./ReplaySkeleton";
 import { Wrapper } from "./style";
 
 type IProps = {
@@ -191,6 +192,16 @@ const buildChartOption = (
   const tooltipBorder = isLightMode ? "#e0e0e0" : "#383838";
   const format = labelFormat(intervalSeconds);
 
+  const markerLabelStyle = {
+    show: true,
+    distance: 8,
+    fontWeight: 600,
+    fontSize: 11,
+    backgroundColor: tooltipBg,
+    padding: [3, 5],
+    borderRadius: 3,
+  };
+
   const buyMarkers: { value: [number, number]; usd: number }[] = [];
   const sellMarkers: { value: [number, number]; usd: number }[] = [];
   for (const trade of tradeDetails) {
@@ -234,7 +245,7 @@ const buildChartOption = (
   return {
     backgroundColor: "transparent",
     animation: false,
-    grid: { top: 20, right: 8, bottom: 35, left: 10, containLabel: true },
+    grid: { top: 20, right: 8, bottom: 8, left: 30, containLabel: true },
     xAxis: {
       type: "category",
       data: paddedTimestamps,
@@ -317,16 +328,14 @@ const buildChartOption = (
         type: "scatter",
         name: "Buy",
         data: buyMarkers,
+        z: 3,
         symbol: "triangle",
         symbolSize: 10,
         itemStyle: { color: "#3ba55d" },
         label: {
-          show: true,
+          ...markerLabelStyle,
           position: "top",
-          distance: 8,
           color: "#3ba55d",
-          fontWeight: 600,
-          fontSize: 11,
           formatter: (params: any) => `BUY ${formatUsd(params.data.usd)}`,
         },
       },
@@ -334,17 +343,15 @@ const buildChartOption = (
         type: "scatter",
         name: "Sell",
         data: sellMarkers,
+        z: 3, // above the candles
         symbol: "triangle",
         symbolRotate: 180,
         symbolSize: 10,
         itemStyle: { color: "#e5484d" },
         label: {
-          show: true,
+          ...markerLabelStyle,
           position: "bottom",
-          distance: 8,
           color: "#e5484d",
-          fontWeight: 600,
-          fontSize: 11,
           formatter: (params: any) => `SELL ${formatUsd(params.data.usd)}`,
         },
       },
@@ -606,7 +613,14 @@ const ModalWalletTradeReplay = (props: IProps) => {
               ) : null}
             </div>
 
-            {totalPnl !== undefined ? (
+            {loading ? (
+              <div className="total-pnl">
+                <SkeletonBar className="pnl-label-skeleton" />
+                <SkeletonBar className="pnl-value-skeleton" />
+              </div>
+            ) : null}
+
+            {!loading && totalPnl !== undefined ? (
               <div className="total-pnl">
                 <div className="label">
                   {translate("walletActivity.totalPnl")}
@@ -619,7 +633,7 @@ const ModalWalletTradeReplay = (props: IProps) => {
           </div>
         </div>
 
-        {loading ? <SkeletonBar className="chart-skeleton" /> : null}
+        {loading ? <ReplaySkeleton /> : null}
 
         {!loading && data && data.tradeDetails.length < 1 ? (
           <div className="empty-state">
@@ -650,9 +664,9 @@ const ModalWalletTradeReplay = (props: IProps) => {
               <div className="controls">
                 <div className="play-toggle" onClick={onTogglePlay}>
                   {playing ? (
-                    <StopIcon width={16} height={16} />
+                    <PauseIcon width={12} height={12} color="currentColor" />
                   ) : (
-                    <PlayIcon width={16} height={16} />
+                    <PlayIcon width={16} height={16} color="currentColor" />
                   )}
                 </div>
 

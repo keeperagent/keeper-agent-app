@@ -29,6 +29,7 @@ export { default as ListIcon } from "./List";
 export { default as EmergencyIcon } from "./Emergency";
 export { default as WarningIcon } from "./Warning";
 export { default as PlayIcon } from "./Play";
+export { default as PauseIcon } from "./Pause";
 export { default as PlayOutlineIcon } from "./PlayOutline";
 export { default as StopOutlineIcon } from "./StopOutline";
 export { default as StopIcon } from "./Stop";

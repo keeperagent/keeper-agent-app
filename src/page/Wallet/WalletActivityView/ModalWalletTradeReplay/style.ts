@@ -96,9 +96,34 @@ const Wrapper = styled.div`
     background: ${(props: { theme: ITheme }) => props.theme.colorBgWorkflow};
   }
 
-  .chart-skeleton {
-    height: 40rem;
-    border-radius: 1.2rem;
+  .play-skeleton {
+    flex-shrink: 0;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: 50%;
+  }
+
+  .pnl-label-skeleton {
+    width: 7rem;
+    height: 1.1rem;
+    margin: 0.3rem 0 0.3rem auto;
+  }
+
+  .pnl-value-skeleton {
+    width: 12rem;
+    height: 2.2rem;
+    margin: 0.45rem 0 0.45rem auto;
+  }
+
+  .label-skeleton {
+    width: 6rem;
+    height: 1.1rem;
+    margin: 0.3rem 0;
+  }
+
+  .value-skeleton {
+    width: 10rem;
+    margin: 0.4rem 0;
   }
 
   .controls {
@@ -120,6 +145,7 @@ const Wrapper = styled.div`
     height: 3.2rem;
     border-radius: 50%;
     cursor: pointer;
+    color: ${(props: { theme: ITheme }) => props.theme.colorTextSecondary};
     background: ${(props: { theme: ITheme }) => props.theme.colorBgTransparent};
   }
 
