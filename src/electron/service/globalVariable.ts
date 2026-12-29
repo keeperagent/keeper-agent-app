@@ -1,3 +1,4 @@
+import _ from "lodash";
 import { ISetting, IWorkflowVariable, SETTING_TYPE } from "@/electron/type";
 import { settingDB } from "@/electron/database/setting";
 import { encryptionService } from "./encrypt";
@@ -26,6 +27,10 @@ const encryptValue = (value: string): string => {
   }
   return encryptedValue;
 };
+
+// the whole name only: "KEY" is not used by a workflow that has "{{API_KEY}}"
+const isNameUsed = (name: string, text: string): boolean =>
+  new RegExp(`(?<![\\w$])${_.escapeRegExp(name)}(?![\\w$])`).test(text);
 
 /**
  * Encrypts the value of a secret global variable before it is saved. Other settings stay the same.
@@ -91,7 +96,7 @@ export const decryptListGlobalVariable = (
     const isOpened = Boolean(value) || !encryptedValue;
     if (isOpened) {
       listVariable.push({ ...variable, value });
-    } else if (workflowData.includes(variable.variable)) {
+    } else if (isNameUsed(variable.variable, workflowData)) {
       const reason = masterPasswordManager.isMasterPasswordSet()
         ? "it can't be decrypted, type its value again"
         : "app is locked, unlock it and run again";

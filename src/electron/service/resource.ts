@@ -36,7 +36,9 @@ const getResourceFromRow = (
 
   for (let i = 1; i <= NUMBER_OF_COLUMN; i++) {
     const label = (resourceGroup as any)?.[`col${i}Label`];
-    const colValue = row[SHEET_HEADER[`COLUMN_${i}`]] || row[label];
+    const sampleValue = row[SHEET_HEADER[`COLUMN_${i}`]];
+    // not "||": a cell can hold 0 or FALSE
+    const colValue = sampleValue === undefined ? row[label] : sampleValue;
     resource[`col${i}`] = colValue;
 
     if (isRowEncrypted && isEncryptedText(colValue)) {
@@ -48,13 +50,46 @@ const getResourceFromRow = (
   return resource;
 };
 
+const NO_ENCRYPT_COLUMN_ERROR =
+  "Nothing would be encrypted: turn on encryption for a column in the resource group, or turn it off here";
+
+// with a key but no column marked for encryption, every value would be saved as normal text
+const getNoEncryptColumnError = (
+  resourceGroup: IResourceGroup,
+  encryptKey?: string,
+): Error | null => {
+  const hasEncryptColumn = LIST_COLUMN_NAME.some((_columnName, index) =>
+    Boolean((resourceGroup as any)[`col${index + 1}IsEncrypt`]),
+  );
+  return encryptKey && !hasEncryptColumn
+    ? Error(NO_ENCRYPT_COLUMN_ERROR)
+    : null;
+};
+
+// a value of an encrypted column that is still normal text
+const hasPlainSecret = (
+  resource: IResource,
+  resourceGroup: IResourceGroup,
+): boolean =>
+  LIST_COLUMN_NAME.some((_columnName, index) => {
+    const value = (resource as any)[`col${index + 1}`];
+    const isSecretColumn = (resourceGroup as any)[`col${index + 1}IsEncrypt`];
+    return Boolean(isSecretColumn && value) && !isEncryptedText(value);
+  });
+
 const importResourceFromFile = async (
   listFilePath: string[],
   groupId: number,
   resourceGroup: IResourceGroup,
   encryptKey?: string,
-): Promise<boolean> => {
+): Promise<Error | null> => {
+  const noColumnErr = getNoEncryptColumnError(resourceGroup, encryptKey);
+  if (noColumnErr) {
+    return noColumnErr;
+  }
+
   const listResource: IResource[] = [];
+  let importErr: Error | null = null;
 
   listFilePath.forEach((filePath: string) => {
     const workbook = xlsx.readFile(filePath);
@@ -63,16 +98,25 @@ const importResourceFromFile = async (
     const listData = xlsx.utils.sheet_to_json(sheet);
     listData.forEach((data: any) => {
       let resource = getResourceFromRow(data, groupId, resourceGroup);
-      // never encrypt a second time
-      if (encryptKey && !resource.isEncrypted) {
-        resource = encryptResource(resource, resourceGroup, encryptKey);
+      // a row can have both kinds of values: only the normal text is encrypted
+      if (encryptKey && hasPlainSecret(resource, resourceGroup)) {
+        const [encryptedResource, err] = encryptEditedResource(
+          resource,
+          { groupId } as IResource,
+          resourceGroup,
+          encryptKey,
+        );
+        importErr = importErr || err;
+        resource = encryptedResource || resource;
       }
       listResource.push(resource);
     });
   });
 
-  const err = await resourceDB.createBulkResource(listResource);
-  return !err;
+  if (importErr) {
+    return importErr;
+  }
+  return await resourceDB.createBulkResource(listResource);
 };
 
 const exportResource = async ({
@@ -182,12 +226,15 @@ const encryptEditedResource = (
       Boolean(encryptKey) &&
       Boolean((resourceGroup as any)[colIsEncryptKey]);
 
-    // one resource must not have columns encrypted with different keys
-    if (
-      isStillEncrypted &&
-      encryptKey &&
-      !encryptionService.decryptData(colValue, encryptKey)
-    ) {
+    /**
+     * One resource must not have columns encrypted with different keys.
+     * The saved value is checked too: an unlocked form sends normal text,
+     * so a mistyped key would otherwise replace the right one
+     */
+    const isWrongKey = [saved[colKey], colValue]
+      .filter(isEncryptedText)
+      .some((value) => !encryptionService.decryptData(value, encryptKey));
+    if (encryptKey && isWrongKey) {
       return [
         null,
         Error("This resource is already encrypted with a different key"),
@@ -204,6 +251,18 @@ const encryptEditedResource = (
     }
   }
 
+  // no key means the switch is off, but a locked value can't be turned back into normal text
+  if (!encryptKey && result.isEncrypted) {
+    return [
+      null,
+      Error("Unlock this resource with its encrypt key to turn encryption off"),
+    ];
+  }
+
+  const noColumnErr = getNoEncryptColumnError(resourceGroup, encryptKey);
+  if (noColumnErr && !result.isEncrypted) {
+    return [null, noColumnErr];
+  }
   return [result, null];
 };
 
@@ -304,6 +363,7 @@ export {
   exportResource,
   encryptResource,
   encryptEditedResource,
+  getNoEncryptColumnError,
   decryptResource,
   unlockResource,
 };

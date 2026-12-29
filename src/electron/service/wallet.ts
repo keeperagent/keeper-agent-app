@@ -100,6 +100,11 @@ const importWalletFromFile = async (
   encryptKey?: string,
 ): Promise<Error | null> => {
   const listWallet: IWallet[] = [];
+  let importErr: Error | null = null;
+  const encryptPlainText = (value?: string) =>
+    value && !isEncryptedText(value)
+      ? encryptionService.encryptData(value, encryptKey)
+      : value;
 
   listFilePath.forEach((filePath: string) => {
     const workbook = xlsx.readFile(filePath);
@@ -111,7 +116,22 @@ const importWalletFromFile = async (
       const address = data[WALLET_SHEET_HEADER.ADDRESS];
       const privateKey = data[WALLET_SHEET_HEADER.PRIVATE_KEY];
       // check the text itself, the "Is_Encrypted" column can be changed in Excel
-      const isEncrypted = [phrase, address, privateKey].some(isEncryptedText);
+      const listValue = [phrase, address, privateKey].filter(Boolean);
+      const listEncrypted = listValue.filter(isEncryptedText);
+      const isEncrypted = listEncrypted.length > 0;
+      const hasPlainText = listEncrypted.length < listValue.length;
+
+      // for example a new private key typed into an exported file
+      if (isEncrypted && hasPlainText) {
+        const isWrongKey = listEncrypted.some(
+          (value) => !encryptionService.decryptData(value, encryptKey),
+        );
+        if (!encryptKey || isWrongKey) {
+          importErr = Error(
+            "Some wallets have both encrypted and normal values: enter the right encrypt key. Nothing was imported",
+          );
+        }
+      }
 
       if (phrase || address || privateKey) {
         let wallet: IWallet = {
@@ -123,14 +143,23 @@ const importWalletFromFile = async (
           isEncrypted,
         };
         // never encrypt a second time
-        if (encryptKey && !isEncrypted) {
-          wallet = encryptWallet(wallet, encryptKey);
+        if (encryptKey && hasPlainText) {
+          wallet = {
+            ...wallet,
+            address: encryptPlainText(address),
+            phrase: encryptPlainText(phrase),
+            privateKey: encryptPlainText(privateKey),
+            isEncrypted: true,
+          };
         }
         listWallet.push(wallet);
       }
     });
   });
 
+  if (importErr) {
+    return importErr;
+  }
   return walletDB.createBulkWallet(listWallet);
 };
 
@@ -469,11 +498,12 @@ const encryptEditedWallet = (
   if (listLockedValue.length === 0) {
     return [encryptWallet(wallet, encryptKey), null];
   }
+  // no key means the switch is off, but a locked value can't be turned back into normal text
   if (!encryptKey) {
-    if (listLockedValue.length === listValue.length) {
-      return [{ ...wallet, isEncrypted: true }, null];
-    }
-    return [null, Error("Enter the encrypt key of this wallet to edit it")];
+    return [
+      null,
+      Error("Unlock this wallet with its encrypt key to turn encryption off"),
+    ];
   }
 
   const unlockedWallet = unlockWallet(wallet, encryptKey);

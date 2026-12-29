@@ -1,5 +1,6 @@
 import { execFile } from "child_process";
 import fs from "fs-extra";
+import dayjs from "dayjs";
 import path from "path";
 import { app } from "electron";
 import { db } from "@/electron/database";
@@ -52,8 +53,10 @@ const exportDatabase = async (folderPath: string): Promise<Error | null> => {
     // encrypt file (FILE_KEY so export can be shared between users)
     const sqlCommand = await fs.readFile(tempFilePath, "utf8");
     const encryptedSql = encryptionService.encryptData(sqlCommand, FILE_KEY);
+    // the time is in the name, so an export never replaces an older backup
+    const fileName = `database_${dayjs().format("YYYY-MM-DD_HH-mm-ss")}.txt`;
     await fs.writeFile(
-      `${removeLastTrailingSlash(folderPath)}/database.txt`,
+      `${removeLastTrailingSlash(folderPath)}/${fileName}`,
       encryptedSql,
     );
     return null;

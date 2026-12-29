@@ -4,6 +4,7 @@ import {
   importResourceFromFile,
   encryptResource,
   encryptEditedResource,
+  getNoEncryptColumnError,
   unlockResource,
   exportResource,
 } from "@/electron/service/resource";
@@ -34,14 +35,15 @@ export const resourceController = () => {
         return;
       }
 
-      const res = await importResourceFromFile(
+      const importErr = await importResourceFromFile(
         listFilePath,
         groupId,
         resourceGroup,
         encryptKey,
       );
       event.reply(MESSAGE.IMPORT_RESOURCE_RES, {
-        data: res,
+        data: !importErr,
+        error: importErr?.message,
       });
     },
   );
@@ -103,6 +105,14 @@ export const resourceController = () => {
       if (err || !resourceGroup) {
         event.reply(MESSAGE.CREATE_RESOURCE_RES, {
           error: err?.message,
+        });
+        return;
+      }
+
+      const noColumnErr = getNoEncryptColumnError(resourceGroup, encryptKey);
+      if (noColumnErr) {
+        event.reply(MESSAGE.CREATE_RESOURCE_RES, {
+          error: noColumnErr.message,
         });
         return;
       }

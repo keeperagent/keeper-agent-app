@@ -79,7 +79,7 @@ const ExportDatabase = (_props: any) => {
           title={
             <HelpWrapper>
               <span>{translate("setting.exportHelpText")}</span>{" "}
-              <Code text="database.txt" isWithCopy={true} />
+              <Code text="database.txt" />
             </HelpWrapper>
           }
           type="info"
