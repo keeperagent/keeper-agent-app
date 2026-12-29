@@ -28,6 +28,11 @@ export const AgentConversationWrapper = styled.div`
     margin-bottom: 0;
   }
 
+  /* 3.2rem together with the gap, the same as in the agent chat */
+  .message.assistant + .message.user {
+    margin-top: 2.2rem;
+  }
+
   .date-separator,
   .conversation-start {
     margin: 0;
@@ -69,8 +74,7 @@ export const AgentConversationWrapper = styled.div`
       margin-bottom: 0;
     }
 
-    ul,
-    ol {
+    ul {
       padding-left: 2.4rem;
     }
 

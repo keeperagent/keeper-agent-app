@@ -14,15 +14,17 @@ import {
 import {
   useTranslation,
   useGetListResourceGroup,
-  useSaveNodeSecret,
-  useGetNodeSecret,
+  useNodeEncryptKey,
 } from "@/hook";
 import { getResourceColumn } from "@/service/tableView";
-import { Code, TagOption } from "@/component";
-import { PasswordInput } from "@/component/Input";
+import { Code } from "@/component";
+import EncryptCard from "@/component/EncryptCard";
 import { actSaveSelectedResourceGroup } from "@/redux/resourceGroup";
 import { Wrapper, OptionWrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
 import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
@@ -56,16 +58,16 @@ const SelectResource = (props: Props) => {
 
   const [activeTab, setActiveTab] = useState(TAB.DETAIL);
   const [isSkip, setIsSkip] = useState(false);
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
-  const [encryptKey, setEncryptKey] = useState("");
-  const [isEncryptKeyTouched, setIsEncryptKeyTouched] = useState(false);
-  const [hasEncryptKey, setHasEncryptKey] = useState(false);
   const [selectedResourceGroup, setSelectedResourceGroup] =
     useState<IResourceGroup | null>(null);
   const [form] = Form.useForm();
   const { getListResourceGroup, loading } = useGetListResourceGroup();
-  const { saveNodeSecret } = useSaveNodeSecret();
-  const { getNodeSecret } = useGetNodeSecret();
+  const { hasSavedKey, saveNodeKey } = useNodeEncryptKey({
+    workflowId,
+    nodeId,
+    isModalOpen,
+    config,
+  });
 
   useEffect(() => {
     getListResourceGroup({
@@ -93,6 +95,7 @@ const SelectResource = (props: Props) => {
       resourceGroupId: config?.resourceGroupId,
       compareValue: config?.compareValue,
       fieldName: config?.fieldName,
+      isEncrypt: config?.mode === ENCRYPT_MODE.ENCRYPT,
       encryptKey: "", // set value show on UI is empty for security purpose
       onSuccess: config?.onSuccess || NODE_ACTION.CONTINUE_RUN,
       onError: config?.onError || NODE_ACTION.PAUSE_THREAD,
@@ -104,16 +107,6 @@ const SelectResource = (props: Props) => {
     });
     setActiveTab(TAB.DETAIL);
     setIsSkip(Boolean(config?.skipSetting?.isSkip));
-    setMode(config?.mode || ENCRYPT_MODE.NO_ENSCRYPT);
-
-    setEncryptKey("");
-    setIsEncryptKeyTouched(false);
-    setHasEncryptKey(false);
-    if (isModalOpen && workflowId && nodeId) {
-      getNodeSecret(workflowId, nodeId).then((hasKey) => {
-        setHasEncryptKey(hasKey);
-      });
-    }
   }, [isModalOpen, config, form]);
 
   useEffect(() => {
@@ -141,6 +134,8 @@ const SelectResource = (props: Props) => {
         rightSide,
         alertTelegramWhenError,
         maxConcurrency,
+        isEncrypt,
+        encryptKey,
       } = await form?.validateFields([
         "sleep",
         "name",
@@ -154,11 +149,18 @@ const SelectResource = (props: Props) => {
         "rightSide",
         "alertTelegramWhenError",
         "maxConcurrency",
+        "isEncrypt",
+        "encryptKey",
       ]);
 
-      if (workflowId && nodeId && isEncryptKeyTouched) {
-        await saveNodeSecret(workflowId, nodeId, encryptKey);
+      if (isEncrypt && !encryptKey && !hasSavedKey) {
+        setActiveTab(TAB.DETAIL);
+        setTimeout(() => {
+          form.validateFields(["encryptKey"]).catch(() => {});
+        }, 100);
+        return;
       }
+      await saveNodeKey(isEncrypt, encryptKey);
       onSaveNodeConfig({
         sleep,
         name,
@@ -167,7 +169,7 @@ const SelectResource = (props: Props) => {
         compareValue,
         fieldName,
         encryptKey: "", // Never stored in config/Redux; key lives only in NodeSecret table.
-        mode: mode as ENCRYPT_MODE,
+        mode: isEncrypt ? ENCRYPT_MODE.ENCRYPT : ENCRYPT_MODE.NO_ENSCRYPT,
         onError,
         onSuccess,
         skipSetting: {
@@ -332,38 +334,12 @@ const SelectResource = (props: Props) => {
               />
             </Form.Item>
 
-            <div className="encript">
-              <TagOption
-                content={translate("wallet.noEncryption")}
-                checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-                onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-              />
-
-              <TagOption
-                content={translate("wallet.encryption")}
-                checked={mode === ENCRYPT_MODE.ENCRYPT}
-                onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-              />
-            </div>
-
-            {mode === ENCRYPT_MODE.ENCRYPT && (
-              <Form.Item
-                label={`${translate("wallet.encryptKey")}:`}
-                name="encryptKey"
-              >
-                <PasswordInput
-                  name="encryptKey"
-                  placeholder={`${translate("wallet.enterEncryptKey")}`}
-                  extendClass="encryptKey"
-                  onChange={(value) => {
-                    setEncryptKey(value);
-                    setIsEncryptKeyTouched(true);
-                  }}
-                  initialValue={hasEncryptKey ? "•" : ""}
-                  shouldHideValue={true}
-                />
-              </Form.Item>
-            )}
+            <EncryptCard
+              title={translate("wallet.decryptData")}
+              description={translate("resource.decryptSearchDescription")}
+              extendClass="encryptKey"
+              hasSavedKey={hasSavedKey}
+            />
           </Fragment>
         )}
 

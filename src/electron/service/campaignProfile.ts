@@ -4,6 +4,7 @@ import {
   ICampaignProfile,
   IProfile,
   IResource,
+  IWallet,
 } from "@/electron/type";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { campaignDB } from "@/electron/database/campaign";
@@ -15,6 +16,8 @@ import {
   getResourceColumn,
 } from "@/service/tableView";
 import { exportDataToExcel, logEveryWhere } from "./util";
+import { unlockProfile } from "./profile";
+import { CANNOT_DECRYPT_ERROR, isEncryptedText } from "./encrypt";
 
 const exportCampaignProfile = async ({
   campaignId,
@@ -26,13 +29,13 @@ const exportCampaignProfile = async ({
   folderPath: string;
   fileName: string;
   encryptKey?: string;
-}): Promise<Error | null> => {
+}): Promise<[number, Error | null]> => {
   try {
     if (!campaignId) {
-      return Error("@campaignId is empty");
+      return [0, Error("@campaignId is empty")];
     }
     if (!folderPath) {
-      return Error("@folderPath is empty");
+      return [0, Error("@folderPath is empty")];
     }
 
     let currentPage = 1;
@@ -40,7 +43,7 @@ const exportCampaignProfile = async ({
     let listProfile: IProfile[] = [];
     const [campaign, err] = await campaignDB.getOneCampaign(campaignId);
     if (err || !campaign) {
-      return err;
+      return [0, err];
     }
 
     while (true) {
@@ -60,7 +63,7 @@ const exportCampaignProfile = async ({
       currentPage += 1;
     }
 
-    const [excelWalletData, mergedColumnInfo] =
+    const { excelData, mergedColumnInfo, lockedCount } =
       await convertCampaignProfileDataToExcelData(
         listProfile,
         campaign,
@@ -68,14 +71,14 @@ const exportCampaignProfile = async ({
       );
 
     await exportDataToExcel(
-      excelWalletData,
+      excelData,
       `${folderPath}/${fileName}.xlsx`,
       mergedColumnInfo,
     );
-    return null;
+    return [lockedCount, null];
   } catch (err: any) {
     logEveryWhere({ message: `exportWallet() error: ${err?.message}` });
-    return err;
+    return [0, err];
   }
 };
 
@@ -86,14 +89,14 @@ const convertCampaignProfileDataToExcelData = async (
 ) => {
   const excelData = [];
   if (listProfileData.length === 0) {
-    return [[]];
+    return { excelData: [[]], mergedColumnInfo: [], lockedCount: 0 };
   }
 
   const [profileGroup, err] = await profileGroupDB.getOneProfileGroup(
     campaign?.profileGroupId!,
   );
   if (err || !profileGroup) {
-    return [[]];
+    return { excelData: [[]], mergedColumnInfo: [], lockedCount: 0 };
   }
   const isIncludeWallet = typeof profileGroup?.walletGroupId === "number";
 
@@ -141,6 +144,9 @@ const convertCampaignProfileDataToExcelData = async (
   sheetHeader.push(WALLET_SHEET_HEADER.IS_ENCRYPTED);
   excelData.push(sheetHeader);
 
+  let lockedCount = 0;
+  let hasOpened = false;
+
   // Iterate through each object in data
   for (const profile of listProfileData) {
     const row: any[] = [];
@@ -154,14 +160,23 @@ const convertCampaignProfileDataToExcelData = async (
         isProfileEncrypted = true;
       }
     });
-    const profileData: any =
-      encryptKey && isProfileEncrypted
-        ? decryptCampaignProfile({ ...profile }, encryptKey)
-        : profile;
+    let profileData: any = profile;
+    let isEncrypted = isProfileEncrypted ? "1" : "0";
 
-    let isEncrypted = "0";
-    if (isProfileEncrypted && !encryptKey) {
-      isEncrypted = "1";
+    if (encryptKey && isProfileEncrypted) {
+      const { unlockedProfile, isLocked, isOpened } = unlockProfile(
+        profile,
+        encryptKey,
+      );
+      profileData = unlockedProfile;
+      if (isOpened) {
+        hasOpened = true;
+      }
+      if (isLocked) {
+        lockedCount += 1;
+      } else {
+        isEncrypted = "0";
+      }
     }
 
     if (isIncludeWallet) {
@@ -186,7 +201,11 @@ const convertCampaignProfileDataToExcelData = async (
     excelData.push(row);
   }
 
-  return [excelData, mergedColumnInfo];
+  if (lockedCount > 0 && !hasOpened) {
+    throw Error(CANNOT_DECRYPT_ERROR);
+  }
+
+  return { excelData, mergedColumnInfo, lockedCount };
 };
 
 const decryptCampaignProfile = (
@@ -207,4 +226,28 @@ const decryptCampaignProfile = (
   };
 };
 
-export { exportCampaignProfile, decryptCampaignProfile };
+const hasEncryptedText = (item?: IWallet | IResource) =>
+  Boolean(item?.isEncrypted) &&
+  Object.values(item || {}).some((value) => isEncryptedText(value));
+
+/**
+ * Decrypt a profile to show it in the table, and check if the key fits.
+ * One opened part is enough, the wallet and the resources can have different keys.
+ */
+const unlockCampaignProfile = (
+  profile: ICampaignProfile,
+  encryptKey?: string,
+): ICampaignProfile => {
+  if (!encryptKey) {
+    const listItem = [profile?.wallet, ...(profile?.listResource || [])];
+    return { ...profile, isLocked: listItem.some(hasEncryptedText) };
+  }
+
+  const { unlockedProfile, isLocked, isOpened } = unlockProfile(
+    profile,
+    encryptKey,
+  );
+  return { ...unlockedProfile, isLocked: isLocked && !isOpened };
+};
+
+export { exportCampaignProfile, decryptCampaignProfile, unlockCampaignProfile };

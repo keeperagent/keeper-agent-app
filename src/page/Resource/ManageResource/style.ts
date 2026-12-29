@@ -51,16 +51,7 @@ const ExpandRowWrapper = styled.div`
   justify-content: flex-end;
 
   .date {
-    .item {
-      .label {
-        text-align: right;
-      }
-
-      .value {
-        display: inline;
-        text-align: right;
-      }
-    }
+    text-align: right;
   }
 
   .item {
@@ -77,18 +68,6 @@ const ExpandRowWrapper = styled.div`
     .value {
       font-size: 1.2rem;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-    }
-  }
-`;
-
-const ModalWrapper = styled.div`
-  .encript {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 48%;
     }
   }
 `;
@@ -142,7 +121,6 @@ export {
   PageWrapper,
   ExpandIconWrapper,
   ExpandRowWrapper,
-  ModalWrapper,
   OptionWrapper,
   SecretTitle,
   TableSectionWrapper,

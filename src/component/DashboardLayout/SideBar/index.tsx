@@ -24,6 +24,7 @@ import { useTranslation } from "@/hook";
 import { SidebarWrapper } from "./style";
 import MenuItem from "./MenuItem";
 import MenuSection from "./MenuSection";
+import UserInfo from "./UserInfo";
 import { useMenuIndicator } from "./useMenuIndicator";
 
 const LOGO_SIZE = 55;
@@ -199,12 +200,12 @@ const Sidebar = (props: IProps) => {
         translate={translate}
       />
 
-      <div className="toggle" onClick={onToggleSideBar}>
-        <div className="icon">
+      <div className="footer">
+        <UserInfo />
+
+        <div className="toggle" onClick={onToggleSideBar}>
           {isSidebarOpen ? <DoubleLeftArrowIcon /> : <DoubleRightArrowIcon />}
         </div>
-
-        <div className="version">Version: 1.0.0</div>
       </div>
     </SidebarWrapper>
   );

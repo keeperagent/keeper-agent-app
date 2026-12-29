@@ -4,7 +4,8 @@ import { CheckIcon } from "@/component/Icon";
 import resourceEnLightImg from "@/asset/resource-en-light.png";
 import resourceEnDarkImg from "@/asset/resource-en-dark.png";
 import { RootState } from "@/redux/store";
-import { useTranslation } from "@/hook";
+import { useCreateSampleFile, useTranslation } from "@/hook";
+import { NUMBER_OF_COLUMN, SAMPLE_FILE_TYPE } from "@/electron/constant";
 import HoverLink from "@/component/HoverLink";
 import { LOCALE } from "@/language";
 import { Wrapper } from "./style";
@@ -16,6 +17,7 @@ type IProps = {
 const ResourceInstruction = (props: IProps) => {
   const { isLightMode } = props;
   const { locale } = useTranslation();
+  const { createSampleFile } = useCreateSampleFile();
 
   const img = useMemo(() => {
     if (isLightMode) {
@@ -28,25 +30,22 @@ const ResourceInstruction = (props: IProps) => {
   const enContent = () => (
     <Wrapper>
       <div className="item">
-        Resources is where you can manage Twitter accounts, or any other data by
-        importing via Excell. Like{" "}
-        <span className="highlight-text bold">Wallet</span>,{" "}
-        <span className="highlight-text bold">Resources</span> is the component
-        to create the Profile used to run the Workflow.
+        <span className="highlight-text bold">Resources</span> are where you
+        keep Twitter accounts or any other data. You can import them from an
+        Excel file. Like <span className="highlight-text bold">Wallets</span>,
+        resources are used to create the profiles that run your workflows.
       </div>
 
       <div className="item" style={{ marginTop: "1rem" }}>
-        To cover many cases, we allows users to import data from up to the first
-        10 columns of the Excel file. However, in most cases, just using the
-        first 2 to 3 columns is enough. You can download the sample file{" "}
+        A resource group can have up to {NUMBER_OF_COLUMN} columns, but most
+        need only 2 or 3. Download the sample file
         <HoverLink
           prefixString=""
           postString=""
           textLink="here"
-          link="https://github.com/ethers-io/ethers.js"
-          isOpenNewTab={true}
+          onClick={() => createSampleFile(SAMPLE_FILE_TYPE.RESOURCE)}
         />{" "}
-        (Note: you need to keep the column names in the sample file).
+        and keep the column names as they are.
       </div>
 
       <div className="image">
@@ -90,17 +89,6 @@ const ResourceInstruction = (props: IProps) => {
           <span className="bold">Password</span>
         </div>
       </div>
-
-      <div className="item" style={{ marginTop: "2rem" }}>
-        You download the sample file
-        <HoverLink
-          prefixString=""
-          postString=""
-          textLink="here"
-          link="https://keeper-agent-app-public.s3.us-east-1.amazonaws.com/sample_resource.xlsx"
-          isOpenNewTab={true}
-        />
-      </div>
     </Wrapper>
   );
 
@@ -111,5 +99,5 @@ export default connect(
   (state: RootState) => ({
     isLightMode: state?.Layout?.isLightMode,
   }),
-  {}
+  {},
 )(ResourceInstruction);

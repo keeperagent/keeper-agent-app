@@ -6,7 +6,6 @@ export enum BaseToolGroup {
   RESEARCH = "research",
   AGENT_TASK_MANAGEMENT = "agent_task_management",
   AGENT_ORCHESTRATION = "agent_orchestration",
-  DATA_MANAGEMENT = "data_management",
   VISUALIZATION = "visualization",
 }
 
@@ -312,13 +311,12 @@ export const BASE_TOOL_REGISTRY: BaseToolRegistryItem[] = [
 ];
 
 export const BASE_TOOL_GROUP_LABELS: Record<BaseToolGroup, string> = {
-  [BaseToolGroup.DATA_MANAGEMENT]: "Data management",
   [BaseToolGroup.TRANSACTION]: "Transaction",
-  [BaseToolGroup.CODE_EXECUTION]: "Code Execution",
+  [BaseToolGroup.CODE_EXECUTION]: "Code execution",
   [BaseToolGroup.WORKFLOW]: "Workflow",
   [BaseToolGroup.SCHEDULER]: "Scheduler",
   [BaseToolGroup.RESEARCH]: "Research",
   [BaseToolGroup.AGENT_TASK_MANAGEMENT]: "Agent task management",
-  [BaseToolGroup.AGENT_ORCHESTRATION]: "Agent orchestration",
+  [BaseToolGroup.AGENT_ORCHESTRATION]: "Approval",
   [BaseToolGroup.VISUALIZATION]: "Visualization",
 };

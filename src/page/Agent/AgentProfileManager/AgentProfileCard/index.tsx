@@ -197,6 +197,11 @@ const AgentProfileCard = (props: Props) => {
           )}
 
           <OutlineButton
+            text={translate("button.edit")}
+            onClick={() => onEdit(profile)}
+          />
+
+          <OutlineButton
             text={translate("agent.openChat")}
             onClick={(e) => {
               e.stopPropagation();

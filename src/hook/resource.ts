@@ -8,6 +8,7 @@ import {
 import type { IpcGetListResourcePayload } from "@/electron/ipcTypes";
 import { IResource } from "@/electron/type";
 import { useTranslation } from "./useTranslation";
+import { showExportResult } from "./showExportResult";
 import { useIpcAction } from "./useIpcAction";
 
 const useImportResource = () => {
@@ -38,9 +39,7 @@ const useExportResource = () => {
     MESSAGE.EXPORT_RESOURCE,
     MESSAGE.EXPORT_RESOURCE_RES,
     {
-      onSuccess: () => {
-        message.success(translate("hook.exportDataDone"));
-      },
+      onSuccess: (payload) => showExportResult(payload, translate),
       onError: (errorMsg) => {
         message?.error(errorMsg);
       },

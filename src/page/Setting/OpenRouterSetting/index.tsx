@@ -1,4 +1,4 @@
-import { Form, Button, Row, Input, message } from "antd";
+import { Form, Button, Input, message } from "antd";
 import { useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -7,7 +7,7 @@ import { IPreference, LLMProvider } from "@/electron/type";
 import { PasswordInput } from "@/component/Input";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { ProviderLabel } from "@/page/Setting/ProviderLabel";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
 
 type IProps = {
   preference: IPreference | null;
@@ -51,30 +51,32 @@ const OpenRouterSetting = (props: IProps) => {
   };
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={
+        <ProviderLabel
+          provider={LLMProvider.OPENROUTER}
+          label={translate("setting.openRouter")}
+        />
+      }
+      description={translate("setting.openRouterDescription")}
+    >
       <Form layout="vertical" form={form}>
         <Form.Item
-          label={
-            <ProviderLabel
-              provider={LLMProvider.OPENROUTER}
-              label={`${translate("setting.openRouterApiKey")}:`}
-            />
-          }
+          label={`${translate("setting.apiKey")}:`}
           name="openRouterApiKey"
           tooltip={translate("setting.openRouterApiKeyTooltip")}
         >
           <PasswordInput
             name="openRouterApiKey"
-            placeholder={translate("setting.enterOpenRouterApiKey")}
+            placeholder={translate("setting.enterApiKey")}
             extendClass="openRouterApiKey"
           />
         </Form.Item>
 
         <Form.Item
-          label={`${translate("setting.openRouterModel")}:`}
+          label={`${translate("setting.model")}:`}
           name="openRouterModel"
           tooltip={translate("setting.openRouterModelTooltip")}
-          style={{ marginTop: "-1.5rem" }}
         >
           <Input
             className="custom-input"
@@ -84,17 +86,12 @@ const OpenRouterSetting = (props: IProps) => {
         </Form.Item>
       </Form>
 
-      <Row justify="end">
-        <Button
-          type="primary"
-          onClick={onSubmitForm}
-          loading={loading}
-          style={{ marginTop: 0 }}
-        >
+      <div className="button">
+        <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

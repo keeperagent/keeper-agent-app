@@ -2,6 +2,7 @@ import Big from "big.js";
 import _ from "lodash";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { decryptWallet } from "@/electron/service/wallet";
+import { isEncryptedText } from "@/electron/service/encrypt";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { AmountStrategy } from "../utils";
@@ -253,15 +254,55 @@ export const resolveNodeProviders = async (
   return listNodeProvider;
 };
 
-const decryptWallets = (
-  profiles: ICampaignProfile[],
-  encryptKey: string,
-): IWallet[] =>
-  profiles
-    .map((profile) =>
-      profile?.wallet ? decryptWallet(profile.wallet, encryptKey) : undefined,
-    )
+const isWalletLocked = (wallet: IWallet, decryptedWallet: IWallet): boolean => {
+  const listField = ["address", "phrase", "privateKey"] as const;
+  return listField.some((field) => {
+    const decryptedText = decryptedWallet[field];
+    return (
+      isEncryptedText(wallet[field]) &&
+      (!decryptedText || isEncryptedText(decryptedText))
+    );
+  });
+};
+
+/**
+ * Decrypts the wallets for the agent, and stops when the key is missing or wrong.
+ * The agent shows this error to the user, so it says what to do next.
+ */
+export const decryptListWallet = (
+  listWallet: IWallet[],
+  encryptKey?: string,
+): IWallet[] => {
+  const listDecryptedWallet = listWallet.map((wallet) =>
+    decryptWallet(wallet, encryptKey),
+  );
+  const lockedCount = listWallet.filter((wallet, index) =>
+    isWalletLocked(wallet, listDecryptedWallet[index]),
+  ).length;
+  if (lockedCount === 0) {
+    return listDecryptedWallet;
+  }
+
+  const walletCount = `${lockedCount} of ${listWallet.length} wallet(s)`;
+  if (!encryptKey) {
+    throw new Error(
+      `Missing encrypt key: ${walletCount} are encrypted. Nothing was sent. The user must enter the encrypt key in the "Agent settings" panel, then ask again.`,
+    );
+  }
+  throw new Error(
+    `Wrong encrypt key: it can't decrypt ${walletCount}. Nothing was sent. The user must enter the correct encrypt key in the "Agent settings" panel, then ask again.`,
+  );
+};
+
+const getListWallet = (listProfile: ICampaignProfile[]): IWallet[] =>
+  listProfile
+    .map((profile) => profile?.wallet)
     .filter((wallet): wallet is IWallet => Boolean(wallet));
+
+export const decryptWalletOfProfiles = (
+  listProfile: ICampaignProfile[],
+  encryptKey?: string,
+): IWallet[] => decryptListWallet(getListWallet(listProfile), encryptKey);
 
 export const resolveWalletsFromCampaign = async ({
   campaignId,
@@ -309,5 +350,5 @@ export const resolveWalletsFromCampaign = async ({
     profiles = resProfiles?.data || [];
   }
 
-  return decryptWallets(profiles, encryptKey);
+  return decryptWalletOfProfiles(profiles, encryptKey);
 };

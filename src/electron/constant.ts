@@ -10,6 +10,15 @@ export const DEFAULT_LLM_MODELS: Record<LLMProvider, string> = {
 
 // Maximum number of extra columns for campaigns, campaign profiles, resources, and resource groups.
 export const NUMBER_OF_COLUMN = 30;
+// "col1", "col2"... "col30"
+export const LIST_COLUMN_NAME = Array.from(
+  { length: NUMBER_OF_COLUMN },
+  (_item, index) => `col${index + 1}`,
+);
+export const SAMPLE_FILE_TYPE = {
+  WALLET: "WALLET",
+  RESOURCE: "RESOURCE",
+};
 export const DEFAULT_MCP_PORT = 53535;
 
 //  Shared key for campaign config, workflow, database, and resource config export/import so files can be shared between users.
@@ -53,6 +62,8 @@ export const MESSAGE = {
   IMPORT_RESOURCE_RES: "IMPORT_RESOURCE_RES",
   EXPORT_RESOURCE: "EXPORT_RESOURCE",
   EXPORT_RESOURCE_RES: "EXPORT_RESOURCE_RES",
+  CREATE_SAMPLE_FILE: "CREATE_SAMPLE_FILE",
+  CREATE_SAMPLE_FILE_RES: "CREATE_SAMPLE_FILE_RES",
   CREATE_RESOURCE: "CREATE_RESOURCE",
   CREATE_RESOURCE_RES: "CREATE_RESOURCE_RES",
   GET_LIST_RESOURCE: "GET_LIST_RESOURCE",
@@ -246,6 +257,9 @@ export const MESSAGE = {
 
   GET_LIST_WALLET_ACTIVITY: "GET_LIST_WALLET_ACTIVITY",
   GET_LIST_WALLET_ACTIVITY_RES: "GET_LIST_WALLET_ACTIVITY_RES",
+  GET_LIST_AGENT_TRADE: "GET_LIST_AGENT_TRADE",
+  GET_LIST_AGENT_TRADE_RES: "GET_LIST_AGENT_TRADE_RES",
+  AGENT_TRADE_CREATED: "AGENT_TRADE_CREATED",
   GET_WALLET_STATS: "GET_WALLET_STATS",
   GET_WALLET_STATS_RES: "GET_WALLET_STATS_RES",
 
@@ -860,7 +874,7 @@ export enum CHAIN_TYPE {
 }
 
 export const CHAIN_TYPE_NAME_EN = {
-  [CHAIN_TYPE.EVM]: "EVM - most popular",
+  [CHAIN_TYPE.EVM]: "EVM",
   [CHAIN_TYPE.SOLANA]: "Solana",
   [CHAIN_TYPE.APTOS]: "Aptos",
   [CHAIN_TYPE.SUI]: "Sui",

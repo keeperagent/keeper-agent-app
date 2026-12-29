@@ -10,6 +10,7 @@ import type { IpcGetListWalletPayload } from "@/electron/ipcTypes";
 import { IWallet, IWalletStats } from "@/electron/type";
 import { SQL_FOREIGNKEY_ERROR } from "@/config/constant";
 import { useTranslation } from "./useTranslation";
+import { showExportResult } from "./showExportResult";
 import { useIpcAction } from "./useIpcAction";
 
 const useGetListWallet = () => {
@@ -49,9 +50,7 @@ const useExportWallet = () => {
     MESSAGE.EXPORT_WALLET,
     MESSAGE.EXPORT_WALLET_RES,
     {
-      onSuccess: () => {
-        message.success(translate("hook.exportDataDone"));
-      },
+      onSuccess: (payload) => showExportResult(payload, translate),
       onError: (error) => message.error(error),
     },
   );
@@ -112,9 +111,13 @@ const useUpdateWallet = () => {
       onError: (error) => message.error(error),
     },
   );
-  const updateWallet = (data: IWallet, encryptKey: string) =>
-    execute({ data, encryptKey });
-  return { updateWallet, loading, isSuccess };
+  // encryptKey: to save the wallet, viewKey: to show it in the table after saving
+  const updateWallet = (data: IWallet, encryptKey: string, viewKey: string) =>
+    execute({ data, encryptKey, viewKey });
+  // save only the color, so the seed phrase and private key are never touched
+  const updateWalletColor = (id: number, color: string, viewKey: string) =>
+    execute({ data: { id, color }, viewKey, isOnlyColor: true });
+  return { updateWallet, updateWalletColor, loading, isSuccess };
 };
 
 const useCreateWallet = () => {

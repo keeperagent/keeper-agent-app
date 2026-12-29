@@ -11,6 +11,7 @@ import {
   EditIcon,
   LockIcon,
 } from "@/component/Icon";
+import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
 import { TotalData } from "@/component";
@@ -89,7 +90,7 @@ const renderColumns = (
           highlightClassName="highlight"
         />
       ) : (
-        EMPTY_STRING
+        <EmptyText />
       ),
   })),
   {

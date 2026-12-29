@@ -1,4 +1,4 @@
-import { Form, Button, Row, Input, message } from "antd";
+import { Form, Button, Input, message } from "antd";
 import { useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -11,7 +11,7 @@ import { IPreference, LLMProvider } from "@/electron/type";
 import { PasswordInput } from "@/component/Input";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { ProviderLabel } from "@/page/Setting/ProviderLabel";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
 
 type IProps = {
   preference: IPreference | null;
@@ -54,42 +54,45 @@ const GeminiSetting = (props: IProps) => {
         checkModelCapability(googleGeminiModel, LLMProvider.GEMINI);
       }
 
-      await updatePreference({
-        id: preference?.id,
-        googleGeminiApiKey,
-        googleGeminiModel: googleGeminiModel || "",
-        googleGeminiBackgroundModel: googleGeminiBackgroundModel || "",
-      }, true);
+      await updatePreference(
+        {
+          id: preference?.id,
+          googleGeminiApiKey,
+          googleGeminiModel: googleGeminiModel || "",
+          googleGeminiBackgroundModel: googleGeminiBackgroundModel || "",
+        },
+        true,
+      );
     } catch {}
   };
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={
+        <ProviderLabel
+          provider={LLMProvider.GEMINI}
+          label={translate("setting.gemini")}
+        />
+      }
+      description={translate("setting.geminiDescription")}
+    >
       <Form layout="vertical" form={form}>
         <Form.Item
-          label={
-            <ProviderLabel
-              provider={LLMProvider.GEMINI}
-              label={`${translate("workflow.googleGeminiApiKeyLabel")}:`}
-            />
-          }
+          label={`${translate("setting.apiKey")}:`}
           name="googleGeminiApiKey"
           tooltip={translate("workflow.googleGeminiApiKeyTooltip")}
         >
           <PasswordInput
             name="googleGeminiApiKey"
-            placeholder={translate(
-              "workflow.enterGoogleGeminiApiKeyPlaceholder",
-            )}
+            placeholder={translate("setting.enterApiKey")}
             extendClass="googleGeminiApiKey"
           />
         </Form.Item>
 
         <Form.Item
-          label={`${translate("workflow.googleGeminiModelLabel")}:`}
+          label={`${translate("setting.model")}:`}
           name="googleGeminiModel"
           tooltip={translate("workflow.googleGeminiModelTooltip")}
-          style={{ marginTop: "-1rem" }}
         >
           <Input
             className="custom-input"
@@ -99,7 +102,7 @@ const GeminiSetting = (props: IProps) => {
         </Form.Item>
 
         <Form.Item
-          label={`${translate("workflow.googleGeminiBackgroundModelLabel")}:`}
+          label={`${translate("setting.backgroundModel")}:`}
           name="googleGeminiBackgroundModel"
           tooltip={translate("workflow.backgroundModelTooltip")}
         >
@@ -111,17 +114,12 @@ const GeminiSetting = (props: IProps) => {
         </Form.Item>
       </Form>
 
-      <Row justify="end">
-        <Button
-          type="primary"
-          onClick={onSubmitForm}
-          loading={loading}
-          style={{ marginTop: 0, marginBottom: "var(--margin-bottom)" }}
-        >
+      <div className="button">
+        <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

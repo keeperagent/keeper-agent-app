@@ -11,7 +11,9 @@ import { useTranslation } from "@/hook/useTranslation";
 import { IAgentSkill } from "@/electron/type";
 import { UploadFile } from "@/component";
 import { IFile } from "@/types/interface";
-import { HelperWrapper } from "./style";
+import SectionCard from "@/component/SectionCard";
+import SwitchCard from "@/component/SwitchCard";
+import { FormWrapper } from "./style";
 
 const { TextArea } = Input;
 
@@ -22,6 +24,7 @@ const ModalAgentSkill = (props: any) => {
   const { isModalOpen, selectedAgentSkill } = props;
   const [listFile, setListFile] = useState<IFile[]>([]);
   const [form] = Form.useForm();
+  const isEdit = Boolean(selectedAgentSkill?.id);
 
   const {
     createAgentSkill,
@@ -41,6 +44,7 @@ const ModalAgentSkill = (props: any) => {
       form.setFieldsValue({
         name: selectedAgentSkill?.name || "",
         description: selectedAgentSkill?.description || "",
+        isEnabled: Boolean(selectedAgentSkill?.isEnabled),
       });
     }
   }, [isModalOpen, form, selectedAgentSkill]);
@@ -64,17 +68,16 @@ const ModalAgentSkill = (props: any) => {
 
   const onSubmitForm = async () => {
     try {
-      const isCreate = !selectedAgentSkill?.id;
       const filePath = listFile[0]?.path;
-      if (isCreate && !filePath) {
+      if (!isEdit && !filePath) {
         message.error(translate("agent.uploadSkillError"));
         return;
       }
-      const values = form.getFieldsValue(["name", "description"]);
+      const values = await form.validateFields();
       const payload: IAgentSkill = {
         name: values.name?.trim(),
         description: values.description?.trim(),
-        isEnabled: selectedAgentSkill?.isEnabled || false,
+        isEnabled: Boolean(values.isEnabled),
       };
       if (filePath) {
         payload.filePath = filePath;
@@ -107,46 +110,75 @@ const ModalAgentSkill = (props: any) => {
           : translate("button.createNew")
       }
       cancelText={translate("cancel")}
-      width={600}
+      width="52rem"
       mask={{ closable: false }}
       confirmLoading={createLoading || updateLoading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
-        <Form.Item label="" required>
-          <HelperWrapper>{translate("agent.uploadSkillHelper")}</HelperWrapper>
+        <FormWrapper>
+          <SectionCard
+            title={translate("agent.skillFile")}
+            description={
+              isEdit
+                ? translate("agent.skillFileEditDescription")
+                : translate("agent.skillFileDescription")
+            }
+          >
+            <Form.Item>
+              <UploadFile
+                listFile={listFile}
+                setListFile={setListFile}
+                listExt={SKILL_FILE_EXT}
+                single
+                mapErrorWithFile={{}}
+              />
+            </Form.Item>
+          </SectionCard>
 
-          <UploadFile
-            listFile={listFile}
-            setListFile={setListFile}
-            listExt={SKILL_FILE_EXT}
-            single
-            mapErrorWithFile={{}}
-          />
-        </Form.Item>
+          <Form.Item
+            label={`${translate("agent.skillName")}:`}
+            name="name"
+            rules={[
+              {
+                required: isEdit,
+                whitespace: isEdit,
+                message: translate("form.requiredField"),
+              },
+            ]}
+          >
+            <Input
+              className="custom-input"
+              placeholder={
+                isEdit
+                  ? translate("agent.skillName")
+                  : translate("agent.skillNamePlaceholder")
+              }
+              size="large"
+            />
+          </Form.Item>
 
-        <Form.Item
-          label={`${translate("agent.skillName")}:`}
-          name="name"
-          style={{ marginTop: "3rem" }}
-        >
-          <Input
-            className="custom-input"
-            placeholder={translate("agent.skillNamePlaceholder")}
-            size="large"
-          />
-        </Form.Item>
+          <Form.Item
+            label={`${translate("agent.description")}:`}
+            name="description"
+          >
+            <TextArea
+              className="custom-input"
+              placeholder={
+                isEdit
+                  ? translate("agent.description")
+                  : translate("agent.skillDescriptionPlaceholder")
+              }
+              rows={4}
+              size="large"
+            />
+          </Form.Item>
 
-        <Form.Item
-          label={`${translate("agent.description")}:`}
-          name="description"
-        >
-          <TextArea
-            className="custom-input"
-            placeholder={translate("agent.skillDescriptionPlaceholder")}
-            rows={9}
-            size="large"
+          <SwitchCard
+            name="isEnabled"
+            title={translate("agent.enabled")}
+            description={translate("agent.skillEnabledDescription")}
           />
-        </Form.Item>
+        </FormWrapper>
       </Form>
     </Modal>
   );

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { uid } from "uid";
 import { MESSAGE } from "@/electron/constant";
 
@@ -70,4 +70,51 @@ const useGetNodeSecret = () => {
   return { getNodeSecret, loading };
 };
 
-export { useSaveNodeSecret, useGetNodeSecret };
+type NodeEncryptKeyParams = {
+  workflowId: number;
+  nodeId: string;
+  isModalOpen: boolean;
+  config: any;
+};
+
+// the encrypt key of one workflow node, used with EncryptCard
+const useNodeEncryptKey = (params: NodeEncryptKeyParams) => {
+  const { workflowId, nodeId, isModalOpen, config } = params;
+  const [hasSavedKey, setHasSavedKey] = useState(false);
+  const { saveNodeSecret } = useSaveNodeSecret();
+  const { getNodeSecret } = useGetNodeSecret();
+
+  useEffect(() => {
+    let isOutdated = false;
+    setHasSavedKey(false);
+
+    if (isModalOpen && workflowId && nodeId) {
+      getNodeSecret(workflowId, nodeId).then((hasKey) => {
+        if (!isOutdated) {
+          setHasSavedKey(hasKey);
+        }
+      });
+    }
+
+    return () => {
+      isOutdated = true;
+    };
+  }, [isModalOpen, config, workflowId, nodeId]);
+
+  const saveNodeKey = async (isEncrypt: boolean, encryptKey: string) => {
+    if (!workflowId || !nodeId) {
+      return;
+    }
+
+    if (isEncrypt && encryptKey) {
+      await saveNodeSecret(workflowId, nodeId, encryptKey);
+    } else if (!isEncrypt && hasSavedKey) {
+      // the switch is off, so delete the old key
+      await saveNodeSecret(workflowId, nodeId, "");
+    }
+  };
+
+  return { hasSavedKey, saveNodeKey };
+};
+
+export { useNodeEncryptKey };

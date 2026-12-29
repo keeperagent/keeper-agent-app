@@ -12,14 +12,11 @@ type IColumnConfigProps = {
   setActiveCol: (value: number | null) => void;
   setConfig: (value: IColumnConfig) => void;
   config: IColumnConfig;
-  isModalOpen: boolean;
 };
 
 const ColumnConfig = (props: IColumnConfigProps) => {
-  const { index, activeCol, setActiveCol, setConfig, config, isModalOpen } =
-    props;
+  const { index, activeCol, setActiveCol, setConfig, config } = props;
   const elementRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const { translate } = useTranslation();
 
   const variableFieldName = `col${index + 1}Variable`;
@@ -35,18 +32,11 @@ const ColumnConfig = (props: IColumnConfigProps) => {
   }, [activeCol, index]);
 
   useEffect(() => {
-    if (index === 0 && isModalOpen) {
-      setTimeout(() => {
-        inputRef?.current?.focus();
-      }, 100);
-    }
-  }, [index, isModalOpen]);
-
-  useEffect(() => {
     if (elementRef && isActive) {
       elementRef?.current?.scrollIntoView({
         behavior: "smooth",
         inline: "center",
+        block: "nearest", // do not scroll the panel up or down
       });
     }
   }, [isActive]);
@@ -121,8 +111,6 @@ const ColumnConfig = (props: IColumnConfigProps) => {
           onFocus={onClick}
           onChange={onChangeVariableName}
           value={config?.[variableFieldName] || ""}
-          // @ts-ignore
-          ref={inputRef}
           onInput={(e) =>
             ((e.target as HTMLInputElement).value = (
               e.target as HTMLInputElement

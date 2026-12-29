@@ -24,10 +24,7 @@ import { IPreference } from "@/electron/type";
 import { MESSAGE, WORKFLOW_TYPE } from "@/electron/constant";
 import { useGetPreference, useTranslation } from "@/hook";
 import { IUndoRedo } from "@/redux/workflowRunner";
-import {
-  actSetModalCampaignOpen,
-  actSetCurrentModalStep,
-} from "@/redux/campaign";
+import { actSetModalCampaignOpen } from "@/redux/campaign";
 import { PanelWrapper } from "./style";
 import Node from "./Node";
 import { INode } from "./common";
@@ -43,7 +40,6 @@ type IProps = {
   actSetIsFullscreen: (payload: boolean) => void;
   actSetShowModalSetting: (payload: boolean) => void;
   actSetModalCampaignOpen: (payload: boolean) => void;
-  actSetCurrentModalStep: (payload: number) => void;
   actSetShowModalInstruction: (payload: boolean) => void;
   isFullScreen: boolean;
   flowData: IUndoRedo | null;
@@ -133,7 +129,6 @@ const Panel = (props: IProps) => {
   const onOpenModalSetting = () => {
     if (isCampaignView) {
       props?.actSetModalCampaignOpen(true);
-      props?.actSetCurrentModalStep(1);
     } else {
       props?.actSetShowModalSetting(true);
     }
@@ -166,7 +161,7 @@ const Panel = (props: IProps) => {
             onClick={onToggleFullscreen}
           />
           <IconButton
-            title={translate("guide")}
+            title={translate("workflow.guideAndVariable")}
             icon={<BookIcon />}
             onClick={onOpenModalInstruction}
           />
@@ -240,7 +235,6 @@ export default connect(
     actSetIsFullscreen,
     actSetShowModalSetting,
     actSetModalCampaignOpen,
-    actSetCurrentModalStep,
     actSetShowModalInstruction,
   },
 )(Panel);

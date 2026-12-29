@@ -5,6 +5,7 @@ import { useLocation } from "react-router-dom";
 import qs from "qs";
 import { RootState } from "@/redux/store";
 import { WalletAddress, TotalData } from "@/component";
+import EmptyText from "@/component/EmptyText";
 import { SearchInput } from "@/component/Input";
 import { ITradeDetail, IWalletActivity, IWalletGroup } from "@/electron/type";
 import {
@@ -20,11 +21,7 @@ import {
   getPortfolioAppUrl,
   getProtocolImg,
 } from "@/service/util";
-import {
-  EMPTY_STRING,
-  TABLE_PAGE_OPTION,
-  PAGE_SIZE_CHANGER,
-} from "@/config/constant";
+import { TABLE_PAGE_OPTION, PAGE_SIZE_CHANGER } from "@/config/constant";
 import {
   useGetListWalletActivity,
   useGetListWalletGroup,
@@ -285,7 +282,7 @@ const buildColumns = (
           ? mapWalletGroupIdToPortfolioApp[record.walletGroupId]
           : undefined;
       if (!portfolioApp || !record.walletAddress) {
-        return EMPTY_STRING;
+        return <EmptyText />;
       }
       return (
         <PortfolioAppWrapper

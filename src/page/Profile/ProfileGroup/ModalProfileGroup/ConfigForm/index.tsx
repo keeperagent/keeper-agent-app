@@ -11,6 +11,7 @@ import {
 } from "@/hook";
 import { IResourceGroup, IWalletGroup } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
+import SectionCard from "@/component/SectionCard";
 import ProfileConfigChart from "../../../ProfileConfigChart";
 import { FormWrapper, OptionWrapper } from "./style";
 
@@ -115,129 +116,138 @@ const ConfigForm = (props: IFormProps) => {
   };
 
   return (
-    <FormWrapper>
-      <div className="label">
-        {translate("wallet.walletGroup")} & {translate("resource.resource")}
-      </div>
-      <div className="select">
-        <div className="item">
-          <Select
-            className="custom-select"
-            placeholder={translate("wallet.selectedWalletGroup")}
-            value={walletGroup}
-            onChange={onChangeWalletGroup}
-            allowClear
-            size="middle"
-            showSearch
-            onSearch={onSearchWalletGroup}
-            filterOption={false}
-            optionLabelProp="label"
-          >
-            {listWalletGroup
-              ?.filter((group: IWalletGroup) => walletGroupId !== group?.id)
-              ?.map((group: IWalletGroup) => (
-                <Option key={group?.id} value={group?.id} label={group?.name}>
-                  <OptionWrapper>
-                    <div className="name">{group?.name || EMPTY_STRING}</div>
-                    <div className="description">
-                      {group?.note || EMPTY_STRING}
-                    </div>
-                  </OptionWrapper>
-                </Option>
-              ))}
-          </Select>
-
-          <Button
-            size="middle"
-            type="primary"
-            className="btn"
-            disabled={walletGroup === undefined}
-            onClick={onAddWalletGroup}
-          >
-            {listSelectedWalletGroup?.length > 0
-              ? translate("edit")
-              : translate("add")}
-          </Button>
-        </div>
-
-        <div className="item">
-          <Select
-            className="custom-select"
-            placeholder={translate("resource.selectResource")}
-            value={resourceGroup}
-            onChange={onChangeResourceGroup}
-            allowClear
-            size="middle"
-            showSearch
-            onSearch={onSearchResourceGroup}
-            filterOption={false}
-            optionLabelProp="label"
-          >
-            {listResourceGroup
-              ?.filter(
-                (group: IResourceGroup) =>
-                  !listResourceGroupId?.includes(group?.id!),
-              )
-              ?.map((group: IResourceGroup) => (
-                <Option key={group?.id} value={group?.id} label={group?.name}>
-                  <OptionWrapper>
-                    <div className="name">{group?.name || EMPTY_STRING}</div>
-                    <div className="description">
-                      {group?.note || EMPTY_STRING}
-                    </div>
-                  </OptionWrapper>
-                </Option>
-              ))}
-          </Select>
-
-          <Button
-            size="middle"
-            type="primary"
-            className="btn"
-            disabled={resourceGroup === undefined}
-            onClick={onAddResourceGroup}
-          >
-            {translate("add")}
-          </Button>
-        </div>
-      </div>
-
-      <div className="list-item">
-        {listSelectedWalletGroup?.map((group: IWalletGroup, index: number) => (
-          <Tag key={index} onClose={onRemoveWalletGroup} closable color="green">
-            {group?.name}
-          </Tag>
-        ))}
-
-        {listSelectedResourceGroup?.map(
-          (group: IResourceGroup, index: number) => (
-            <Tag
-              key={index}
-              onClose={() => onRemoveResourceGroup(group?.id!)}
-              closable
-              color="gold"
+    <SectionCard
+      title={translate("profile.walletAndResource")}
+      description={translate("profile.walletAndResourceDescription")}
+    >
+      <FormWrapper>
+        <div className="select">
+          <div className="item">
+            <Select
+              className="custom-select"
+              placeholder={translate("wallet.selectedWalletGroup")}
+              value={walletGroup}
+              onChange={onChangeWalletGroup}
+              allowClear
+              size="middle"
+              showSearch
+              onSearch={onSearchWalletGroup}
+              filterOption={false}
+              optionLabelProp="label"
             >
-              {group?.name}
-            </Tag>
-          ),
-        )}
-      </div>
+              {listWalletGroup
+                ?.filter((group: IWalletGroup) => walletGroupId !== group?.id)
+                ?.map((group: IWalletGroup) => (
+                  <Option key={group?.id} value={group?.id} label={group?.name}>
+                    <OptionWrapper>
+                      <div className="name">{group?.name || EMPTY_STRING}</div>
+                      <div className="description">
+                        {group?.note || EMPTY_STRING}
+                      </div>
+                    </OptionWrapper>
+                  </Option>
+                ))}
+            </Select>
 
-      {(listSelectedResourceGroup?.length || 0) +
-        (listSelectedWalletGroup?.length || 0) >
-      0 ? (
-        <div className="chart">
-          <ProfileConfigChart
-            listResourceGroup={listSelectedResourceGroup}
-            listWalletGroup={listSelectedWalletGroup}
-          />
+            <Button
+              size="middle"
+              type="primary"
+              className="btn"
+              disabled={walletGroup === undefined}
+              onClick={onAddWalletGroup}
+            >
+              {listSelectedWalletGroup?.length > 0
+                ? translate("edit")
+                : translate("add")}
+            </Button>
+          </div>
+
+          <div className="item">
+            <Select
+              className="custom-select"
+              placeholder={translate("resource.selectResource")}
+              value={resourceGroup}
+              onChange={onChangeResourceGroup}
+              allowClear
+              size="middle"
+              showSearch
+              onSearch={onSearchResourceGroup}
+              filterOption={false}
+              optionLabelProp="label"
+            >
+              {listResourceGroup
+                ?.filter(
+                  (group: IResourceGroup) =>
+                    !listResourceGroupId?.includes(group?.id!),
+                )
+                ?.map((group: IResourceGroup) => (
+                  <Option key={group?.id} value={group?.id} label={group?.name}>
+                    <OptionWrapper>
+                      <div className="name">{group?.name || EMPTY_STRING}</div>
+                      <div className="description">
+                        {group?.note || EMPTY_STRING}
+                      </div>
+                    </OptionWrapper>
+                  </Option>
+                ))}
+            </Select>
+
+            <Button
+              size="middle"
+              type="primary"
+              className="btn"
+              disabled={resourceGroup === undefined}
+              onClick={onAddResourceGroup}
+            >
+              {translate("add")}
+            </Button>
+          </div>
         </div>
-      ) : (
-        <div className="empty">
-          <Empty />
+
+        <div className="list-item">
+          {listSelectedWalletGroup?.map(
+            (group: IWalletGroup, index: number) => (
+              <Tag
+                key={index}
+                onClose={onRemoveWalletGroup}
+                closable
+                color="green"
+              >
+                {group?.name}
+              </Tag>
+            ),
+          )}
+
+          {listSelectedResourceGroup?.map(
+            (group: IResourceGroup, index: number) => (
+              <Tag
+                key={index}
+                onClose={() => onRemoveResourceGroup(group?.id!)}
+                closable
+                color="gold"
+              >
+                {group?.name}
+              </Tag>
+            ),
+          )}
         </div>
-      )}
-    </FormWrapper>
+
+        {(listSelectedResourceGroup?.length || 0) +
+          (listSelectedWalletGroup?.length || 0) >
+        0 ? (
+          <div className="chart">
+            <ProfileConfigChart
+              listResourceGroup={listSelectedResourceGroup}
+              listWalletGroup={listSelectedWalletGroup}
+            />
+          </div>
+        ) : (
+          <div className="empty">
+            <Empty />
+          </div>
+        )}
+      </FormWrapper>
+    </SectionCard>
   );
 };
 

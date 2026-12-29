@@ -20,6 +20,7 @@ import {
   ExpandLineIcon,
   CollapseLineIcon,
 } from "@/component/Icon";
+import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
 import {
@@ -115,7 +116,7 @@ const renderColumns = (
                 searchText={searchText}
               />
             ) : (
-              EMPTY_STRING
+              <EmptyText />
             ),
         }
       : null,
@@ -291,7 +292,7 @@ const ManageProfile = (props: any) => {
                   style={{ fontSize: "1.2rem" }}
                 />
               ) : (
-                EMPTY_STRING
+                <EmptyText />
               )}
             </div>
           )}
@@ -305,7 +306,7 @@ const ManageProfile = (props: any) => {
                   style={{ fontSize: "1.2rem" }}
                 />
               ) : (
-                EMPTY_STRING
+                <EmptyText />
               )}
             </div>
           )}
@@ -320,7 +321,7 @@ const ManageProfile = (props: any) => {
                   highlightClassName="highlight"
                 />
               ) : (
-                EMPTY_STRING
+                <EmptyText />
               )}
             </div>
           </div>

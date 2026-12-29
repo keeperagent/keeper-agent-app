@@ -1,6 +1,6 @@
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { MESSAGE, RESPONSE_CODE, NUMBER_OF_COLUMN } from "@/electron/constant";
-import { decryptCampaignProfile } from "@/electron/service/campaignProfile";
+import { unlockCampaignProfile } from "@/electron/service/campaignProfile";
 import {
   deleteProfileFoldersByIds,
   deleteProfileRecordsByIds,
@@ -47,12 +47,9 @@ export const campaignProfileController = () => {
         sortField,
       });
 
-      let listData = res?.data;
-      if (encryptKey) {
-        listData = listData?.map((profile: ICampaignProfile) =>
-          decryptCampaignProfile(profile, encryptKey),
-        );
-      }
+      const listData = res?.data?.map((profile: ICampaignProfile) =>
+        unlockCampaignProfile(profile, encryptKey),
+      );
 
       event.reply(MESSAGE.GET_LIST_CAMPAIGN_PROFILE_RES, {
         data: { ...res, data: listData },
@@ -65,7 +62,7 @@ export const campaignProfileController = () => {
     MESSAGE.UPDATE_CAMPAIGN_PROFILE_RES,
     async (event, payload) => {
       const { requestId, data, encryptKey } = payload;
-      let [res, err] = await campaignProfileDB.updateCampaignProfile(data);
+      const [res, err] = await campaignProfileDB.updateCampaignProfile(data);
       if (err || !res) {
         event.reply(MESSAGE.UPDATE_CAMPAIGN_PROFILE_RES, {
           error: err?.message || "Failed to update profile",
@@ -74,12 +71,8 @@ export const campaignProfileController = () => {
         return;
       }
 
-      if (encryptKey && res) {
-        res = decryptCampaignProfile(res, encryptKey);
-      }
-
       event.reply(MESSAGE.UPDATE_CAMPAIGN_PROFILE_RES, {
-        data: res,
+        data: unlockCampaignProfile(res, encryptKey),
         requestId,
       });
     },

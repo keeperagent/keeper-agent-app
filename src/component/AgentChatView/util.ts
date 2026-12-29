@@ -33,10 +33,12 @@ export const fileInfoToAttached = (info: {
     info.extension || "",
   );
   return {
+    id: crypto.randomUUID(),
     path: info.path,
     name: info.name,
     extension: (info.extension || "").toLowerCase(),
     type: isImage ? "image" : "other",
+    isPicked: true,
     previewUrl: undefined, // avoid file:// in img src (not allowed to load local resource)
   };
 };
@@ -48,6 +50,7 @@ export const fileToAttached = (file: File): AttachedFile => {
     getExtensionFromName(name) || (file.type || "").split("/")[1] || "";
   const isImage = (file.type || "").startsWith("image/");
   return {
+    id: crypto.randomUUID(),
     path,
     name,
     extension,

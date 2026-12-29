@@ -1,4 +1,4 @@
-import { Form, Button, Row, Input, message } from "antd";
+import { Form, Button, Input, message } from "antd";
 import { useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -6,7 +6,7 @@ import { useUpdatePreference, useTranslation } from "@/hook";
 import { IPreference, LLMProvider } from "@/electron/type";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { ProviderLabel } from "@/page/Setting/ProviderLabel";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
 
 type IProps = {
   preference: IPreference | null;
@@ -50,15 +50,18 @@ const OllamaSetting = (props: IProps) => {
   };
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={
+        <ProviderLabel
+          provider={LLMProvider.OLLAMA}
+          label={translate("setting.ollama")}
+        />
+      }
+      description={translate("setting.ollamaDescription")}
+    >
       <Form layout="vertical" form={form}>
         <Form.Item
-          label={
-            <ProviderLabel
-              provider={LLMProvider.OLLAMA}
-              label={`${translate("setting.ollamaBaseUrl")}:`}
-            />
-          }
+          label={`${translate("setting.ollamaBaseUrl")}:`}
           name="ollamaBaseUrl"
           tooltip={translate("setting.ollamaBaseUrlTooltip")}
         >
@@ -70,7 +73,7 @@ const OllamaSetting = (props: IProps) => {
         </Form.Item>
 
         <Form.Item
-          label={`${translate("setting.ollamaModel")}:`}
+          label={`${translate("setting.model")}:`}
           name="ollamaModel"
           tooltip={translate("setting.ollamaModelTooltip")}
         >
@@ -82,17 +85,12 @@ const OllamaSetting = (props: IProps) => {
         </Form.Item>
       </Form>
 
-      <Row justify="end">
-        <Button
-          type="primary"
-          onClick={onSubmitForm}
-          loading={loading}
-          style={{ marginTop: 0 }}
-        >
+      <div className="button">
+        <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

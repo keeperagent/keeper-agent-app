@@ -75,23 +75,25 @@ export const Wrapper = styled.div<{ expanded: boolean }>`
     display: flex;
     flex-direction: column;
     margin-left: 0.45rem;
-    padding-left: 1.6rem;
+    padding-left: 2rem;
     padding-top: 0.25rem;
     padding-bottom: 0.25rem;
     gap: 0.8rem;
+  }
+
+  .tool-preamble {
+    position: relative;
 
     &::before {
       content: "";
       position: absolute;
-      left: 0.5rem;
+      left: -1.5rem;
       top: 0;
-      bottom: 0;
+      bottom: -0.5rem;
       width: 1px;
       background: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
     }
-  }
 
-  .tool-preamble {
     font-size: 1.15rem;
     line-height: 1.5;
     white-space: pre-wrap;
@@ -99,38 +101,16 @@ export const Wrapper = styled.div<{ expanded: boolean }>`
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 
-  .done-row,
   .thinking-row {
     position: relative;
     display: flex;
     align-items: center;
-    margin-left: calc(0.45rem + 1.6rem);
+    margin-left: calc(0.45rem + 2rem);
     margin-top: 0.5rem;
-
-    .done-icon {
-      position: absolute;
-      left: -1.7rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      svg {
-        width: 1.2rem;
-        height: 1.2rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-    }
-
-    .done-label {
-      font-size: 1.2rem;
-      font-weight: 500;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      margin-left: 0.3rem;
-    }
 
     .thinking-icon {
       position: absolute;
-      left: -1.7rem;
+      left: -2.1rem;
       display: flex;
       align-items: center;
       justify-content: center;

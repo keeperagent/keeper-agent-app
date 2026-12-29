@@ -94,6 +94,10 @@ export const agentSkillController = () => {
       event.reply(MESSAGE.CREATE_AGENT_SKILL_RES, {
         data: res,
       });
+      // open chats must load the new skill
+      if (res?.isEnabled) {
+        recreateAllAgents();
+      }
     },
   );
 
@@ -161,6 +165,7 @@ export const agentSkillController = () => {
       event.reply(MESSAGE.UPDATE_AGENT_SKILL_RES, {
         data: res,
       });
+      recreateAllAgents();
     },
   );
 

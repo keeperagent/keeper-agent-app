@@ -1,6 +1,7 @@
 import styled, { css, keyframes } from "styled-components";
 import { ITheme } from "@/style/theme";
 import { markdownStyles } from "@/style/markdown";
+import { calmScrollbar } from "@/style/scrollbar";
 
 const dotBounce = keyframes`
   0%, 80%, 100% {
@@ -56,6 +57,90 @@ const DropOverlay = styled.div`
   color: #fff;
   font-size: 1.5rem;
   font-weight: 500;
+`;
+
+const agentAnswerStyles = css`
+  .message.assistant + .message.user {
+    margin-top: 3.2rem;
+  }
+
+  .message.assistant .bubble > .markdown-content {
+    line-height: 1.55;
+    color: ${({ theme }: { theme: ITheme }) =>
+      `color-mix(in srgb, ${theme?.colorTextPrimary} 85%, ${theme?.colorTextSecondary})`};
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    strong {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      margin: 2rem 0 0.6rem;
+      font-size: 1.4rem;
+
+      &:first-child {
+        margin-top: 0;
+      }
+    }
+
+    h1,
+    h2 {
+      font-size: 1.6rem;
+    }
+
+    hr {
+      margin: 1.8rem 0;
+      border-top-color: ${({ theme }: { theme: ITheme }) =>
+        theme?.colorBorderSubtle};
+    }
+
+    /* the line above already separates the parts */
+    hr + * {
+      margin-top: 0;
+    }
+
+    /* space for numbers up to "99.", or they are cut off at the edge */
+    ol {
+      padding-left: 3.2rem;
+    }
+
+    table {
+      margin: 1rem 0;
+      line-height: 1.5;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+
+    th,
+    td {
+      padding: 0.8rem 1.6rem 0.8rem 0;
+      border: none;
+      border-bottom: 1px solid
+        ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
+    }
+
+    th {
+      font-weight: 500;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+      background: none;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+  }
 `;
 
 // one conversation message (ChatMessage): user bubble on the right, agent
@@ -231,6 +316,8 @@ export const chatMessageStyles = css`
       }
     }
   }
+
+  ${agentAnswerStyles}
 `;
 
 export const chatHistoryMarkerStyles = css`
@@ -323,6 +410,8 @@ export const chatScrollOverlayStyles = css`
   }
 `;
 
+const CHAT_SIDE_SPACE = "max(1.5rem, calc((100% - 82rem) / 2))";
+
 const AgentChatViewWrapper = styled.div`
   position: relative;
   display: flex;
@@ -350,7 +439,9 @@ const AgentChatViewWrapper = styled.div`
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: var(--padding-small);
+    padding: 1.5rem ${CHAT_SIDE_SPACE};
+    padding-right: calc(${CHAT_SIDE_SPACE} - 0.5rem);
+    ${calmScrollbar}
     border: none;
     border-radius: var(--border-radius);
     background-color: transparent;
@@ -362,9 +453,13 @@ const AgentChatViewWrapper = styled.div`
 
   ${chatScrollOverlayStyles}
 
+  .jump-to-latest {
+    right: ${CHAT_SIDE_SPACE};
+  }
+
   .composer {
     margin-top: var(--margin-top);
-    padding: 0 var(--padding-small);
+    padding: 0 ${CHAT_SIDE_SPACE} 1.5rem;
     display: flex;
     flex-direction: column;
     align-items: flex-end;

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, Fragment } from "react";
 import { connect } from "react-redux";
 import { Segmented, Tooltip } from "antd";
 import ReactECharts from "echarts-for-react";
+import { CHART_THEME } from "@/config/chart";
 import _ from "lodash";
 import dayjs from "dayjs";
 import { RootState } from "@/redux/store";
@@ -12,10 +13,10 @@ import { useGetAgentAnalytics } from "@/hook/agentTask";
 import { useTranslation } from "@/hook";
 import RealtimeIndicator from "@/component/RealtimeIndicator";
 import { formatTime } from "@/service/util";
-import { Wrapper, StatStrip, ChartGrid, ChartBox } from "./style";
+import { Wrapper, StatStrip, ChartGrid, ChartBox, HeatLegend } from "./style";
 import AgentDonut from "./AgentDonut";
 import ToolFlow from "./ToolFlow";
-import { buildTheme, getListAgentSlice } from "./util";
+import { buildTheme, getHeatHoverColor, getListAgentSlice } from "./util";
 
 const PERIODS = [
   { label: "7D", value: 7 },
@@ -215,14 +216,14 @@ const AgentAnalytic = ({
     const maxHeatmapValue = Math.max(...fullGrid.map((item) => item[2]), 1);
 
     const axisBase = {
-      axisLine: { lineStyle: { color: theme.axis } },
-      axisTick: { lineStyle: { color: theme.axis } },
+      axisLine: { show: false },
+      axisTick: { show: false },
       splitLine: { show: false },
     };
 
     return {
       backgroundColor: "transparent",
-      grid: { top: 20, right: 10, bottom: 10, left: 10, containLabel: true },
+      grid: { top: 10, right: 10, bottom: 4, left: 10, containLabel: true },
       xAxis: {
         type: "category",
         data: HOURS,
@@ -243,10 +244,10 @@ const AgentAnalytic = ({
         show: false,
         range: [1, maxHeatmapValue],
         inRange: {
-          color: [isLightMode ? "#dcf1d1" : "#2b4022", "#52c41a"],
+          color: [theme.heatLow, theme.heatHigh],
         },
         outOfRange: {
-          color: isLightMode ? "#f0f0f0" : "#2a2a2a",
+          color: theme.heatEmpty,
         },
       },
       tooltip: {
@@ -255,7 +256,7 @@ const AgentAnalytic = ({
         borderColor: theme.tooltipBorder,
         textStyle: { color: theme.text, fontSize: 12 },
         formatter: (params: any) => {
-          const [hour, weekday, total] = params.data;
+          const [hour, weekday, total] = params.value;
           const unit = translate(
             total === 1 ? "agentAnalytic.run" : "agentAnalytic.runs",
           );
@@ -265,24 +266,35 @@ const AgentAnalytic = ({
       series: [
         {
           type: "heatmap",
-          data: fullGrid,
-          itemStyle: {
-            borderWidth: 1,
-            borderColor: isLightMode ? "#ffffff" : "#0d0d0d",
-            borderRadius: 2,
-          },
-          emphasis: {
-            itemStyle: {
-              color: "inherit",
-              borderWidth: 1,
-              borderColor: isLightMode ? "#ccc" : "#555",
+          data: fullGrid.map((item) => ({
+            value: item,
+            emphasis: {
+              itemStyle: {
+                color: getHeatHoverColor(item[2], maxHeatmapValue, theme),
+              },
             },
+          })),
+          itemStyle: {
+            borderWidth: 4,
+            borderColor: theme.cardBg,
+            borderRadius: 6,
+          },
+          // a thinner border makes the tile 1px bigger on each side
+          emphasis: {
+            itemStyle: { borderWidth: 2, borderColor: theme.cardBg },
           },
           label: { show: false },
         },
       ],
     };
-  }, [analytics, theme, isLightMode, translate]);
+  }, [analytics, theme, translate]);
+
+  const listHeatColor = [
+    theme.heatEmpty,
+    theme.heatLow,
+    `color-mix(in srgb, ${theme.heatLow}, ${theme.heatHigh})`,
+    theme.heatHigh,
+  ];
 
   const runHelp = (
     <Tooltip title={translate("agentAnalytic.runHelp")}>
@@ -393,6 +405,7 @@ const AgentAnalytic = ({
               </div>
             ) : (
               <ReactECharts
+                theme={CHART_THEME}
                 option={activityChartOptions}
                 style={{ height: "240px", width: "100%" }}
                 notMerge={true}
@@ -413,11 +426,26 @@ const AgentAnalytic = ({
                 <span>{translate("agentAnalytic.empty.noAgentData")}</span>
               </div>
             ) : (
-              <ReactECharts
-                option={peakHoursChartOptions}
-                style={{ height: "240px", width: "100%" }}
-                notMerge={true}
-              />
+              <Fragment>
+                <ReactECharts
+                  theme={CHART_THEME}
+                  option={peakHoursChartOptions}
+                  style={{ height: "220px", width: "100%" }}
+                  notMerge={true}
+                />
+
+                <HeatLegend>
+                  {translate("agentAnalytic.less")}
+                  {listHeatColor.map((color) => (
+                    <span
+                      className="tile"
+                      key={color}
+                      style={{ background: color }}
+                    />
+                  ))}
+                  {translate("agentAnalytic.more")}
+                </HeatLegend>
+              </Fragment>
             )}
           </ChartBox>
         </ChartGrid>

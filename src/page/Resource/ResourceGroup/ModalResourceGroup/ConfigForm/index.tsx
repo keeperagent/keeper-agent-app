@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Alert } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -7,6 +7,7 @@ import { useTranslation } from "@/hook";
 import { actSetShouldShowResourceHelpAlert } from "@/redux/preference";
 import { UploadButton } from "@/component/Button";
 import { IResourceGroup } from "@/electron/type";
+import SectionCard from "@/component/SectionCard";
 import ColumnPreview from "./ColumnPreview";
 import ColumnConfig from "./ColumnConfig";
 import ModalImportConfig from "./ModalImportConfig";
@@ -17,7 +18,6 @@ import { HelpWrapper, FormWrapper } from "./style";
 type IConfigFormProps = {
   setConfig: (value: IColumnConfig) => void;
   config: IColumnConfig;
-  isModalOpen: boolean;
   showResourceHelpAlert: boolean;
   actSetShouldShowResourceHelpAlert: (payload: boolean) => void;
   selectedResourceGroup: IResourceGroup | null;
@@ -28,13 +28,8 @@ export type IColumnConfig = {
 };
 
 const ConfigForm = (props: IConfigFormProps) => {
-  const {
-    setConfig,
-    config,
-    isModalOpen,
-    showResourceHelpAlert,
-    selectedResourceGroup,
-  } = props;
+  const { setConfig, config, showResourceHelpAlert, selectedResourceGroup } =
+    props;
   const [activeCol, setActiveCol] = useState<number | null>(null);
   const [isModalImportConfigOpen, setModalImportConfigOpen] = useState(false);
   const [isModalExportConfigOpen, setModalExportConfigOpen] = useState(false);
@@ -53,89 +48,87 @@ const ConfigForm = (props: IConfigFormProps) => {
     setModalExportConfigOpen(true);
   };
 
+  const importExportButton = selectedResourceGroup && (
+    <Fragment>
+      <UploadButton
+        text={translate("resource.importColumns")}
+        onClick={onOpenModalImportConfig}
+        isUploadButton={false}
+        style={{ zoom: 0.8 }}
+      />
+
+      <UploadButton
+        text={translate("resource.exportColumns")}
+        onClick={onOpenModalExportConfig}
+        isUploadButton={true}
+        style={{ zoom: 0.8 }}
+      />
+    </Fragment>
+  );
+
   return (
-    <FormWrapper>
-      {showResourceHelpAlert && (
-        <Alert
-          title={
-            <HelpWrapper>
-              {translate("resource.youCanPress")}
-              <Code text="Tab" />
-              {translate("resource.toMoveBetweenColumn")}
-            </HelpWrapper>
-          }
-          type="warning"
-          showIcon
-          className="help"
-          closable
-          onClose={onCloseAlert}
-        />
-      )}
-
-      {selectedResourceGroup && (
-        <div className="import-export">
-          <UploadButton
-            text="Import"
-            onClick={onOpenModalImportConfig}
-            isUploadButton={false}
-            style={{
-              transform: "scale(0.8)",
-              marginRight: "0.3rem",
-              marginLeft: "auto",
-            }}
+    <SectionCard
+      title={translate("resource.columns")}
+      description={translate("resource.columnsDescription")}
+      extra={importExportButton}
+    >
+      <FormWrapper>
+        {showResourceHelpAlert && (
+          <Alert
+            title={
+              <HelpWrapper>
+                {translate("resource.youCanPress")}
+                <Code text="Tab" />
+                {translate("resource.toMoveBetweenColumn")}
+              </HelpWrapper>
+            }
+            type="warning"
+            showIcon
+            className="help"
+            closable
+            onClose={onCloseAlert}
           />
+        )}
 
-          <UploadButton
-            text="Export"
-            onClick={onOpenModalExportConfig}
-            isUploadButton={true}
-            style={{
-              transform: "scale(0.8)",
-              marginRight: "-0.5rem",
-            }}
-          />
+        <div className="list-column">
+          {Array.from(Array(NUMBER_OF_COLUMN).keys()).map(
+            (value: any, index: number) => (
+              <ColumnConfig
+                index={index}
+                key={index}
+                setActiveCol={setActiveCol}
+                activeCol={activeCol}
+                setConfig={setConfig}
+                config={config}
+              />
+            ),
+          )}
         </div>
-      )}
 
-      <div className="list-column">
-        {Array.from(Array(NUMBER_OF_COLUMN).keys()).map(
-          (value: any, index: number) => (
-            <ColumnConfig
-              index={index}
-              key={index}
-              setActiveCol={setActiveCol}
-              activeCol={activeCol}
-              setConfig={setConfig}
-              config={config}
-              isModalOpen={isModalOpen}
-            />
-          ),
-        )}
-      </div>
+        <div className="preview">
+          {Array.from(Array(NUMBER_OF_COLUMN).keys()).map(
+            (value: any, index: number) => (
+              <ColumnPreview
+                index={index}
+                key={index}
+                setActiveCol={setActiveCol}
+                activeCol={activeCol}
+                config={config}
+              />
+            ),
+          )}
+        </div>
 
-      <div className="preview">
-        {Array.from(Array(NUMBER_OF_COLUMN).keys()).map(
-          (value: any, index: number) => (
-            <ColumnPreview
-              index={index}
-              key={index}
-              setActiveCol={setActiveCol}
-              activeCol={activeCol}
-              config={config}
-            />
-          ),
-        )}
-      </div>
-
-      <ModalImportConfig
-        isModalOpen={isModalImportConfigOpen}
-        setModalOpen={setModalImportConfigOpen}
-      />
-      <ModalExportConfig
-        isModalOpen={isModalExportConfigOpen}
-        setModalOpen={setModalExportConfigOpen}
-      />
-    </FormWrapper>
+        <ModalImportConfig
+          isModalOpen={isModalImportConfigOpen}
+          setModalOpen={setModalImportConfigOpen}
+        />
+        <ModalExportConfig
+          isModalOpen={isModalExportConfigOpen}
+          setModalOpen={setModalExportConfigOpen}
+        />
+      </FormWrapper>
+    </SectionCard>
   );
 };
 

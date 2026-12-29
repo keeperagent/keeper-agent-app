@@ -18,13 +18,16 @@ const PageWrapper = styled.div`
   }
 
   .list {
-    display: flex;
+    display: grid;
     width: 100%;
-    flex-wrap: wrap;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(max(38rem, (100% - 3.3rem) / 3), 1fr)
+    );
     gap: 1.6rem;
 
     .item {
-      flex-basis: 33.33%;
+      min-width: 0;
     }
   }
 

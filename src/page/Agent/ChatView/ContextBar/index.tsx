@@ -1,18 +1,9 @@
 import { useEffect, useMemo, useState, Fragment } from "react";
 import _ from "lodash";
 import { connect } from "react-redux";
-import {
-  Drawer,
-  Dropdown,
-  Input,
-  message,
-  Popover,
-  Empty,
-  Button,
-  Tooltip,
-} from "antd";
+import { Drawer, Input, message, Popover, Empty, Button, Tooltip } from "antd";
 import OutlineButton from "@/component/Button/OutlineButton";
-import { CheckOutlined } from "@ant-design/icons";
+import { SettingIcon } from "@/component/Icon";
 import { RootState } from "@/redux/store";
 import {
   useGetListCampaign,
@@ -43,13 +34,22 @@ import {
   defaultAgentContext,
   IAgentContext,
 } from "@/redux/agent";
-import { listChainConfig } from "@/page/Agent/config";
+import { useGetCacheEncryptKey } from "@/hook/encryptKeyCache";
+import {
+  getWalletLabel,
+  isNodeGroupOfChain,
+  listChainConfig,
+  truncateAddress,
+} from "@/page/Agent/config";
+import SectionCard from "@/component/SectionCard";
 import WalletView from "../WalletView";
+import OptionItem from "./OptionItem";
 import PresetItem from "./PresetItem";
+import PresetOption from "./PresetOption";
 import {
   ContextBarWrapper,
-  OptionWrapper,
-  PresetPopoverWrapper,
+  OptionListWrapper,
+  WalletFooter,
   DrawerSavePreset,
   DrawerPresetSection,
 } from "./style";
@@ -69,6 +69,7 @@ const useChipTooltip = () => {
   };
 
   return {
+    isMenuOpen,
     tooltipOpen: isHovering && !isMenuOpen,
     onMenuOpenChange,
     onTooltipOpenChange: setIsHovering,
@@ -107,6 +108,12 @@ const ContextBar = (props: any) => {
   const { updateSetting, loading: isUpdateLoading } = useUpdateSetting();
   const { deleteSetting } = useDeleteSetting();
 
+  const {
+    getCacheEncryptKey,
+    cachedEncryptKey,
+    loading: isEncryptKeyLoading,
+  } = useGetCacheEncryptKey();
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [presetPopoverOpen, setPresetPopoverOpen] = useState(false);
   const [drawerPresetName, setDrawerPresetName] = useState("");
@@ -126,26 +133,51 @@ const ContextBar = (props: any) => {
       type: SETTING_TYPE.AGENT_PRESET,
       scopeId: selectedAgentProfileId,
     });
+    setDrawerPresetName("");
   }, [selectedAgentProfileId]);
 
-  const matchingPreset = useMemo(() => {
-    const currentProfileIds = JSON.stringify(listProfileId || []);
+  useEffect(() => {
+    setEncryptKey("");
+    if (campaignId) {
+      getCacheEncryptKey(campaignId);
+    }
+  }, [campaignId]);
 
-    return listAgentSetting?.find((setting: ISetting) => {
+  useEffect(() => {
+    if (campaignId && !isEncryptKeyLoading && cachedEncryptKey) {
+      setEncryptKey(cachedEncryptKey);
+    }
+  }, [isEncryptKeyLoading, cachedEncryptKey]);
+
+  const listPreset: ISetting[] = useMemo(
+    () =>
+      (listAgentSetting || []).filter(
+        (setting: ISetting) =>
+          setting.type === SETTING_TYPE.AGENT_PRESET &&
+          (setting.scopeId || null) === selectedAgentProfileId,
+      ),
+    [listAgentSetting, selectedAgentProfileId],
+  );
+
+  const matchingPreset = useMemo(() => {
+    return listPreset.find((setting: ISetting) => {
       const agentSetting = setting.agentSetting;
 
       return (
         agentSetting?.chainKey === chainKey &&
         agentSetting?.nodeEndpointGroupId === nodeEndpointGroupId &&
         agentSetting?.campaignId === campaignId &&
-        JSON.stringify(agentSetting?.selectedProfileIds || []) ===
-          currentProfileIds &&
+        // the same wallets in another order are the same settings
+        _.isEqual(
+          _.sortBy(agentSetting?.selectedProfileIds || []),
+          _.sortBy(listProfileId || []),
+        ) &&
         agentSetting?.isAllWallet === isAllWallet &&
         (agentSetting?.tokenAddress || "") === (tokenAddress || "")
       );
     });
   }, [
-    listAgentSetting,
+    listPreset,
     chainKey,
     nodeEndpointGroupId,
     campaignId,
@@ -159,19 +191,25 @@ const ContextBar = (props: any) => {
       setActivePresetId(matchingPreset.id || null);
       setDrawerPresetName(matchingPreset.name || "");
     } else {
+      // the name stays, so a loaded preset can be changed and updated
       setActivePresetId(null);
-      setDrawerPresetName("");
     }
   }, [matchingPreset]);
+
+  // the name decides: a preset with this name is updated, a new name creates one
+  const presetWithSameName = useMemo(
+    () =>
+      listPreset.find((setting) => setting.name === drawerPresetName.trim()),
+    [listPreset, drawerPresetName],
+  );
 
   const chainConfig = useMemo(() => {
     return _.find(listChainConfig, { dexscreenerKey: chainKey }) || null;
   }, [chainKey]);
 
   const filteredNodeEndpointGroups = useMemo(() => {
-    const chainType = chainConfig?.isEvm ? CHAIN_TYPE.EVM : CHAIN_TYPE.SOLANA;
-    return listNodeEndpointGroup?.filter(
-      (item: INodeEndpointGroup) => item?.chainType === chainType,
+    return listNodeEndpointGroup?.filter((group: INodeEndpointGroup) =>
+      isNodeGroupOfChain(group, chainConfig),
     );
   }, [listNodeEndpointGroup, chainConfig]);
 
@@ -179,26 +217,31 @@ const ContextBar = (props: any) => {
     return _.find(listNodeEndpointGroup, { id: nodeEndpointGroupId }) || null;
   }, [listNodeEndpointGroup, nodeEndpointGroupId]);
 
+  // shown only when the user must pick one, a picked group is changed in the settings
+  const isNodeEndpointMissing =
+    !nodeEndpointGroupId ||
+    (listNodeEndpointGroup?.length > 0 && !nodeEndpointGroup);
+
+  // a preset or an older choice can have a group of another chain, the user must pick again
+  useEffect(() => {
+    if (
+      chainConfig &&
+      nodeEndpointGroup &&
+      !isNodeGroupOfChain(nodeEndpointGroup, chainConfig)
+    ) {
+      props?.actSaveNodeEndpointGroupId(null);
+    }
+  }, [chainConfig, nodeEndpointGroup]);
+
   const campaign = useMemo(() => {
     return _.find(listCampaign, { id: campaignId }) || null;
   }, [listCampaign, campaignId]);
 
-  const walletLabel = useMemo(() => {
-    if (isAllWallet) {
-      return translate("agent.allWallet");
-    }
-
-    const count = listProfileId?.length || 0;
-    return count > 0 ? `${count} wallets` : translate("agent.noWallet");
-  }, [isAllWallet, listProfileId, translate]);
-
-  const truncateAddress = (address: string) => {
-    if (!address || address.length <= 10) {
-      return address;
-    }
-
-    return `${address.slice(0, 6)}...${address.slice(-4)}`;
-  };
+  const walletLabel = getWalletLabel(
+    isAllWallet,
+    listProfileId?.length || 0,
+    translate,
+  );
 
   const onLoadPreset = (setting: ISetting) => {
     const agentSetting = setting.agentSetting;
@@ -220,6 +263,9 @@ const ContextBar = (props: any) => {
   };
 
   const onDrawerSavePreset = () => {
+    if (isCreateLoading || isUpdateLoading) {
+      return;
+    }
     if (!drawerPresetName.trim()) {
       message.warning(translate("form.requiredField"));
       return;
@@ -234,15 +280,8 @@ const ContextBar = (props: any) => {
       tokenAddress: tokenAddress || null,
     });
 
-    const activeSetting = listAgentSetting?.find(
-      (setting: ISetting) => setting.id === activePresetId,
-    );
-    // Same name as the loaded preset → update in place, renamed → create new
-    const isUpdate =
-      activeSetting && drawerPresetName.trim() === activeSetting.name;
-
-    if (isUpdate) {
-      updateSetting({ ...activeSetting, data: presetData });
+    if (presetWithSameName) {
+      updateSetting({ ...presetWithSameName, data: presetData });
     } else {
       createSetting({
         name: drawerPresetName.trim(),
@@ -253,63 +292,118 @@ const ContextBar = (props: any) => {
     }
   };
 
+  const onSelectChain = (value: string) => {
+    props?.actSaveChainKey(value);
+    props?.actSaveNodeEndpointGroupId(null);
+    props?.actSaveTokenAddress("");
+    chainChipTooltip.onMenuOpenChange(false);
+  };
+
+  const onSelectNodeEndpointGroup = (groupId: number) => {
+    props?.actSaveNodeEndpointGroupId(groupId);
+    nodeProviderChipTooltip.onMenuOpenChange(false);
+  };
+
+  const onSelectCampaign = (value: number) => {
+    props?.actSaveCampaignId(value);
+    props?.actSaveListProfileId([]);
+    campaignChipTooltip.onMenuOpenChange(false);
+  };
+
+  const onOpenWalletSetting = () => {
+    campaignChipTooltip.onMenuOpenChange(false);
+    setDrawerOpen(true);
+  };
+
+  const chainContent = (
+    <OptionListWrapper $width="18rem">
+      {listChainConfig.map((config) => (
+        <OptionItem
+          key={config.dexscreenerKey}
+          name={config.chainName}
+          logo={config.logo}
+          isActive={config.dexscreenerKey === chainKey}
+          onClick={() => onSelectChain(config.dexscreenerKey)}
+        />
+      ))}
+    </OptionListWrapper>
+  );
+
+  const listChainType = getChainConfig(locale) as IChainConfig[];
+  const nodeEndpointContent = (
+    <OptionListWrapper $width="22rem">
+      {filteredNodeEndpointGroups?.map((group: INodeEndpointGroup) => (
+        <OptionItem
+          key={group.id}
+          name={group.name}
+          description={`${translate("nodeProvider.totalNode")}: ${group.totalNodeEndpoint || 0}`}
+          logo={
+            listChainType.find(
+              ({ key }) => key === (group.chainType || CHAIN_TYPE.EVM),
+            )?.image
+          }
+          isActive={group.id === nodeEndpointGroupId}
+          onClick={() => onSelectNodeEndpointGroup(group.id!)}
+        />
+      ))}
+    </OptionListWrapper>
+  );
+
+  const campaignContent = (
+    <Fragment>
+      <OptionListWrapper $width="26rem">
+        {listCampaign?.map((campaignItem: ICampaign) => (
+          <OptionItem
+            key={campaignItem.id}
+            name={campaignItem.name}
+            description={campaignItem.note}
+            isActive={campaignItem.id === campaignId}
+            onClick={() => onSelectCampaign(campaignItem.id!)}
+          />
+        ))}
+      </OptionListWrapper>
+
+      {campaign && (
+        <WalletFooter>
+          <span className="wallet-label">{walletLabel}</span>
+          <OutlineButton
+            text={translate("agent.selectWalletProfiles")}
+            onClick={onOpenWalletSetting}
+          />
+        </WalletFooter>
+      )}
+    </Fragment>
+  );
+
   const presetContent = (
-    <PresetPopoverWrapper>
-      {listAgentSetting?.length === 0 && (
+    <OptionListWrapper $width="26rem">
+      {listPreset.length === 0 && (
         <div className="preset-empty">
           <Empty description={translate("agent.noPresets")} />
         </div>
       )}
 
-      {listAgentSetting?.map((setting: ISetting) => (
-        <div
+      {listPreset.map((setting: ISetting) => (
+        <PresetOption
           key={setting.id}
-          className="preset-item"
-          onClick={() => onLoadPreset(setting)}
-        >
-          <span className="preset-item-name">
-            {setting?.name || EMPTY_STRING}
-            {setting.id === activePresetId && (
-              <CheckOutlined className="preset-check-icon" />
-            )}
-          </span>
-        </div>
+          setting={setting}
+          listCampaign={listCampaign}
+          isActive={setting.id === activePresetId}
+          onLoad={onLoadPreset}
+        />
       ))}
-    </PresetPopoverWrapper>
+    </OptionListWrapper>
   );
 
   return (
     <Fragment>
       <ContextBarWrapper>
-        <Dropdown
-          trigger={["click"]}
-          placement="bottomLeft"
+        <Popover
+          trigger="click"
+          placement="topLeft"
+          open={chainChipTooltip.isMenuOpen}
           onOpenChange={chainChipTooltip.onMenuOpenChange}
-          menu={{
-            items: listChainConfig?.map((config) => ({
-              key: config.dexscreenerKey,
-              label: (
-                <OptionWrapper>
-                  <div className="icon">
-                    <img src={config.logo} alt="" />
-                  </div>
-                  <span className="name">{config.chainName}</span>
-                </OptionWrapper>
-              ),
-            })),
-            selectedKeys: chainKey ? [chainKey] : [],
-            style: {
-              maxHeight: "35rem",
-              overflowY: "auto",
-              minWidth: "17rem",
-              overflowX: "hidden",
-            },
-            onClick: ({ key }) => {
-              props?.actSaveChainKey(key);
-              props?.actSaveNodeEndpointGroupId(null);
-              props?.actSaveTokenAddress("");
-            },
-          }}
+          content={chainContent}
         >
           <Tooltip
             title={translate("agent.contextBar.chainTooltip")}
@@ -328,65 +422,66 @@ const ContextBar = (props: any) => {
               </span>
             </span>
           </Tooltip>
-        </Dropdown>
+        </Popover>
 
-        <Dropdown
-          trigger={["click"]}
-          placement="bottomLeft"
-          onOpenChange={nodeProviderChipTooltip.onMenuOpenChange}
-          menu={{
-            items: filteredNodeEndpointGroups?.map(
-              (group: INodeEndpointGroup) => {
-                const groupChainConfig = _.find(getChainConfig(locale), {
-                  key: group?.chainType || CHAIN_TYPE.EVM,
-                }) as IChainConfig;
-
-                return {
-                  key: String(group.id),
-                  label: (
-                    <OptionWrapper>
-                      {groupChainConfig?.image && (
-                        <div className="icon">
-                          <img src={groupChainConfig.image} alt="" />
-                        </div>
-                      )}
-                      <span className="name">{group.name}</span>
-                    </OptionWrapper>
-                  ),
-                };
-              },
-            ),
-            selectedKeys: nodeEndpointGroupId
-              ? [String(nodeEndpointGroupId)]
-              : [],
-            style: { maxHeight: "35rem", overflowY: "auto" },
-            onClick: ({ key }) =>
-              props?.actSaveNodeEndpointGroupId(Number(key)),
-          }}
-        >
-          <Tooltip
-            title={
-              filteredNodeEndpointGroups?.length === 0
-                ? translate("agent.noNodeProvider")
-                : translate("agent.contextBar.nodeProviderTooltip")
+        {isNodeEndpointMissing && (
+          <Popover
+            trigger="click"
+            placement="topLeft"
+            open={
+              nodeProviderChipTooltip.isMenuOpen &&
+              filteredNodeEndpointGroups?.length > 0
             }
-            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
-            open={nodeProviderChipTooltip.tooltipOpen}
-            onOpenChange={nodeProviderChipTooltip.onTooltipOpenChange}
+            onOpenChange={nodeProviderChipTooltip.onMenuOpenChange}
+            content={nodeEndpointContent}
           >
-            <span
-              className={`context-chip ${!nodeEndpointGroup ? "placeholder" : ""}`}
+            <Tooltip
+              title={
+                filteredNodeEndpointGroups?.length === 0
+                  ? translate("agent.noNodeProvider")
+                  : translate("agent.contextBar.nodeProviderTooltip")
+              }
+              overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
+              open={nodeProviderChipTooltip.tooltipOpen}
+              onOpenChange={nodeProviderChipTooltip.onTooltipOpenChange}
             >
-              <span className="chip-label">
-                {nodeEndpointGroup?.name || EMPTY_STRING}
+              <span
+                className={`context-chip ${!nodeEndpointGroup ? "placeholder" : ""}`}
+              >
+                <span className="chip-label">
+                  {nodeEndpointGroup?.name ||
+                    translate("agent.nodeEndpointChip")}
+                </span>
               </span>
-            </span>
-          </Tooltip>
-        </Dropdown>
+            </Tooltip>
+          </Popover>
+        )}
 
         <Popover
           trigger="click"
-          placement="bottomLeft"
+          placement="topLeft"
+          open={campaignChipTooltip.isMenuOpen && listCampaign?.length > 0}
+          onOpenChange={campaignChipTooltip.onMenuOpenChange}
+          content={campaignContent}
+        >
+          <Tooltip
+            title={translate("agent.contextBar.campaignTooltip")}
+            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
+            open={campaignChipTooltip.tooltipOpen}
+            onOpenChange={campaignChipTooltip.onTooltipOpenChange}
+          >
+            <span className={`context-chip ${!campaign ? "placeholder" : ""}`}>
+              <span className="chip-label">
+                {campaign?.name || translate("sidebar.campaign")}
+              </span>
+              {campaign && <span className="chip-wallet">· {walletLabel}</span>}
+            </span>
+          </Tooltip>
+        </Popover>
+
+        <Popover
+          trigger="click"
+          placement="topLeft"
           onOpenChange={tokenChipTooltip.onMenuOpenChange}
           content={
             <Input
@@ -404,7 +499,7 @@ const ContextBar = (props: any) => {
           }
         >
           <Tooltip
-            title={translate("agent.contextBar.tokenTooltip")}
+            title={tokenAddress || translate("agent.contextBar.tokenTooltip")}
             overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
             open={tokenChipTooltip.tooltipOpen}
             onOpenChange={tokenChipTooltip.onTooltipOpenChange}
@@ -419,76 +514,30 @@ const ContextBar = (props: any) => {
           </Tooltip>
         </Popover>
 
-        <Dropdown
-          trigger={["click"]}
-          placement="bottomLeft"
-          onOpenChange={campaignChipTooltip.onMenuOpenChange}
-          menu={{
-            items: listCampaign?.map((campaignItem: ICampaign) => ({
-              key: String(campaignItem.id),
-              label: (
-                <OptionWrapper>
-                  <div className="content">
-                    <div className="name">
-                      {campaignItem?.name || EMPTY_STRING}
-                    </div>
-                    <div className="description">
-                      {campaignItem?.note || EMPTY_STRING}
-                    </div>
-                  </div>
-                </OptionWrapper>
-              ),
-            })),
-            selectedKeys: campaignId ? [String(campaignId)] : [],
-            style: { maxHeight: "35rem", overflowY: "auto" },
-            onClick: ({ key }) => {
-              props?.actSaveCampaignId(Number(key));
-              props?.actSaveListProfileId([]);
-            },
-          }}
-        >
-          <Tooltip
-            title={translate("agent.contextBar.campaignTooltip")}
-            overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
-            open={campaignChipTooltip.tooltipOpen}
-            onOpenChange={campaignChipTooltip.onTooltipOpenChange}
-          >
-            <span className={`context-chip ${!campaign ? "placeholder" : ""}`}>
-              <span className="chip-label">
-                {campaign?.name || translate("sidebar.campaign")}
-              </span>
-            </span>
-          </Tooltip>
-        </Dropdown>
-
-        <Tooltip
-          title={translate("agent.contextBar.walletTooltip")}
-          overlayInnerStyle={CHIP_TOOLTIP_OVERLAY_STYLE}
-        >
-          <span
-            className={`context-chip ${isAllWallet && !listProfileId?.length ? "" : ""}`}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <span className="chip-label">{walletLabel}</span>
-          </span>
-        </Tooltip>
-
         <div className="context-actions">
           <Popover
-            trigger="click"
-            placement="bottomRight"
+            trigger="hover"
+            placement="topRight"
             open={presetPopoverOpen}
             onOpenChange={setPresetPopoverOpen}
             content={presetContent}
-            title={translate("agent.presets")}
           >
-            <OutlineButton text={translate("agent.presets")} />
+            <OutlineButton
+              className="preset-button"
+              text={translate("agent.presets")}
+            />
           </Popover>
 
-          <OutlineButton
-            text={translate("button.setting")}
-            onClick={() => setDrawerOpen(true)}
-          />
+          <Tooltip title={translate("button.setting")}>
+            <button
+              type="button"
+              className="setting-button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label={translate("button.setting")}
+            >
+              <SettingIcon width={16} height={16} />
+            </button>
+          </Tooltip>
         </div>
       </ContextBarWrapper>
 
@@ -502,65 +551,71 @@ const ContextBar = (props: any) => {
       >
         <WalletView setEncryptKey={setEncryptKey} encryptKey={encryptKey} />
 
-        {!matchingPreset && (
-          <DrawerSavePreset>
-            <div className="preset-save-label">
-              {translate("agent.saveCurrentSettings")}
-            </div>
+        <SectionCard
+          title={translate("agent.presets")}
+          description={translate("agent.presetsDescription")}
+        >
+          {!matchingPreset && (
+            <DrawerSavePreset>
+              <div className="preset-save-label">
+                {translate("agent.saveCurrentSettings")}
+              </div>
 
-            <div className="preset-summary">
-              <span>{chainConfig?.chainName || EMPTY_STRING}</span>
-              <span>{nodeEndpointGroup?.name || EMPTY_STRING}</span>
-              <span>{campaign?.name || EMPTY_STRING}</span>
-              <span>{walletLabel}</span>
-            </div>
+              <div className="preset-summary">
+                {chainConfig && <span>{chainConfig.chainName}</span>}
+                {nodeEndpointGroup && <span>{nodeEndpointGroup.name}</span>}
+                {tokenAddress && <span>{truncateAddress(tokenAddress)}</span>}
+                {campaign && <span>{campaign.name}</span>}
+                <span>{walletLabel}</span>
+              </div>
 
-            <div className="preset-save-row">
-              <Input
-                size="large"
-                placeholder={translate("agent.presetName")}
-                value={drawerPresetName}
-                onChange={(event) => setDrawerPresetName(event.target.value)}
-                onPressEnter={onDrawerSavePreset}
-                className="custom-input"
-              />
+              <div className="preset-save-row">
+                <Input
+                  size="large"
+                  placeholder={translate("agent.presetName")}
+                  value={drawerPresetName}
+                  onChange={(event) => setDrawerPresetName(event.target.value)}
+                  onPressEnter={onDrawerSavePreset}
+                  className="custom-input"
+                />
 
-              <Button
-                onClick={onDrawerSavePreset}
-                type="primary"
-                size="middle"
-                disabled={!drawerPresetName.trim()}
-                loading={isCreateLoading || isUpdateLoading}
-              >
-                {translate("button.save")}
-              </Button>
-            </div>
-          </DrawerSavePreset>
-        )}
-
-        <DrawerPresetSection>
-          <div className="preset-title">Presets</div>
-
-          {listAgentSetting?.length === 0 && (
-            <div className="preset-empty">
-              <Empty description={translate("agent.noPresets")} />
-            </div>
+                <Button
+                  onClick={onDrawerSavePreset}
+                  type="primary"
+                  size="middle"
+                  disabled={!drawerPresetName.trim()}
+                  loading={isCreateLoading || isUpdateLoading}
+                >
+                  {presetWithSameName
+                    ? translate("button.update")
+                    : translate("button.createNew")}
+                </Button>
+              </div>
+            </DrawerSavePreset>
           )}
 
-          <div className="list-preset">
-            {listAgentSetting?.map((setting: ISetting) => (
-              <PresetItem
-                key={setting.id}
-                setting={setting}
-                listNodeEndpointGroup={listNodeEndpointGroup}
-                listCampaign={listCampaign}
-                onLoad={onLoadPreset}
-                onDelete={onDeletePreset}
-                isActive={setting.id === activePresetId}
-              />
-            ))}
-          </div>
-        </DrawerPresetSection>
+          <DrawerPresetSection>
+            {listPreset.length === 0 && (
+              <div className="preset-empty">
+                <Empty description={translate("agent.noPresets")} />
+              </div>
+            )}
+
+            <div className="list-preset">
+              {listPreset.map((setting: ISetting) => (
+                <PresetItem
+                  key={setting.id}
+                  setting={setting}
+                  listNodeEndpointGroup={listNodeEndpointGroup}
+                  listCampaign={listCampaign}
+                  onLoad={onLoadPreset}
+                  onDelete={onDeletePreset}
+                  isActive={setting.id === activePresetId}
+                />
+              ))}
+            </div>
+          </DrawerPresetSection>
+        </SectionCard>
       </Drawer>
     </Fragment>
   );

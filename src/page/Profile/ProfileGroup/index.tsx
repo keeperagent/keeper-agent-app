@@ -193,7 +193,6 @@ const ProfileGroup = (props: any) => {
   const [isModalOpen, setModalOpen] = useState(false);
   const [searchText, onSetSearchText] = useState("");
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
-  const [currentStep, setCurrentStep] = useState(0);
   const [viewMode, setViewMode] = useState(GROUP_VIEW_MODE.LIST);
   const navigate = useNavigate();
   const location = useLocation();
@@ -270,7 +269,6 @@ const ProfileGroup = (props: any) => {
   const onEditProfileGroup = (group: IProfileGroup) => {
     props?.actSaveSelectedProfileGroup(group);
     setModalOpen(true);
-    setCurrentStep(0);
   };
 
   // delete group
@@ -530,8 +528,6 @@ const ProfileGroup = (props: any) => {
       <ModalProfileGroup
         isModalOpen={isModalOpen}
         setModalOpen={setModalOpen}
-        setCurrentStep={setCurrentStep}
-        currentStep={currentStep}
       />
     </ProfileGroupWrapper>
   );

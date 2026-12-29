@@ -3,9 +3,10 @@ import { Modal, Form, Select, Alert } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
-import { UploadFile, TagOption, HoverLink } from "@/component";
-import { PasswordInput } from "@/component/Input";
+import EncryptCard from "@/component/EncryptCard";
+import { UploadFile, HoverLink } from "@/component";
 import {
+  useCreateSampleFile,
   useGetListResourceGroup,
   useImportResource,
   useTranslation,
@@ -14,16 +15,13 @@ import { actSaveSelectedResourceGroup } from "@/redux/resourceGroup";
 import { actSetShouldShowUploadResourceHelpAlert } from "@/redux/preference";
 import { IFile } from "@/types/interface";
 import { IResourceGroup } from "@/electron/type";
+import { SAMPLE_FILE_TYPE } from "@/electron/constant";
 import { EMPTY_STRING, FILE_TYPE } from "@/config/constant";
 import { ModalWrapper, OptionWrapper } from "./style";
 
 const { Option } = Select;
 
 let searchResourceGroupTimeOut: any = null;
-const ENCRYPT_MODE = {
-  NO_ENSCRYPT: "NO_ENSCRYPT",
-  ENCRYPT: "ENCRYPT",
-};
 
 const ModalImportResource = (props: any) => {
   const { translate } = useTranslation();
@@ -38,8 +36,8 @@ const ModalImportResource = (props: any) => {
   const [listFile, setListFile] = useState<IFile[]>([]);
   const [form] = Form.useForm();
   const { getListResourceGroup } = useGetListResourceGroup();
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { importResource, loading, isSuccess } = useImportResource();
+  const { createSampleFile } = useCreateSampleFile();
 
   useEffect(() => {
     if (selectedResourceGroup?.id) {
@@ -62,8 +60,16 @@ const ModalImportResource = (props: any) => {
 
     form.setFieldsValue({
       groupId: null,
+      isEncrypt: false,
       encryptKey: null,
     });
+  };
+
+  const onCreateSampleFile = async () => {
+    try {
+      const { groupId } = await form.validateFields(["groupId"]);
+      createSampleFile(SAMPLE_FILE_TYPE.RESOURCE, groupId);
+    } catch {}
   };
 
   const onSubmitForm = async () => {
@@ -155,32 +161,11 @@ const ModalImportResource = (props: any) => {
             </Select>
           </Form.Item>
 
-          <div className="encript">
-            <TagOption
-              content={translate("wallet.noEncryption")}
-              checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-              onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-            />
-
-            <TagOption
-              content={translate("wallet.encryption")}
-              checked={mode === ENCRYPT_MODE.ENCRYPT}
-              onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-            />
-          </div>
-
-          {mode === ENCRYPT_MODE.ENCRYPT && (
-            <Form.Item
-              label={`${translate("wallet.encryptKey")}`}
-              name="encryptKey"
-            >
-              <PasswordInput
-                name="encryptKey"
-                placeholder={`${translate("wallet.enterEncryptKey")}`}
-                extendClass="encryptKey"
-              />
-            </Form.Item>
-          )}
+          <EncryptCard
+            title={translate("resource.encryptResource")}
+            description={translate("resource.encryptResourceDescription")}
+            extendClass="encryptKey"
+          />
         </Form>
 
         {showUploadResourceHelpAlert && (
@@ -193,12 +178,11 @@ const ModalImportResource = (props: any) => {
                   prefixString=""
                   postString=""
                   textLink="here"
-                  link="https://keeper-agent-app-public.s3.us-east-1.amazonaws.com/sample_wallet.xlsx"
-                  isOpenNewTab={true}
+                  onClick={onCreateSampleFile}
                 />
               </span>
             }
-            type="warning"
+            type="info"
             showIcon
             style={{
               marginBottom: "var(--margin-bottom)",

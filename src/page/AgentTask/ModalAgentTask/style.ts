@@ -11,6 +11,8 @@ export const TaskExecutionWrapper = styled.div`
 `;
 
 export const AgentSelectWrapper = styled.div`
+  grid-column: 1 / -1;
+
   .ant-select-selection-item {
     display: flex;
     align-items: center;

@@ -15,7 +15,10 @@ import { NODE_STATUS } from "@/electron/constant";
 import { useChooseFolder, useTranslation } from "@/hook";
 import { UploadIcon } from "@/component/Icon";
 import { IconWrapper, Wrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
 import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
@@ -355,7 +358,7 @@ const GenerateImage = (props: Props) => {
               ]}
             >
               <Input
-                placeholder="For example: output_image.png"
+                placeholder="e.g. output_image.png"
                 className="custom-input"
                 size="large"
               />

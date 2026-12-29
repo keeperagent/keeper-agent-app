@@ -13,7 +13,8 @@ const TokenChart = (props: any) => {
 
   // Dexscreener embed for the specific token pair.
   const theme = isLightMode ? "light" : "dark";
-  const trades = layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE ? "1" : "0";
+  const isTradeVisible = layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE;
+  const trades = isTradeVisible ? "1" : "0";
   const commonParams = `embed=1&loadChartSettings=0&chartStyle=1&interval=30&trades=${trades}&theme=${theme}&chartTheme=${theme}`;
 
   const isPriceChart = Boolean(chainKey && tokenAddress);
@@ -35,6 +36,7 @@ const TokenChart = (props: any) => {
       <ChartSkeleton
         isVisible={loadedSrc !== src}
         isPriceChart={isPriceChart}
+        isTradeVisible={isTradeVisible}
       />
     </Wrapper>
   );

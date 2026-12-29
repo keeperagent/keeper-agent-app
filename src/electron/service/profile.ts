@@ -2,9 +2,10 @@ import _ from "lodash";
 import { IProfile, IResource } from "@/electron/type";
 import { profileDB } from "@/electron/database/profile";
 import { profileGroupDB } from "@/electron/database/profileGroup";
-import { WALLET_SHEET_HEADER, decryptWallet } from "./wallet";
-import { decryptResource } from "./resource";
 import { getResourceColumn } from "@/service/tableView";
+import { WALLET_SHEET_HEADER, unlockWallet } from "./wallet";
+import { unlockResource } from "./resource";
+import { CANNOT_DECRYPT_ERROR } from "./encrypt";
 import { exportDataToExcel, logEveryWhere } from "./util";
 
 type IArray = any[];
@@ -42,13 +43,13 @@ const exportProfile = async ({
   folderPath: string;
   fileName: string;
   encryptKey?: string;
-}): Promise<Error | null> => {
+}): Promise<[number, Error | null]> => {
   try {
     if (!groupId) {
-      return Error("@groupId is empty");
+      return [0, Error("@groupId is empty")];
     }
     if (!folderPath) {
-      return Error("@folderPath is empty");
+      return [0, Error("@folderPath is empty")];
     }
 
     let currentPage = 1;
@@ -73,19 +74,67 @@ const exportProfile = async ({
       currentPage += 1;
     }
 
-    const [excelWalletData, mergedColumnInfo] =
+    const { excelData, mergedColumnInfo, lockedCount } =
       await convertProfileDataToExcelData(listProfile, groupId, encryptKey);
 
     await exportDataToExcel(
-      excelWalletData,
+      excelData,
       `${folderPath}/${fileName}.xlsx`,
       mergedColumnInfo,
     );
-    return null;
+    return [lockedCount, null];
   } catch (err: any) {
     logEveryWhere({ message: `exportWallet() error: ${err?.message}` });
-    return err;
+    return [0, err];
   }
+};
+
+/**
+ * Decrypt a profile to export or show it. The wallet and each resource can have a different
+ * key, so a part that this key can't open stays encrypted.
+ */
+const unlockProfile = <Profile extends IProfile>(
+  profile: Profile,
+  encryptKey: string,
+) => {
+  let isLocked = false;
+  let isOpened = false;
+
+  const checkUnlocked = (item: any, unlockedItem: any) => {
+    // unlockWallet and unlockResource return the same object when the key is wrong
+    if (unlockedItem === item) {
+      isLocked = true;
+      return;
+    }
+    const isChanged = Object.keys(item).some(
+      (field) => field !== "isEncrypted" && item[field] !== unlockedItem[field],
+    );
+    if (isChanged) {
+      isOpened = true;
+    }
+  };
+
+  let wallet = profile?.wallet;
+  if (wallet?.isEncrypted) {
+    const unlockedWallet = unlockWallet(wallet, encryptKey);
+    checkUnlocked(wallet, unlockedWallet);
+    wallet = unlockedWallet;
+  }
+
+  const listResource = profile?.listResource?.map((resource: IResource) => {
+    if (!resource?.isEncrypted) {
+      return resource;
+    }
+    const unlockedResource = unlockResource(resource, encryptKey);
+    checkUnlocked(resource, unlockedResource);
+    return unlockedResource;
+  });
+
+  return {
+    unlockedProfile: { ...profile, wallet, listResource },
+    isLocked,
+    isOpened,
+  };
 };
 
 const convertProfileDataToExcelData = async (
@@ -95,12 +144,12 @@ const convertProfileDataToExcelData = async (
 ) => {
   const excelData = [];
   if (listProfileData.length === 0) {
-    return [[]];
+    return { excelData: [[]], mergedColumnInfo: [], lockedCount: 0 };
   }
 
   const [profileGroup, err] = await profileGroupDB.getOneProfileGroup(groupId);
   if (err || !profileGroup) {
-    return [[]];
+    return { excelData: [[]], mergedColumnInfo: [], lockedCount: 0 };
   }
   const isIncludeWallet = typeof profileGroup?.walletGroupId === "number";
   const groupedHeader = [];
@@ -144,6 +193,9 @@ const convertProfileDataToExcelData = async (
   excelData.push(groupedHeader);
   excelData.push(sheetHeader);
 
+  let lockedCount = 0;
+  let hasOpened = false;
+
   // Iterate through each object in data
   for (const profile of listProfileData) {
     const row: any[] = [];
@@ -157,14 +209,23 @@ const convertProfileDataToExcelData = async (
         isProfileEncrypted = true;
       }
     });
-    const profileData: any =
-      encryptKey && isProfileEncrypted
-        ? descryptProfile({ ...profile }, encryptKey)
-        : profile;
+    let profileData: any = profile;
+    let isEncrypted = isProfileEncrypted ? "1" : "0";
 
-    let isEncrypted = "0";
-    if (isProfileEncrypted && !encryptKey) {
-      isEncrypted = "1";
+    if (encryptKey && isProfileEncrypted) {
+      const { unlockedProfile, isLocked, isOpened } = unlockProfile(
+        profile,
+        encryptKey,
+      );
+      profileData = unlockedProfile;
+      if (isOpened) {
+        hasOpened = true;
+      }
+      if (isLocked) {
+        lockedCount += 1;
+      } else {
+        isEncrypted = "0";
+      }
     }
 
     if (isIncludeWallet) {
@@ -186,22 +247,11 @@ const convertProfileDataToExcelData = async (
     excelData.push(row);
   }
 
-  return [excelData, mergedColumnInfo];
+  if (lockedCount > 0 && !hasOpened) {
+    throw Error(CANNOT_DECRYPT_ERROR);
+  }
+
+  return { excelData, mergedColumnInfo, lockedCount };
 };
 
-const descryptProfile = (profile: IProfile, encryptKey?: string) => {
-  return {
-    ...profile,
-    wallet: profile?.wallet
-      ? decryptWallet(profile?.wallet, encryptKey)
-      : profile?.wallet,
-    listResource:
-      profile?.listResource && profile?.listResource?.length > 0
-        ? profile?.listResource?.map((resource: IResource) =>
-            decryptResource(resource, encryptKey),
-          )
-        : profile?.listResource,
-  };
-};
-
-export { generateMix, exportProfile };
+export { generateMix, exportProfile, unlockProfile };

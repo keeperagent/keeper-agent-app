@@ -32,6 +32,16 @@ export const OptionWrapper = styled.div`
     font-weight: 500;
   }
 
+  .description {
+    overflow: hidden;
+    font-size: 1.1rem;
+    font-weight: 400;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
+
   .content {
     display: flex;
     flex-direction: column;
@@ -44,7 +54,7 @@ export const OptionWrapper = styled.div`
     }
 
     .description {
-      font-size: 1rem;
+      font-size: 1.1rem;
       font-weight: 400;
       display: flex;
       align-items: center;
@@ -104,5 +114,23 @@ export const PortfolioAppWrapper = styled.div`
       width: 1.5rem;
       height: 1.5rem;
     }
+  }
+`;
+
+export const SwitchWrapper = styled.div`
+  & > div {
+    margin: 0 0 1.2rem;
+  }
+
+  .title {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+  }
+`;
+
+export const EncryptKeyWrapper = styled.div`
+  .ant-form-item .ant-form-item {
+    margin-bottom: 0 !important;
   }
 `;

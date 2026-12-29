@@ -9,6 +9,7 @@ import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, EyeOpenIcon } from "@/component/Icon";
 import { TotalData, AnimatedNumber } from "@/component";
+import ListItemCell from "@/component/ListItemCell";
 import {
   useGetListStaticProxyGroup,
   useDeleteStaticProxyGroup,
@@ -22,6 +23,7 @@ import {
   EMPTY_STRING,
   TABLE_PAGE_OPTION,
   PAGE_SIZE_CHANGER,
+  CAMPAIGN_VIEW_MODE,
 } from "@/config/constant";
 import ModalProxyIpGroup from "./ModalProxyIpGroup";
 import { PageWrapper, LinkHoverWrapper } from "./style";
@@ -35,6 +37,7 @@ const renderColumns = (
   onViewGroup: (groupID: number) => void,
   searchText: string,
   translate: any,
+  locale: string,
 ) => [
   {
     title: translate("indexTable"),
@@ -44,7 +47,7 @@ const renderColumns = (
   {
     title: translate("groupName"),
     dataIndex: "name",
-    width: "50%",
+    width: "35%",
     render: (value: string, record: IStaticProxyGroup) => (
       <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
         <div className="name">
@@ -68,13 +71,28 @@ const renderColumns = (
   {
     title: translate("staticProxy.totalIp"),
     dataIndex: "totalProxyIp",
-    width: "15%",
+    width: "10%",
     render: (value: number) => <AnimatedNumber value={value || 0} />,
+  },
+  {
+    title: translate("usedByCampaign"),
+    dataIndex: "listCampaign",
+    width: "20%",
+    render: (_value: unknown, record: IStaticProxyGroup) => (
+      <ListItemCell
+        listItem={(record?.listCampaign || []).map((campaign) => ({
+          key: campaign.id!,
+          name: campaign.name,
+          description: formatTime(Number(campaign.createAt), locale),
+          link: `/dashboard/campaign?campaignId=${campaign.id}&mode=${CAMPAIGN_VIEW_MODE.VIEW_PROFILE}`,
+        }))}
+      />
+    ),
   },
   {
     title: translate("updatedAt"),
     dataIndex: "updateAt",
-    width: "15%",
+    width: "18%",
     render: (value: number) => formatTime(Number(value)),
   },
   {
@@ -97,7 +115,7 @@ const renderColumns = (
 ];
 
 const StaticProxyGroupList = (props: any) => {
-  const { translate } = useTranslation();
+  const { translate, locale } = useTranslation();
   const {
     totalData,
     listStaticProxyGroup,
@@ -247,6 +265,7 @@ const StaticProxyGroupList = (props: any) => {
           onViewGroup,
           searchText,
           translate,
+          locale,
         )}
         pagination={{
           total: totalData,

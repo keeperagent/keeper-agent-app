@@ -149,7 +149,6 @@ const ResourceGroup = (props: any) => {
   const [page, onSetPage] = useState(1);
   const [isModalOpen, setModalOpen] = useState(false);
   const [searchText, onSetSearchText] = useState("");
-  const [currentStep, setCurrentStep] = useState(0);
   const [selectedRowKeys, onSetSelectedRowKeys] = useState<number[]>([]);
   const navigate = useNavigate();
 
@@ -247,7 +246,6 @@ const ResourceGroup = (props: any) => {
   const onEditResourceGroup = (group: IResourceGroup) => {
     props?.actSaveSelectedResourceGroup(group);
     setModalOpen(true);
-    setCurrentStep(0);
   };
 
   const onCreateResourceGroup = () => {
@@ -432,8 +430,6 @@ const ResourceGroup = (props: any) => {
       <ModalResourceGroup
         isModalOpen={isModalOpen}
         setModalOpen={setModalOpen}
-        setCurrentStep={setCurrentStep}
-        currentStep={currentStep}
       />
     </PageWrapper>
   );

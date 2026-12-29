@@ -1,0 +1,26 @@
+import styled, { css } from "styled-components";
+
+const logoStyle = css<{ $size: string }>`
+  width: ${({ $size }) => $size};
+  height: ${({ $size }) => $size};
+  flex-shrink: 0;
+  border-radius: 50%;
+`;
+
+const LogoImage = styled.img<{ $size: string }>`
+  ${logoStyle}
+  object-fit: cover;
+`;
+
+const LetterLogo = styled.span<{ $size: string; $hue: number }>`
+  ${logoStyle}
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: ${({ $size }) => `calc(${$size} * 0.55)`};
+  font-weight: 600;
+  color: ${({ $hue }) => `hsl(${$hue}, 55%, 58%)`};
+  background: ${({ $hue }) => `hsla(${$hue}, 55%, 50%, 0.2)`};
+`;
+
+export { LogoImage, LetterLogo };

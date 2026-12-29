@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import { Modal } from "antd";
 import ReactECharts from "echarts-for-react";
+import { CHART_THEME } from "@/config/chart";
 import { connect } from "react-redux";
 import { Node } from "@xyflow/react";
 import { RootState } from "@/redux/store";
@@ -179,6 +180,7 @@ const ModalTokenPrice = (props: IProps) => {
     >
       <Wrapper>
         <ReactECharts
+          theme={CHART_THEME}
           option={chartOptions}
           style={{ height: "400px", width: "100%" }}
           notMerge={true}

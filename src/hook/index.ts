@@ -86,6 +86,7 @@ export {
 } from "./campaignProfile";
 export { useGetPreference, useUpdatePreference } from "./preference";
 export { useExportDatabase, useImportDatabase } from "./database";
+export { useCreateSampleFile } from "./sampleFile";
 export {
   useChooseFolder,
   useSaveClipboardImage,
@@ -185,7 +186,7 @@ export {
   useGetPipelineProgress,
   useGetPipelineStats,
 } from "./pipeline";
-export { useSaveNodeSecret, useGetNodeSecret } from "./nodeSecret";
+export { useNodeEncryptKey } from "./nodeSecret";
 export {
   useGetCacheEncryptKey,
   useSetCacheEncryptKey,
@@ -233,7 +234,10 @@ export {
   useDeletePipelineExecution,
   useOnExecutionUpdated,
 } from "./pipelineExecution";
-export { useGetListWalletActivity } from "./walletActivity";
+export {
+  useGetListWalletActivity,
+  useGetListAgentTrade,
+} from "./walletActivity";
 export { useGetWalletTradeReplay } from "./walletTrade";
 export { useGetRelationshipGraph } from "./relationshipGraph";
 export { useCheckModelCapability } from "./useCheckModelCapability";

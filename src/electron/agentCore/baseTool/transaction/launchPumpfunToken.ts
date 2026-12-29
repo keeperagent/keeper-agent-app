@@ -6,10 +6,10 @@ import { Pumpfun } from "@/electron/simulator/category/onchain/pumpfun";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { decryptWallet } from "@/electron/service/wallet";
 import { logEveryWhere } from "@/electron/service/util";
 import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
+import { decryptListWallet } from "./utils";
 
 export const launchPumpfunTokenTool = (toolContext?: ToolContext) =>
   new DynamicStructuredTool({
@@ -192,11 +192,12 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
       }
 
       // Decrypt wallet first before validation
-      const decryptedWallet = decryptWallet(wallet, effectiveEncryptKey || "");
+      const [decryptedWallet] = decryptListWallet(
+        [wallet],
+        effectiveEncryptKey,
+      );
       if (!decryptedWallet.privateKey) {
-        throw new Error(
-          `Failed to decrypt wallet: Wallet does not have a private key. Please check your encryption key.`,
-        );
+        throw new Error("The selected wallet does not have a private key.");
       }
 
       // Validate wallet is Solana wallet (check decrypted address)

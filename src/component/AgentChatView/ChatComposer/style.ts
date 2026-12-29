@@ -26,7 +26,8 @@ export const ChatComposerWrapper = styled.div`
         theme?.colorBorderInput};
     }
 
-    &.disabled {
+    &.disabled .ant-input,
+    &.disabled .toolbar {
       opacity: 0.7;
     }
   }
@@ -45,16 +46,20 @@ export const ChatComposerWrapper = styled.div`
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.8rem;
   }
 
   .toolbar-start {
     display: flex;
+    align-items: center;
+    min-width: 0;
     gap: 0.2rem;
   }
 
   .toolbar-end {
     display: flex;
     align-items: center;
+    flex-shrink: 0;
     gap: 0.8rem;
   }
 
@@ -80,8 +85,20 @@ export const ChatComposerWrapper = styled.div`
     }
   }
 
-  .tool svg {
-    fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  .round-button.attach {
+    width: 2.4rem;
+    height: 2.4rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    background-color: transparent;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+
+    &:hover {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+      background-color: ${({ theme }: { theme: ITheme }) =>
+        theme?.colorBorderSubtle};
+    }
   }
 
   .round-button {
@@ -123,34 +140,6 @@ export const ChatComposerWrapper = styled.div`
         ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 28%,
         transparent
       );
-    }
-  }
-
-  .actions {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    margin-top: var(--margin-top);
-
-    .layout {
-      margin-right: auto;
-
-      .layout-icon {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        height: 100%;
-
-        svg {
-          width: 1.5rem;
-          height: 1.5rem;
-          fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-        }
-      }
-    }
-
-    .spacer {
-      margin-right: auto;
     }
   }
 `;

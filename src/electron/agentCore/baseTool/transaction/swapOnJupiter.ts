@@ -288,7 +288,7 @@ export const swapOnJupiterTool = (
             invalidWallets.length
           } invalid wallet(s): ${invalidAddresses}${
             invalidWallets.length > 3 ? "..." : ""
-          }. Please check: (1) If you provided the correct encryption key, (2) If you selected wallets on the correct chain (Solana). You may have forgotten to switch chains after working on EVM chains.`,
+          }. Please check if you selected wallets on the correct chain (Solana). You may have forgotten to switch chains after working on EVM chains.`,
         );
       }
 

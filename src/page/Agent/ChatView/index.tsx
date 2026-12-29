@@ -20,7 +20,7 @@ import { PageWrapper } from "./style";
 import TokenChart from "./TokenChart";
 import AgentView from "./AgentView";
 import AgentChatList from "./AgentChatList";
-import ContextBar from "./ContextBar";
+import ChatLayout from "./ChatLayout";
 
 const DEFAULT_SPLIT_PERCENT = 50;
 const MIN_SPLIT_PERCENT = 20;
@@ -59,6 +59,7 @@ const ChatView = (props: any) => {
     listAgentProfile,
     setEncryptKey,
     encryptKey,
+    modelPicker,
   } = props;
 
   const [listPanelSizes, setListPanelSizes] = useState<(number | string)[]>([
@@ -181,17 +182,15 @@ const ChatView = (props: any) => {
 
   const renderChatPanel = () => (
     <div className="right-wrapper">
-      {Boolean(selectedAgentProfile?.id) && (
-        <ContextBar setEncryptKey={setEncryptKey} encryptKey={encryptKey} />
-      )}
-
-      <div className="agent-view-wrapper" style={{ marginTop: "0.8rem" }}>
+      <div className="agent-view-wrapper">
         {Boolean(selectedAgentProfile?.id) && (
           <AgentView
             key={String(selectedAgentProfile?.id)}
             encryptKey={encryptKey}
+            setEncryptKey={setEncryptKey}
             onSearchProfile={onSearchProfile}
             isProfileSearchLoading={isProfileSearchLoading}
+            modelPicker={modelPicker}
           />
         )}
       </div>
@@ -215,11 +214,13 @@ const ChatView = (props: any) => {
             min={MIN_CHAT_LIST_WIDTH}
             max={MAX_CHAT_LIST_WIDTH}
           >
-            <AgentChatList />
+            <div className="chat-list-wrapper">
+              <AgentChatList />
+            </div>
           </PanelSplitter.Panel>
 
           <PanelSplitter.Panel className="chat-panel">
-            {renderChatPanel()}
+            <ChatLayout>{renderChatPanel()}</ChatLayout>
           </PanelSplitter.Panel>
         </PanelSplitter>
       ) : (

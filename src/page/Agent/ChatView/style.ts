@@ -23,6 +23,13 @@ const PageWrapper = styled.div`
     height: 100%;
   }
 
+  .chat-list-wrapper {
+    height: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
   .right-wrapper {
     height: 100%;
     min-width: 20rem;

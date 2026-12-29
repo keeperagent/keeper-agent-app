@@ -292,7 +292,7 @@ const WorkflowGroup = (props: any) => {
           onChange={onSetSearchText}
           value={searchText}
           placeholder={translate("button.search")}
-          style={{ width: "27rem" }}
+          style={{ width: "30rem" }}
         />
 
         <Select

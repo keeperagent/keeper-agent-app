@@ -1,10 +1,13 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
-export const SkeletonWrapper = styled.div<{ $isVisible: boolean }>`
+export const SkeletonWrapper = styled.div<{
+  $isVisible: boolean;
+  $hasPadding: boolean;
+}>`
   position: absolute;
   inset: 0;
-  padding: 1.2rem 0.8rem 0;
+  padding: ${({ $hasPadding }) => ($hasPadding ? "1.2rem 0.8rem 0" : 0)};
   overflow: hidden;
   display: flex;
   flex-direction: column;

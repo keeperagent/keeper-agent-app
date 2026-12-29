@@ -6,7 +6,10 @@ import { DEFAULT_TIMEOUT, NODE_ACTION } from "@/electron/simulator/constant";
 import { NODE_STATUS, TELEGRAM_SNIPER_MODE } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { Wrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
 import SkipSetting from "@/component/Workflow/ModalNodeConfig/common/SkipSetting";
 import { PasswordInput } from "@/component/Input";
@@ -200,7 +203,7 @@ const SnipeTelegram = (props: Props) => {
               style={{ marginTop: "-1rem" }}
             >
               <Input
-                placeholder="e.g., @channelname or -1001234567890"
+                placeholder="e.g. @channelname or -1001234567890"
                 className="custom-input"
                 size="large"
               />

@@ -5,10 +5,7 @@ const ContextBarWrapper = styled.div`
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.6rem 1rem;
-  border-radius: var(--border-radius);
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  background: ${({ theme }: { theme: ITheme }) => theme?.colorBgPrimary};
+  margin-bottom: 0.4rem;
   flex-wrap: wrap;
 
   .context-chip {
@@ -20,14 +17,14 @@ const ContextBarWrapper = styled.div`
     font-size: 1.1rem;
     cursor: pointer;
     white-space: nowrap;
-    background: ${({ theme }: { theme: ITheme }) => theme?.colorBgTag};
-    border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    background: transparent;
+    border: 1px solid
+      ${({ theme }: { theme: ITheme }) => theme?.colorBorderOutlineBtn};
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
     transition: all 0.15s ease;
 
     &:hover {
-      border-color: ${({ theme }: { theme: ITheme }) => theme?.colorPrimary};
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorPrimary};
+      background: ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
     }
 
     &.placeholder {
@@ -48,20 +45,59 @@ const ContextBarWrapper = styled.div`
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
+    .chip-wallet {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    }
   }
 
   .context-actions {
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.4rem;
+  }
+
+  .preset-button {
+    height: 2.4rem;
+    border-radius: 1.2rem;
+  }
+
+  .setting-button {
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 0.8rem;
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.15s ease;
+
+    svg {
+      fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    }
+
+    &:hover {
+      background: ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary-light);
+      outline-offset: 2px;
+    }
   }
 `;
 
-const PresetPopoverWrapper = styled.div`
-  min-width: 16rem;
-  max-height: 35rem;
-  overflow: auto;
+const OptionListWrapper = styled.div<{ $width: string }>`
+  width: ${({ $width }) => $width};
+  max-height: 28rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin-right: -0.8rem;
+  padding-right: 0.8rem;
 
   .ant-empty-image {
     height: 5rem;
@@ -76,45 +112,33 @@ const PresetPopoverWrapper = styled.div`
       width: 5rem;
     }
   }
+`;
 
-  .preset-item {
-    display: flex;
-    align-items: center;
-    padding: 0.4rem 0.5rem;
-    cursor: pointer;
-    border-radius: 0.4rem;
+const WalletFooter = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.8rem;
+  padding: 0.8rem 0.8rem 0;
+  border-top: 1px solid
+    ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
+
+  .wallet-label {
     font-size: 1.2rem;
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: ${({ theme }: { theme: ITheme }) => theme?.colorBgTag};
-    }
-
-    .preset-item-name {
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-
-      .preset-check-icon {
-        display: inline-block;
-        vertical-align: middle;
-        color: #52c41a;
-        font-size: 1.4rem;
-        margin-left: 0.5rem;
-      }
-    }
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 `;
 
 const DrawerSavePreset = styled.div`
-  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid
+    ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
 
   .preset-save-label {
-    font-size: 1.1rem;
-    text-transform: uppercase;
-    opacity: 0.7;
-    margin-bottom: 0.7rem;
+    font-size: 1.3rem;
+    margin-bottom: 1rem;
   }
 
   .preset-summary {
@@ -127,12 +151,12 @@ const DrawerSavePreset = styled.div`
       display: inline-block;
       padding: 0.5rem 1rem;
       border-radius: var(--border-radius);
-      font-size: 1.1rem;
+      font-size: 1rem;
       background: ${({ theme }: { theme: ITheme }) =>
         theme?.colorBgTransparentLight};
       border: 1px solid
         ${({ theme }: { theme: ITheme }) => theme?.colorBgTransparent};
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorPrimary};
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
     }
   }
 
@@ -145,23 +169,12 @@ const DrawerSavePreset = styled.div`
 `;
 
 const DrawerPresetSection = styled.div`
-  margin-top: 1.5rem;
-  border-top: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  padding-top: 1.5rem;
-  overflow-y: auto;
-
-  .preset-title {
-    font-size: 1.4rem;
-    font-weight: 600;
-    margin-bottom: 1rem;
-  }
-
   .ant-empty-description {
     font-size: 1.3rem;
   }
 
   .preset-empty {
-    margin-top: 3rem;
+    padding: 1.5rem 0;
 
     svg {
       width: 9rem;
@@ -174,54 +187,10 @@ const DrawerPresetSection = styled.div`
   }
 `;
 
-const OptionWrapper = styled.div`
-  display: flex;
-  align-items: center;
-
-  &:hover {
-    .name {
-      color: var(--color-text-hover);
-    }
-  }
-
-  .icon {
-    width: 1.5rem;
-    height: 1.5rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-right: 0.7rem;
-    margin-right: 1rem;
-
-    img {
-      width: 1.5rem;
-      height: 1.5rem;
-    }
-  }
-
-  .content {
-    display: flex;
-    flex-direction: column;
-
-    .name {
-      font-size: 1.3rem;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-    }
-
-    .description {
-      font-size: 1rem;
-      font-weight: 400;
-      display: flex;
-    }
-  }
-`;
-
 export {
   ContextBarWrapper,
-  PresetPopoverWrapper,
+  OptionListWrapper,
+  WalletFooter,
   DrawerSavePreset,
   DrawerPresetSection,
-  OptionWrapper,
 };

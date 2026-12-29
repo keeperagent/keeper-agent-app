@@ -9,6 +9,7 @@ type IProps = {
   link?: string;
   style?: React.CSSProperties;
   isOpenNewTab?: boolean;
+  onClick?: () => void; // use it instead of opening the link
 };
 
 const HoverLink = (props: IProps) => {
@@ -19,12 +20,17 @@ const HoverLink = (props: IProps) => {
     textLink,
     style,
     isOpenNewTab,
+    onClick,
   } = props;
 
   const navigate = useNavigate();
   const { openExternalLink } = useOpenExternalLink();
 
   const onOpenLink = () => {
+    if (onClick) {
+      onClick();
+      return;
+    }
     if (!isOpenNewTab) {
       navigate(link);
     } else {

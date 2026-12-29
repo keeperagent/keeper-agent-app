@@ -40,11 +40,7 @@ const AgentProfileDetail = (props: Props) => {
 
   const isMainAgent = Boolean(selectedAgentProfile?.isMainAgent);
   const isWorkflowAgent = Boolean(selectedAgentProfile?.isWorkflowAgent);
-  const [activeTab, setActiveTab] = useState(TAB.HISTORY);
-  let effectiveTab = activeTab;
-  if (isWorkflowAgent && activeTab === TAB.HISTORY) {
-    effectiveTab = TAB.MEMORY;
-  }
+  const [activeTab, setActiveTab] = useState("");
 
   const getTabItems = () => {
     const memoryTab = { key: TAB.MEMORY, label: translate("agent.memory") };
@@ -59,16 +55,23 @@ const AgentProfileDetail = (props: Props) => {
       ];
     }
 
+    const historyTab = { key: TAB.HISTORY, label: translate("agent.history") };
+    if (isMainAgent) {
+      return [
+        memoryTab,
+        historyTab,
+        { key: TAB.BUILT_IN_PROMPT, label: translate("agent.systemPrompt") },
+      ];
+    }
+
     return [
-      { key: TAB.HISTORY, label: translate("agent.history") },
+      historyTab,
       memoryTab,
-      {
-        key: isMainAgent ? TAB.BUILT_IN_PROMPT : TAB.SYSTEM_PROMPT,
-        label: translate("agent.systemPrompt"),
-      },
+      { key: TAB.SYSTEM_PROMPT, label: translate("agent.systemPrompt") },
     ];
   };
   const tabItems = getTabItems();
+  const effectiveTab = activeTab || tabItems[0].key;
 
   const provider = LLM_PROVIDERS.find(
     (item) =>

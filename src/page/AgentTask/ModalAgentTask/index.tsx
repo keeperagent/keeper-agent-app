@@ -23,6 +23,8 @@ import { useGetListAgentProfile } from "@/hook/agentProfile";
 import { useTranslation } from "@/hook/useTranslation";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { RootState } from "@/redux/store";
+import SectionCard from "@/component/SectionCard";
+import { FieldRow } from "@/component/ModalCampaign/style";
 import { TaskResult } from "./TaskResult";
 import { TaskExecutionLog } from "./TaskExecutionLog";
 import { TaskHistory } from "./TaskHistory";
@@ -147,14 +149,19 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
       }
       open={open}
       onCancel={onClose}
+      mask={{ closable: false }}
       onOk={onSubmit}
+      okText={
+        editingTask ? translate("button.update") : translate("button.createNew")
+      }
+      cancelText={translate("cancel")}
       confirmLoading={createLoading || updateLoading}
       destroyOnHidden
       width={showRightPanel ? 1200 : 520}
       style={{ top: "5rem" }}
     >
-      <Row gutter={24} align="top" wrap={false}>
-        <Col flex="auto">
+      <Row gutter={24} align="top" wrap={false} style={{ marginTop: "2rem" }}>
+        <Col flex="auto" style={{ minWidth: 0 }}>
           <Form form={form} layout="vertical">
             <Form.Item
               name="title"
@@ -190,87 +197,87 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
               />
             </Form.Item>
 
-            <AgentSelectWrapper>
-              <Form.Item
-                name="assignedAgentId"
-                label={`${translate("agentTaskAssignedAgentLabel")}:`}
-              >
-                <Select
-                  options={agentOptions}
-                  allowClear
-                  placeholder={translate("agentTaskAssignedAgentPlaceholder")}
-                  className="custom-select"
-                  size="large"
-                  labelRender={(item) => {
-                    const selected = agentOptions.find(
-                      (option) => option.value === item.value,
-                    );
-                    const provider = LLM_PROVIDERS.find(
-                      (provider) => provider.key === selected?.llmProvider,
-                    );
+            <SectionCard
+              title={translate("agentTask.howItRuns")}
+              description={translate("agentTask.howItRunsDescription")}
+            >
+              <FieldRow $totalColumn={2}>
+                <AgentSelectWrapper>
+                  <Form.Item
+                    name="assignedAgentId"
+                    label={`${translate("agentTaskAssignedAgentLabel")}:`}
+                  >
+                    <Select
+                      options={agentOptions}
+                      allowClear
+                      placeholder={translate(
+                        "agentTaskAssignedAgentPlaceholder",
+                      )}
+                      className="custom-select"
+                      size="large"
+                      labelRender={(item) => {
+                        const selected = agentOptions.find(
+                          (option) => option.value === item.value,
+                        );
+                        const provider = LLM_PROVIDERS.find(
+                          (provider) => provider.key === selected?.llmProvider,
+                        );
 
-                    return (
-                      <div className="selected-label">
-                        {provider?.icon && (
-                          <img
-                            src={provider.icon}
-                            alt={provider.label}
-                            className="selected-logo"
-                          />
-                        )}
-                        <span className="selected-name">{item.label}</span>
-                      </div>
-                    );
-                  }}
-                  optionRender={(option) => {
-                    const provider = LLM_PROVIDERS.find(
-                      (provider) => provider.key === option.data.llmProvider,
-                    );
-                    return (
-                      <OptionWrapper>
-                        <div className="provider-col">
-                          {provider?.icon && (
-                            <img
-                              src={provider.icon}
-                              alt={provider.label}
-                              className="provider-logo"
-                            />
-                          )}
-                        </div>
-                        <div className="info-col">
-                          <div className="name">{option.data.label}</div>
-                          {option.data.description && (
-                            <div className="description">
-                              {option.data.description}
+                        return (
+                          <div className="selected-label">
+                            {provider?.icon && (
+                              <img
+                                src={provider.icon}
+                                alt={provider.label}
+                                className="selected-logo"
+                              />
+                            )}
+                            <span className="selected-name">{item.label}</span>
+                          </div>
+                        );
+                      }}
+                      optionRender={(option) => {
+                        const provider = LLM_PROVIDERS.find(
+                          (provider) =>
+                            provider.key === option.data.llmProvider,
+                        );
+                        return (
+                          <OptionWrapper>
+                            <div className="provider-col">
+                              {provider?.icon && (
+                                <img
+                                  src={provider.icon}
+                                  alt={provider.label}
+                                  className="provider-logo"
+                                />
+                              )}
                             </div>
-                          )}
-                        </div>
-                      </OptionWrapper>
-                    );
-                  }}
-                />
-              </Form.Item>
-            </AgentSelectWrapper>
+                            <div className="info-col">
+                              <div className="name">{option.data.label}</div>
+                              {option.data.description && (
+                                <div className="description">
+                                  {option.data.description}
+                                </div>
+                              )}
+                            </div>
+                          </OptionWrapper>
+                        );
+                      }}
+                    />
+                  </Form.Item>
+                </AgentSelectWrapper>
 
-            <Row gutter={16}>
-              <Col span={12}>
                 <Form.Item
-                  name="dueAt"
-                  label={`${translate("agentTaskDueAtLabel")}:`}
+                  name="priority"
+                  label={`${translate("agentTaskPriorityLabel")}:`}
                 >
-                  <DatePicker
-                    showTime
-                    allowClear={canEditDueDate}
-                    disabled={!canEditDueDate}
-                    placeholder={translate("agentTaskDueAtPlaceholder")}
-                    className="custom-date-picker"
+                  <Select
+                    options={PRIORITY_OPTIONS}
+                    className="custom-select"
                     size="large"
-                    style={{ width: "100%" }}
                   />
                 </Form.Item>
-              </Col>
 
-              <Col span={12}>
                 <Form.Item
                   name="timeout"
                   label={`${translate("agentTaskTimeoutLabel")}:`}
@@ -284,19 +291,26 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
                     style={{ width: "100%" }}
                   />
                 </Form.Item>
-              </Col>
-            </Row>
 
-            <Form.Item
-              name="priority"
-              label={`${translate("agentTaskPriorityLabel")}:`}
-            >
-              <Select
-                options={PRIORITY_OPTIONS}
-                className="custom-select"
-                size="large"
-              />
-            </Form.Item>
+                <Form.Item
+                  name="dueAt"
+                  style={{ gridColumn: "1 / -1" }}
+                  label={`${translate("agentTaskDueAtLabel")}:`}
+                  tooltip={translate("agentTask.dueAtTooltip")}
+                >
+                  <DatePicker
+                    showTime={{ format: "HH:mm" }}
+                    format="YYYY-MM-DD HH:mm"
+                    allowClear={canEditDueDate}
+                    disabled={!canEditDueDate}
+                    placeholder={translate("agentTaskDueAtPlaceholder")}
+                    className="custom-date-picker"
+                    size="large"
+                    style={{ width: "100%" }}
+                  />
+                </Form.Item>
+              </FieldRow>
+            </SectionCard>
           </Form>
         </Col>
 

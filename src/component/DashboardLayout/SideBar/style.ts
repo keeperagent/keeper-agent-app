@@ -20,43 +20,48 @@ const SidebarWrapper = styled.div`
     text-decoration: none;
   }
 
+  .footer {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 1rem 1.2rem 1rem 1.7rem;
+    border-top: 0.5px solid
+      ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+  }
+
   .toggle {
+    flex-shrink: 0;
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 1.5rem;
-    border-top: 0.5px solid
-      ${({ theme }: { theme: ITheme }) => theme.colorBorder};
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.8rem;
     cursor: pointer;
+    transition: background 0.15s ease;
 
-    .icon {
+    svg {
       width: 1.3rem;
       height: 1.3rem;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-
-      svg {
-        width: 1.3rem;
-        height: 1.3rem;
-        min-width: 1.3rem;
-        min-height: 1.3rem;
-        fill: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-      }
+      fill: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
     }
 
-    .version {
-      font-size: 1rem;
-      color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
-      margin-left: 1rem;
+    &:hover {
+      background: ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
+
+      svg {
+        fill: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
+      }
     }
   }
 
   &.close {
     width: 7rem;
 
-    .version {
-      display: none;
+    .footer {
+      flex-direction: column;
+      padding: 1rem;
     }
 
     .logo-wrapper {

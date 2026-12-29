@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { formatTime, getPortfolioAppImg } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
+import EmptyText from "@/component/EmptyText";
 import { SearchInput } from "@/component/Input";
 import {
   EditIcon,
@@ -111,7 +112,7 @@ const renderColumns = (
           <span className="text">{PORTFOLIO_APP_NAME[portfolioApp]}</span>
         </PortfolioAppWrapper>
       ) : (
-        EMPTY_STRING
+        <EmptyText />
       );
     },
   },

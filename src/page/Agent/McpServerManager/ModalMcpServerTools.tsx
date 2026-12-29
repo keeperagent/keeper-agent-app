@@ -3,12 +3,28 @@ import { Modal, Switch, Table, Tooltip } from "antd";
 import { MESSAGE } from "@/electron/constant";
 import { useTranslation } from "@/hook/useTranslation";
 import { EMPTY_STRING } from "@/config/constant";
-import { trimText } from "@/service/util";
+import { TotalData } from "@/component";
+import EmptyText from "@/component/EmptyText";
+import { ToolCell, ParameterText, TooltipText } from "./style";
+
+const MAX_PARAMETER_NAME = 2;
 
 type McpToolInfo = {
   name: string;
   description?: string;
   inputSchema?: Record<string, unknown>;
+};
+
+// Example: "id, jq_filter +7"
+const getParameterText = (tool: McpToolInfo): string => {
+  const listName = Object.keys(tool?.inputSchema?.properties || {});
+  if (listName.length === 0) {
+    return EMPTY_STRING;
+  }
+
+  const text = listName.slice(0, MAX_PARAMETER_NAME).join(", ");
+  const totalHidden = listName.length - MAX_PARAMETER_NAME;
+  return totalHidden > 0 ? `${text} +${totalHidden}` : text;
 };
 
 type ModalMcpServerToolsProps = {
@@ -69,63 +85,48 @@ const ModalMcpServerTools = (props: ModalMcpServerToolsProps) => {
 
   const columns = [
     {
-      title: translate("indexTable"),
-      dataIndex: "index",
-      key: "index",
-      width: "7rem",
-    },
-    {
-      title: translate("agent.toolName"),
-      dataIndex: "name",
+      title: translate("agent.tool"),
       key: "name",
-      width: "25%",
-      ellipsis: true,
-      render: (v: string) => v || EMPTY_STRING,
-    },
-    {
-      title: translate("description"),
-      dataIndex: "description",
-      key: "description",
-      width: "40%",
-      render: (v: string) => v || EMPTY_STRING,
+      render: (_: unknown, row: McpToolInfo) => (
+        <ToolCell>
+          <div className="name">{row.name || EMPTY_STRING}</div>
+
+          {row.description && (
+            <Tooltip
+              title={<TooltipText>{row.description}</TooltipText>}
+              styles={{
+                root: { maxWidth: "60rem" },
+                container: { padding: 0 },
+              }}
+            >
+              <div className="description">{row.description}</div>
+            </Tooltip>
+          )}
+        </ToolCell>
+      ),
     },
     {
       title: translate("agent.parameters"),
       key: "inputSchema",
+      width: "28rem",
       render: (_: unknown, row: McpToolInfo) => {
-        const params = row.inputSchema
-          ? JSON.stringify(row.inputSchema)
-          : EMPTY_STRING;
-        const maxLength = 25;
-        const display = trimText(params, maxLength);
-
-        if (params.length > maxLength) {
-          const pretty = JSON.stringify(row.inputSchema, null, 2);
-          const preStyle: React.CSSProperties = {
-            padding: "1.1rem 1.5rem",
-            fontSize: "1.2rem",
-            maxWidth: "50rem",
-            maxHeight: "35rem",
-            overflow: "auto",
-            whiteSpace: "pre-wrap",
-            wordBreak: "break-word",
-            color: "#d4d4d4",
-            borderRadius: "0.8rem",
-          };
-
-          return (
-            <Tooltip
-              title={<pre style={preStyle}>{pretty}</pre>}
-              styles={{ root: { maxWidth: "50rem" } }}
-              overlayInnerStyle={{
-                padding: 0,
-              }}
-            >
-              <span>{display}</span>
-            </Tooltip>
-          );
+        const parameterText = getParameterText(row);
+        if (parameterText === EMPTY_STRING) {
+          return <EmptyText />;
         }
-        return display;
+
+        return (
+          <Tooltip
+            title={
+              <TooltipText>
+                {JSON.stringify(row.inputSchema, null, 2)}
+              </TooltipText>
+            }
+            styles={{ root: { maxWidth: "50rem" }, container: { padding: 0 } }}
+          >
+            <ParameterText>{parameterText}</ParameterText>
+          </Tooltip>
+        );
       },
     },
     {
@@ -145,10 +146,23 @@ const ModalMcpServerTools = (props: ModalMcpServerToolsProps) => {
     },
   ];
 
-  const dataSource = tools.map((tool, index) => ({
-    ...tool,
-    index: index + 1,
-  }));
+  // Example: "53 tools. 3 disabled"
+  const onShowTotalData = () => {
+    const unit =
+      tools.length === 1
+        ? translate("agent.toolUnit")
+        : translate("agent.toolsUnit");
+    let text = `${tools.length} ${unit}`;
+
+    const totalDisabled = tools.filter((tool) =>
+      disabledTools.includes(tool.name),
+    ).length;
+    if (totalDisabled > 0) {
+      text += `. ${totalDisabled} ${translate("agent.toolDisabledUnit")}`;
+    }
+
+    return <TotalData text={text} />;
+  };
 
   return (
     <Modal
@@ -169,10 +183,10 @@ const ModalMcpServerTools = (props: ModalMcpServerToolsProps) => {
       <Table
         size="small"
         loading={loading}
-        dataSource={dataSource}
+        dataSource={tools}
         columns={columns}
         rowKey="name"
-        pagination={{ pageSize: 20 }}
+        pagination={{ pageSize: 20, showTotal: onShowTotalData }}
         scroll={{ x: "100rem", y: "60rem" }}
       />
     </Modal>

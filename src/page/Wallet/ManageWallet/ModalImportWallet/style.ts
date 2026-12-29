@@ -3,16 +3,6 @@ import styled from "styled-components";
 const ModalWrapper = styled.div`
   margin-top: var(--margin-top);
   margin-bottom: var(--margin-bottom-large);
-
-  .encript {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 48%;
-    }
-  }
 `;
 
 const OptionWrapper = styled.div`

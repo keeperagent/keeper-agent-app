@@ -6,6 +6,7 @@ import { connect } from "react-redux";
 import { actSetModalDependencyOpen } from "@/redux/walletGroup";
 import { RootState } from "@/redux/store";
 import { NewTabIcon } from "@/component/Icon";
+import EmptyText from "@/component/EmptyText";
 import { useGetWalletGroupDependency, useTranslation } from "@/hook";
 import { ICampaign, IProfileGroup, IWalletGroup } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
@@ -129,7 +130,7 @@ const ModalDeleteDependency = (props: any) => {
                 id: campaign?.id,
                 name: campaign?.name || EMPTY_STRING,
                 link: "",
-                walletGroup: campaign?.walletGroup?.name || EMPTY_STRING,
+                walletGroup: campaign?.walletGroup?.name || <EmptyText />,
               }))}
               pagination={false}
               rowKey={(data) => data?.id!}
@@ -178,7 +179,7 @@ const ModalDeleteDependency = (props: any) => {
                 id: profileGroup?.id,
                 name: profileGroup?.name || EMPTY_STRING,
                 link: "",
-                walletGroup: profileGroup?.walletGroup?.name || EMPTY_STRING,
+                walletGroup: profileGroup?.walletGroup?.name || <EmptyText />,
               }))}
               pagination={false}
               rowKey={(data) => data?.id!}

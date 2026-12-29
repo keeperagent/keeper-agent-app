@@ -213,6 +213,33 @@ class CampaignProfileDB {
     }
   }
 
+  // the same wallets the agent uses: "all wallets" means only the active profiles
+  async getListWalletIdOfCampaign(
+    campaignId: number,
+    isAllWallet: boolean,
+    listCampaignProfileId: number[],
+  ): Promise<[number[] | null, Error | null]> {
+    try {
+      const listProfile: any[] = await CampaignProfileModel.findAll({
+        where: {
+          campaignId,
+          walletId: { [Op.not]: null },
+          ...(isAllWallet
+            ? { isActive: true }
+            : { id: { [Op.in]: listCampaignProfileId } }),
+        },
+        attributes: ["walletId"],
+        raw: true,
+      });
+      return [_.uniq(listProfile.map((profile) => profile.walletId)), null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListWalletIdOfCampaign() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
   async getListCampaignProfileIdByCampaign(
     campaignId: number,
   ): Promise<[number[], Error | null]> {

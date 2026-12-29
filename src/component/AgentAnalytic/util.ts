@@ -1,5 +1,10 @@
 import _ from "lodash";
+import { color as chartColor } from "echarts";
 import { getToolDisplayName } from "@/electron/constant";
+import {
+  BASE_TOOL_REGISTRY,
+  BaseToolGroup,
+} from "@/electron/agentCore/baseTool/registry";
 import { IAgentToolUse, IAgentUsage } from "@/electron/type";
 
 export const buildTheme = (isLightMode: boolean) => ({
@@ -9,9 +14,29 @@ export const buildTheme = (isLightMode: boolean) => ({
   tooltipBg: isLightMode ? "#fff" : "#1c1c1c",
   tooltipBorder: isLightMode ? "#e0e0e0" : "#383838",
   node: isLightMode ? "#b8b8c4" : "#5a5a66",
+  cardBg: isLightMode ? "#ffffff" : "#141414",
+  heatEmpty: isLightMode ? "#f0f0f0" : "#242424",
+  heatLow: isLightMode ? "#dcf1d1" : "#2b4022",
+  heatHigh: "#52c41a",
+  heatHover: isLightMode ? "#000000" : "#ffffff",
 });
 
 export type IChartTheme = ReturnType<typeof buildTheme>;
+
+export const getHeatHoverColor = (
+  total: number,
+  maxTotal: number,
+  theme: IChartTheme,
+): string => {
+  let tileColor = theme.heatEmpty;
+  if (total > 0) {
+    tileColor = chartColor.lerp(total / maxTotal, [
+      theme.heatLow,
+      theme.heatHigh,
+    ]) as string;
+  }
+  return chartColor.lerp(0.15, [tileColor, theme.heatHover]) as string;
+};
 
 const LIST_AGENT_COLOR = [
   "#7c6cf0",
@@ -22,6 +47,16 @@ const LIST_AGENT_COLOR = [
 ];
 const OTHER_COLOR = "#8a8a94";
 const MAX_TOOL = 10;
+
+const MAP_TOOL_GROUP_COLOR: Partial<Record<BaseToolGroup, string>> = {
+  [BaseToolGroup.RESEARCH]: "#4d9bf0",
+  [BaseToolGroup.CODE_EXECUTION]: "#5cc98a",
+  [BaseToolGroup.TRANSACTION]: "#f0a04b",
+};
+const MAP_TOOL_GROUP = _.mapValues(_.keyBy(BASE_TOOL_REGISTRY, "key"), "group");
+
+const getToolColor = (toolName: string, defaultColor: string): string =>
+  MAP_TOOL_GROUP_COLOR[MAP_TOOL_GROUP[toolName]] || defaultColor;
 const OTHER_ID = 0; // no agent has the id 0
 
 export type IAgentSlice = {
@@ -72,7 +107,6 @@ type IFlowLink = {
   target: string;
   value: number;
   failed: number;
-  color: string;
 };
 
 const sumLink = (listLink: IFlowLink[]): IFlowLink[] =>
@@ -137,10 +171,10 @@ export const buildToolFlow = (
     addNode(
       toolNode,
       isTopTool ? getToolDisplayName(toolName) : otherName,
-      nodeColor,
+      getToolColor(isTopTool ? toolName : "", nodeColor),
       failed,
     );
-    const link = { value: total, failed, color: slice.color };
+    const link = { value: total, failed };
     listLink.push({ ...link, source: originNode, target: agentNode });
     listLink.push({ ...link, source: agentNode, target: toolNode });
   });

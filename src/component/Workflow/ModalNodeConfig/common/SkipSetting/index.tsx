@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Alert, Form, Input, Row, Col, Select, FormInstance } from "antd";
-import { TagOption } from "@/component";
+import SwitchCard from "@/component/SwitchCard";
 import { useTranslation } from "@/hook";
 import { COMPARISION_EXPRESSION } from "@/electron/constant";
 import { Wrapper } from "./style";
@@ -29,99 +29,95 @@ const SkipSetting = (props: IProps) => {
       <Alert
         title={
           <span>
-            {translate("workflow.skipNode.helper1")}{" "}
-            <strong>{translate("workflow.skipThisNode")}</strong>{" "}
-            {translate("workflow.skipNode.helper2")}
+            {translate("workflow.skipHelperIf")} <strong>true</strong>
+            {translate("workflow.skipHelperTrue")} <strong>false</strong>
+            {translate("workflow.skipHelperFalse")}
           </span>
         }
         type="info"
         showIcon
-        className="help"
       />
 
-      <div className="mode">
-        <TagOption
-          content={translate("workflow.doNotSkip")}
-          checked={!isSkip}
-          onClick={() => setIsSkip(false)}
-          style={{ fontSize: "1.1rem" }}
-        />
+      <SwitchCard
+        name="isSkip"
+        title={translate("workflow.skipThisNode")}
+        description={translate("workflow.skipDescription")}
+        isChecked={isSkip}
+        onChange={setIsSkip}
+      >
+        {isSkip && (
+          <Fragment>
+            <Form.Item
+              label={
+                <FormLabelWrapper>
+                  <span className="text">{translate("workflow.skipIf")}:</span>
+                  <WorkflowVariable form={form} fieldName="leftSide" />
+                </FormLabelWrapper>
+              }
+              name="leftSide"
+              rules={[
+                {
+                  required: true,
+                  message: translate("form.requiredField"),
+                },
+              ]}
+            >
+              <Input
+                placeholder={translate("workflow.egSkipVariable")}
+                className="custom-input"
+                size="large"
+              />
+            </Form.Item>
 
-        <TagOption
-          content={translate("workflow.skipThisNode")}
-          checked={isSkip}
-          onClick={() => setIsSkip(true)}
-          style={{ fontSize: "1.1rem" }}
-        />
-      </div>
+            <Row gutter={16}>
+              <Col span={10}>
+                <Form.Item
+                  label={`${translate("workflow.condition")}:`}
+                  name="condition"
+                  rules={[
+                    {
+                      required: true,
+                      message: translate("form.requiredField"),
+                    },
+                  ]}
+                >
+                  <Select
+                    className="custom-select"
+                    placeholder={translate("workflow.selectCondition")}
+                    size="large"
+                    options={listCondition(translate)?.map(
+                      (condition: any) => ({
+                        value: condition?.value,
+                        label: condition?.label,
+                      }),
+                    )}
+                  />
+                </Form.Item>
+              </Col>
 
-      {isSkip && (
-        <Fragment>
-          <Form.Item
-            label={
-              <FormLabelWrapper>
-                <span className="text">{translate("skipThisNodeIf")}: </span>
-                <WorkflowVariable form={form} fieldName="leftSide" />
-              </FormLabelWrapper>
-            }
-            name="leftSide"
-            rules={[
-              {
-                required: true,
-                message: translate("form.requiredField"),
-              },
-            ]}
-          >
-            <Input
-              placeholder={translate("workflow.enterObjectToCompare")}
-              className="custom-input"
-              size="large"
-            />
-          </Form.Item>
-
-          <Row gutter={8}>
-            <Col span={10}>
-              <Form.Item
-                label={`${translate("workflow.condition")}:`}
-                name="condition"
-                rules={[
-                  {
-                    required: true,
-                    message: translate("form.requiredField"),
-                  },
-                ]}
-              >
-                <Select
-                  className="custom-select"
-                  placeholder={translate("workflow.selectCondition")}
-                  size="large"
-                  options={listCondition(translate)?.map((condition: any) => ({
-                    value: condition?.value,
-                    label: condition?.label,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col span={14}>
-              <Form.Item
-                label={
-                  <FormLabelWrapper>
-                    <WorkflowVariable form={form} fieldName="rightSide" />
-                  </FormLabelWrapper>
-                }
-                name="rightSide"
-              >
-                <Input
-                  placeholder={translate("workflow.enterValueToCompare")}
-                  className="custom-input"
-                  size="large"
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Fragment>
-      )}
+              <Col span={14}>
+                <Form.Item
+                  label={
+                    <FormLabelWrapper>
+                      <span className="text">
+                        {translate("workflow.value")}:
+                      </span>
+                      <WorkflowVariable form={form} fieldName="rightSide" />
+                    </FormLabelWrapper>
+                  }
+                  name="rightSide"
+                >
+                  <Input
+                    placeholder={translate("workflow.egSkipValue")}
+                    className="custom-input"
+                    size="large"
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          </Fragment>
+        )}
+      </SwitchCard>
     </Wrapper>
   );
 };

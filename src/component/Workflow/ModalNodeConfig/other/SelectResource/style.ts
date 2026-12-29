@@ -1,16 +1,6 @@
 import styled from "styled-components";
 
-const Wrapper = styled.div`
-  .encript {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 48%;
-    }
-  }
-`;
+const Wrapper = styled.div``;
 
 const OptionWrapper = styled.div`
   padding-bottom: 0.5rem;

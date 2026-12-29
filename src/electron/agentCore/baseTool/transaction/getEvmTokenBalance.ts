@@ -9,13 +9,13 @@ import {
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { nodeEndpointGroupDB } from "@/electron/database/nodeEndpointGroup";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { decryptWallet } from "@/electron/service/wallet";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { ToolContext } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import { mapNativeTokenName } from "./swapOnKyberswap";
+import { decryptWalletOfProfiles } from "./utils";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_TOP_N = 5;
@@ -139,15 +139,7 @@ export const getEvmTokenBalanceTool = (toolContext?: ToolContext) =>
           profiles = resProfiles?.data || [];
         }
 
-        wallets =
-          profiles
-            ?.map((profile) => {
-              const wallet = profile?.wallet
-                ? decryptWallet(profile?.wallet, effectiveEncryptKey || "")
-                : profile?.wallet;
-              return wallet;
-            })
-            ?.filter((wallet): wallet is IWallet => Boolean(wallet)) || [];
+        wallets = decryptWalletOfProfiles(profiles, effectiveEncryptKey);
       }
 
       if (!wallets.length) {
@@ -170,7 +162,7 @@ export const getEvmTokenBalanceTool = (toolContext?: ToolContext) =>
             invalidWallets.length
           } invalid wallet(s): ${invalidAddresses}${
             invalidWallets.length > 3 ? "..." : ""
-          }. Please check: (1) If you provided the correct encryption key, (2) If you selected wallets on the correct chain (${chainKey}). You may have forgotten to switch chains after working on Solana.`,
+          }. Please check if you selected wallets on the correct chain (${chainKey}). You may have forgotten to switch chains after working on Solana.`,
         );
       }
 

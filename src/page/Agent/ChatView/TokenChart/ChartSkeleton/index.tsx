@@ -1,6 +1,6 @@
 import { Fragment } from "react";
-import CandleSkeleton from "@/component/CandleSkeleton";
 import SkeletonBar from "@/component/SkeletonBar";
+import PriceSkeleton from "./PriceSkeleton";
 import { SkeletonWrapper } from "./style";
 
 const TAB_COUNT = 5;
@@ -11,15 +11,16 @@ const LIST_NAME_WIDTH = ["22%", "14%", "28%", "18%", "25%", "16%"];
 type IProps = {
   isVisible: boolean;
   isPriceChart: boolean;
+  isTradeVisible: boolean;
 };
 
 const ChartSkeleton = (props: IProps) => {
-  const { isVisible, isPriceChart } = props;
+  const { isVisible, isPriceChart, isTradeVisible } = props;
 
   return (
-    <SkeletonWrapper $isVisible={isVisible}>
+    <SkeletonWrapper $isVisible={isVisible} $hasPadding={!isPriceChart}>
       {isPriceChart ? (
-        <CandleSkeleton />
+        <PriceSkeleton isTradeVisible={isTradeVisible} />
       ) : (
         <Fragment>
           <div className="skeleton-line">

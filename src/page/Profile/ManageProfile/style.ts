@@ -76,16 +76,7 @@ const ExpandRowWrapper = styled.div`
   }
 
   .date {
-    .item {
-      .label {
-        text-align: right;
-      }
-
-      .value {
-        display: inline;
-        text-align: right;
-      }
-    }
+    text-align: right;
   }
 
   .item {

@@ -1,11 +1,30 @@
 import styled from "styled-components";
+import { calmScrollbar } from "@/style/scrollbar";
 import { ITheme } from "@/style/theme";
 
 const Wrapper = styled.div`
   width: 100%;
   min-width: 0;
-  height: 100%;
-  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  .search-box {
+    flex-shrink: 0;
+    width: calc(100% - 1rem);
+    margin-bottom: 1rem;
+  }
+
+  .agent-list {
+    flex: 1;
+    min-height: 0;
+    margin-right: 0.2rem;
+    padding-right: 0.3rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    ${calmScrollbar}
+  }
 
   .agent-item {
     display: flex;

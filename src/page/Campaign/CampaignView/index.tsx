@@ -39,7 +39,6 @@ import {
 import { RootState } from "@/redux/store";
 import {
   actSaveSelectedCampaign,
-  actSetCurrentModalStep,
   actSetModalCampaignOpen,
   actSetSortField,
   actSetTableViewMode,
@@ -385,7 +384,6 @@ const ManageCampaign = (props: any) => {
   const onEditCampaign = (campaign: ICampaign) => {
     props?.actSaveSelectedCampaign(campaign);
     props?.actSetModalCampaignOpen(true);
-    props?.actSetCurrentModalStep(0);
   };
 
   const oCreateCampaign = () => {
@@ -531,6 +529,14 @@ const ManageCampaign = (props: any) => {
   const expandedRowRender = (campaign: ICampaign) => {
     return (
       <ExpandRowWrapper>
+        <div className="date">
+          {translate("createAt")}:{" "}
+          {formatTime(Number(campaign?.createAt), locale)}
+          {" · "}
+          {translate("updateAt")}:{" "}
+          {formatTime(Number(campaign?.updateAt), locale)}
+        </div>
+
         <div className="info">
           {campaign?.profileGroup?.name &&
             campaign.profileGroup.name !== campaign?.name && (
@@ -610,14 +616,6 @@ const ManageCampaign = (props: any) => {
               )}
             </div>
           )}
-        </div>
-
-        <div className="date">
-          {translate("createAt")}:{" "}
-          {formatTime(Number(campaign?.createAt), locale)}
-          {" · "}
-          {translate("updateAt")}:{" "}
-          {formatTime(Number(campaign?.updateAt), locale)}
         </div>
       </ExpandRowWrapper>
     );
@@ -828,7 +826,6 @@ export default connect(
   }),
   {
     actSaveSelectedCampaign,
-    actSetCurrentModalStep,
     actSetModalCampaignOpen,
     actSetPageName,
     actSetSortField,

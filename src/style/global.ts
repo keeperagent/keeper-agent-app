@@ -175,6 +175,22 @@ const GlobalStyle = createGlobalStyle`
     }
   }
 
+  /**
+   * The same line height as .custom-select, so all fields have the same height:
+   * large 38px, normal 32px, small 24px. A textarea is not included.
+   */
+  input.custom-input,
+  .custom-input input,
+  .custom-input-number input,
+  .custom-date-picker .ant-picker-input input {
+    line-height: 2.2rem !important;
+  }
+
+  /* a large select with many values is 2px higher, this removes it */
+  .custom-select.ant-select-lg.ant-select-multiple {
+    padding-block: 0 !important;
+  }
+
   @keyframes shake {
     0% {
       transform: rotate(0deg);

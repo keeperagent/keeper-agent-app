@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Button, Form, Switch, QRCode } from "antd";
+import { Button, Form, QRCode } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useUpdatePreference, useTranslation } from "@/hook";
 import { IPreference } from "@/electron/type";
 import { WhatsAppStatus, WhatsAppAction } from "@/electron/chatGateway/types";
 import Status from "@/component/Status";
+import SettingGroup from "@/page/Setting/SettingGroup";
+import SwitchRow from "@/component/SwitchRow";
 import { MESSAGE } from "@/electron/constant";
 import { Wrapper } from "./style";
 
@@ -43,7 +45,10 @@ const ConnectWhatsApp = (props: IProps) => {
     };
 
     const unsubscribeQr = window.electron.on(MESSAGE.WHATSAPP_QR, handleQr);
-    const unsubscribeStatus = window.electron.on(MESSAGE.WHATSAPP_STATUS, handleStatus);
+    const unsubscribeStatus = window.electron.on(
+      MESSAGE.WHATSAPP_STATUS,
+      handleStatus,
+    );
 
     window.electron.send(MESSAGE.RESTART_WHATSAPP, {
       action: WhatsAppAction.STATUS,
@@ -85,56 +90,54 @@ const ConnectWhatsApp = (props: IProps) => {
 
   return (
     <Wrapper>
-      <div className="status-wrapper">
-        <Status
-          isLarge
-          content={statusLabel}
-          isSuccess={status === WhatsAppStatus.CONNECTED}
-        />
-      </div>
-
-      <Form layout="vertical" form={form}>
-        <Form.Item
-          label={`${translate("setting.enableWhatsAppAgent")}:`}
-          valuePropName="checked"
-          name="isWhatsAppOn"
-        >
-          <Switch
-            checkedChildren={translate("yes")}
-            unCheckedChildren={translate("no")}
-            onChange={onToggle}
-            disabled={loading}
+      <SettingGroup
+        title={translate("setting.whatsApp")}
+        description={translate("setting.whatsAppDescription")}
+        extra={
+          <Status
+            content={statusLabel}
+            isSuccess={status === WhatsAppStatus.CONNECTED}
           />
-        </Form.Item>
-      </Form>
+        }
+      >
+        <Form layout="vertical" form={form}>
+          <SwitchRow
+            name="isWhatsAppOn"
+            title={translate("setting.enableWhatsAppAgent")}
+            description={translate("setting.enableWhatsAppDescription")}
+            onChange={onToggle}
+            isDisabled={loading}
+          />
+        </Form>
 
-      {qrCode && status !== WhatsAppStatus.CONNECTED && (
-        <div className="qr-container">
-          <QRCode value={qrCode} size={240} />
-        </div>
-      )}
-
-      <div className="button">
-        {status === WhatsAppStatus.CONNECTED && (
-          <Button
-            danger
-            onClick={onDisconnect}
-            style={{ marginRight: "var(--margin-right)" }}
-          >
-            {translate("disconnect")}
-          </Button>
+        {qrCode && status !== WhatsAppStatus.CONNECTED && (
+          <div className="qr-container">
+            <QRCode value={qrCode} size={240} />
+          </div>
         )}
 
-        <Button
-          type="primary"
-          onClick={onConnect}
-          disabled={status === WhatsAppStatus.CONNECTING}
-        >
-          {status === WhatsAppStatus.CONNECTED
-            ? translate("reconnect")
-            : translate("connect")}
-        </Button>
-      </div>
+        <div className="button">
+          {status === WhatsAppStatus.CONNECTED && (
+            <Button
+              danger
+              onClick={onDisconnect}
+              style={{ marginRight: "var(--margin-right)" }}
+            >
+              {translate("disconnect")}
+            </Button>
+          )}
+
+          <Button
+            type="primary"
+            onClick={onConnect}
+            disabled={status === WhatsAppStatus.CONNECTING}
+          >
+            {status === WhatsAppStatus.CONNECTED
+              ? translate("reconnect")
+              : translate("connect")}
+          </Button>
+        </div>
+      </SettingGroup>
     </Wrapper>
   );
 };

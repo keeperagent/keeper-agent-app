@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { connect } from "react-redux";
 import { Empty } from "antd";
 import { RootState } from "@/redux/store";
@@ -24,6 +24,7 @@ const ExtensionPage = (props: IPageProps) => {
   const [searchText, onSetSearchText] = useState("");
   const [isModalImportOpen, setModalImportOpen] = useState(false);
   const [shouldRefetch, setShouldRefetch] = useState(false);
+  const isFirstLoad = useRef(true);
 
   const { getListExtension } = useGetListExtension();
 
@@ -33,6 +34,13 @@ const ExtensionPage = (props: IPageProps) => {
 
   useEffect(() => {
     clearTimeout(searchTimeOut);
+
+    if (isFirstLoad.current) {
+      isFirstLoad.current = false;
+      getListExtension({ searchText });
+      return;
+    }
+
     searchTimeOut = setTimeout(() => {
       getListExtension({
         searchText,

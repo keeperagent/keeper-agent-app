@@ -2,17 +2,6 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const FormWrapper = styled.div`
-  margin-top: var(--margin-top);
-  margin-bottom: var(--margin-bottom);
-
-  .label {
-    font-weight: 600;
-    font-size: 1.2rem;
-    color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-    margin-bottom: 0.8rem;
-    margin-left: 1px;
-  }
-
   .select {
     display: flex;
     justify-content: space-between;
@@ -33,12 +22,16 @@ const FormWrapper = styled.div`
     display: flex;
     flex-wrap: wrap;
     gap: var(--margin-right);
+
+    .ant-tag-close-icon {
+      margin-inline-start: 0.7rem;
+    }
   }
 
   .chart {
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
     padding: 0.5rem;
-    border-radius: 5px;
+    border-radius: 1rem;
     border: 1px dashed ${({ theme }: { theme: ITheme }) => theme.colorBorder};
     background-color: ${({ theme }: { theme: ITheme }) =>
       theme.colorBgSecondary};

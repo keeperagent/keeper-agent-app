@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Form, Switch, Input, Button, message, Tour, TourProps } from "antd";
+import { Form, Input, Button, message, Tour, TourProps } from "antd";
 import { connect } from "react-redux";
 import qs from "qs";
 import { useLocation } from "react-router-dom";
 import { RootState } from "@/redux/store";
 import { useUpdatePreference, useTranslation } from "@/hook";
 import { PasswordInput } from "@/component/Input";
+import SettingGroup from "@/page/Setting/SettingGroup";
+import SwitchRow from "@/component/SwitchRow";
 import { IPreference } from "@/electron/type";
-import { Wrapper } from "./style";
 import { MESSAGE } from "@/electron/constant";
 
 type IProps = {
@@ -49,7 +50,7 @@ const ConnectTelegram = (props: IProps) => {
 
   const steps: TourProps["steps"] = [
     {
-      title: translate("setting.connectTelegram"),
+      title: translate("setting.telegram"),
       description: translate("tour.telegramSetting"),
       target: () => ref1.current,
       nextButtonProps: { children: translate("gotit") },
@@ -85,63 +86,58 @@ const ConnectTelegram = (props: IProps) => {
   };
 
   return (
-    <Wrapper ref={ref1}>
-      <Form layout="vertical" form={form}>
-        <Form.Item
-          label={`${translate("setting.receivNofiTelegram")}:`}
-          valuePropName="checked"
-          required={true}
-          name="isTelegramOn"
-        >
-          <Switch
-            checkedChildren={translate("yes")}
-            unCheckedChildren={translate("no")}
+    <div ref={ref1}>
+      <SettingGroup
+        title={translate("setting.telegram")}
+        description={translate("setting.telegramDescription")}
+      >
+        <Form layout="vertical" form={form}>
+          <SwitchRow
+            name="isTelegramOn"
+            title={translate("setting.turnOnTelegram")}
+            description={translate("setting.turnOnTelegramDescription")}
           />
-        </Form.Item>
 
-        <Form.Item
-          label={`${translate("deviceId")}:`}
-          name="deviceId"
-          rules={[
-            {
-              required: true,
-              message: translate("form.requiredField"),
-            },
-          ]}
-          tooltip={translate("setting.telegramHelper")}
-        >
-          <Input
-            placeholder={translate("setting.deviceIdPlaceholder")}
-            className="custom-input"
-            size="large"
-          />
-        </Form.Item>
+          <Form.Item
+            label={`${translate("deviceId")}:`}
+            name="deviceId"
+            rules={[
+              {
+                required: true,
+                message: translate("form.requiredField"),
+              },
+            ]}
+            tooltip={translate("setting.telegramHelper")}
+          >
+            <Input
+              placeholder={translate("setting.deviceIdPlaceholder")}
+              className="custom-input"
+              size="large"
+            />
+          </Form.Item>
 
-        <Form.Item label="Bot token:" name="botTokenTelegram">
-          <PasswordInput
-            name="botTokenTelegram"
-            placeholder={translate("setting.enterBotToken")}
-            extendClass="botTokenTelegram"
-          />
-        </Form.Item>
+          <Form.Item label="Bot token:" name="botTokenTelegram">
+            <PasswordInput
+              name="botTokenTelegram"
+              placeholder={translate("setting.enterBotToken")}
+              extendClass="botTokenTelegram"
+            />
+          </Form.Item>
 
-        <Form.Item
-          label="Chat ID:"
-          name="chatIdTelegram"
-          style={{ marginTop: "-1.3rem" }}
-        >
-          <PasswordInput
-            name="chatIdTelegram"
-            placeholder={translate("setting.enterChatId")}
-          />
-        </Form.Item>
-      </Form>
+          <Form.Item label="Chat ID:" name="chatIdTelegram">
+            <PasswordInput
+              name="chatIdTelegram"
+              placeholder={translate("setting.enterChatId")}
+            />
+          </Form.Item>
+        </Form>
 
-      <div className="button">
-        <Button type="primary" onClick={onSubmitForm} loading={loading}>
-          {translate("save")}
-        </Button>
-      </div>
+        <div className="button">
+          <Button type="primary" onClick={onSubmitForm} loading={loading}>
+            {translate("save")}
+          </Button>
+        </div>
+      </SettingGroup>
 
       <Tour
         open={isTourOpen}
@@ -149,7 +145,7 @@ const ConnectTelegram = (props: IProps) => {
         steps={steps}
         type="primary"
       />
-    </Wrapper>
+    </div>
   );
 };
 

@@ -102,8 +102,8 @@ const ModalNodeEndpointGroup = (props: any) => {
       open={isModalOpen}
       title={
         !selectedNodeEndpointGroup
-          ? translate("button.createNew")
-          : translate("button.update")
+          ? translate("nodeProvider.createGroup")
+          : translate("nodeProvider.editGroup")
       }
       onCancel={onCloseModal}
       mask={{ closable: false }}
@@ -119,7 +119,7 @@ const ModalNodeEndpointGroup = (props: any) => {
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Form.Item
-          label={`${translate("groupName")}:`}
+          label={`${translate("name")}:`}
           name="name"
           rules={[
             {
@@ -129,7 +129,7 @@ const ModalNodeEndpointGroup = (props: any) => {
           ]}
         >
           <Input
-            placeholder={translate("enterGroupName")}
+            placeholder={translate("nodeProvider.groupNamePlaceholder")}
             className="custom-input"
             size="large"
             // @ts-ignore
@@ -184,7 +184,7 @@ const ModalNodeEndpointGroup = (props: any) => {
 
         <Form.Item label={`${translate("describe")}:`} name="note">
           <TextArea
-            placeholder={translate("enterDescribe")}
+            placeholder={translate("nodeProvider.groupNotePlaceholder")}
             rows={3}
             className="custom-input"
           />

@@ -695,7 +695,7 @@ const ManageSchedule = (props: any) => {
           onChange={onSetSearchText}
           value={searchText}
           placeholder={translate("button.search")}
-          style={{ marginRight: "var(--margin-right)", width: "24rem" }}
+          style={{ marginRight: "var(--margin-right)", width: "30rem" }}
         />
 
         <Segmented

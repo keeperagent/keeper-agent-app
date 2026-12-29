@@ -14,7 +14,8 @@ import unichainImg from "@/asset/chain/unichain.png";
 import hyperevmImg from "@/asset/chain/hyperevm.svg";
 import monadImg from "@/asset/chain/monad.svg";
 import robinhoodImg from "@/asset/chain/robinhood.png";
-import { KYBERSWAP_CHAIN_KEY } from "@/electron/constant";
+import { CHAIN_TYPE, KYBERSWAP_CHAIN_KEY } from "@/electron/constant";
+import { INodeEndpointGroup } from "@/electron/type";
 
 export type IChainDetail = {
   chainName: string;
@@ -172,3 +173,63 @@ export const listChainConfig: IChainDetail[] = [
     isSolana: false,
   },
 ];
+
+/**
+ * Checks if a node endpoint group can be used for a chain.
+ * A group with no chain ID can be used for every EVM chain.
+ * Example: the group "BNB" (chain ID 56) can't be used for Ethereum (chain ID 1).
+ */
+export const isNodeGroupOfChain = (
+  group: INodeEndpointGroup,
+  chainConfig: IChainDetail | null,
+): boolean => {
+  if (!chainConfig?.isEvm) {
+    return group.chainType === CHAIN_TYPE.SOLANA;
+  }
+  return (
+    group.chainType === CHAIN_TYPE.EVM &&
+    (!group.chainId || Number(group.chainId) === chainConfig.chainId)
+  );
+};
+
+// example: "0x1234...abcd"
+export const truncateAddress = (address: string): string => {
+  if (!address || address.length <= 10) {
+    return address;
+  }
+  return `${address.slice(0, 6)}...${address.slice(-4)}`;
+};
+
+type IAgentStats = {
+  subAgentsCount: number;
+  toolsCount: number;
+  skillsCount: number;
+};
+
+// example: [{ count: 8, label: "sub-agents" }, ...]
+export const getListAgentStat = (
+  agentStats: IAgentStats,
+  translate: (key: string) => string,
+): { count: number; label: string }[] => [
+  {
+    count: agentStats.subAgentsCount || 0,
+    label: translate("agent.subAgents"),
+  },
+  { count: agentStats.toolsCount || 0, label: translate("agent.tools") },
+  { count: agentStats.skillsCount || 0, label: translate("agent.skills") },
+];
+
+// example: "All wallets", "3 wallets", "1 wallet"
+export const getWalletLabel = (
+  isAllWallet: boolean,
+  walletCount: number,
+  translate: (key: string) => string,
+): string => {
+  if (isAllWallet) {
+    return translate("agent.allWallet");
+  }
+  if (walletCount === 0) {
+    return translate("agent.noWallet");
+  }
+  return walletCount === 1 ? "1 wallet" : `${walletCount} wallets`;
+};

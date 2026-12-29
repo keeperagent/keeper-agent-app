@@ -38,6 +38,7 @@ import {
   IconButton,
   IconButtonGroup,
 } from "@/component/Button";
+import EmptyText from "@/component/EmptyText";
 import {
   SearchInput,
   TotalData,
@@ -161,7 +162,7 @@ const renderColumns = (
     title: translate("workflow.workflowGroup"),
     dataIndex: "group",
     width: 250,
-    render: (value: any) => value?.name || EMPTY_STRING,
+    render: (value: any) => value?.name || <EmptyText />,
   },
   {
     title: translate("usedByCampaign"),
@@ -603,7 +604,7 @@ const ManageWorkflow = (props: any) => {
           onChange={onSetSearchText}
           value={searchText}
           placeholder={translate("button.search")}
-          style={{ width: "27rem" }}
+          style={{ width: "30rem" }}
         />
 
         <Segmented

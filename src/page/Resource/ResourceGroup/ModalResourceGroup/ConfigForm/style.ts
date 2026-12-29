@@ -2,7 +2,6 @@ import styled from "styled-components";
 
 const FormWrapper = styled.div`
   .list-column {
-    margin-top: 2rem;
     margin-bottom: 2rem;
     display: flex;
     justify-content: space-between;
@@ -17,17 +16,12 @@ const FormWrapper = styled.div`
   .preview {
     display: flex;
     justify-content: space-between;
+    margin-bottom: 1.5rem;
     overflow: hidden;
   }
 
   .help {
-    margin-top: var(--margin-top);
-  }
-
-  .import-export {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: var(--margin-top);
+    margin-bottom: var(--margin-bottom);
   }
 `;
 

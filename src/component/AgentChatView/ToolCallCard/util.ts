@@ -256,8 +256,16 @@ const toolRenderers: Record<string, ToolRendererConfig> = {
   [TOOL_KEYS.DELETE_AGENT_TASK]: { icon: "🗑️", summaryFields: ["taskId"] },
 
   [TOOL_KEYS.CALCULATE]: { icon: "🔢", summaryFields: ["expression"] },
-  [TOOL_KEYS.REQUEST_APPROVAL]: { icon: "🔐", summaryFields: [] },
-  [TOOL_KEYS.CONFIRM_APPROVAL]: { icon: "✅", summaryFields: ["plan"] },
+  [TOOL_KEYS.REQUEST_APPROVAL]: {
+    icon: "🔐",
+    label: "Approval",
+    summaryFields: [],
+  },
+  [TOOL_KEYS.CONFIRM_APPROVAL]: {
+    icon: "🔐",
+    label: "Approval",
+    summaryFields: ["plan"],
+  },
 
   [TOOL_KEYS.RENDER_CHART]: {
     icon: "📈",
@@ -482,6 +490,25 @@ export const parseWebSearchResultItems = (
   }
 
   return [];
+};
+
+/**
+ * Shows results with the same title and site only once.
+ * The one that the agent read is kept, so its "read" mark is not lost.
+ */
+export const getUniqueResultItems = (
+  items: WebSearchResultItem[],
+  extractWebStateMap?: Map<string, ToolCallStateStatus>,
+): WebSearchResultItem[] => {
+  const uniqueItems = new Map<string, WebSearchResultItem>();
+  items.forEach((item) => {
+    const key = `${item.title.trim().toLowerCase()}|${extractDomain(item.url)}`;
+    const isRead = extractWebStateMap?.has(normalizeUrl(item.url));
+    if (!uniqueItems.has(key) || isRead) {
+      uniqueItems.set(key, item);
+    }
+  });
+  return Array.from(uniqueItems.values());
 };
 
 const CODE_TOOL_NAMES = new Set<string>([

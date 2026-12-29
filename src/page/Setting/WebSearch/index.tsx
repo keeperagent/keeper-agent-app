@@ -1,11 +1,11 @@
-import { Form, Button, Row, message } from "antd";
+import { Form, Button, message } from "antd";
 import { useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useUpdatePreference, useTranslation } from "@/hook";
 import { IPreference } from "@/electron/type";
 import { PasswordInput } from "@/component/Input";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
 
 type IProps = {
   preference: IPreference | null;
@@ -47,7 +47,10 @@ const WebSearch = (props: IProps) => {
   };
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={translate("setting.webSearch")}
+      description={translate("setting.webSearchDescription")}
+    >
       <Form layout="vertical" form={form}>
         <Form.Item
           label={`${translate("workflow.tavilyApiKeyLabel")}:`}
@@ -65,7 +68,6 @@ const WebSearch = (props: IProps) => {
           label={`${translate("workflow.exaApiKeyLabel")}:`}
           name="exaApiKey"
           tooltip={translate("workflow.exaApiKeyTooltip")}
-          style={{ marginTop: "-1rem" }}
         >
           <PasswordInput
             name="exaApiKey"
@@ -75,17 +77,12 @@ const WebSearch = (props: IProps) => {
         </Form.Item>
       </Form>
 
-      <Row justify="end">
-        <Button
-          type="primary"
-          onClick={onSubmitForm}
-          loading={loading}
-          style={{ marginTop: "-1.5rem" }}
-        >
+      <div className="button">
+        <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

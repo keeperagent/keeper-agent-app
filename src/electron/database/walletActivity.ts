@@ -6,7 +6,10 @@ import {
   IGetListResponse,
   IWalletActivityStats,
 } from "@/electron/type";
-import { WALLET_ACTIVITY_ACTION_TYPE } from "@/electron/constant";
+import {
+  WALLET_ACTIVITY_ACTION_TYPE,
+  WALLET_ACTIVITY_SOURCE,
+} from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 
 class WalletActivityDB {
@@ -56,6 +59,29 @@ class WalletActivityDB {
       logEveryWhere({
         message: `getListWalletActivity() error: ${err?.message}`,
       });
+      return [null, err];
+    }
+  }
+
+  // the newest swaps made by an agent with these wallets
+  async getListAgentTrade(
+    listWalletId: number[],
+    limit: number,
+  ): Promise<[IWalletActivity[] | null, Error | null]> {
+    try {
+      const listTrade: any[] = await WalletActivityModel.findAll({
+        order: [["createAt", "DESC"]],
+        limit,
+        where: {
+          walletId: { [Op.in]: listWalletId },
+          source: WALLET_ACTIVITY_SOURCE.AGENT,
+          actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
+        },
+        raw: true,
+      });
+      return [listTrade, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getListAgentTrade() error: ${err?.message}` });
       return [null, err];
     }
   }

@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { profileGroupDB } from "@/electron/database/profileGroup";
 import { profileDB } from "@/electron/database/profile";
 import { MESSAGE } from "@/electron/constant";
-import { onIpc } from "./helpers";
+import { getUsedByCampaignError, onIpc } from "./helpers";
 import type {
   IpcCreateProfileGroupPayload,
   IpcDeletePayload,
@@ -174,6 +174,17 @@ export const profileGroupController = () => {
     MESSAGE.DELETE_PROFILE_GROUP_RES,
     async (event, payload) => {
       const listGroupId: number[] = payload?.data;
+
+      // the database also deletes the campaigns of a deleted profile group,
+      // so a group that a campaign uses is never deleted
+      const listCampaign =
+        await profileGroupDB.getListCampaignInGroup(listGroupId);
+      if (listCampaign.length > 0) {
+        event.reply(MESSAGE.DELETE_PROFILE_GROUP_RES, {
+          error: getUsedByCampaignError("Profile group", listCampaign),
+        });
+        return;
+      }
 
       let [res, err] = await profileDB.deleteProfileInGroup(listGroupId);
       if (err) {

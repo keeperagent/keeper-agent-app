@@ -10,20 +10,26 @@ import {
   IResourceGroup,
   ColumnConfig,
 } from "@/electron/type";
-import { TagOption } from "@/component";
 import { EMPTY_STRING } from "@/config/constant";
-import { ENCRYPT_MODE, NODE_STATUS } from "@/electron/constant";
-import { PasswordInput } from "@/component/Input";
+import {
+  ENCRYPT_MODE,
+  NODE_STATUS,
+  LIST_COLUMN_NAME,
+} from "@/electron/constant";
+import { TagOption } from "@/component";
+import EncryptCard from "@/component/EncryptCard";
 import {
   useTranslation,
   useGetListResourceGroup,
-  useSaveNodeSecret,
-  useGetNodeSecret,
+  useNodeEncryptKey,
 } from "@/hook";
 import { getResourceColumn } from "@/service/tableView";
 import { actSaveSelectedResourceGroup } from "@/redux/resourceGroup";
 import { Wrapper, OptionWrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
 import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
@@ -60,17 +66,17 @@ const SaveResource = (props: Props) => {
   const defaultBatchValue = "[]";
   const [activeTab, setActiveTab] = useState(TAB.DETAIL);
   const [isSkip, setIsSkip] = useState(false);
-  const [encryptKey, setEncryptKey] = useState("");
-  const [isEncryptKeyTouched, setIsEncryptKeyTouched] = useState(false);
-  const [hasEncryptKey, setHasEncryptKey] = useState(false);
   const [form] = Form.useForm();
-  const [mode, setMode] = useState<ENCRYPT_MODE>(ENCRYPT_MODE.NO_ENSCRYPT);
   const [batchValue, setBatchValue] = useState(defaultBatchValue);
   const [isInsertMultipleResource, setIsInsertMultipleResource] =
     useState(false);
   const { getListResourceGroup, loading } = useGetListResourceGroup();
-  const { saveNodeSecret } = useSaveNodeSecret();
-  const { getNodeSecret } = useGetNodeSecret();
+  const { hasSavedKey, saveNodeKey } = useNodeEncryptKey({
+    workflowId,
+    nodeId,
+    isModalOpen,
+    config,
+  });
 
   useEffect(() => {
     getListResourceGroup({
@@ -112,20 +118,16 @@ const SaveResource = (props: Props) => {
   }, [locale]);
 
   useEffect(() => {
+    const columnValues = Object.fromEntries(
+      LIST_COLUMN_NAME.map((name) => [name, (config as any)?.[name]]),
+    );
+
     form.setFieldsValue({
       name: config?.name,
       sleep: config?.sleep,
-      col1: config?.col1,
-      col2: config?.col2,
-      col3: config?.col3,
-      col4: config?.col4,
-      col5: config?.col5,
-      col6: config?.col6,
-      col7: config?.col7,
-      col8: config?.col8,
-      col9: config?.col9,
-      col10: config?.col10,
+      ...columnValues,
       resourceGroup: config?.resourceGroup,
+      isEncrypt: config?.mode === ENCRYPT_MODE.ENCRYPT,
       encryptKey: "", // set value show on UI is empty for security purpose
       onSuccess: config?.onSuccess || NODE_ACTION.CONTINUE_RUN,
       onError: config?.onError || NODE_ACTION.PAUSE_THREAD,
@@ -136,19 +138,9 @@ const SaveResource = (props: Props) => {
       maxConcurrency: config?.maxConcurrency || 0,
     });
     setActiveTab(TAB.DETAIL);
-    setMode((config?.mode as ENCRYPT_MODE) || ENCRYPT_MODE.NO_ENSCRYPT);
     setIsSkip(Boolean(config?.skipSetting?.isSkip));
     setBatchValue(config?.batchValue || defaultBatchValue);
     setIsInsertMultipleResource(Boolean(config?.isInsertMultipleResource));
-
-    setEncryptKey("");
-    setIsEncryptKeyTouched(false);
-    setHasEncryptKey(false);
-    if (isModalOpen && workflowId && nodeId) {
-      getNodeSecret(workflowId, nodeId).then((hasKey) => {
-        setHasEncryptKey(hasKey);
-      });
-    }
   }, [isModalOpen, config, form]);
 
   useEffect(() => {
@@ -174,6 +166,8 @@ const SaveResource = (props: Props) => {
         rightSide,
         alertTelegramWhenError,
         maxConcurrency,
+        isEncrypt,
+        encryptKey,
         ...rest
       } = await form?.validateFields([
         "sleep",
@@ -186,18 +180,26 @@ const SaveResource = (props: Props) => {
         "rightSide",
         "alertTelegramWhenError",
         "maxConcurrency",
+        "isEncrypt",
+        "encryptKey",
         ...listFieldName,
       ]);
-      if (workflowId && nodeId && isEncryptKeyTouched) {
-        await saveNodeSecret(workflowId, nodeId, encryptKey);
+
+      if (isEncrypt && !encryptKey && !hasSavedKey) {
+        setActiveTab(TAB.DETAIL);
+        setTimeout(() => {
+          form.validateFields(["encryptKey"]).catch(() => {});
+        }, 100);
+        return;
       }
+      await saveNodeKey(isEncrypt, encryptKey);
       onSaveNodeConfig({
         sleep,
         name,
         status: NODE_STATUS.RUN,
         resourceGroup,
         encryptKey: "", // Never stored in config/Redux; key lives only in NodeSecret table.
-        mode,
+        mode: isEncrypt ? ENCRYPT_MODE.ENCRYPT : ENCRYPT_MODE.NO_ENSCRYPT,
         onError,
         onSuccess,
         isInsertMultipleResource,
@@ -359,38 +361,12 @@ const SaveResource = (props: Props) => {
               </Form.Item>
             )}
 
-            <div className="encript">
-              <TagOption
-                content={translate("wallet.noEncryption")}
-                checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-                onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-              />
-
-              <TagOption
-                content={translate("wallet.encryption")}
-                checked={mode === ENCRYPT_MODE.ENCRYPT}
-                onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-              />
-            </div>
-
-            {mode === ENCRYPT_MODE.ENCRYPT && (
-              <Form.Item
-                label={`${translate("wallet.encryptKey")}:`}
-                name="encryptKey"
-              >
-                <PasswordInput
-                  name="encryptKey"
-                  placeholder={`${translate("wallet.enterEncryptKey")}`}
-                  extendClass="encryptKey"
-                  onChange={(value) => {
-                    setEncryptKey(value);
-                    setIsEncryptKeyTouched(true);
-                  }}
-                  initialValue={hasEncryptKey ? "•" : ""}
-                  shouldHideValue={true}
-                />
-              </Form.Item>
-            )}
+            <EncryptCard
+              title={translate("resource.encryptResource")}
+              description={translate("resource.encryptResourceDescription")}
+              extendClass="encryptKey"
+              hasSavedKey={hasSavedKey}
+            />
           </Fragment>
         )}
 

@@ -4,6 +4,7 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { actSaveSelectedWallet } from "@/redux/wallet";
 import { useUpdateWallet, useTranslation } from "@/hook";
+import EncryptCard from "@/component/EncryptCard";
 import { IWallet } from "@/electron/type";
 
 const { TextArea } = Input;
@@ -13,11 +14,11 @@ type IModalUpdateWalletProps = {
   setModalOpen: (value: boolean) => void;
   selectedWallet: IWallet | null;
   actSaveSelectedWallet: (value: IWallet | null) => void;
-  encryptKey: string;
+  viewKey: string; // key in the box above the table
 };
 
 const ModalUpdateWallet = (props: IModalUpdateWalletProps) => {
-  const { isModalOpen, setModalOpen, selectedWallet, encryptKey } = props;
+  const { isModalOpen, setModalOpen, selectedWallet, viewKey } = props;
   const { translate } = useTranslation();
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,10 +36,18 @@ const ModalUpdateWallet = (props: IModalUpdateWalletProps) => {
       }, 100);
     }
 
+    const isEncrypted = Boolean(
+      selectedWallet?.isOriginalEncrypted || selectedWallet?.isEncrypted,
+    );
+    // the key above the table opened this wallet, so it is the right key
+    const isUnlocked = isEncrypted && !selectedWallet?.isEncrypted;
+
     form.setFieldsValue({
       address: selectedWallet?.address || null,
       phrase: selectedWallet?.phrase || null,
       privateKey: selectedWallet?.privateKey || null,
+      isEncrypt: isEncrypted,
+      encryptKey: isUnlocked ? viewKey : "",
     });
   }, [isModalOpen, form, selectedWallet]);
 
@@ -58,14 +67,17 @@ const ModalUpdateWallet = (props: IModalUpdateWalletProps) => {
 
   const onSubmitForm = async () => {
     try {
-      const { address, phrase, privateKey } = await form.validateFields([
-        "address",
-        "phrase",
-        "privateKey",
-      ]);
+      const { address, phrase, privateKey, encryptKey } =
+        await form.validateFields([
+          "address",
+          "phrase",
+          "privateKey",
+          "encryptKey",
+        ]);
       updateWallet(
         { address, phrase, id: selectedWallet?.id, privateKey },
         encryptKey,
+        viewKey,
       );
     } catch {}
   };
@@ -112,6 +124,12 @@ const ModalUpdateWallet = (props: IModalUpdateWalletProps) => {
             className="custom-input"
           />
         </Form.Item>
+
+        <EncryptCard
+          title={translate("wallet.encryptWallet")}
+          description={translate("wallet.encryptWalletDescription")}
+          extendClass="encryptKey-update"
+        />
       </Form>
     </Modal>
   );

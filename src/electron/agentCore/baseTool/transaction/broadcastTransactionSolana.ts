@@ -5,13 +5,13 @@ import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { decryptWallet } from "@/electron/service/wallet";
 import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
 import { SolanaTransactionExecutor } from "@/electron/simulator/category/onchain/solanaExecuteTransaction";
 import { logEveryWhere } from "@/electron/service/util";
 import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
-import { extractErrorMessage } from "../utils";
 import { TOOL_KEYS } from "@/electron/constant";
+import { extractErrorMessage } from "../utils";
+import { decryptWalletOfProfiles } from "./utils";
 
 const CONFIRMATION_TIMEOUT = 30000;
 
@@ -128,15 +128,10 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
         profiles = resProfiles?.data || [];
       }
 
-      const wallets: IWallet[] =
-        profiles
-          ?.map((profile) => {
-            const wallet = profile?.wallet
-              ? decryptWallet(profile?.wallet, effectiveEncryptKey || "")
-              : profile?.wallet;
-            return wallet;
-          })
-          ?.filter((wallet): wallet is IWallet => Boolean(wallet)) || [];
+      const wallets: IWallet[] = decryptWalletOfProfiles(
+        profiles,
+        effectiveEncryptKey,
+      );
 
       if (!wallets.length) {
         throw new Error("No wallets found for the selected campaign profiles");
@@ -161,7 +156,7 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
           .slice(0, 3)
           .join(", ");
         throw new Error(
-          `Invalid wallet addresses detected for Solana chain. Found ${invalidWallets.length} invalid wallet(s): ${invalidAddresses}${invalidWallets.length > 3 ? "..." : ""}. Please check: (1) If you provided the correct encryption key, (2) If you selected wallets on the correct chain (Solana).`,
+          `Invalid wallet addresses detected for Solana chain. Found ${invalidWallets.length} invalid wallet(s): ${invalidAddresses}${invalidWallets.length > 3 ? "..." : ""}. Please check if you selected wallets on the correct chain (Solana).`,
         );
       }
 

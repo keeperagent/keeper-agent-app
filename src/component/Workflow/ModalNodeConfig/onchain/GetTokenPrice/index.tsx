@@ -15,7 +15,10 @@ import { getChainConfig } from "@/service/util";
 import coingeckoImg from "@/asset/coingecko.png";
 import dexscreenerDarkImg from "@/asset/dexscreener-dark.png";
 import dexscreenerWhiteImg from "@/asset/dexscreener-white.png";
-import { TAB, TAB_NAME_EN } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB,
+  TAB_NAME_EN,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
 import SkipSetting from "@/component/Workflow/ModalNodeConfig/common/SkipSetting";
 import { Wrapper, ChainWrapper } from "./style";
@@ -304,7 +307,7 @@ const GetGasPrice = (props: Props) => {
                 ]}
               >
                 <Input
-                  placeholder="For example: bitcoin, ethereum, layerzero, chainlink, ..."
+                  placeholder={translate("workflow.coingekoCoinIdPlaceholder")}
                   className="custom-input"
                   size="large"
                 />

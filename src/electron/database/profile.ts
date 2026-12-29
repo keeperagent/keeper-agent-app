@@ -1,3 +1,4 @@
+import { LIST_COLUMN_NAME } from "@/electron/constant";
 import { Op, Model, Sequelize } from "sequelize";
 import _ from "lodash";
 import { IProfile, IGetListResponse } from "@/electron/type";
@@ -63,16 +64,11 @@ class ProfileDB {
                   { "$wallet.address$": { [Op.like]: `%${searchText}%` } },
                   { "$wallet.phrase$": { [Op.like]: `%${searchText}%` } },
                   { "$wallet.privateKey$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col1$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col2$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col3$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col4$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col5$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col6$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col7$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col8$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col9$": { [Op.like]: `%${searchText}%` } },
-                  { "$Resources.col10$": { [Op.like]: `%${searchText}%` } },
+                  ...LIST_COLUMN_NAME.map((name) => ({
+                    [`$Resources.${name}$`]: {
+                      [Op.like]: `%${searchText}%`,
+                    },
+                  })),
                 ],
               }
             : {},

@@ -1,7 +1,7 @@
 import _ from "lodash";
 import { ICampaign, IResourceGroup, ColumnConfig } from "@/electron/type";
-import { EMPTY_STRING } from "@/config/constant";
 import { TrimText } from "@/component";
+import EmptyText from "@/component/EmptyText";
 import {
   getCampaignAdditionalColumn,
   getResourceColumn,
@@ -33,7 +33,7 @@ const getResourceGroupColumn = (
       render: (value: any, record: any) => {
         const resource: any = _.find(record?.listResource, { groupId });
         const text = resource?.[config?.dataIndex as any];
-        return text ? <TrimText text={text} maxLength={25} /> : EMPTY_STRING;
+        return text ? <TrimText text={text} maxLength={25} /> : <EmptyText />;
       },
     }));
 
@@ -61,11 +61,11 @@ const getCampaignProfileAdditionalColumn = (
     render: (value: any, record: any) => {
       let text = record?.[config?.dataIndex as any];
       if (!text || isNaN(Number(text))) {
-        return text ? <TrimText text={text} maxLength={37} /> : EMPTY_STRING;
+        return text ? <TrimText text={text} maxLength={37} /> : <EmptyText />;
       }
 
       text = getMoneyString(text?.toString());
-      return text ? <TrimText text={text} maxLength={15} /> : EMPTY_STRING;
+      return text ? <TrimText text={text} maxLength={15} /> : <EmptyText />;
     },
   }));
 

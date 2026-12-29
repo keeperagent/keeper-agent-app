@@ -4,18 +4,19 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { NODE_ACTION } from "@/electron/simulator/constant";
 import { ISaveWalletNodeConfig, IWalletGroup } from "@/electron/type";
-import { TagOption } from "@/component";
 import { EMPTY_STRING } from "@/config/constant";
 import { ENCRYPT_MODE, NODE_STATUS } from "@/electron/constant";
-import { PasswordInput } from "@/component/Input";
+import EncryptCard from "@/component/EncryptCard";
 import {
   useTranslation,
   useGetListWalletGroup,
-  useSaveNodeSecret,
-  useGetNodeSecret,
+  useNodeEncryptKey,
 } from "@/hook";
 import { Wrapper, OptionWrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
 import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
@@ -49,14 +50,14 @@ const SaveWallet = (props: Props) => {
 
   const [activeTab, setActiveTab] = useState(TAB.DETAIL);
   const [isSkip, setIsSkip] = useState(false);
-  const [encryptKey, setEncryptKey] = useState("");
-  const [isEncryptKeyTouched, setIsEncryptKeyTouched] = useState(false);
-  const [hasEncryptKey, setHasEncryptKey] = useState(false);
   const [form] = Form.useForm();
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { getListWalletGroup, loading } = useGetListWalletGroup();
-  const { saveNodeSecret } = useSaveNodeSecret();
-  const { getNodeSecret } = useGetNodeSecret();
+  const { hasSavedKey, saveNodeKey } = useNodeEncryptKey({
+    workflowId,
+    nodeId,
+    isModalOpen,
+    config,
+  });
 
   useEffect(() => {
     getListWalletGroup({
@@ -76,6 +77,7 @@ const SaveWallet = (props: Props) => {
       address: config?.address,
       phrase: config?.phrase,
       privateKey: config?.privateKey,
+      isEncrypt: config?.mode === ENCRYPT_MODE.ENCRYPT,
       encryptKey: "", // set value show on UI is empty for security purpose
       walletGroup: config?.walletGroup,
       onSuccess: config?.onSuccess || NODE_ACTION.CONTINUE_RUN,
@@ -87,17 +89,7 @@ const SaveWallet = (props: Props) => {
       maxConcurrency: config?.maxConcurrency || 0,
     });
     setActiveTab(TAB.DETAIL);
-    setMode(config?.mode || ENCRYPT_MODE.NO_ENSCRYPT);
     setIsSkip(Boolean(config?.skipSetting?.isSkip));
-
-    setEncryptKey("");
-    setIsEncryptKeyTouched(false);
-    setHasEncryptKey(false);
-    if (isModalOpen && workflowId && nodeId) {
-      getNodeSecret(workflowId, nodeId).then((hasKey) => {
-        setHasEncryptKey(hasKey);
-      });
-    }
   }, [isModalOpen, config, form]);
 
   const onChange = (key: string) => {
@@ -120,6 +112,8 @@ const SaveWallet = (props: Props) => {
         rightSide,
         alertTelegramWhenError,
         maxConcurrency,
+        isEncrypt,
+        encryptKey,
       } = await form?.validateFields([
         "sleep",
         "name",
@@ -134,10 +128,18 @@ const SaveWallet = (props: Props) => {
         "rightSide",
         "alertTelegramWhenError",
         "maxConcurrency",
+        "isEncrypt",
+        "encryptKey",
       ]);
-      if (workflowId && nodeId && isEncryptKeyTouched) {
-        await saveNodeSecret(workflowId, nodeId, encryptKey);
+
+      if (isEncrypt && !encryptKey && !hasSavedKey) {
+        setActiveTab(TAB.DETAIL);
+        setTimeout(() => {
+          form.validateFields(["encryptKey"]).catch(() => {});
+        }, 100);
+        return;
       }
+      await saveNodeKey(isEncrypt, encryptKey);
       onSaveNodeConfig({
         sleep,
         name,
@@ -147,7 +149,7 @@ const SaveWallet = (props: Props) => {
         privateKey,
         walletGroup,
         encryptKey: "", // Never stored in config/Redux; key lives only in NodeSecret table.
-        mode: mode as ENCRYPT_MODE,
+        mode: isEncrypt ? ENCRYPT_MODE.ENCRYPT : ENCRYPT_MODE.NO_ENSCRYPT,
         onError,
         onSuccess,
         skipSetting: {
@@ -285,38 +287,12 @@ const SaveWallet = (props: Props) => {
               />
             </Form.Item>
 
-            <div className="encript">
-              <TagOption
-                content={translate("wallet.noEncryption")}
-                checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-                onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-              />
-
-              <TagOption
-                content={translate("wallet.encryption")}
-                checked={mode === ENCRYPT_MODE.ENCRYPT}
-                onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-              />
-            </div>
-
-            {mode === ENCRYPT_MODE.ENCRYPT && (
-              <Form.Item
-                label={`${translate("wallet.encryptKey")}:`}
-                name="encryptKey"
-              >
-                <PasswordInput
-                  name="encryptKey"
-                  placeholder={`${translate("wallet.enterEncryptKey")}`}
-                  extendClass="encryptKey"
-                  onChange={(value) => {
-                    setEncryptKey(value);
-                    setIsEncryptKeyTouched(true);
-                  }}
-                  initialValue={hasEncryptKey ? "•" : ""}
-                  shouldHideValue={true}
-                />
-              </Form.Item>
-            )}
+            <EncryptCard
+              title={translate("wallet.encryptWallet")}
+              description={translate("wallet.encryptWalletDescription")}
+              extendClass="encryptKey"
+              hasSavedKey={hasSavedKey}
+            />
           </Fragment>
         )}
 

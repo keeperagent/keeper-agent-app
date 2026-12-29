@@ -61,6 +61,12 @@ export type IpcDeletePayload = {
   data: number[];
 };
 
+export type IpcCreateSampleFilePayload = {
+  folderPath: string;
+  type: string; // SAMPLE_FILE_TYPE
+  groupId?: number;
+};
+
 export type IpcExportFilePayload = {
   folderPath: string;
   fileName: string;
@@ -80,6 +86,8 @@ export type IpcCreateWalletPayload = {
 export type IpcUpdateWalletPayload = {
   data: IWallet;
   encryptKey?: string;
+  viewKey?: string; // key in the box above the table, only to show the wallet
+  isOnlyColor?: boolean;
 };
 
 export type IpcImportWalletPayload = {
@@ -269,6 +277,15 @@ export type IpcUpdateResourcePayload = {
 export type IpcGetListWalletActivityPayload = IpcPagePayload & {
   walletAddress?: string;
   walletGroupId?: number;
+};
+
+// the wallets chosen in the chat of an agent
+export type IpcGetListAgentTradePayload = {
+  campaignId: number;
+  isAllWallet: boolean;
+  listCampaignProfileId: number[];
+  limit: number;
+  walletKey: string; // comes back in the answer, so the page knows which wallets it is for
 };
 
 export type IpcGetWalletTradeReplayPayload = {

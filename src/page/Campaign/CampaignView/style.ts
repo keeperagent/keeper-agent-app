@@ -34,8 +34,14 @@ const ExpandRowWrapper = styled.div`
   .info {
     width: 100%;
 
+    &:not(:empty) {
+      margin-top: var(--margin-bottom);
+    }
+
     .item {
-      margin-bottom: var(--margin-bottom);
+      &:last-child {
+        margin-bottom: 0;
+      }
 
       & > .label {
         margin-bottom: 0.7rem;
@@ -59,7 +65,7 @@ const ExpandRowWrapper = styled.div`
   }
 
   .date {
-    font-size: 1.1rem;
+    font-size: 1.2rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
   }
 

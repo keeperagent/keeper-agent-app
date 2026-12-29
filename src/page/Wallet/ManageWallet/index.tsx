@@ -20,6 +20,7 @@ import {
   ExpandLineIcon,
   CollapseLineIcon,
 } from "@/component/Icon";
+import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { WalletAddress, SecretText, TotalData } from "@/component";
 import TabAction from "@/component/TabAction";
@@ -126,7 +127,7 @@ const renderColumns = (
       address ? (
         <WalletAddress address={address} searchText={searchText} />
       ) : (
-        EMPTY_STRING
+        <EmptyText />
       ),
   },
   {
@@ -143,7 +144,7 @@ const renderColumns = (
     align: "left",
     render: (value: any, record: IWallet) => {
       if (!portfolioApp || !record?.address) {
-        return EMPTY_STRING;
+        return <EmptyText />;
       }
 
       return (
@@ -221,7 +222,7 @@ const ManageWallet = (props: any) => {
     useGetWalletGroupDependency();
   const { getOneWalletGroup, loading: isSelectLoading } =
     useGetOneWalletGroup();
-  const { updateWallet } = useUpdateWallet();
+  const { updateWalletColor } = useUpdateWallet();
   const { openExternalLink } = useOpenExternalLink();
   const { tableSectionRef, scrollHeight: tableScrollHeight } =
     useTableScrollHeight({ bottomSpacingPx: 70, deps: [totalData] });
@@ -372,7 +373,7 @@ const ManageWallet = (props: any) => {
                 style={{ fontSize: "1.2rem" }}
               />
             ) : (
-              EMPTY_STRING
+              <EmptyText />
             )}
           </div>
 
@@ -384,7 +385,7 @@ const ManageWallet = (props: any) => {
                 style={{ fontSize: "1.2rem" }}
               />
             ) : (
-              EMPTY_STRING
+              <EmptyText />
             )}
           </div>
         </div>
@@ -434,7 +435,7 @@ const ManageWallet = (props: any) => {
   useOpenModalFromUrl(onOpenModalImport);
 
   const onUpdateColor = async (wallet: IWallet, color: string) => {
-    updateWallet({ ...wallet, color }, encryptKey);
+    updateWalletColor(wallet?.id!, color, encryptKey);
   };
 
   const onEditWallet = (wallet: IWallet) => {
@@ -662,7 +663,7 @@ const ManageWallet = (props: any) => {
       <ModalUpdateWallet
         isModalOpen={isModalUpdateOpen}
         setModalOpen={setModalUpdateOpen}
-        encryptKey={encryptKey}
+        viewKey={encryptKey}
       />
 
       <ModalDeleteDependency />

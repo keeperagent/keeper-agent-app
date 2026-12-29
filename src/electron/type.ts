@@ -639,6 +639,7 @@ export type ICampaign = {
 };
 
 export type ICampaignProfile = {
+  isLocked?: boolean; // has encrypted data and the key opens none of it, not saved in the database
   id?: number;
   name?: string;
   note?: string;
@@ -743,7 +744,7 @@ export type IWorkflowVariable = {
   value?: any;
   sourceLabel?: string;
   sourceType?: WorkflowVariableSourceType;
-  isSecret?: boolean; // from an encrypted resource column, the UI never gets its value
+  isSecret?: boolean; // from an encrypted resource column or a secret global variable, the UI never gets its value
 };
 
 export type IStaticProxyGroup = {
@@ -751,6 +752,7 @@ export type IStaticProxyGroup = {
   name?: string;
   note?: string;
   totalProxyIp?: number;
+  listCampaign?: ICampaign[];
   createAt?: number;
   updateAt?: number;
 };
@@ -768,6 +770,13 @@ export type IStaticProxy = {
   updateAt?: number;
 };
 
+// a workflow or an agent that uses a node endpoint group
+export type INodeEndpointGroupUser = {
+  id: number;
+  name: string;
+  type: "WORKFLOW" | "AGENT";
+};
+
 export type INodeEndpointGroup = {
   id?: number;
   name?: string;
@@ -776,6 +785,7 @@ export type INodeEndpointGroup = {
   chainId?: number;
   requestsPerSecond?: number | null;
   totalNodeEndpoint?: number;
+  listUsedBy?: INodeEndpointGroupUser[];
   createAt?: number;
   updateAt?: number;
 };

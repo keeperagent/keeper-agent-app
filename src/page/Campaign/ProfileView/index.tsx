@@ -48,6 +48,7 @@ import {
   ScriptIcon,
   ReloadIcon,
 } from "@/component/Icon";
+import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import {
   formatTime,
@@ -294,7 +295,7 @@ const renderColumns = (
                 searchText={searchText}
               />
             ) : (
-              EMPTY_STRING
+              <EmptyText />
             ),
         }
       : null,
@@ -307,8 +308,9 @@ const renderColumns = (
           render: (value: any, record: ICampaignProfile) => {
             const portfolioApp = record?.walletGroup?.portfolioApp;
 
-            if (!portfolioApp || !record?.wallet?.address) {
-              return EMPTY_STRING;
+            const isWalletLocked = record?.wallet?.isEncrypted;
+            if (!portfolioApp || !record?.wallet?.address || isWalletLocked) {
+              return <EmptyText />;
             }
 
             return (
@@ -625,21 +627,15 @@ const ManageCampaignProfile = (props: IProps) => {
     setModalCalculateOpen(true);
   };
 
-  const isCampaignProfileEncrypted = (campaignProfile: ICampaignProfile) => {
-    const { wallet, listResource = [] } = campaignProfile;
-    const isWalletEncrypted = wallet?.isOriginalEncrypted;
-    const isResourceEncrypted =
-      listResource?.filter((resource) => resource?.isOriginalEncrypted)
-        ?.length > 0;
-    const isEcrypted = isWalletEncrypted || isResourceEncrypted;
-    return isEcrypted;
-  };
-
   const onOpenCampaignProfileInBrowser = (
     campaignProfile: ICampaignProfile,
   ) => {
-    if (isCampaignProfileEncrypted(campaignProfile) && !encryptKey) {
-      message.error(translate("workflow.missingEncryptKey"));
+    if (campaignProfile?.isLocked) {
+      message.error(
+        encryptKey
+          ? translate("workflow.cannotDecrypt")
+          : translate("workflow.missingEncryptKey"),
+      );
       return;
     }
 
@@ -740,7 +736,7 @@ const ManageCampaignProfile = (props: IProps) => {
   };
 
   const onOpenProfileFolder = (campaignProfile: ICampaignProfile) => {
-    if (isCampaignProfileEncrypted(campaignProfile) && !encryptKey) {
+    if (campaignProfile?.isLocked) {
       return;
     }
 
@@ -762,7 +758,7 @@ const ManageCampaignProfile = (props: IProps) => {
                   style={{ fontSize: "1.2rem" }}
                 />
               ) : (
-                EMPTY_STRING
+                <EmptyText />
               )}
             </div>
           )}
@@ -776,7 +772,7 @@ const ManageCampaignProfile = (props: IProps) => {
                   style={{ fontSize: "1.2rem" }}
                 />
               ) : (
-                EMPTY_STRING
+                <EmptyText />
               )}
             </div>
           )}
@@ -787,9 +783,7 @@ const ManageCampaignProfile = (props: IProps) => {
               onClick={() => onOpenProfileFolder(record)}
               style={{ cursor: "pointer" }}
             >
-              {isCampaignProfileEncrypted(record) && !encryptKey
-                ? EMPTY_STRING
-                : record?.profileFolderPath}
+              {record?.isLocked ? <EmptyText /> : record?.profileFolderPath}
             </div>
           </div>
 
@@ -803,7 +797,7 @@ const ManageCampaignProfile = (props: IProps) => {
                   highlightClassName="highlight"
                 />
               ) : (
-                EMPTY_STRING
+                <EmptyText />
               )}
             </div>
           </div>

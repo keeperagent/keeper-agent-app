@@ -1,16 +1,6 @@
 import _ from "lodash";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Select,
-  Row,
-  Col,
-  Form,
-  Input,
-  Radio,
-  Divider,
-  Tooltip,
-  message,
-} from "antd";
+import { Select, Row, Col, Form, Input, Tooltip, message } from "antd";
 import { connect } from "react-redux";
 import copy from "copy-to-clipboard";
 import { RootState } from "@/redux/store";
@@ -22,10 +12,7 @@ import {
   useGetListNodeEndpointGroup,
   useTranslation,
 } from "@/hook";
-import {
-  useGetCacheEncryptKey,
-  useSetCacheEncryptKey,
-} from "@/hook/encryptKeyCache";
+import { useSetCacheEncryptKey } from "@/hook/encryptKeyCache";
 import {
   ICampaign,
   ICampaignProfile,
@@ -51,13 +38,14 @@ import {
   ChainWrapper,
   OptionWrapper,
   WalletViewWrapper,
-  RadioWrapper,
   PortfolioAppWrapper,
 } from "./style";
 import { EMPTY_STRING } from "@/config/constant";
 import { PasswordInput } from "@/component/Input";
 import { CopyIcon, CheckIcon } from "@/component/Icon";
-import { listChainConfig } from "@/page/Agent/config";
+import { isNodeGroupOfChain, listChainConfig } from "@/page/Agent/config";
+import SectionCard from "@/component/SectionCard";
+import SwitchRow from "@/component/SwitchRow";
 
 let searchNodeEndpointGroupTimeOut: any = null;
 let searchCampaignTimeOut: any = null;
@@ -98,12 +86,6 @@ const WalletView = (props: any) => {
     useGetListCampaign();
   const { getListCampaignProfile, loading: getListCampaignProfileLoading } =
     useGetListCampaignProfile();
-  const {
-    getCacheEncryptKey,
-    cachedEncryptKey,
-    hasEncryptKey,
-    loading: isGetCacheEncryptKeyLoading,
-  } = useGetCacheEncryptKey();
   const { openExternalLink } = useOpenExternalLink();
   const { setCacheEncryptKey } = useSetCacheEncryptKey();
 
@@ -115,19 +97,8 @@ const WalletView = (props: any) => {
   }, []);
 
   useEffect(() => {
-    if (campaignId) {
-      setEncryptKey("");
-      form.setFieldsValue({ encryptKey: "" });
-      getCacheEncryptKey(campaignId);
-    }
+    form.setFieldsValue({ encryptKey: "" });
   }, [campaignId]);
-
-  useEffect(() => {
-    if (isGetCacheEncryptKeyLoading) {
-      return;
-    }
-    setEncryptKey(cachedEncryptKey || "");
-  }, [isGetCacheEncryptKeyLoading, cachedEncryptKey]);
 
   useEffect(() => {
     if (campaignId) {
@@ -143,19 +114,21 @@ const WalletView = (props: any) => {
         dexscreenerKey: chainKey,
       }) || null;
 
-    let chainType = CHAIN_TYPE.SOLANA;
-    if (chainConfig?.isEvm) {
-      chainType = CHAIN_TYPE.EVM;
-    }
-
     const listData = listNodeEndpointGroup?.filter(
-      (item: any) => item?.chainType === chainType,
+      (group: INodeEndpointGroup) => isNodeGroupOfChain(group, chainConfig),
     );
-    if (listData?.length > 0 && ["solana"]?.includes(chainKey)) {
-      props?.actSaveNodeEndpointGroupId(listData[0]?.id);
-    }
     return listData;
   }, [listNodeEndpointGroup, chainKey]);
+
+  useEffect(() => {
+    if (
+      chainKey === "solana" &&
+      !nodeEndpointGroupId &&
+      listValidNodeEndpointGroup?.length > 0
+    ) {
+      props?.actSaveNodeEndpointGroupId(listValidNodeEndpointGroup[0]?.id);
+    }
+  }, [chainKey, nodeEndpointGroupId, listValidNodeEndpointGroup]);
 
   const onSearchNodeEndpointGroup = (text: string) => {
     if (searchNodeEndpointGroupTimeOut) {
@@ -203,9 +176,9 @@ const WalletView = (props: any) => {
     setCacheEncryptKey(campaignId || 0, value);
   };
 
-  const onChangeIsAllWallet = (value: number) => {
-    props?.actSaveIsAllWallet(value === 1);
-    if (value === 1) {
+  const onChangeIsAllWallet = (isChecked: boolean) => {
+    props?.actSaveIsAllWallet(isChecked);
+    if (isChecked) {
       props?.actSaveListProfileId([]);
     }
   };
@@ -245,112 +218,328 @@ const WalletView = (props: any) => {
   return (
     <WalletViewWrapper>
       <Form layout="vertical" form={form}>
-        <Row gutter={16}>
-          <Col span={12}>
-            <Form.Item
-              label={`${translate("agent.chain")}:`}
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
-            >
-              <Select
-                size="large"
-                className="custom-select"
-                placeholder={translate("workflow.selectChain")}
-                onChange={onChangeChainKey}
-                optionLabelProp="label"
-                showSearch
-                value={chainKey || null}
+        <SectionCard
+          title={translate("agent.networkAndToken")}
+          description={translate("agent.networkAndTokenDescription")}
+        >
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
+                label={`${translate("agent.chain")}:`}
+                rules={[
+                  {
+                    required: true,
+                    message: translate("form.requiredField"),
+                  },
+                ]}
               >
-                {listChainConfig?.map((config) => {
-                  return (
-                    <Option
-                      key={config?.dexscreenerKey}
-                      value={config?.dexscreenerKey}
-                      label={
-                        <ChainWrapper>
-                          <div className="icon">
-                            <img src={config?.logo} alt="" />
-                          </div>
-                          <span className="text">{config?.chainName}</span>
-                        </ChainWrapper>
-                      }
-                    >
-                      <OptionWrapper>
-                        <div className="icon">
-                          <img src={config?.logo} alt="" />
-                        </div>
-
-                        <div className="content">
-                          <div className="name">{config?.chainName}</div>
-                          {config.chainId !== 0 && (
-                            <div className="description">
-                              {translate("agent.chainId")}: {config.chainId}
-                            </div>
-                          )}
-                        </div>
-                      </OptionWrapper>
-                    </Option>
-                  );
-                })}
-              </Select>
-            </Form.Item>
-          </Col>
-
-          <Col span={12}>
-            <Form.Item
-              label={`${translate("nodeEndpoint.group")}:`}
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
-            >
-              <Select
-                placeholder={translate("nodeEndpoint.groupPlaceholder")}
-                size="large"
-                className="custom-select"
-                showSearch
-                onSearch={onSearchNodeEndpointGroup}
-                filterOption={false}
-                loading={isSelectLoading}
-                optionLabelProp="label"
-                value={nodeEndpointGroupId || null}
-                onChange={onChangeNodeEndpointGroupId}
-              >
-                {listValidNodeEndpointGroup?.map(
-                  (group: INodeEndpointGroup) => {
-                    const chainConfig = _.find(getChainConfig(locale), {
-                      key: group?.chainType || CHAIN_TYPE.EVM,
-                    }) as IChainConfig;
-
+                <Select
+                  size="large"
+                  className="custom-select"
+                  placeholder={translate("workflow.selectChain")}
+                  onChange={onChangeChainKey}
+                  optionLabelProp="label"
+                  showSearch
+                  value={chainKey || null}
+                >
+                  {listChainConfig?.map((config) => {
                     return (
                       <Option
-                        key={group?.id}
-                        value={group?.id}
+                        key={config?.dexscreenerKey}
+                        value={config?.dexscreenerKey}
                         label={
                           <ChainWrapper>
                             <div className="icon">
-                              <img src={chainConfig?.image} alt="" />
+                              <img src={config?.logo} alt="" />
                             </div>
-                            <span className="text">{group?.name}</span>
+                            <span className="text">{config?.chainName}</span>
                           </ChainWrapper>
                         }
                       >
                         <OptionWrapper>
                           <div className="icon">
-                            <img src={chainConfig?.image} alt="" />
+                            <img src={config?.logo} alt="" />
                           </div>
 
                           <div className="content">
-                            <div className="name">{group?.name}</div>
+                            <div className="name">{config?.chainName}</div>
+                            {config.chainId !== 0 && (
+                              <div className="description">
+                                {translate("agent.chainId")}: {config.chainId}
+                              </div>
+                            )}
+                          </div>
+                        </OptionWrapper>
+                      </Option>
+                    );
+                  })}
+                </Select>
+              </Form.Item>
+            </Col>
+
+            <Col span={12}>
+              <Form.Item
+                label={`${translate("nodeEndpoint.group")}:`}
+                rules={[
+                  {
+                    required: true,
+                    message: translate("form.requiredField"),
+                  },
+                ]}
+              >
+                <Select
+                  placeholder={translate("nodeEndpoint.groupPlaceholder")}
+                  size="large"
+                  className="custom-select"
+                  showSearch
+                  onSearch={onSearchNodeEndpointGroup}
+                  filterOption={false}
+                  loading={isSelectLoading}
+                  optionLabelProp="label"
+                  value={nodeEndpointGroupId || null}
+                  onChange={onChangeNodeEndpointGroupId}
+                >
+                  {listValidNodeEndpointGroup?.map(
+                    (group: INodeEndpointGroup) => {
+                      const chainConfig = _.find(getChainConfig(locale), {
+                        key: group?.chainType || CHAIN_TYPE.EVM,
+                      }) as IChainConfig;
+
+                      return (
+                        <Option
+                          key={group?.id}
+                          value={group?.id}
+                          label={
+                            <ChainWrapper>
+                              <div className="icon">
+                                <img src={chainConfig?.image} alt="" />
+                              </div>
+                              <span className="text">{group?.name}</span>
+                            </ChainWrapper>
+                          }
+                        >
+                          <OptionWrapper>
+                            <div className="icon">
+                              <img src={chainConfig?.image} alt="" />
+                            </div>
+
+                            <div className="content">
+                              <div className="name">{group?.name}</div>
+                              <div className="description">
+                                {translate("nodeProvider.totalNode")}:{" "}
+                                {group?.totalNodeEndpoint || 0}
+                              </div>
+                            </div>
+                          </OptionWrapper>
+                        </Option>
+                      );
+                    },
+                  )}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Form.Item
+            label={`${translate("tokenAddress")}:`}
+            tooltip={translate("agent.tokenAddressTooltip")}
+            rules={[
+              {
+                required: true,
+                message: translate("form.requiredField"),
+              },
+            ]}
+          >
+            <TextArea
+              placeholder={translate("agent.enterTokenAddress")}
+              className="custom-input"
+              size="large"
+              rows={1}
+              style={{ resize: "none" }}
+              value={tokenAddress}
+              onChange={(e) => onChangeTokenAddress(e.target.value)}
+              allowClear
+            />
+          </Form.Item>
+        </SectionCard>
+
+        <SectionCard
+          title={translate("agent.contextWallets")}
+          description={translate("agent.contextWalletsDescription")}
+        >
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
+                label={`${translate("sidebar.campaign")}:`}
+                rules={[
+                  {
+                    required: true,
+                    message: translate("form.requiredField"),
+                  },
+                ]}
+              >
+                <Select
+                  size="large"
+                  className="custom-select"
+                  placeholder={translate("schedule.selectCampaign")}
+                  showSearch
+                  onSearch={onSearchCampaign}
+                  filterOption={false}
+                  value={campaignId}
+                  loading={isSelectCampaignLoading}
+                  onChange={onChangeCampaign}
+                  optionLabelProp="label"
+                  style={{ transform: "scaleY(0.975)" }}
+                >
+                  {listCampaign?.map((campaign: ICampaign) => (
+                    <Option
+                      key={campaign?.id}
+                      value={campaign?.id}
+                      label={campaign?.name}
+                    >
+                      <OptionWrapper>
+                        <div className="content">
+                          <div className="name">
+                            {campaign?.name || EMPTY_STRING}
+                          </div>
+                          <div className="description">
+                            {campaign?.note || EMPTY_STRING}
+                          </div>
+                        </div>
+                      </OptionWrapper>
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+
+            <Col span={12}>
+              <Form.Item
+                label={`${translate("wallet.encryptKey")}:`}
+                tooltip={translate("agent.contextEncryptKeyTooltip")}
+              >
+                <PasswordInput
+                  name="encryptKey"
+                  placeholder={translate("wallet.enterEncryptKey")}
+                  onChange={onChangeEncryptKey}
+                  extendClass="encryptKey-agent"
+                  initialValue={encryptKey ? "•" : ""}
+                  shouldHideValue={true}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <SwitchRow
+            name="contextAllWallet"
+            title={translate("agent.useAllWallet")}
+            description={
+              campaignId
+                ? translate("agent.useAllWalletDescription")
+                : translate("agent.selectCampaignFirst")
+            }
+            isChecked={Boolean(isAllWallet)}
+            onChange={onChangeIsAllWallet}
+            isDisabled={!campaignId}
+            hasFieldBelow={Boolean(campaignId) && !isAllWallet}
+          />
+
+          {campaignId && !isAllWallet && (
+            <Form.Item
+              extra={
+                listProfileId?.length
+                  ? undefined
+                  : translate("agent.noWalletChosen")
+              }
+            >
+              <Select
+                placeholder={translate("agent.selectWalletProfiles")}
+                size="large"
+                className="custom-select"
+                showSearch
+                onSearch={onSearchCampaignProfile}
+                filterOption={false}
+                loading={getListCampaignProfileLoading}
+                optionLabelProp="label"
+                value={listProfileId}
+                mode="multiple"
+                onChange={onChangeListProfileId}
+              >
+                {listCampaignProfile?.map(
+                  (campaignProfile: ICampaignProfile) => {
+                    let note = campaignProfile?.note || EMPTY_STRING;
+                    let isShowWallet = false;
+                    if (
+                      campaignProfile?.wallet &&
+                      !campaignProfile?.wallet?.isEncrypted
+                    ) {
+                      note = campaignProfile?.wallet?.address || EMPTY_STRING;
+                      isShowWallet = true;
+                    }
+
+                    const portfolioApp =
+                      campaignProfile?.walletGroup?.portfolioApp;
+
+                    if (!portfolioApp || !campaignProfile?.wallet?.address) {
+                      return EMPTY_STRING;
+                    }
+
+                    return (
+                      <Option
+                        key={campaignProfile?.id}
+                        value={campaignProfile?.id}
+                        label={campaignProfile?.name}
+                      >
+                        <OptionWrapper>
+                          <div className="content">
+                            <div className="name">
+                              {campaignProfile?.name || EMPTY_STRING}
+                            </div>
+
                             <div className="description">
-                              {translate("nodeProvider.totalNode")}:{" "}
-                              {group?.totalNodeEndpoint || 0}
+                              <span>{note}</span>
+
+                              {isShowWallet && (
+                                <Tooltip
+                                  title={translate("copy")}
+                                  placement="top"
+                                >
+                                  {copiedAddress === note ? (
+                                    <div className="copy-icon copied">
+                                      <CheckIcon />
+                                    </div>
+                                  ) : (
+                                    <div
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onCopyAddress(note);
+                                      }}
+                                      className="copy-icon"
+                                    >
+                                      <CopyIcon />
+                                    </div>
+                                  )}
+                                </Tooltip>
+                              )}
+
+                              {isShowWallet && (
+                                <PortfolioAppWrapper
+                                  onClick={() => {
+                                    onViewPortfolio(
+                                      campaignProfile?.wallet?.address || "",
+                                      campaignProfile?.walletGroup
+                                        ?.portfolioApp || "",
+                                    );
+                                  }}
+                                >
+                                  <div className="icon">
+                                    <img
+                                      src={getPortfolioAppImg(portfolioApp)}
+                                      alt=""
+                                    />
+                                  </div>
+                                </PortfolioAppWrapper>
+                              )}
                             </div>
                           </div>
                         </OptionWrapper>
@@ -360,206 +549,8 @@ const WalletView = (props: any) => {
                 )}
               </Select>
             </Form.Item>
-          </Col>
-        </Row>
-
-        <Form.Item
-          label={`${translate("tokenAddress")}:`}
-          rules={[
-            {
-              required: true,
-              message: translate("form.requiredField"),
-            },
-          ]}
-        >
-          <TextArea
-            placeholder={translate("agent.enterTokenAddress")}
-            className="custom-input"
-            size="large"
-            rows={1}
-            value={tokenAddress}
-            onChange={(e) => onChangeTokenAddress(e.target.value)}
-            allowClear
-          />
-        </Form.Item>
-
-        <Divider className="divider" />
-
-        <Row gutter={16}>
-          <Col span={12}>
-            <Form.Item
-              label={`${translate("sidebar.campaign")}:`}
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
-            >
-              <Select
-                size="large"
-                className="custom-select"
-                placeholder={translate("schedule.selectCampaign")}
-                showSearch
-                onSearch={onSearchCampaign}
-                filterOption={false}
-                value={campaignId}
-                loading={isSelectCampaignLoading}
-                onChange={onChangeCampaign}
-                optionLabelProp="label"
-                style={{ transform: "scaleY(0.975)" }}
-              >
-                {listCampaign?.map((campaign: ICampaign) => (
-                  <Option
-                    key={campaign?.id}
-                    value={campaign?.id}
-                    label={campaign?.name}
-                  >
-                    <OptionWrapper>
-                      <div className="content">
-                        <div className="name">
-                          {campaign?.name || EMPTY_STRING}
-                        </div>
-                        <div className="description">
-                          {campaign?.note || EMPTY_STRING}
-                        </div>
-                      </div>
-                    </OptionWrapper>
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-          </Col>
-
-          <Col span={12}>
-            <Form.Item label={`${translate("wallet.encryptKey")}:`}>
-              <PasswordInput
-                name="encryptKey"
-                placeholder={translate("wallet.encryptKey")}
-                onChange={onChangeEncryptKey}
-                extendClass="encryptKey-agent"
-                initialValue={hasEncryptKey ? "•" : ""}
-                shouldHideValue={true}
-              />
-            </Form.Item>
-          </Col>
-        </Row>
-
-        <Form.Item
-          label={
-            <RadioWrapper>
-              <span className="label">{translate("agent.walletProfiles")}</span>
-
-              <Radio.Group
-                size="small"
-                options={[
-                  { value: 1, label: translate("agent.allWallet") },
-                  { value: 0, label: translate("agent.customSelect") },
-                ]}
-                onChange={(e) => onChangeIsAllWallet(e.target.value)}
-                value={isAllWallet ? 1 : 0}
-              />
-            </RadioWrapper>
-          }
-          style={{ marginTop: "-1.5rem" }}
-        >
-          <Select
-            placeholder={
-              isAllWallet
-                ? translate("agent.allWalletProfiles")
-                : translate("agent.selectWalletProfiles")
-            }
-            size="large"
-            className="custom-select"
-            showSearch
-            onSearch={onSearchCampaignProfile}
-            filterOption={false}
-            loading={getListCampaignProfileLoading}
-            optionLabelProp="label"
-            value={listProfileId}
-            mode="multiple"
-            onChange={onChangeListProfileId}
-            disabled={isAllWallet}
-            style={{ marginBottom: "-1.5rem" }}
-          >
-            {listCampaignProfile?.map((campaignProfile: ICampaignProfile) => {
-              let note = campaignProfile?.note || EMPTY_STRING;
-              let isShowWallet = false;
-              if (
-                campaignProfile?.wallet &&
-                !campaignProfile?.wallet?.isEncrypted
-              ) {
-                note = campaignProfile?.wallet?.address || EMPTY_STRING;
-                isShowWallet = true;
-              }
-
-              const portfolioApp = campaignProfile?.walletGroup?.portfolioApp;
-
-              if (!portfolioApp || !campaignProfile?.wallet?.address) {
-                return EMPTY_STRING;
-              }
-
-              return (
-                <Option
-                  key={campaignProfile?.id}
-                  value={campaignProfile?.id}
-                  label={campaignProfile?.name}
-                >
-                  <OptionWrapper>
-                    <div className="content">
-                      <div className="name">
-                        {campaignProfile?.name || EMPTY_STRING}
-                      </div>
-
-                      <div className="description">
-                        <span>{note}</span>
-
-                        {isShowWallet && (
-                          <Tooltip title={translate("copy")} placement="top">
-                            {copiedAddress === note ? (
-                              <div className="copy-icon copied">
-                                <CheckIcon />
-                              </div>
-                            ) : (
-                              <div
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onCopyAddress(note);
-                                }}
-                                className="copy-icon"
-                              >
-                                <CopyIcon />
-                              </div>
-                            )}
-                          </Tooltip>
-                        )}
-
-                        {isShowWallet && (
-                          <PortfolioAppWrapper
-                            onClick={() => {
-                              onViewPortfolio(
-                                campaignProfile?.wallet?.address || "",
-                                campaignProfile?.walletGroup?.portfolioApp ||
-                                  "",
-                              );
-                            }}
-                          >
-                            <div className="icon">
-                              <img
-                                src={getPortfolioAppImg(portfolioApp)}
-                                alt=""
-                              />
-                            </div>
-                          </PortfolioAppWrapper>
-                        )}
-                      </div>
-                    </div>
-                  </OptionWrapper>
-                </Option>
-              );
-            })}
-          </Select>
-        </Form.Item>
+          )}
+        </SectionCard>
       </Form>
     </WalletViewWrapper>
   );

@@ -1,11 +1,10 @@
-import { useState, useEffect } from "react";
-import { Modal, Form, Steps, Button, Row } from "antd";
+import { useState, useEffect, useRef } from "react";
+import { Drawer, Form } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import {
   actSaveSelectedCampaign,
   actSetModalCampaignOpen,
-  actSetCurrentModalStep,
 } from "@/redux/campaign";
 import {
   useCreateCampaign,
@@ -14,26 +13,47 @@ import {
   useGetCampaignProfileStatus,
 } from "@/hook";
 import { PROFILE_TYPE, SORT_ORDER } from "@/electron/constant";
-import { ICampaign, IWorkflow } from "@/electron/type";
-import ConfigForm from "./ConfigForm";
+import {
+  ICampaign,
+  IPipeline,
+  IProfileGroup,
+  IWorkflow,
+} from "@/electron/type";
+import NameNoteField from "@/component/NameNoteField";
+import PanelFooter from "@/component/PanelFooter";
+import RoundForm from "./RoundForm";
 import InfoForm from "./InfoForm";
-import LayoutForm from "./LayoutForm";
-import { ModalWrapper } from "./style";
+import BrowserForm from "./BrowserForm";
+import { getRoundText, getSelectedName } from "./util";
 
 const defaultScreenSize = {
   width: 500,
   height: 800,
 };
 
+// the fields inside the cards that can be closed
+const LIST_ROUND_FIELD = [
+  "numberOfThread",
+  "numberOfRound",
+  "sleepBetweenRound",
+];
+const LIST_BROWSER_FIELD = [
+  "proxyGroupId",
+  "userAgentCategory",
+  "windowWidth",
+  "windowHeight",
+];
+
 type IProps = {
   isModalOpen: boolean;
   selectedCampaign: ICampaign | null;
   selectedWorkflow: IWorkflow | null;
-  currentModalStep: number;
+  listWorkflow: IWorkflow[];
+  listPipeline: IPipeline[];
+  listProfileGroup: IProfileGroup[];
   isFromWorkflowView: boolean;
   actSetModalCampaignOpen: (payload: boolean) => void;
   actSaveSelectedCampaign: (payload: ICampaign | null) => void;
-  actSetCurrentModalStep: (payload: number) => void;
 };
 
 const ModalCampaign = (props: IProps) => {
@@ -41,16 +61,26 @@ const ModalCampaign = (props: IProps) => {
   const {
     isModalOpen,
     selectedCampaign,
-    currentModalStep,
     isFromWorkflowView,
     selectedWorkflow,
+    listWorkflow,
+    listPipeline,
+    listProfileGroup,
   } = props;
   const [isUseProxy, setIsUseProxy] = useState(false);
   const [isUseRandomUserAgent, setIsUseRandomUserAgent] = useState(false);
   const [profileType, setProfileType] = useState(PROFILE_TYPE.ALL_PROFILE);
   const [isFullScreen, setFullScreen] = useState(true);
+  const [isRoundOpen, setRoundOpen] = useState(false);
+  const [isBrowserOpen, setBrowserOpen] = useState(true);
 
   const [form] = Form.useForm();
+  const listWorkflowId = Form.useWatch("listWorkflowId", form) || [];
+  const listPipelineId = Form.useWatch("listPipelineId", form) || [];
+  const profileGroupId = Form.useWatch("profileGroupId", form);
+  const numberOfThread = Form.useWatch("numberOfThread", form) || 0;
+  const numberOfRound = Form.useWatch("numberOfRound", form) || 0;
+  const roundRef = useRef<HTMLDivElement>(null);
   const {
     updateCampaign,
     loading: isUpdateLoading,
@@ -102,8 +132,11 @@ const ModalCampaign = (props: IProps) => {
   }, [isModalOpen, form, selectedCampaign]);
 
   useEffect(() => {
-    props?.actSetCurrentModalStep(0);
-  }, []);
+    if (isModalOpen) {
+      setRoundOpen(isFromWorkflowView);
+      setBrowserOpen(true);
+    }
+  }, [isModalOpen, isFromWorkflowView]);
 
   const onCloseModal = () => {
     props?.actSetModalCampaignOpen(false);
@@ -112,10 +145,6 @@ const ModalCampaign = (props: IProps) => {
       setTimeout(() => {
         props?.actSaveSelectedCampaign(null);
       }, 300);
-
-      setTimeout(() => {
-        props?.actSetCurrentModalStep(0);
-      }, 200);
     }
   };
 
@@ -211,114 +240,103 @@ const ModalCampaign = (props: IProps) => {
           defaultOpenUrl: "https://iphey.com",
         });
       }
-    } catch {}
+    } catch (err: any) {
+      showErrorField(err?.errorFields || []);
+    }
   };
 
-  const goBackStep = () => {
-    props?.actSetCurrentModalStep(currentModalStep - 1);
+  const showErrorField = (listErrorField: { name: string[] }[]) => {
+    if (listErrorField.length === 0) {
+      return;
+    }
+
+    const listFieldName = listErrorField.map((field) => field?.name?.[0]);
+    if (listFieldName.some((name) => LIST_ROUND_FIELD.includes(name))) {
+      setRoundOpen(true);
+    }
+    if (listFieldName.some((name) => LIST_BROWSER_FIELD.includes(name))) {
+      setBrowserOpen(true);
+    }
+
+    // wait until the card is open, that takes 0.25s
+    setTimeout(() => {
+      form.scrollToField(listFieldName[0], { block: "center" });
+    }, 300);
   };
 
-  const goNextStep = async () => {
-    try {
-      await form.validateFields(["name", "note"]);
-      props?.actSetCurrentModalStep(currentModalStep + 1);
-    } catch {}
+  const onAfterOpenChange = (isOpen: boolean) => {
+    if (isOpen && isFromWorkflowView) {
+      roundRef?.current?.scrollIntoView({ behavior: "smooth" });
+    }
   };
 
-  const onChangeStep = (step: number) => {
-    props?.actSetCurrentModalStep(step);
+  // Example: "Jupiter swap · Keeper batch 2 · 10 threads · 3 rounds"
+  const getSummary = () => {
+    const listName = [
+      getSelectedName(listWorkflowId, listWorkflow),
+      getSelectedName(listPipelineId, listPipeline),
+      getSelectedName(profileGroupId ? [profileGroupId] : [], listProfileGroup),
+    ].filter(Boolean);
+
+    // nothing picked yet, so nothing useful to say
+    if (listName.length === 0) {
+      return "";
+    }
+
+    return [
+      ...listName,
+      getRoundText(numberOfThread, numberOfRound, translate),
+    ].join(" · ");
   };
 
   return (
-    <Modal
+    <Drawer
       open={isModalOpen}
       title={
         !selectedCampaign
           ? translate("campaign.createCampaign")
           : translate("campaign.updateCampaign")
       }
-      onCancel={onCloseModal}
+      placement="right"
+      size="60rem"
+      onClose={onCloseModal}
+      afterOpenChange={onAfterOpenChange}
       mask={{ closable: false }}
-      width="50rem"
-      style={{ top: "6rem" }}
-      confirmLoading={isCreateLoading || isUpdateLoading}
-      footer={null}
+      destroyOnHidden
+      footer={
+        <PanelFooter
+          summary={getSummary()}
+          isUpdate={Boolean(selectedCampaign)}
+          loading={isCreateLoading || isUpdateLoading}
+          onCancel={onCloseModal}
+          onSubmit={onSubmitForm}
+        />
+      }
     >
-      <ModalWrapper>
-        <Steps
-          onChange={onChangeStep}
-          current={currentModalStep}
-          labelPlacement="vertical"
-          items={[
-            {
-              title: translate("campaign.detail"),
-            },
-            {
-              title: translate("campaign.config"),
-            },
-            {
-              title: "Layout",
-            },
-          ]}
-          size="small"
+      <Form layout="vertical" form={form}>
+        <NameNoteField
+          namePlaceholder={translate("campaign.enterName")}
+          isAutoFocus={!isFromWorkflowView}
         />
 
-        <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
-          {currentModalStep === 0 && (
-            <InfoForm
-              isModalOpen={isModalOpen}
-              setProfileType={setProfileType}
-              profileType={profileType}
-            />
-          )}
-          {currentModalStep === 1 && (
-            <ConfigForm
-              isModalOpen={isModalOpen}
-              isUseProxy={isUseProxy}
-              setIsUseProxy={setIsUseProxy}
-              setIsUseRandomUserAgent={setIsUseRandomUserAgent}
-              isUseRandomUserAgent={isUseRandomUserAgent}
-            />
-          )}
-          {currentModalStep === 2 && (
-            <LayoutForm
-              setFullScreen={setFullScreen}
-              isFullScreen={isFullScreen}
-            />
-          )}
-        </Form>
+        <InfoForm setProfileType={setProfileType} profileType={profileType} />
 
-        <Row justify="start">
-          {((currentModalStep === 1 && !isFromWorkflowView) ||
-            currentModalStep === 2) && (
-            <Button onClick={goBackStep} style={{ marginRight: "1rem" }}>
-              {translate("back")}
-            </Button>
-          )}
+        <div ref={roundRef}>
+          <RoundForm isOpen={isRoundOpen} setOpen={setRoundOpen} />
+        </div>
 
-          {(currentModalStep === 0 ||
-            currentModalStep === 1 ||
-            currentModalStep === 2) && (
-            <Button onClick={goNextStep}>{translate("next")}</Button>
-          )}
-
-          {(currentModalStep === 1 ||
-            currentModalStep === 2 ||
-            selectedCampaign) && (
-            <Button
-              type="primary"
-              onClick={onSubmitForm}
-              style={{ marginLeft: "auto" }}
-              loading={isCreateLoading || isUpdateLoading}
-            >
-              {selectedCampaign
-                ? translate("button.update")
-                : translate("button.createNew")}
-            </Button>
-          )}
-        </Row>
-      </ModalWrapper>
-    </Modal>
+        <BrowserForm
+          isUseProxy={isUseProxy}
+          setIsUseProxy={setIsUseProxy}
+          isUseRandomUserAgent={isUseRandomUserAgent}
+          setIsUseRandomUserAgent={setIsUseRandomUserAgent}
+          isFullScreen={isFullScreen}
+          setFullScreen={setFullScreen}
+          isOpen={isBrowserOpen}
+          setOpen={setBrowserOpen}
+        />
+      </Form>
+    </Drawer>
   );
 };
 
@@ -327,13 +345,12 @@ export default connect(
     selectedCampaign: state?.Campaign?.selectedCampaign,
     listProfileGroup: state?.ProfileGroup?.listProfileGroup,
     listWorkflow: state?.Workflow?.listWorkflow,
+    listPipeline: state?.Pipeline?.listPipeline,
     selectedWorkflow: state?.Workflow?.selectedWorkflow,
-    currentModalStep: state?.Campaign?.currentModalStep,
     isModalOpen: state?.Campaign?.isModalOpen,
   }),
   {
     actSaveSelectedCampaign,
     actSetModalCampaignOpen,
-    actSetCurrentModalStep,
   },
 )(ModalCampaign);

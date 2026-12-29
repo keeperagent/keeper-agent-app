@@ -364,7 +364,8 @@ const formatSetting = (raw: any): ISetting => {
       formatedData.workflowGlobalVariable = {
         variable: formatedData.name,
         label: parsed.label || "",
-        value: parsed.value || "",
+        value: parsed.isSecret ? "" : parsed.value || "",
+        isSecret: Boolean(parsed.isSecret),
       };
     } else if (formatedData.type === SETTING_TYPE.GENERAL_SETTING) {
       const generalSetting: IGeneralSetting = {

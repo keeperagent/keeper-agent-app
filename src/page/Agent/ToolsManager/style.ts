@@ -16,11 +16,22 @@ export const Wrapper = styled.div`
     }
   }
 
+  .group-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.2rem;
+  }
+
   .group-title {
-    font-size: 1.2rem;
+    font-size: 1.4rem;
     font-weight: 600;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+  }
+
+  .group-status {
+    font-size: 1.1rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-    margin-bottom: 1.5rem;
   }
 
   .group-items {

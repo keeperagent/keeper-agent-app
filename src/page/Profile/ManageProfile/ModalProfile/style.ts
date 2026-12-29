@@ -11,55 +11,34 @@ const ModalWrapper = styled.div`
       theme.colorBgSecondary};
   }
 
-  .slider {
+  .list-percent {
     display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    margin-bottom: 3rem;
+    gap: 1rem;
+    margin: 1.2rem 0 1.5rem;
 
-    .statistic {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
+    .percent {
+      flex: 1;
+      padding: 0.8rem 0;
+      border: 1px solid transparent;
+      border-radius: var(--border-radius);
+      background-color: ${({ theme }: { theme: ITheme }) => theme.colorBgTag};
+      color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
+      font-family: inherit;
+      font-size: 1.2rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.2s ease-in-out;
 
-      .item {
-        &:not(:last-of-type) {
-          margin-bottom: var(--margin-bottom);
-        }
-
-        .label {
-          font-size: 1.3rem;
-          color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-        }
-
-        .option {
-          margin-bottom: 0.5rem;
-          margin-top: 0.3rem;
-
-          .tag {
-            font-size: 0.8rem;
-            line-height: 1.6rem;
-            cursor: pointer;
-            background-color: ${({ theme }: { theme: ITheme }) =>
-              theme.colorBorder};
-            border: 1px solid transparent;
-            margin-right: 0.7rem;
-
-            &.active {
-              border: 1px solid var(--color-primary);
-            }
-          }
-        }
-
-        .value {
-          font-size: 1.9rem;
-          font-weight: 700;
-          color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
-        }
+      &:hover,
+      &.active {
+        border-color: var(--color-primary);
       }
     }
   }
 `;
 
-export { ModalWrapper };
+const FooterWrapper = styled.div`
+  margin: 0 -0.8rem;
+`;
+
+export { FooterWrapper, ModalWrapper };

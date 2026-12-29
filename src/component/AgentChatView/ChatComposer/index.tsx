@@ -1,16 +1,9 @@
 import { useRef } from "react";
-import { Button, Input, Segmented, Tooltip } from "antd";
+import { Input, Tooltip } from "antd";
 import { useTranslation } from "@/hook/useTranslation";
-import {
-  ArrowUpIcon,
-  ChartIcon,
-  CommentIcon,
-  PaperClipIcon,
-  ReloadIcon,
-} from "@/component/Icon";
+import { ArrowUpIcon, PaperClipIcon, ReloadIcon } from "@/component/Icon";
 import { StopButton } from "@/component/Button";
 import AttachedFiles, { type AttachedFile } from "../AttachedFiles";
-import { AGENT_LAYOUT_MODE } from "@/redux/agent";
 import { ChatComposerWrapper } from "./style";
 
 const { TextArea } = Input;
@@ -26,12 +19,12 @@ type Props = {
   canReset?: boolean;
   attachedFiles?: AttachedFile[];
   onAddFiles?: () => void;
-  onRemoveFile?: (index: number) => void;
+  onRemoveFile?: (fileId: string) => void;
   onPaste?: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void;
-  showLayoutOption?: boolean;
-  layoutMode?: string;
-  onSetLayoutMode?: (mode: string) => void;
   messageHistory?: string[];
+  // shown above the text, example: the chain and wallets of the agent
+  contextBar?: React.ReactNode;
+  // shown next to the attach button, example: the agent picker
   extraActions?: React.ReactNode;
 };
 
@@ -48,16 +41,15 @@ const ChatComposer = ({
   onAddFiles,
   onRemoveFile,
   onPaste,
-  showLayoutOption,
-  layoutMode,
-  onSetLayoutMode,
   messageHistory = [],
+  contextBar,
   extraActions,
 }: Props) => {
   const { translate } = useTranslation();
   const historyIndexRef = useRef<number>(-1); // -1 = not navigating history
   const draftRef = useRef<string>("");
   const textareaRef = useRef<any>(null);
+  const attachButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) {
@@ -130,11 +122,17 @@ const ChatComposer = ({
 
   return (
     <ChatComposerWrapper>
-      {onRemoveFile && (
-        <AttachedFiles files={attachedFiles} onRemove={onRemoveFile} />
-      )}
-
       <div className={disabled ? "box disabled" : "box"}>
+        {contextBar}
+
+        {onRemoveFile && (
+          <AttachedFiles
+            files={attachedFiles}
+            onRemove={onRemoveFile}
+            attachButtonRef={attachButtonRef}
+          />
+        )}
+
         <TextArea
           ref={textareaRef}
           value={value}
@@ -154,16 +152,19 @@ const ChatComposer = ({
           <div className="toolbar-start">
             {onAddFiles && (
               <Tooltip title={translate("agent.addFilesOrPhotos")}>
-                <Button
-                  type="text"
-                  size="small"
-                  className="tool"
-                  icon={<PaperClipIcon width={15} height={15} />}
+                <button
+                  ref={attachButtonRef}
+                  type="button"
+                  className="round-button attach"
                   onClick={onAddFiles}
                   aria-label={translate("agent.addFilesOrPhotos")}
-                />
+                >
+                  <PaperClipIcon width={15} height={15} color="currentColor" />
+                </button>
               </Tooltip>
             )}
+
+            {extraActions}
           </div>
 
           <div className="toolbar-end">
@@ -197,45 +198,6 @@ const ChatComposer = ({
           </div>
         </div>
       </div>
-
-      {(showLayoutOption || extraActions) && (
-        <div className="actions">
-          {showLayoutOption && onSetLayoutMode ? (
-            <div className="layout">
-              <Segmented
-                options={[
-                  {
-                    value: AGENT_LAYOUT_MODE.TRADE_OPTIMIZE,
-                    label: (
-                      <Tooltip title={translate("agent.tradeOptimizeView")}>
-                        <span className="layout-icon">
-                          <ChartIcon />
-                        </span>
-                      </Tooltip>
-                    ),
-                  },
-                  {
-                    value: AGENT_LAYOUT_MODE.CHAT_OPTIMIZE,
-                    label: (
-                      <Tooltip title={translate("agent.chatOptimizeView")}>
-                        <span className="layout-icon">
-                          <CommentIcon />
-                        </span>
-                      </Tooltip>
-                    ),
-                  },
-                ]}
-                value={layoutMode}
-                onChange={onSetLayoutMode}
-              />
-            </div>
-          ) : (
-            <div className="spacer" />
-          )}
-
-          {extraActions}
-        </div>
-      )}
     </ChatComposerWrapper>
   );
 };

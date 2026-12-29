@@ -1,8 +1,8 @@
 import { Op, Sequelize } from "sequelize";
 import _ from "lodash";
-import { StaticProxyModel } from "./index";
-import { IStaticProxy, IGetListResponse } from "@/electron/type";
+import { ICampaign, IStaticProxy, IGetListResponse } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
+import { CampaignModel, CampaignProfileModel, StaticProxyModel } from "./index";
 
 class StaticProxyDB {
   async totalData(): Promise<[number | null, Error | null]> {
@@ -170,6 +170,34 @@ class StaticProxyDB {
       return [null, err];
     }
   }
+
+  // campaigns with "use proxy" on that have a profile using one of the proxies
+  getListCampaignByProxy = async (
+    listProxyId: number[],
+  ): Promise<ICampaign[]> => {
+    const listProfile: any[] = await CampaignProfileModel.findAll({
+      attributes: ["campaignId"],
+      where: { proxyId: { [Op.in]: listProxyId } },
+      group: ["campaignId"],
+      raw: true,
+    });
+    const listCampaignId = listProfile.map((profile) => profile.campaignId);
+    const listCampaign: any[] = await CampaignModel.findAll({
+      attributes: ["id", "name"],
+      where: { id: { [Op.in]: listCampaignId }, isUseProxy: true },
+      raw: true,
+    });
+    return listCampaign;
+  };
+
+  // removes the proxies from the profiles, or the database deletes
+  // the profiles together with the proxies
+  releaseProxy = async (listProxyId: number[]): Promise<void> => {
+    await CampaignProfileModel.update(
+      { proxyId: null },
+      { where: { proxyId: { [Op.in]: listProxyId } } },
+    );
+  };
 
   async deleteStaticProxy(
     listID: number[],

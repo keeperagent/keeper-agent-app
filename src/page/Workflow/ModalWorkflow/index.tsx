@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Modal, Form, Row, Button, Steps } from "antd";
+import { Drawer, Form } from "antd";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
@@ -7,7 +7,10 @@ import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import { useCreateWorkflow, useUpdateWorkflow, useTranslation } from "@/hook";
 import { deleteItemInList, updateItemInList } from "@/service/util";
 import { IWorkflowVariable } from "@/electron/type";
-import InfoForm from "./InfoForm";
+import NameNoteField from "@/component/NameNoteField";
+import PanelFooter from "@/component/PanelFooter";
+import SectionCard from "@/component/SectionCard";
+import GroupField from "./GroupField";
 import ListVariable from "./ListVariable";
 
 const defaultVariable: IWorkflowVariable = {
@@ -20,7 +23,6 @@ const ModalWorkflow = (props: any) => {
   const { translate } = useTranslation();
   const { isModalOpen, setModalOpen, selectedWorkflow } = props;
   const [listVariable, setListVariable] = useState<IWorkflowVariable[]>([]);
-  const [currentStep, setCurrentStep] = useState(0);
   const [form] = Form.useForm();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -41,24 +43,17 @@ const ModalWorkflow = (props: any) => {
       note: selectedWorkflow?.note || "",
       groupId: selectedWorkflow?.groupId || null,
     });
-    setCurrentStep(0);
   }, [isModalOpen, form, selectedWorkflow]);
 
   useEffect(() => {
     if (!isModalOpen) {
       return;
     }
-    if (!selectedWorkflow) {
-      setListVariable(emptyListVariable);
-    }
 
-    if (selectedWorkflow) {
-      setListVariable(
-        selectedWorkflow?.listVariable?.length > 0
-          ? selectedWorkflow?.listVariable
-          : emptyListVariable,
-      );
-    }
+    const hasVariable = selectedWorkflow?.listVariable?.length > 0;
+    setListVariable(
+      hasVariable ? selectedWorkflow?.listVariable : emptyListVariable,
+    );
   }, [isModalOpen, selectedWorkflow]);
 
   const onCloseModal = () => {
@@ -109,18 +104,11 @@ const ModalWorkflow = (props: any) => {
         onCloseAfterCreate();
         navigate(`${pathname}?workflowId=${createdWorkflow.id}`);
       }
-    } catch {}
-  };
-
-  const goBackStep = () => {
-    setCurrentStep(currentStep - 1);
-  };
-
-  const goNextStep = async () => {
-    try {
-      await form.validateFields(["name", "note"]);
-      setCurrentStep(currentStep + 1);
-    } catch {}
+    } catch (error: any) {
+      if (error?.errorFields) {
+        form.scrollToField("name", { block: "center" });
+      }
+    }
   };
 
   const onChangeVariable = (variable: IWorkflowVariable, index: number) => {
@@ -139,93 +127,64 @@ const ModalWorkflow = (props: any) => {
     setListVariable(deleteItemInList(index, listVariable));
   };
 
-  const onChangeStep = (step: number) => {
-    if (step > currentStep) {
-      goNextStep();
-      return;
+  const getSummary = () => {
+    const totalVariable = listVariable.filter((item) => item?.variable).length;
+    if (totalVariable === 0) {
+      return "";
     }
-    setCurrentStep(step);
+
+    const variableText =
+      totalVariable === 1
+        ? translate("workflow.variableUnit")
+        : translate("workflow.variablesUnit");
+    return `${totalVariable} ${variableText}`;
   };
 
   return (
-    <Modal
+    <Drawer
       open={isModalOpen}
       title={
         !selectedWorkflow
           ? translate("workflow.createWorkflow")
           : translate("workflow.editWorkflow")
       }
-      onCancel={onCloseModal}
+      placement="right"
+      size="48rem"
+      onClose={onCloseModal}
       mask={{ closable: false }}
-      okText={
-        !selectedWorkflow
-          ? translate("button.createNew")
-          : translate("button.update")
-      }
-      cancelText={translate("cancel")}
-      width="45rem"
-      confirmLoading={isCreateLoading || isUpdateLoading}
-      style={{ top: "5rem" }}
+      destroyOnHidden
       footer={
-        <Row justify="end">
-          {currentStep === 1 && (
-            <Button
-              onClick={goBackStep}
-              style={{ marginRight: "var(--margin-right)" }}
-            >
-              {translate("back")}
-            </Button>
-          )}
-
-          {currentStep === 0 && (
-            <Button
-              onClick={goNextStep}
-              style={{ marginRight: "var(--margin-right)" }}
-            >
-              {translate("next")}
-            </Button>
-          )}
-
-          <Button
-            type="primary"
-            onClick={onSubmitForm}
-            loading={isCreateLoading || isUpdateLoading}
-          >
-            {selectedWorkflow
-              ? translate("button.update")
-              : translate("button.createNew")}
-          </Button>
-        </Row>
+        <PanelFooter
+          summary={getSummary()}
+          isUpdate={Boolean(selectedWorkflow)}
+          loading={isCreateLoading || isUpdateLoading}
+          onCancel={onCloseModal}
+          onSubmit={onSubmitForm}
+        />
       }
     >
-      <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
-        <Steps
-          onChange={onChangeStep}
-          current={currentStep}
-          labelPlacement="vertical"
-          items={[
-            {
-              title: translate("info"),
-            },
-            {
-              title: translate("config"),
-            },
-          ]}
-          size="small"
-          style={{ padding: "0 5rem", marginBottom: "var(--margin-bottom)" }}
+      <Form layout="vertical" form={form}>
+        <NameNoteField
+          namePlaceholder={translate("workflow.enterNameWorkflow")}
+          isStacked
         />
+        <div style={{ marginBottom: "var(--margin-bottom-large)" }}>
+          <GroupField />
+        </div>
 
-        {currentStep === 0 && <InfoForm />}
-        {currentStep === 1 && (
+        <SectionCard
+          title={translate("workflow.variables")}
+          description={translate("workflow.variablesDescription")}
+        >
           <ListVariable
             onChangeVariable={onChangeVariable}
             onAddVariable={onAddVariable}
             onRemoveVariable={onRemoveVariable}
             listVariable={listVariable}
           />
-        )}
+        </SectionCard>
       </Form>
-    </Modal>
+    </Drawer>
   );
 };
 

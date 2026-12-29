@@ -1,11 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Modal, Form, Input, Select } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
-import { TagOption } from "@/component";
+import EncryptCard from "@/component/EncryptCard";
 import { actSaveSelectedResource } from "@/redux/resource";
-import { PasswordInput } from "@/component/Input";
 import { actSaveSelectedResourceGroup } from "@/redux/resourceGroup";
 import {
   useUpdateResource,
@@ -15,15 +14,11 @@ import {
 } from "@/hook";
 import { IResource, IResourceGroup, ColumnConfig } from "@/electron/type";
 import { getResourceColumn } from "@/service/tableView";
-import { ModalWrapper, OptionWrapper } from "./style";
 import { EMPTY_STRING } from "@/config/constant";
+import { OptionWrapper } from "./style";
 
 const { Option } = Select;
 let searchGroupTimeOut: any = null;
-const ENCRYPT_MODE = {
-  NO_ENSCRYPT: "NO_ENSCRYPT",
-  ENCRYPT: "ENCRYPT",
-};
 
 type IModalResourceProps = {
   isModalOpen: boolean;
@@ -46,7 +41,6 @@ const ModalResource = (props: IModalResourceProps) => {
   } = props;
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { getListResourceGroup } = useGetListResourceGroup();
 
   useEffect(() => {
@@ -94,7 +88,6 @@ const ModalResource = (props: IModalResourceProps) => {
 
     form.setFieldsValue({
       groupId: selectedResourceGroup?.id,
-      encryptKey: null,
     });
   }, [
     isModalOpen,
@@ -103,6 +96,15 @@ const ModalResource = (props: IModalResourceProps) => {
     listFieldName,
     selectedResourceGroup,
   ]);
+
+  useEffect(() => {
+    const isEncrypted =
+      selectedResource?.isOriginalEncrypted || selectedResource?.isEncrypted;
+    form.setFieldsValue({
+      isEncrypt: Boolean(isEncrypted),
+      encryptKey: null,
+    });
+  }, [isModalOpen, selectedResource, form]);
 
   const onCloseModal = () => {
     setModalOpen(false);
@@ -185,87 +187,64 @@ const ModalResource = (props: IModalResourceProps) => {
       onOk={onSubmitForm}
       confirmLoading={isCreateLoading || isUpdateLoading}
     >
-      <ModalWrapper>
-        <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
-          {!selectedResource && (
-            <Form.Item
-              label={`${translate("resource.resourceGroup")}:`}
-              name="groupId"
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
+      <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
+        {!selectedResource && (
+          <Form.Item
+            label={`${translate("resource.resourceGroup")}:`}
+            name="groupId"
+            rules={[
+              {
+                required: true,
+                message: translate("form.requiredField"),
+              },
+            ]}
+          >
+            <Select
+              placeholder={translate("select.group")}
+              size="large"
+              className="custom-select"
+              showSearch
+              onSearch={onSearchResourceGroup}
+              filterOption={false}
+              optionLabelProp="label"
+              onChange={onChangeSelectedResourceGroup}
             >
-              <Select
-                placeholder={translate("select.group")}
-                size="large"
-                className="custom-select"
-                showSearch
-                onSearch={onSearchResourceGroup}
-                filterOption={false}
-                optionLabelProp="label"
-                onChange={onChangeSelectedResourceGroup}
-              >
-                {listResourceGroup?.map((group: IResourceGroup) => (
-                  <Option key={group?.id} value={group?.id} label={group?.name}>
-                    <OptionWrapper>
-                      <div className="name">{group?.name}</div>
-                      <div className="description">
-                        {group?.note || EMPTY_STRING}
-                      </div>
-                    </OptionWrapper>
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-          )}
+              {listResourceGroup?.map((group: IResourceGroup) => (
+                <Option key={group?.id} value={group?.id} label={group?.name}>
+                  <OptionWrapper>
+                    <div className="name">{group?.name}</div>
+                    <div className="description">
+                      {group?.note || EMPTY_STRING}
+                    </div>
+                  </OptionWrapper>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        )}
 
-          {listColumn?.map((column: ColumnConfig, index: number) => (
-            <Form.Item
-              label={`${column?.title}:`}
-              name={column?.dataIndex!}
-              key={index}
-            >
-              <Input
-                placeholder={`${translate("resource.enter")} ${column.title}`}
-                className="custom-input"
-                size="large"
-                // @ts-ignore
-                ref={index === 0 ? inputRef : null}
-              />
-            </Form.Item>
-          ))}
-
-          <div className="encript">
-            <TagOption
-              content={translate("wallet.noEncryption")}
-              checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-              onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
+        {listColumn?.map((column: ColumnConfig, index: number) => (
+          <Form.Item
+            label={`${column?.title}:`}
+            name={column?.dataIndex!}
+            key={index}
+          >
+            <Input
+              placeholder={`${translate("resource.enter")} ${column.title}`}
+              className="custom-input"
+              size="large"
+              // @ts-ignore
+              ref={index === 0 ? inputRef : null}
             />
+          </Form.Item>
+        ))}
 
-            <TagOption
-              content={translate("wallet.encryption")}
-              checked={mode === ENCRYPT_MODE.ENCRYPT}
-              onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-            />
-          </div>
-
-          {mode === ENCRYPT_MODE.ENCRYPT && (
-            <Form.Item
-              label={`${translate("wallet.encryptKey")}`}
-              name="encryptKey"
-            >
-              <PasswordInput
-                name="encryptKey"
-                placeholder={`${translate("wallet.enterEncryptKey")}`}
-                extendClass="encryptKey"
-              />
-            </Form.Item>
-          )}
-        </Form>
-      </ModalWrapper>
+        <EncryptCard
+          title={translate("resource.encryptResource")}
+          description={translate("resource.encryptResourceDescription")}
+          extendClass="encryptKey"
+        />
+      </Form>
     </Modal>
   );
 };

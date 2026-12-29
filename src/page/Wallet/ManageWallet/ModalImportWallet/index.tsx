@@ -4,23 +4,24 @@ import { connect } from "react-redux";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
 import { UploadFile, HoverLink } from "@/component";
-import { useGetListWalletGroup, useImportWallet, useTranslation } from "@/hook";
+import {
+  useCreateSampleFile,
+  useGetListWalletGroup,
+  useImportWallet,
+  useTranslation,
+} from "@/hook";
 import { actSetShouldShowUploadWalletHelpAlert } from "@/redux/preference";
 import { actSaveSelectedWalletGroup } from "@/redux/walletGroup";
 import { IFile } from "@/types/interface";
-import { PasswordInput } from "@/component/Input";
-import { TagOption } from "@/component";
 import { IWalletGroup } from "@/electron/type";
+import { SAMPLE_FILE_TYPE } from "@/electron/constant";
 import { EMPTY_STRING, FILE_TYPE } from "@/config/constant";
+import EncryptCard from "@/component/EncryptCard";
 import { ModalWrapper, OptionWrapper } from "./style";
 
 const { Option } = Select;
 
 let searchWalletGroupTimeOut: any = null;
-const ENCRYPT_MODE = {
-  NO_ENSCRYPT: "NO_ENSCRYPT",
-  ENCRYPT: "ENCRYPT",
-};
 
 const ModalImportWallet = (props: any) => {
   const { translate } = useTranslation();
@@ -34,13 +35,14 @@ const ModalImportWallet = (props: any) => {
   } = props;
   const [listFile, setListFile] = useState<IFile[]>([]);
   const [form] = Form.useForm();
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { getListWalletGroup } = useGetListWalletGroup();
   const { importWallet, loading, isSuccess } = useImportWallet();
+  const { createSampleFile } = useCreateSampleFile();
 
   useEffect(() => {
     form.setFieldsValue({
       groupId: selectedWalletGroup?.id,
+      isEncrypt: false,
       encryptKey: null,
     });
   }, [isModalOpen]);
@@ -124,12 +126,11 @@ const ModalImportWallet = (props: any) => {
                   prefixString=""
                   postString=""
                   textLink="here"
-                  link="https://keeper-agent-app-public.s3.us-east-1.amazonaws.com/sample_wallet.xlsx"
-                  isOpenNewTab={true}
+                  onClick={() => createSampleFile(SAMPLE_FILE_TYPE.WALLET)}
                 />
               </span>
             }
-            type="warning"
+            type="info"
             showIcon
             style={{
               marginBottom: "var(--margin-bottom)",
@@ -179,32 +180,11 @@ const ModalImportWallet = (props: any) => {
             </Select>
           </Form.Item>
 
-          <div className="encript">
-            <TagOption
-              content={translate("wallet.noEncryption")}
-              checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-              onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-            />
-
-            <TagOption
-              content={translate("wallet.encryption")}
-              checked={mode === ENCRYPT_MODE.ENCRYPT}
-              onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-            />
-          </div>
-
-          {mode === ENCRYPT_MODE.ENCRYPT && (
-            <Form.Item
-              label={`${translate("wallet.encryptKey")}`}
-              name="encryptKey"
-            >
-              <PasswordInput
-                name="encryptKey"
-                placeholder={`${translate("wallet.enterEncryptKey")}`}
-                extendClass="encryptKey"
-              />
-            </Form.Item>
-          )}
+          <EncryptCard
+            title={translate("wallet.encryptWallet")}
+            description={translate("wallet.encryptWalletDescription")}
+            extendClass="encryptKey"
+          />
         </Form>
       </ModalWrapper>
     </Modal>

@@ -2,6 +2,10 @@ import { createGlobalStyle } from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const OverideAntdStyle = createGlobalStyle`
+  .ant-modal {
+    padding-bottom: 5rem !important;
+  }
+
   .ant-table-wrapper {
     width: 100%;
   }
@@ -213,6 +217,18 @@ const OverideAntdStyle = createGlobalStyle`
 
   .ant-table-cell {
     font-size: 1.3rem;
+  }
+
+  /* Cells of a virtual table are divs, so they do not center their content like a real table */
+  .ant-table-tbody-virtual .ant-table-cell {
+    align-content: center;
+  }
+
+  /* As inline text the color square sits too high, as a block it is exactly in the middle */
+  .ant-table-tbody-virtual .ant-table-cell .ant-color-picker-trigger {
+    display: flex;
+    width: fit-content !important;
+    margin: 0 auto;
   }
 
   .ant-table-expand-icon-col {

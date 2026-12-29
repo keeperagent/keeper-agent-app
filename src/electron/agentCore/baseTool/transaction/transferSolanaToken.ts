@@ -7,22 +7,21 @@ import {
   WALLET_ACTIVITY_SOURCE,
   MAP_CHAIN_KEY_TO_NATIVE_SYMBOL,
 } from "@/electron/constant";
-import { ICampaignProfile, IWallet } from "@/electron/type";
+import { ICampaignProfile } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { decryptWallet } from "@/electron/service/wallet";
 import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
 import { logEveryWhere } from "@/electron/service/util";
 import { recordActivity } from "@/electron/service/walletActivity";
 import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
+import { TOOL_KEYS } from "@/electron/constant";
 import {
   redistributeToCapacity,
   extractErrorMessage,
   isValidSolanaAddress,
   AmountStrategy,
 } from "../utils";
-import { resolveNodeProviders } from "./utils";
-import { TOOL_KEYS } from "@/electron/constant";
+import { decryptWalletOfProfiles, resolveNodeProviders } from "./utils";
 
 const GAS_BUFFER_SOL = 0.0005;
 
@@ -121,48 +120,30 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
         throw new Error("No profiles found for this campaign.");
       }
 
-      // Decrypt wallets
-      const allWallets: Array<{ wallet: IWallet; profile: ICampaignProfile }> =
-        profiles
-          .map((profile) => {
-            if (!profile?.wallet) {
-              return null;
-            }
-            const wallet = decryptWallet(
-              profile.wallet,
-              toolContext?.encryptKey || "",
-            );
-            return wallet ? { wallet, profile } : null;
-          })
-          .filter(
-            (entry): entry is { wallet: IWallet; profile: ICampaignProfile } =>
-              Boolean(entry),
-          );
+      const allWallets = decryptWalletOfProfiles(
+        profiles,
+        toolContext?.encryptKey,
+      );
 
       // Find source wallet
-      const sourceEntry = allWallets.find(
-        (e) =>
-          e.wallet.address?.toLowerCase() === sourceWalletAddress.toLowerCase(),
+      const sourceWallet = allWallets.find(
+        (wallet) =>
+          wallet.address?.toLowerCase() === sourceWalletAddress.toLowerCase(),
       );
-      if (!sourceEntry) {
+      if (!sourceWallet) {
         throw new Error(
           `Source wallet ${sourceWalletAddress} not found in campaign ${toolContext?.campaignId}.`,
         );
       }
-      if (!sourceEntry.wallet.privateKey) {
-        throw new Error(
-          "Source wallet private key is unavailable. Check your encryption key.",
-        );
+      if (!sourceWallet.privateKey) {
+        throw new Error("The source wallet does not have a private key.");
       }
 
       // Target wallets: all wallets in campaign except source
-      const targetWallets = allWallets
-        .filter(
-          (e) =>
-            e.wallet.address?.toLowerCase() !==
-            sourceWalletAddress.toLowerCase(),
-        )
-        .map((e) => e.wallet);
+      const targetWallets = allWallets.filter(
+        (wallet) =>
+          wallet.address?.toLowerCase() !== sourceWalletAddress.toLowerCase(),
+      );
 
       if (!targetWallets.length) {
         throw new Error(
@@ -176,7 +157,7 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
       );
       if (invalidTargets.length) {
         throw new Error(
-          `${invalidTargets.length} target wallet(s) have invalid Solana addresses. Check encryption key and chain selection.`,
+          `${invalidTargets.length} target wallet(s) have invalid Solana addresses. Please check that you selected wallets on the correct chain (Solana).`,
         );
       }
 
@@ -307,7 +288,7 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
 
         try {
           const [txHash, , err] = await solanaProvider.transferToken(
-            sourceEntry.wallet.privateKey!,
+            sourceWallet.privateKey!,
             target.address!,
             tokenType,
             isNative ? "" : tokenAddress!.trim(),
@@ -333,7 +314,7 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
               txHash: txHash,
             });
 
-            if (txHash && sourceEntry.wallet.address) {
+            if (txHash && sourceWallet.address) {
               const [connection] =
                 solanaProvider.getNextProvider(listNodeProvider);
               const tokenSymbol = isNative
@@ -347,9 +328,9 @@ export const transferSolanaTokenTool = (toolContext?: ToolContext) =>
 
               await recordActivity(
                 {
-                  walletId: sourceEntry.wallet.id,
-                  walletGroupId: sourceEntry.wallet.groupId,
-                  walletAddress: sourceEntry.wallet.address,
+                  walletId: sourceWallet.id,
+                  walletGroupId: sourceWallet.groupId,
+                  walletAddress: sourceWallet.address,
                   chain: "solana",
                   txHash,
                   actionType: WALLET_ACTIVITY_ACTION_TYPE.TRANSFER,

@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { connect } from "react-redux";
-import { Select } from "antd";
-import { AgentPickerWrapper, OptionWrapper } from "./style";
 import { ChatPlatform } from "@/electron/chatGateway/types";
 import { RootState } from "@/redux/store";
 import {
@@ -9,12 +7,9 @@ import {
   useTranslation,
   useCheckModelCapability,
 } from "@/hook";
-import { IAgentProfile } from "@/electron/type";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import {
   AGENT_LAYOUT_MODE,
-  actSetLayoutMode,
-  actSaveSelectedAgentProfile,
   defaultAgentContext,
   IAgentContext,
 } from "@/redux/agent";
@@ -31,16 +26,19 @@ import {
   deriveClassName,
   type ToolCallState,
 } from "@/component/AgentChatView/util";
+import AgentPicker from "../AgentPicker";
+import ContextBar from "../ContextBar";
 
 const AgentView = (props: any) => {
   const {
     agentContextMap,
     selectedAgentProfile,
     encryptKey,
+    setEncryptKey,
     layoutMode,
-    listAgentProfile,
     onSearchProfile,
     isProfileSearchLoading,
+    modelPicker,
   } = props;
   const selectedAgentProfileId = selectedAgentProfile?.id || null;
   const {
@@ -223,73 +221,6 @@ const AgentView = (props: any) => {
     sendMessage(messageWithContext, { encryptKey, displayText: draft });
   };
 
-  const onSelectProfile = (profileId: number) => {
-    const profile =
-      (listAgentProfile || []).find(
-        (item: IAgentProfile) => item.id === profileId,
-      ) || null;
-    props.actSaveSelectedAgentProfile(profile);
-  };
-
-  const onDropdownOpenChange = (open: boolean) => {
-    if (open) {
-      onSearchProfile("");
-    }
-  };
-
-  const agentProfileOptions = useMemo(() => {
-    const options = (listAgentProfile || []).map((profile: IAgentProfile) => ({
-      value: profile.id,
-      label: profile.name,
-      description: profile.description,
-    }));
-    const isSelectedInList = (listAgentProfile || []).some(
-      (profile: IAgentProfile) => profile.id === selectedAgentProfileId,
-    );
-    if (!isSelectedInList && selectedAgentProfile) {
-      options.unshift({
-        value: selectedAgentProfile.id!,
-        label: selectedAgentProfile.name || "",
-        description: selectedAgentProfile.description || "",
-      });
-    }
-    return options;
-  }, [listAgentProfile, selectedAgentProfile, selectedAgentProfileId]);
-
-  const agentProfilePicker = (
-    <AgentPickerWrapper>
-      <Select
-        size="medium"
-        value={selectedAgentProfileId || null}
-        onChange={onSelectProfile}
-        options={agentProfileOptions}
-        style={{ width: 260 }}
-        className="custom-select"
-        showSearch
-        onSearch={onSearchProfile}
-        filterOption={false}
-        loading={isProfileSearchLoading}
-        onDropdownVisibleChange={onDropdownOpenChange}
-        labelRender={(option) => (
-          <div className="picker-label">
-            <span className="picker-avatar">
-              {String(option.label || "").charAt(0)}
-            </span>
-            <span className="picker-name">{option.label}</span>
-          </div>
-        )}
-        optionRender={(option) => (
-          <OptionWrapper>
-            <div className="name">{option.label}</div>
-            {option.data.description && (
-              <div className="description">{option.data.description}</div>
-            )}
-          </OptionWrapper>
-        )}
-      />
-    </AgentPickerWrapper>
-  );
-
   const hasPlanReview = displayedMessages.some((msg) => !!msg.planReview);
 
   return (
@@ -315,24 +246,26 @@ const AgentView = (props: any) => {
       onReset={resetSession}
       onErrorClose={() => setError(null)}
       onApprovePlan={approvePlan}
-      showLayoutOption
-      layoutMode={layoutMode}
-      onSetLayoutMode={props?.actSetLayoutMode}
+      contextBar={
+        <ContextBar setEncryptKey={setEncryptKey} encryptKey={encryptKey} />
+      }
       extraActions={
-        layoutMode === AGENT_LAYOUT_MODE.CHAT_OPTIMIZE
-          ? null
-          : agentProfilePicker
+        <Fragment>
+          {layoutMode !== AGENT_LAYOUT_MODE.CHAT_OPTIMIZE && (
+            <AgentPicker
+              onSearchProfile={onSearchProfile}
+              isProfileSearchLoading={isProfileSearchLoading}
+            />
+          )}
+          {modelPicker}
+        </Fragment>
       }
     />
   );
 };
 
-export default connect(
-  (state: RootState) => ({
-    agentContextMap: state?.Agent?.agentContextMap || {},
-    selectedAgentProfile: state?.Agent?.selectedAgentProfile || null,
-    layoutMode: state?.Agent?.layoutMode,
-    listAgentProfile: state?.AgentProfile?.listAgentProfile || [],
-  }),
-  { actSetLayoutMode, actSaveSelectedAgentProfile },
-)(AgentView);
+export default connect((state: RootState) => ({
+  agentContextMap: state?.Agent?.agentContextMap || {},
+  selectedAgentProfile: state?.Agent?.selectedAgentProfile || null,
+  layoutMode: state?.Agent?.layoutMode,
+}))(AgentView);

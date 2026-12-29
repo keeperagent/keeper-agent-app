@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Form, Input, Row, Col, Button, Alert } from "antd";
+import { Drawer, Form, Alert } from "antd";
 import _ from "lodash";
 import { uid } from "uid";
 import { connect } from "react-redux";
@@ -14,8 +14,10 @@ import {
   IRunningWorkflow,
   PipelineOnStepFailure,
 } from "@/electron/type";
+import NameNoteField from "@/component/NameNoteField";
+import PanelFooter from "@/component/PanelFooter";
+import SectionCard from "@/component/SectionCard";
 import ListStep from "./ListStep";
-import { Wrapper } from "./style";
 
 export type IPipelineStepDraft = IPipelineStep & { draftId?: string };
 
@@ -95,7 +97,10 @@ const ModalPipeline = (props: IProps) => {
 
   const onCloseModal = () => {
     props?.actSetModalOpen(false);
-    props?.actSaveSelectedPipeline(null);
+
+    setTimeout(() => {
+      props?.actSaveSelectedPipeline(null);
+    }, 300);
   };
 
   const onChangeStep = (job: IPipelineStep, index: number) => {
@@ -147,95 +152,87 @@ const ModalPipeline = (props: IProps) => {
       } else {
         createPipeline(data);
       }
-    } catch {}
+    } catch (error: any) {
+      if (error?.errorFields) {
+        form.scrollToField("name", { block: "center" });
+      }
+    }
+  };
+
+  const getSummary = () => {
+    const totalStep = listStep.filter(
+      (job) => job?.workflowId || job?.prompt,
+    ).length;
+    if (totalStep === 0) {
+      return "";
+    }
+
+    const stepText =
+      totalStep === 1
+        ? translate("pipeline.stepUnit")
+        : translate("pipeline.stepsUnit");
+    return `${totalStep} ${stepText}`;
   };
 
   return (
-    <Modal
+    <Drawer
+      open={isModalOpen}
       title={
         isCreatePipeline
           ? translate("pipeline.create")
           : translate("pipeline.update")
       }
-      open={isModalOpen}
-      destroyOnHidden={true}
-      mask={{ closable: true }}
-      width="85rem"
-      style={{ top: "6rem" }}
-      onCancel={onCloseModal}
-      confirmLoading={isCreateLoading || isUpdateLoading}
+      placement="right"
+      size="48rem"
+      onClose={onCloseModal}
+      mask={{ closable: false }}
+      destroyOnHidden
       footer={
-        <Row justify="end">
-          <Button
-            type="primary"
-            onClick={onSubmitForm}
-            loading={
-              isCreateLoading ||
-              isUpdateLoading ||
-              isGetListRunningWorkflowLoading
-            }
-            disabled={isPipelineRunning && !isCreatePipeline}
-          >
-            {selectedPipeline
-              ? translate("button.update")
-              : translate("button.createNew")}
-          </Button>
-        </Row>
+        <PanelFooter
+          summary={getSummary()}
+          isUpdate={!isCreatePipeline}
+          loading={
+            isCreateLoading ||
+            isUpdateLoading ||
+            isGetListRunningWorkflowLoading
+          }
+          disabled={isPipelineRunning && !isCreatePipeline}
+          onCancel={onCloseModal}
+          onSubmit={onSubmitForm}
+        />
       }
     >
-      <Wrapper>
-        <Row gutter={25}>
-          <Col span={10} className="left-column">
-            <Form layout="vertical" form={form}>
-              <Form.Item
-                label={`${translate("pipeline.name")}:`}
-                name="name"
-                rules={[
-                  {
-                    required: true,
-                    message: translate("form.requiredField"),
-                  },
-                ]}
-              >
-                <Input
-                  className="custom-input"
-                  size="large"
-                  placeholder={translate("pipeline.name")}
-                />
-              </Form.Item>
+      {!isCreatePipeline && isPipelineRunning && (
+        <Alert
+          type="warning"
+          title={translate("pipeline.stopPipelineBeforeUpdate")}
+          style={{ marginBottom: "1.5rem" }}
+        />
+      )}
 
-              <Form.Item label={`${translate("describe")}:`} name="note">
-                <Input.TextArea
-                  className="custom-input"
-                  rows={5}
-                  placeholder={translate("enterDescribe")}
-                />
-              </Form.Item>
-            </Form>
-          </Col>
+      <Form
+        layout="vertical"
+        form={form}
+        style={{ marginBottom: "var(--margin-bottom-small)" }}
+      >
+        <NameNoteField
+          namePlaceholder={translate("pipeline.enterName")}
+          isStacked
+        />
+      </Form>
 
-          <Col span={14}>
-            <div className="list-steps-label">
-              {translate("pipeline.listSteps")}
-            </div>
-
-            <ListStep
-              onChangeStep={onChangeStep}
-              onAddStep={onAddStep}
-              onRemoveStep={onRemoveStep}
-              listStep={listStep}
-            />
-
-            {!isCreatePipeline && isPipelineRunning && (
-              <Alert
-                type="warning"
-                message={translate("pipeline.stopPipelineBeforeUpdate")}
-              />
-            )}
-          </Col>
-        </Row>
-      </Wrapper>
-    </Modal>
+      <SectionCard
+        title={translate("pipeline.stepCount")}
+        description={translate("pipeline.stepsDescription")}
+      >
+        <ListStep
+          onChangeStep={onChangeStep}
+          onAddStep={onAddStep}
+          onRemoveStep={onRemoveStep}
+          listStep={listStep}
+        />
+      </SectionCard>
+    </Drawer>
   );
 };
 

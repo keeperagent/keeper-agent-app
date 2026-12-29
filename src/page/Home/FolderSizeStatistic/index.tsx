@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { connect } from "react-redux";
 import _ from "lodash";
 import ReactECharts from "echarts-for-react";
+import { CHART_THEME } from "@/config/chart";
 import { AnimatedNumber } from "@/component";
 import { RootState } from "@/redux/store";
 import { COLORS } from "@/config/constant";
@@ -128,6 +129,7 @@ const FolderSizeStatistic = (props: IProps) => {
       </div>
 
       <ReactECharts
+        theme={CHART_THEME}
         option={chartOptions}
         style={{ height: "30px", width: "100%" }}
       />

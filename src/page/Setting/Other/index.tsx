@@ -1,10 +1,12 @@
-import { Form, Button, Row, message, Input, Switch } from "antd";
-import { useEffect } from "react";
+import { Form, Button, message, Input, Divider } from "antd";
+import { Fragment, useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useUpdatePreference, useTranslation } from "@/hook";
 import { IPreference } from "@/electron/type";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
+import SwitchRow from "@/component/SwitchRow";
+import { ScreenCaptureWrapper } from "./style";
 
 type IProps = {
   preference: IPreference | null;
@@ -46,49 +48,53 @@ const Other = (props: IProps) => {
     } catch {}
   };
 
+  const onToggleScreenCapture = (isChecked: boolean) => {
+    updatePreference({
+      id: preference?.id,
+      isScreenCaptureProtectionOn: isChecked,
+    });
+  };
+
   return (
-    <Wrapper>
-      <Form layout="vertical" form={form}>
-        <Form.Item
-          label="Jupiter API Key:"
-          name="jupiterApiKeys"
-          tooltip={translate("workflow.jupiterApiKeyTooltip")}
-        >
-          <TextArea
+    <Fragment>
+      <SettingGroup
+        title={translate("setting.jupiter")}
+        description={translate("setting.jupiterDescription")}
+      >
+        <Form layout="vertical" form={form}>
+          <Form.Item
+            label={`${translate("setting.apiKeys")}:`}
             name="jupiterApiKeys"
-            placeholder={translate("workflow.enterJupiterApiKeyPlaceholder")}
-            className="custom-input"
-            rows={2}
-          />
-        </Form.Item>
+            tooltip={translate("workflow.jupiterApiKeyTooltip")}
+          >
+            <TextArea
+              name="jupiterApiKeys"
+              placeholder={translate("setting.apiKeysPlaceholder")}
+              className="custom-input"
+              rows={2}
+            />
+          </Form.Item>
+        </Form>
 
-        <Form.Item
-          label={translate("setting.screenCaptureProtection")}
-          tooltip={translate("setting.screenCaptureProtectionTooltip")}
-        >
-          <Switch
-            checked={Boolean(preference?.isScreenCaptureProtectionOn)}
-            onChange={(checked) =>
-              updatePreference({
-                id: preference?.id,
-                isScreenCaptureProtectionOn: checked,
-              })
-            }
-          />
-        </Form.Item>
-      </Form>
+        <div className="button">
+          <Button type="primary" onClick={onSubmitForm} loading={loading}>
+            {translate("save")}
+          </Button>
+        </div>
+      </SettingGroup>
 
-      <Row justify="end">
-        <Button
-          type="primary"
-          onClick={onSubmitForm}
-          loading={loading}
-          style={{ marginTop: 0 }}
-        >
-          {translate("save")}
-        </Button>
-      </Row>
-    </Wrapper>
+      <Divider />
+
+      <ScreenCaptureWrapper>
+        <SwitchRow
+          name="isScreenCaptureProtectionOn"
+          title={translate("setting.screenCaptureProtection")}
+          description={translate("setting.screenCaptureProtectionDescription")}
+          isChecked={Boolean(preference?.isScreenCaptureProtectionOn)}
+          onChange={onToggleScreenCapture}
+        />
+      </ScreenCaptureWrapper>
+    </Fragment>
   );
 };
 
