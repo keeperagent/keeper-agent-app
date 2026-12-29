@@ -7,6 +7,7 @@ import {
   getWorkspaceDir,
   getMemoryDir,
 } from "@/electron/service/agentSkill";
+import { getLlmSetting } from "./utils";
 import { mcpToolLoader } from "./mcpTool";
 import { ToolContext } from "./toolContext";
 import { createLLM, createBackgroundLLM } from "./llm";
@@ -56,9 +57,13 @@ export const createAgentFromProfile = async (
   const isToolEnabled = (key: string): boolean =>
     allowedBaseToolsSet === null || allowedBaseToolsSet.has(key);
 
+  // tools turned off in the Tool tab are off for every agent
+  const [llmSetting] = await getLlmSetting();
+  const disabledTools = new Set<string>(llmSetting?.disabledTools || []);
+
   const baseSubAgents = buildBaseSubAgents(
     toolContext,
-    new Set<string>(),
+    disabledTools,
     backgroundLlm,
   );
   const filteredSubAgents = baseSubAgents

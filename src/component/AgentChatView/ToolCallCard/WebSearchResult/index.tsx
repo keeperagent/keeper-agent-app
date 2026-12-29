@@ -43,7 +43,7 @@ const WebSearchResult = ({
               <span className="extract-spinner" />
             )}
             {extractWebState === ToolCallStateStatus.DONE && (
-              <span className="extract-done" />
+              <span className="extract-done">read</span>
             )}
 
             <span className="domain">{extractDomain(item.url)}</span>

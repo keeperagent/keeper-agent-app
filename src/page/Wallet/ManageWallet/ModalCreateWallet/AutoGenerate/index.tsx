@@ -3,7 +3,6 @@ import { useState, useEffect, useRef } from "react";
 import { Form, Button, Select, InputNumber, Progress } from "antd";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
-import { TagOption } from "@/component";
 import { actSaveSelectedWalletGroup } from "@/redux/walletGroup";
 import { IWalletGroup } from "@/electron/type";
 import {
@@ -11,19 +10,15 @@ import {
   useGetListWalletGroup,
   useTranslation,
 } from "@/hook";
-import { PasswordInput } from "@/component/Input";
 import { EMPTY_STRING } from "@/config/constant";
 import { CHAIN_TYPE, PORTFOLIO_APP } from "@/electron/constant";
 import { getChainConfig } from "@/service/util";
+import EncryptCard from "@/component/EncryptCard";
 import { AutoGenerateWrapper, OptionWrapper, ChainWrapper } from "./style";
 
 const { Option } = Select;
 
 let searchWalletGroupTimeOut: any = null;
-const ENCRYPT_MODE = {
-  NO_ENSCRYPT: "NO_ENSCRYPT",
-  ENCRYPT: "ENCRYPT",
-};
 
 type IAutoGenerateProps = {
   listWalletGroup: IWalletGroup[];
@@ -47,7 +42,6 @@ const AutoGenerate = (props: IAutoGenerateProps) => {
   const [isRunning, setRunning] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<any>(null);
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { getListWalletGroup } = useGetListWalletGroup();
   const intervalRef = useRef<any>(null);
 
@@ -94,6 +88,7 @@ const AutoGenerate = (props: IAutoGenerateProps) => {
     form.setFieldsValue({
       groupId: selectedWalletGroup?.id,
       total: 100,
+      isEncrypt: false,
       encryptKey: null,
     });
   }, [isModalOpen, selectedWalletGroup]);
@@ -155,7 +150,7 @@ const AutoGenerate = (props: IAutoGenerateProps) => {
         style={{ marginTop: "2rem", width: "100%" }}
       >
         <Form.Item
-          label={translate("wallet.walletGroup")}
+          label={`${translate("wallet.walletGroup")}:`}
           name="groupId"
           rules={[
             {
@@ -238,32 +233,11 @@ const AutoGenerate = (props: IAutoGenerateProps) => {
           />
         </Form.Item>
 
-        <div className="encript">
-          <TagOption
-            content={translate("wallet.noEncryption")}
-            checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-            onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-          />
-
-          <TagOption
-            content={translate("wallet.encryption")}
-            checked={mode === ENCRYPT_MODE.ENCRYPT}
-            onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-          />
-        </div>
-
-        {mode === ENCRYPT_MODE.ENCRYPT && (
-          <Form.Item
-            label={`${translate("wallet.encryptKey")}`}
-            name="encryptKey"
-          >
-            <PasswordInput
-              name="encryptKey"
-              placeholder={`${translate("wallet.enterEncryptKey")}`}
-              extendClass="encryptKey-auto-generate"
-            />
-          </Form.Item>
-        )}
+        <EncryptCard
+          title={translate("wallet.encryptWallet")}
+          description={translate("wallet.encryptWalletDescription")}
+          extendClass="encryptKey-auto-generate"
+        />
 
         {isRunning && count !== count + left && (
           <Progress
@@ -277,9 +251,14 @@ const AutoGenerate = (props: IAutoGenerateProps) => {
         )}
       </Form>
 
-      <Button type="primary" onClick={onSubmitForm} loading={isRunning}>
-        {translate("wallet.startCreate")}
-      </Button>
+      <div className="list-button">
+        <Button onClick={() => setModalOpen(false)}>
+          {translate("cancel")}
+        </Button>
+        <Button type="primary" onClick={onSubmitForm} loading={isRunning}>
+          {translate("wallet.startCreate")}
+        </Button>
+      </div>
     </AutoGenerateWrapper>
   );
 };

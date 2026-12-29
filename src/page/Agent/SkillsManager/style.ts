@@ -37,10 +37,14 @@ export const Wrapper = styled.div`
   }
 `;
 
-export const HelperWrapper = styled.div`
-  width: 100%;
-  font-size: 1.3rem;
-  text-align: center;
-  color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-  margin-bottom: 1rem;
+export const FormWrapper = styled.div`
+  .list-file:empty {
+    margin-top: 0;
+  }
+
+  label .title {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+  }
 `;

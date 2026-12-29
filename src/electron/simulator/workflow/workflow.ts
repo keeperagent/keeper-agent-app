@@ -52,6 +52,7 @@ import { enhanceConfigWithExtensionID, takeSecrets } from "./util";
 import { OutputCollector, workflowOutputStore } from "./output";
 import { alertNodeError, notifyRunEnded } from "./alert";
 import {
+  checkEncryptKey,
   checkLicense,
   createTestProfiles,
   loadGlobalVariables,
@@ -872,7 +873,13 @@ export class Workflow {
     if (workflowErr) {
       return workflowErr;
     }
-    this.globalVariables = await loadGlobalVariables();
+    const [globalVariables, variableErr] = await loadGlobalVariables(
+      this.workflow?.data || "",
+    );
+    if (variableErr) {
+      return variableErr;
+    }
+    this.globalVariables = globalVariables;
 
     const [numberOfThread, profileErr] =
       await this.prepareProfiles(workflowData);
@@ -940,6 +947,14 @@ export class Workflow {
       return [0, campaignErr];
     }
     this.campaign = campaign;
+
+    // before the rounds are reset, so a wrong key does not lose the progress
+    const encryptKeyErr = campaign
+      ? await checkEncryptKey(campaign, this.input)
+      : null;
+    if (encryptKeyErr) {
+      return [0, encryptKeyErr];
+    }
 
     // stopped while preparing: leave the campaign as it is
     if (!this.isActive) {

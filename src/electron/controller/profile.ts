@@ -204,7 +204,7 @@ export const profileController = () => {
     MESSAGE.EXPORT_PROFILE_RES,
     async (event, payload) => {
       const { groupId, folderPath, fileName, encryptKey } = payload;
-      const err = await exportProfile({
+      const [lockedCount, err] = await exportProfile({
         groupId,
         folderPath,
         fileName,
@@ -212,6 +212,7 @@ export const profileController = () => {
       });
 
       event.reply(MESSAGE.EXPORT_PROFILE_RES, {
+        data: { lockedCount },
         error: err?.message,
       });
     },

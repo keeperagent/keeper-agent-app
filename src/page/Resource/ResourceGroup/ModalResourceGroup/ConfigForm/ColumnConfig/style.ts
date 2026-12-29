@@ -3,20 +3,31 @@ import { ITheme } from "@/style/theme";
 
 const ColumnWrapper = styled.div`
   border-radius: 1rem;
-  border: 2px dashed ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  padding: 4rem 1.5rem 3rem 1.5rem;
+  border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+  padding: 4rem 1.5rem 1.5rem 1.5rem;
   position: relative;
   width: 23rem;
   margin-right: 0.5rem;
   margin-left: 0.5rem;
 
+  &:first-child {
+    margin-left: 0;
+  }
+
+  &:last-child {
+    margin-right: 0;
+  }
+
   &:hover {
-    border: 2px dashed
-      ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+    border-color: color-mix(
+      in srgb,
+      ${({ theme }: { theme: ITheme }) => theme?.colorBorder},
+      ${({ theme }: { theme: ITheme }) => theme?.colorBorderHover}
+    );
   }
 
   &.active {
-    border: 2px dashed var(--color-primary);
+    border: 1px dashed var(--color-primary);
   }
 
   .col-label {
@@ -48,9 +59,13 @@ const ColumnWrapper = styled.div`
   .content {
     .label {
       font-size: 1.1rem;
-      margin-bottom: 0.3rem;
+      margin-bottom: 0.6rem;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
       font-weight: 500;
+    }
+
+    .ant-checkbox-wrapper {
+      font-size: 1.1rem !important;
     }
   }
 `;

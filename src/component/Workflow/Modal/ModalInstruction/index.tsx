@@ -31,7 +31,7 @@ const ModalInstruction = (props: any) => {
   return (
     <Modal
       open={isShowModalInstruction}
-      title={translate("guide")}
+      title={translate("workflow.guideAndVariable")}
       onCancel={onCloseModal}
       mask={{ closable: true }}
       footer={null}

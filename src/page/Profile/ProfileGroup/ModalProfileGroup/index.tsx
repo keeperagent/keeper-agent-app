@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Modal, Form, Steps, Row, Button } from "antd";
+import { Drawer, Form } from "antd";
 import { connect } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState } from "@/redux/store";
@@ -13,30 +13,24 @@ import {
   useCreateProfileGroup,
   useTranslation,
 } from "@/hook";
-import { IProfileGroup } from "@/electron/type";
-import InfoForm from "./InfoForm";
+import { IProfileGroup, IWalletGroup } from "@/electron/type";
+import NameNoteField from "@/component/NameNoteField";
+import PanelFooter from "@/component/PanelFooter";
 import ConfigForm from "./ConfigForm";
-import { ModalWrapper } from "./style";
 import { VIEW_MODE } from "../../constant";
 
 type IModalProps = {
   isModalOpen: boolean;
   setModalOpen: (value: boolean) => void;
   selectedProfileGroup: IProfileGroup | null;
+  listWalletGroup: IWalletGroup[];
   actSaveSelectedProfileGroup: (value: IProfileGroup | null) => void;
-  setCurrentStep: (value: number) => void;
-  currentStep: number;
 };
 
 const ModalProfileGroup = (props: IModalProps) => {
   const { translate } = useTranslation();
-  const {
-    isModalOpen,
-    setModalOpen,
-    selectedProfileGroup,
-    setCurrentStep,
-    currentStep,
-  } = props;
+  const { isModalOpen, setModalOpen, selectedProfileGroup, listWalletGroup } =
+    props;
   const [walletGroupId, setWalletGroupId] = useState<number | null>(null);
   const [listResourceGroupId, setListResourceGroupId] = useState<number[]>([]);
   const navigate = useNavigate();
@@ -69,7 +63,6 @@ const ModalProfileGroup = (props: IModalProps) => {
 
     setTimeout(() => {
       props?.actSaveSelectedProfileGroup(null);
-      setCurrentStep(0);
     }, 300);
   };
 
@@ -112,102 +105,70 @@ const ModalProfileGroup = (props: IModalProps) => {
     } catch {}
   };
 
-  const goBackStep = () => {
-    setCurrentStep(currentStep - 1);
-  };
+  // Example: "Keeper batch 2 · 2 resource groups"
+  const getSummary = () => {
+    const walletGroup = listWalletGroup?.find(
+      (group) => group?.id === walletGroupId,
+    );
+    const totalResourceGroup = listResourceGroupId.length;
+    const listText: string[] = [];
 
-  const goNextStep = async () => {
-    try {
-      await form.validateFields(["name", "note"]);
-      setCurrentStep(currentStep + 1);
-    } catch {}
-  };
+    if (walletGroup?.name) {
+      listText.push(walletGroup.name);
+    }
+    if (totalResourceGroup === 1) {
+      listText.push(`1 ${translate("profile.resourceGroupUnit")}`);
+    }
+    if (totalResourceGroup > 1) {
+      listText.push(
+        `${totalResourceGroup} ${translate("profile.resourceGroupsUnit")}`,
+      );
+    }
 
-  const onChangeStep = (step: number) => {
-    setCurrentStep(step);
+    return listText.join(" · ");
   };
 
   return (
-    <Modal
+    <Drawer
       open={isModalOpen}
       title={
         !selectedProfileGroup
           ? translate("profile.createProfileGroup")
           : translate("profile.editProfileGroup")
       }
-      onCancel={onCloseModal}
+      placement="right"
+      size="60rem"
+      onClose={onCloseModal}
       mask={{ closable: false }}
-      okText={
-        !selectedProfileGroup
-          ? translate("button.createNew")
-          : translate("button.update")
-      }
-      cancelText={translate("cancel")}
-      width="60rem"
-      onOk={onSubmitForm}
-      confirmLoading={isCreateLoading || isUpdateLoading}
-      footer={null}
-    >
-      <ModalWrapper>
-        <Steps
-          onChange={onChangeStep}
-          current={currentStep}
-          labelPlacement="vertical"
-          items={[
-            {
-              title: translate("info"),
-            },
-            {
-              title: translate("config"),
-            },
-          ]}
-          size="small"
-          style={{ padding: "0 5rem" }}
+      destroyOnHidden
+      footer={
+        <PanelFooter
+          summary={getSummary()}
+          isUpdate={Boolean(selectedProfileGroup)}
+          loading={isCreateLoading || isUpdateLoading}
+          onCancel={onCloseModal}
+          onSubmit={onSubmitForm}
         />
+      }
+    >
+      <Form layout="vertical" form={form}>
+        <NameNoteField namePlaceholder={translate("enterGroupName")} />
+      </Form>
 
-        {currentStep === 0 && (
-          <InfoForm form={form} isModalOpen={isModalOpen} />
-        )}
-        {currentStep === 1 && (
-          <ConfigForm
-            setWalletGroupId={setWalletGroupId}
-            walletGroupId={walletGroupId}
-            listResourceGroupId={listResourceGroupId}
-            setListResourceGroupId={setListResourceGroupId}
-          />
-        )}
-
-        <Row justify="start">
-          {currentStep === 1 && (
-            <Button onClick={goBackStep} style={{ marginRight: "1rem" }}>
-              {translate("back")}
-            </Button>
-          )}
-
-          {currentStep === 0 && (
-            <Button onClick={goNextStep}> {translate("next")}</Button>
-          )}
-
-          {(currentStep === 1 || selectedProfileGroup) && (
-            <Button
-              type="primary"
-              onClick={onSubmitForm}
-              style={{ marginLeft: "auto" }}
-            >
-              {selectedProfileGroup
-                ? translate("button.update")
-                : translate("button.createNew")}
-            </Button>
-          )}
-        </Row>
-      </ModalWrapper>
-    </Modal>
+      <ConfigForm
+        setWalletGroupId={setWalletGroupId}
+        walletGroupId={walletGroupId}
+        listResourceGroupId={listResourceGroupId}
+        setListResourceGroupId={setListResourceGroupId}
+      />
+    </Drawer>
   );
 };
 
 export default connect(
   (state: RootState) => ({
     selectedProfileGroup: state?.ProfileGroup?.selectedProfileGroup,
+    listWalletGroup: state?.WalletGroup?.listWalletGroup,
   }),
   {
     actSaveSelectedProfileGroup,

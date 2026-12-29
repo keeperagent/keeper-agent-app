@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import {
   Modal,
   Form,
@@ -7,9 +7,6 @@ import {
   Row,
   Col,
   Select,
-  Switch,
-  Divider,
-  Radio,
   Tooltip,
   message,
 } from "antd";
@@ -42,6 +39,9 @@ import {
 } from "@/hook";
 import { BASE_TOOL_REGISTRY } from "@/electron/agentCore/baseTool/registry";
 import { LlmProviderPicker, PasswordInput } from "@/component";
+import SectionCard from "@/component/SectionCard";
+import SwitchRow from "@/component/SwitchRow";
+import SwitchCard from "@/component/SwitchCard";
 import { listChainConfig } from "@/page/Agent/config";
 import {
   getChainConfig,
@@ -51,7 +51,13 @@ import {
 } from "@/service/util";
 import { EMPTY_STRING } from "@/config/constant";
 import { CopyIcon, CheckIcon } from "@/component/Icon";
-import { OptionWrapper, ChainWrapper, PortfolioAppWrapper } from "./style";
+import {
+  OptionWrapper,
+  ChainWrapper,
+  PortfolioAppWrapper,
+  SwitchWrapper,
+  EncryptKeyWrapper,
+} from "./style";
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -99,6 +105,7 @@ const ModalAgentProfile = (props: Props) => {
 
   const [llmProvider, setLlmProvider] = useState<string>(LLMProvider.CLAUDE);
   const [encryptKeyValue, setEncryptKeyValue] = useState<string>("");
+  const [isToolOpen, setToolOpen] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState<string | null>(null);
 
   const { translate, locale } = useTranslation();
@@ -120,7 +127,10 @@ const ModalAgentProfile = (props: Props) => {
 
   const watchedCampaignId = Form.useWatch("campaignId", form);
   const watchedIsAllWallet = Form.useWatch("isAllWallet", form);
+  const listWalletId = Form.useWatch("profileIds", form) || [];
   const chainKey = Form.useWatch("chainKey", form) || "";
+  const listToolKey = Form.useWatch("allowedBaseTools", form) || [];
+  const listSkillId = Form.useWatch("allowedSkillIds", form) || [];
 
   const isEdit = Boolean(profile?.id);
   const isWorkflowAgent = Boolean(profile?.isWorkflowAgent);
@@ -142,6 +152,7 @@ const ModalAgentProfile = (props: Props) => {
 
     setLlmProvider(provider);
     setEncryptKeyValue("");
+    setToolOpen(false);
     form.setFieldsValue({
       name: profile?.name,
       description: profile?.description || "",
@@ -149,7 +160,6 @@ const ModalAgentProfile = (props: Props) => {
       systemPrompt: profile?.systemPrompt || "",
       allowedBaseTools,
       allowedSkillIds,
-      isAgentInteractionEnabled: Boolean(profile?.isAgentInteractionEnabled),
       isActive: Boolean(profile?.isActive),
       chainKey: profile?.chainKey,
       nodeEndpointGroupId: profile?.nodeEndpointGroupId,
@@ -246,7 +256,6 @@ const ModalAgentProfile = (props: Props) => {
         systemPrompt: values.systemPrompt || "",
         allowedBaseTools: values.allowedBaseTools || [],
         allowedSkillIds: values.allowedSkillIds || [],
-        isAgentInteractionEnabled: Boolean(values.isAgentInteractionEnabled),
         // Main Agent and Workflow Agent are always active
         isActive:
           profile?.isMainAgent || isWorkflowAgent
@@ -284,6 +293,25 @@ const ModalAgentProfile = (props: Props) => {
     } catch {}
   };
 
+  // Example: "3 tools · All skills". An empty list means everything is allowed
+  const getToolAndSkillSummary = () => {
+    let toolText = translate("agent.allTools");
+    if (listToolKey.length === 1) {
+      toolText = `1 ${translate("agent.toolUnit")}`;
+    } else if (listToolKey.length > 1) {
+      toolText = `${listToolKey.length} ${translate("agent.toolsUnit")}`;
+    }
+
+    let skillText = translate("agent.allSkills");
+    if (listSkillId.length === 1) {
+      skillText = `1 ${translate("agent.skillUnit")}`;
+    } else if (listSkillId.length > 1) {
+      skillText = `${listSkillId.length} ${translate("agent.skillsUnit")}`;
+    }
+
+    return `${toolText} · ${skillText}`;
+  };
+
   return (
     <Modal
       title={
@@ -293,6 +321,7 @@ const ModalAgentProfile = (props: Props) => {
       }
       open={open}
       onCancel={onClose}
+      mask={{ closable: false }}
       onOk={onSubmit}
       okText={isEdit ? translate("button.update") : translate("button.create")}
       cancelText={translate("cancel")}
@@ -301,7 +330,7 @@ const ModalAgentProfile = (props: Props) => {
       destroyOnHidden
       style={{ top: "5rem" }}
     >
-      <Form layout="vertical" form={form}>
+      <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
         <Row gutter={24}>
           <Col span={12}>
             <Form.Item
@@ -321,6 +350,11 @@ const ModalAgentProfile = (props: Props) => {
             <Form.Item
               label={`${translate("description")}:`}
               name="description"
+              tooltip={
+                isWorkflowAgent
+                  ? undefined
+                  : translate("agent.profileDescTooltip")
+              }
             >
               <TextArea
                 placeholder={translate("agent.enterProfileDesc")}
@@ -346,11 +380,10 @@ const ModalAgentProfile = (props: Props) => {
             )}
 
             {!isWorkflowAgent && (
-              <Fragment>
-                <Divider style={{ fontSize: "1.2rem" }}>
-                  {translate("agent.executionContext")}
-                </Divider>
-
+              <SectionCard
+                title={translate("agent.walletAndNetwork")}
+                description={translate("agent.walletAndNetworkDescription")}
+              >
                 <Row gutter={12}>
                   <Col span={12}>
                     <Form.Item
@@ -507,20 +540,29 @@ const ModalAgentProfile = (props: Props) => {
                   </Select>
                 </Form.Item>
 
-                <Form.Item label={`${translate("agent.walletProfiles")}:`}>
-                  <Form.Item name="isAllWallet" noStyle valuePropName="value">
-                    <Radio.Group
-                      size="small"
-                      style={{ marginBottom: "0.8rem" }}
-                    >
-                      <Radio value={true}>{translate("agent.allWallet")}</Radio>
-                      <Radio value={false}>
-                        {translate("agent.customSelect")}
-                      </Radio>
-                    </Radio.Group>
-                  </Form.Item>
+                <SwitchRow
+                  name="isAllWallet"
+                  title={translate("agent.useAllWallet")}
+                  description={
+                    watchedCampaignId
+                      ? translate("agent.useAllWalletDescription")
+                      : translate("agent.selectCampaignFirst")
+                  }
+                  isDisabled={!watchedCampaignId}
+                  hasFieldBelow={
+                    Boolean(watchedCampaignId) && !watchedIsAllWallet
+                  }
+                />
 
-                  <Form.Item name="profileIds" noStyle>
+                {watchedCampaignId && !watchedIsAllWallet && (
+                  <Form.Item
+                    name="profileIds"
+                    extra={
+                      listWalletId.length > 0
+                        ? undefined
+                        : translate("agent.noWalletChosen")
+                    }
+                  >
                     <Select
                       mode="multiple"
                       size="large"
@@ -530,7 +572,6 @@ const ModalAgentProfile = (props: Props) => {
                       optionFilterProp="label"
                       optionLabelProp="label"
                       allowClear
-                      disabled={watchedIsAllWallet !== false}
                     >
                       {(listCampaignProfile || []).map(
                         (campaignProfile: ICampaignProfile) => {
@@ -613,147 +654,152 @@ const ModalAgentProfile = (props: Props) => {
                       )}
                     </Select>
                   </Form.Item>
-                </Form.Item>
+                )}
 
-                <Form.Item
-                  label={`${translate("wallet.encryptKey")}:`}
-                  tooltip={translate("agent.encryptKeyTooltip")}
-                >
-                  <PasswordInput
-                    name="encryptKey"
-                    placeholder={
-                      isEdit
-                        ? translate("agent.encryptKeyEditPlaceholder")
-                        : translate("agent.encryptKeyPlaceholder")
-                    }
-                    extendClass="agentEncryptKey"
-                    onChange={onChangeEncryptKey}
-                    initialValue={profile?.hasEncryptKey ? "•" : ""}
-                    shouldHideValue={true}
-                  />
-                </Form.Item>
-              </Fragment>
+                <EncryptKeyWrapper>
+                  <Form.Item
+                    label={`${translate("wallet.encryptKey")}:`}
+                    tooltip={translate("agent.encryptKeyTooltip")}
+                  >
+                    <PasswordInput
+                      name="encryptKey"
+                      placeholder={
+                        isEdit
+                          ? translate("agent.encryptKeyEditPlaceholder")
+                          : translate("agent.encryptKeyPlaceholder")
+                      }
+                      extendClass="agentEncryptKey"
+                      onChange={onChangeEncryptKey}
+                      initialValue={profile?.hasEncryptKey ? "•" : ""}
+                      shouldHideValue={true}
+                    />
+                  </Form.Item>
+                </EncryptKeyWrapper>
+              </SectionCard>
             )}
           </Col>
 
           <Col span={12}>
-            <Form.Item label={`${translate("agent.llmProvider")}:`}>
-              <LlmProviderPicker
-                value={llmProvider}
-                onChange={onChangeProvider}
-                preference={preference}
-              />
-            </Form.Item>
-
-            <Form.Item
-              label={`${translate("agent.llmModel")}:`}
-              name="llmModel"
-              tooltip={translate("agent.llmModelTooltip")}
-              rules={[
-                { required: true, message: translate("form.requiredField") },
-              ]}
+            <SectionCard
+              title={translate("agent.aiModel")}
+              description={translate("agent.aiModelDescription")}
             >
-              <Input className="custom-input" size="large" />
-            </Form.Item>
-
-            {!profile?.isMainAgent && (
-              <Form.Item
-                label={`${translate(
-                  isWorkflowAgent
-                    ? "agent.customInstructions"
-                    : "agent.systemPrompt",
-                )}:`}
-                name="systemPrompt"
-                extra={
-                  isWorkflowAgent
-                    ? translate("agent.customInstructionsHelp")
-                    : undefined
-                }
-              >
-                <TextArea
-                  placeholder={translate(
-                    isWorkflowAgent
-                      ? "agent.customInstructionsPlaceholder"
-                      : "agent.systemPromptPlaceholder",
-                  )}
-                  rows={7}
-                  className="custom-input"
+              <Form.Item label={`${translate("agent.llmProvider")}:`}>
+                <LlmProviderPicker
+                  value={llmProvider}
+                  onChange={onChangeProvider}
+                  preference={preference}
                 />
               </Form.Item>
-            )}
 
-            <Form.Item
-              label={`${translate("agent.allowedTools")}:`}
-              name="allowedBaseTools"
-              tooltip={translate("agent.emptyMeansAllTools")}
-            >
-              <Select
-                mode="multiple"
-                size="large"
-                className="custom-select"
-                placeholder={translate("agent.selectTools")}
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                optionLabelProp="label"
+              <Form.Item
+                label={`${translate("agent.llmModel")}:`}
+                name="llmModel"
+                tooltip={translate("agent.llmModelTooltip")}
+                rules={[
+                  { required: true, message: translate("form.requiredField") },
+                ]}
               >
-                {BASE_TOOL_REGISTRY.map((tool) => (
-                  <Option key={tool.key} value={tool.key} label={tool.name}>
-                    <OptionWrapper>
-                      <div className="name">{tool.name}</div>
-                      <div className="description">{tool.description}</div>
-                    </OptionWrapper>
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
+                <Input className="custom-input" size="large" />
+              </Form.Item>
 
-            <Form.Item
-              label={`${translate("agent.skills")}:`}
-              name="allowedSkillIds"
-              tooltip={translate("agent.emptyMeansAllSkills")}
+              {!profile?.isMainAgent && (
+                <Form.Item
+                  label={`${translate(
+                    isWorkflowAgent
+                      ? "agent.customInstructions"
+                      : "agent.systemPrompt",
+                  )}:`}
+                  name="systemPrompt"
+                  extra={
+                    isWorkflowAgent
+                      ? translate("agent.customInstructionsHelp")
+                      : undefined
+                  }
+                >
+                  <TextArea
+                    placeholder={translate(
+                      isWorkflowAgent
+                        ? "agent.customInstructionsPlaceholder"
+                        : "agent.systemPromptPlaceholder",
+                    )}
+                    rows={7}
+                    className="custom-input"
+                  />
+                </Form.Item>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              title={translate("agent.toolAndSkill")}
+              description={translate("agent.toolAndSkillDescription")}
+              summary={getToolAndSkillSummary()}
+              isOpen={isToolOpen}
+              setOpen={setToolOpen}
             >
-              <Select
-                mode="multiple"
-                size="large"
-                className="custom-select"
-                placeholder={translate("agent.selectSkills")}
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                optionLabelProp="label"
+              <Form.Item
+                label={`${translate("agent.allowedTools")}:`}
+                name="allowedBaseTools"
+                tooltip={translate("agent.emptyMeansAllTools")}
               >
-                {(listAgentSkill || []).map((skill: IAgentSkill) => (
-                  <Option key={skill.id} value={skill.id} label={skill.name}>
-                    <OptionWrapper>
-                      <div className="name">{skill.name}</div>
-                      {skill.description && (
-                        <div className="description">{skill.description}</div>
-                      )}
-                    </OptionWrapper>
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
+                <Select
+                  mode="multiple"
+                  size="large"
+                  className="custom-select"
+                  placeholder={translate("agent.selectTools")}
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  optionLabelProp="label"
+                >
+                  {BASE_TOOL_REGISTRY.map((tool) => (
+                    <Option key={tool.key} value={tool.key} label={tool.name}>
+                      <OptionWrapper>
+                        <div className="name">{tool.name}</div>
+                        <div className="description">{tool.description}</div>
+                      </OptionWrapper>
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
 
-            <Form.Item
-              label={translate("agent.agentInteraction")}
-              name="isAgentInteractionEnabled"
-              valuePropName="checked"
-              tooltip={translate("agent.agentInteractionTooltip")}
-            >
-              <Switch />
-            </Form.Item>
+              <Form.Item
+                label={`${translate("agent.skills")}:`}
+                name="allowedSkillIds"
+                tooltip={translate("agent.emptyMeansAllSkills")}
+              >
+                <Select
+                  mode="multiple"
+                  size="large"
+                  className="custom-select"
+                  placeholder={translate("agent.selectSkills")}
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  optionLabelProp="label"
+                >
+                  {(listAgentSkill || []).map((skill: IAgentSkill) => (
+                    <Option key={skill.id} value={skill.id} label={skill.name}>
+                      <OptionWrapper>
+                        <div className="name">{skill.name}</div>
+                        {skill.description && (
+                          <div className="description">{skill.description}</div>
+                        )}
+                      </OptionWrapper>
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </SectionCard>
 
             {!profile?.isMainAgent && !isWorkflowAgent && (
-              <Form.Item
-                label={translate("agent.isActive")}
-                name="isActive"
-                valuePropName="checked"
-                tooltip={translate("agent.isActiveTooltip")}
-              >
-                <Switch />
-              </Form.Item>
+              <SwitchWrapper>
+                <SwitchCard
+                  name="isActive"
+                  title={translate("agent.isActive")}
+                  description={translate("agent.isActiveDescription")}
+                />
+              </SwitchWrapper>
             )}
           </Col>
         </Row>

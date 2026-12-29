@@ -1,8 +1,16 @@
 import { Op } from "sequelize";
 import _ from "lodash";
 import { staticProxyDB } from "./staticProxy";
-import { StaticProxyGroupModel } from "./index";
-import { IStaticProxyGroup, IGetListResponse } from "@/electron/type";
+import {
+  CampaignModel,
+  StaticProxyGroupModel,
+  StaticProxyModel,
+} from "./index";
+import {
+  ICampaign,
+  IStaticProxyGroup,
+  IGetListResponse,
+} from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 
 class StaticProxyGroupDB {
@@ -45,16 +53,7 @@ class StaticProxyGroupDB {
         listDataAwait,
       ]);
 
-      const listGroupId: number[] =
-        listData?.map((group: IStaticProxyGroup) => group?.id) || [];
-      const [listCount] =
-        await staticProxyDB.countTotalStaticProxy(listGroupId);
-      listData = listData?.map((data: any) => {
-        const countItem = _.find(listCount, {
-          groupId: data?.id,
-        });
-        return { ...data, totalProxyIp: countItem?.count || 0 };
-      });
+      listData = await this.addGroupUsage(listData || []);
 
       const totalPage = Math.ceil(totalData / Number(pageSize));
       return [{ data: listData, totalData, page, pageSize, totalPage }, null];
@@ -65,6 +64,70 @@ class StaticProxyGroupDB {
       return [null, err];
     }
   }
+
+  // adds the number of proxies and the campaigns that use each group
+  private addGroupUsage = async (
+    listGroup: IStaticProxyGroup[],
+  ): Promise<IStaticProxyGroup[]> => {
+    const listGroupId = listGroup.map((group) => group.id!);
+    const [[listCount], listCampaign] = await Promise.all([
+      staticProxyDB.countTotalStaticProxy(listGroupId),
+      this.getListCampaignInGroup(listGroupId),
+    ]);
+    const mapCampaign = _.groupBy(listCampaign, "proxyGroupId");
+
+    return listGroup.map((group) => ({
+      ...group,
+      totalProxyIp: _.find(listCount, { groupId: group.id })?.count || 0,
+      listCampaign: mapCampaign[group.id!] || [],
+    }));
+  };
+
+  // a campaign with "use proxy" off can still have an old group id, it is not counted
+  getListCampaignInGroup = async (
+    listGroupId: number[],
+  ): Promise<ICampaign[]> => {
+    const listCampaign: any[] = await CampaignModel.findAll({
+      attributes: ["id", "name", "createAt", "proxyGroupId"],
+      where: { proxyGroupId: { [Op.in]: listGroupId }, isUseProxy: true },
+      raw: true,
+    });
+    return listCampaign;
+  };
+
+  // Campaigns that stop a group from being deleted
+  getListCampaignBlockDelete = async (
+    listGroupId: number[],
+  ): Promise<ICampaign[]> => {
+    const listProxyId = await this.getListProxyId(listGroupId);
+    const [listByGroup, listByProxy] = await Promise.all([
+      this.getListCampaignInGroup(listGroupId),
+      staticProxyDB.getListCampaignByProxy(listProxyId),
+    ]);
+    return _.uniqBy([...listByGroup, ...listByProxy], "id");
+  };
+
+  private getListProxyId = async (listGroupId: number[]): Promise<number[]> => {
+    const listProxy: any[] = await StaticProxyModel.findAll({
+      attributes: ["id"],
+      where: { groupId: { [Op.in]: listGroupId } },
+      raw: true,
+    });
+    return listProxy.map((proxy) => proxy.id);
+  };
+
+  /**
+   * Campaigns with "use proxy" off let go of the group and its proxies.
+   * Without it, the database deletes them together with the group.
+   */
+  releaseGroup = async (listGroupId: number[]): Promise<void> => {
+    const listProxyId = await this.getListProxyId(listGroupId);
+    await staticProxyDB.releaseProxy(listProxyId);
+    await CampaignModel.update(
+      { proxyGroupId: null },
+      { where: { proxyGroupId: { [Op.in]: listGroupId } } },
+    );
+  };
 
   async getOneStaticProxyGroup(
     id: number,
@@ -77,7 +140,8 @@ class StaticProxyGroupDB {
       if (!data) {
         return [null, null];
       }
-      return [data?.toJSON(), null];
+      const [group] = await this.addGroupUsage([data.toJSON()]);
+      return [group, null];
     } catch (err: any) {
       logEveryWhere({
         message: `getOneStaticProxyGroup() error: ${err?.message}`,

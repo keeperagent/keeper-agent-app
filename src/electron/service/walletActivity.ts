@@ -2,6 +2,8 @@ import { walletActivityDB } from "@/electron/database/walletActivity";
 import { logEveryWhere } from "@/electron/service/util";
 import { IWalletActivity } from "@/electron/type";
 import { getUsdValue } from "@/electron/service/tokenPrice";
+import { MESSAGE, WALLET_ACTIVITY_SOURCE } from "@/electron/constant";
+import { sendToRenderer } from "@/electron/main";
 
 export const normalizeAddress = (
   address: string | undefined,
@@ -50,6 +52,10 @@ const recordActivity = async (
     });
     if (err) {
       logEveryWhere({ message: `recordActivity() error: ${err?.message}` });
+      return;
+    }
+    if (data.source === WALLET_ACTIVITY_SOURCE.AGENT) {
+      sendToRenderer(MESSAGE.AGENT_TRADE_CREATED);
     }
   } catch (err: any) {
     logEveryWhere({ message: `recordActivity() error: ${err?.message}` });

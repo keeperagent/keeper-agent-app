@@ -10,6 +10,7 @@ import {
 } from "@/redux/campaign";
 import type { IpcGetListCampaignPayload } from "@/electron/ipcTypes";
 import { useTranslation } from "./useTranslation";
+import { showExportResult } from "./showExportResult";
 import { useIpcAction } from "./useIpcAction";
 
 const useGetListCampaign = () => {
@@ -122,7 +123,7 @@ const useExportCampaignProfile = () => {
     MESSAGE.EXPORT_CAMPAIGN_PROFILE,
     MESSAGE.EXPORT_CAMPAIGN_PROFILE_RES,
     {
-      onSuccess: () => message.success(translate("hook.exportDataDone")),
+      onSuccess: (payload) => showExportResult(payload, translate),
       onError: (error) => message.error(error),
     },
   );

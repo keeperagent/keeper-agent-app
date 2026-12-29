@@ -1,8 +1,17 @@
 import { Op } from "sequelize";
 import _ from "lodash";
 import { nodeEndpointDB } from "./nodeEndpoint";
-import { INodeEndpointGroup, IGetListResponse } from "@/electron/type";
-import { NodeEndpointGroupModel, NodeEndpointModel } from "./index";
+import {
+  INodeEndpointGroup,
+  INodeEndpointGroupUser,
+  IGetListResponse,
+} from "@/electron/type";
+import {
+  AgentProfileModel,
+  NodeEndpointGroupModel,
+  NodeEndpointModel,
+  WorkflowModel,
+} from "./index";
 import type { IRpcLimit } from "@/electron/service/limit/rpcLimiter";
 import { logEveryWhere } from "@/electron/service/util";
 import { EVM_CHAIN_ID } from "@/electron/constant";
@@ -103,6 +112,60 @@ class NodeEndpointGroupDB {
       return [null, err];
     }
   }
+
+  /**
+   * Adds the workflows and agents that use each group.
+   * The group id is inside the steps of a workflow, so the saved text of the
+   * steps is searched, for example: "nodeEndpointGroupId":3
+   */
+  addListUsedBy = async (
+    listGroup: INodeEndpointGroup[],
+  ): Promise<INodeEndpointGroup[]> => {
+    try {
+      const [listWorkflow, listAgent]: any[][] = await Promise.all([
+        WorkflowModel.findAll({
+          attributes: ["id", "name", "data"],
+          where: { data: { [Op.like]: "%nodeEndpointGroupId%" } },
+          raw: true,
+        }),
+        AgentProfileModel.findAll({
+          attributes: ["id", "name", "nodeEndpointGroupId"],
+          where: {
+            nodeEndpointGroupId: {
+              [Op.in]: listGroup.map((group) => group.id!),
+            },
+          },
+          raw: true,
+        }),
+      ]);
+
+      const mapUsedBy: { [groupId: number]: INodeEndpointGroupUser[] } = {};
+      const addUser = (groupId: number, user: INodeEndpointGroupUser) => {
+        mapUsedBy[groupId] = [...(mapUsedBy[groupId] || []), user];
+      };
+
+      listWorkflow.forEach(({ id, name, data }) => {
+        const listMatch = [
+          ...(data || "").matchAll(/"nodeEndpointGroupId":\s*(\d+)/g),
+        ];
+        const listGroupId = _.uniq(listMatch.map((match) => Number(match[1])));
+        listGroupId.forEach((groupId) =>
+          addUser(groupId, { id, name, type: "WORKFLOW" }),
+        );
+      });
+      listAgent.forEach(({ id, name, nodeEndpointGroupId }) =>
+        addUser(nodeEndpointGroupId, { id, name, type: "AGENT" }),
+      );
+
+      return listGroup.map((group) => ({
+        ...group,
+        listUsedBy: mapUsedBy[group.id!] || [],
+      }));
+    } catch (err: any) {
+      logEveryWhere({ message: `addListUsedBy() error: ${err?.message}` });
+      return listGroup;
+    }
+  };
 
   async createNodeEndpointGroup(
     group: INodeEndpointGroup,

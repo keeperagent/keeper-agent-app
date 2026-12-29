@@ -2,11 +2,11 @@ import { useMemo } from "react";
 import { RootState } from "@/redux/store";
 import { connect } from "react-redux";
 import HoverLink from "@/component/HoverLink";
-import { useTranslation } from "@/hook";
+import { useCreateSampleFile, useTranslation } from "@/hook";
 import createWalletEnLightImg from "@/asset/create-wallet-en-light.png";
 import createWalletEnDarkImg from "@/asset/create-wallet-en-dark.png";
 import { LOCALE } from "@/language";
-import { WALLET_VARIABLE } from "@/electron/constant";
+import { SAMPLE_FILE_TYPE, WALLET_VARIABLE } from "@/electron/constant";
 import { Wrapper } from "./style";
 
 type IProps = {
@@ -16,6 +16,7 @@ type IProps = {
 const WalletInstruction = (props: IProps) => {
   const { isLightMode } = props;
   const { locale } = useTranslation();
+  const { createSampleFile } = useCreateSampleFile();
 
   const img = useMemo(() => {
     if (isLightMode) {
@@ -76,16 +77,16 @@ const WalletInstruction = (props: IProps) => {
 
       <div className="item" style={{ marginTop: "1rem" }}>
         All data, wallet creation operations are run and saved locally on your
-        computer. KeeperAgent does not save any information about the wallets you
-        import, nor does it know anything about the wallets you create. The mass
-        wallet creation function only supports blockchains of the EVM type
+        computer. KeeperAgent does not save any information about the wallets
+        you import, nor does it know anything about the wallets you create. The
+        mass wallet creation function only supports blockchains of the EVM type
         (Ethereum, Arbitrum, BNB chain, ...)
       </div>
 
       <div className="item" style={{ marginTop: "1rem" }}>
         When saving your wallet, you should use an{" "}
-        <span className="bold">Encrypt key</span>. When an encrypt key is set, the
-        data will go through an encryption step before being saved to your
+        <span className="bold">Encrypt key</span>. When an encrypt key is set,
+        the data will go through an encryption step before being saved to your
         computer. So if someone sees or gets information from your computer,
         they only get the encrypted data, and they can't see the original data,
         so your wallet information will be safe.
@@ -99,13 +100,12 @@ const WalletInstruction = (props: IProps) => {
       </div>
 
       <div className="item" style={{ marginTop: "2rem" }}>
-        You download the sample file
+        Download the sample file
         <HoverLink
           prefixString=""
           postString=""
           textLink="here"
-          link="https://keeper-agent-app-public.s3.us-east-1.amazonaws.com/sample_wallet.xlsx"
-          isOpenNewTab={true}
+          onClick={() => createSampleFile(SAMPLE_FILE_TYPE.WALLET)}
         />
       </div>
     </Wrapper>
@@ -118,5 +118,5 @@ export default connect(
   (state: RootState) => ({
     isLightMode: state?.Layout?.isLightMode,
   }),
-  {}
+  {},
 )(WalletInstruction);

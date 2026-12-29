@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { connect } from "react-redux";
+import { Empty, Input } from "antd";
 import { RootState } from "@/redux/store";
 import {
   useTranslation,
@@ -12,11 +13,15 @@ import { actSaveSelectedAgentProfile } from "@/redux/agent";
 import { sanitizeForDisplay } from "@/component/AgentChatView/util";
 import { formatMessengerTime } from "@/service/util";
 import ChatListSkeleton from "./ChatListSkeleton";
+import StatsLine from "./StatsLine";
+import PlainMarkdown from "./PlainMarkdown";
 import { Wrapper } from "./style";
 
 const PAGE_SIZE = 30;
 const REFRESH_INTERVAL_MS = 4000;
 const SCROLL_NEAR_BOTTOM_PX = 80;
+const MAX_AGENT_WITHOUT_SEARCH = 8;
+const SEARCH_DELAY_MS = 200;
 
 const AgentChatList = (props: any) => {
   const { selectedAgentProfile, actSaveSelectedAgentProfile } = props;
@@ -30,6 +35,10 @@ const AgentChatList = (props: any) => {
   const [page, setPage] = useState(1);
   const [totalData, setTotalData] = useState(0);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [hasSearch, setHasSearch] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const isFirstSearchRef = useRef(true);
   const wasLoadingRef = useRef(false);
   const requestModeRef = useRef<"replace" | "append">("replace");
 
@@ -44,10 +53,30 @@ const AgentChatList = (props: any) => {
       getListAgentProfileSortedByLastMessage(
         1,
         Math.max(items.length, PAGE_SIZE),
+        searchText,
       );
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(intervalId);
-  }, [items.length]);
+  }, [items.length, searchText]);
+
+  useEffect(() => {
+    if (isFirstSearchRef.current) {
+      isFirstSearchRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      requestModeRef.current = "replace";
+      listRef.current?.scrollTo({ top: 0 });
+      getListAgentProfileSortedByLastMessage(1, PAGE_SIZE, searchText);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  useEffect(() => {
+    if (totalData > MAX_AGENT_WITHOUT_SEARCH) {
+      setHasSearch(true);
+    }
+  }, [totalData]);
 
   useEffect(() => {
     if (!data) {
@@ -90,7 +119,7 @@ const AgentChatList = (props: any) => {
       return;
     }
     requestModeRef.current = "append";
-    getListAgentProfileSortedByLastMessage(page + 1, PAGE_SIZE);
+    getListAgentProfileSortedByLastMessage(page + 1, PAGE_SIZE, searchText);
   };
 
   const onSelectProfile = (profile: IAgentProfileListItem) => {
@@ -102,47 +131,71 @@ const AgentChatList = (props: any) => {
   };
 
   return (
-    <Wrapper onScroll={onScroll}>
-      {!hasLoaded && <ChatListSkeleton />}
+    <Wrapper>
+      {hasSearch && (
+        <Input
+          size="medium"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          placeholder={translate("button.search")}
+          allowClear
+          className="custom-input search-box"
+        />
+      )}
 
-      {items.map((profile) => {
-        const lastMessage = profile.lastMessage;
-        const isUserMessage =
-          (lastMessage?.role || "").toLowerCase() === ChatRole.HUMAN;
-        const { text: previewText } = lastMessage
-          ? sanitizeForDisplay(lastMessage.content, isUserMessage)
-          : { text: "" };
-        const isActive = profile.id === selectedAgentProfile?.id;
+      <div className="agent-list" ref={listRef} onScroll={onScroll}>
+        {!hasLoaded && <ChatListSkeleton />}
 
-        return (
-          <div
-            key={profile.id}
-            className={`agent-item ${isActive ? "active" : ""}`}
-            onClick={() => onSelectProfile(profile)}
-          >
-            <div className="agent-item__body">
-              <div className="agent-item__row">
-                <span className="agent-item__name-group">
-                  <span className="agent-item__name">{profile.name}</span>
-                  {profile.isMainAgent && (
-                    <span className="agent-item__main-dot" />
-                  )}
-                </span>
-                {lastMessage && (
-                  <span className="agent-item__time">
-                    {formatMessengerTime(lastMessage.timestamp)}
+        {hasLoaded && items.length === 0 && searchText && (
+          <Empty description={translate("agent.noAgentFound")} />
+        )}
+
+        {items.map((profile) => {
+          const lastMessage = profile.lastMessage;
+          const isUserMessage =
+            (lastMessage?.role || "").toLowerCase() === ChatRole.HUMAN;
+          const { text: previewText } = lastMessage
+            ? sanitizeForDisplay(lastMessage.content, isUserMessage)
+            : { text: "" };
+          const preview =
+            previewText && !isUserMessage ? (
+              <PlainMarkdown content={previewText} />
+            ) : (
+              previewText
+            );
+          const isActive = profile.id === selectedAgentProfile?.id;
+
+          return (
+            <div
+              key={profile.id}
+              className={`agent-item ${isActive ? "active" : ""}`}
+              onClick={() => onSelectProfile(profile)}
+            >
+              <div className="agent-item__body">
+                <div className="agent-item__row">
+                  <span className="agent-item__name-group">
+                    <span className="agent-item__name">{profile.name}</span>
+                    {profile.isMainAgent && (
+                      <span className="agent-item__main-dot" />
+                    )}
                   </span>
-                )}
-              </div>
-              <div className="agent-item__preview">
-                {previewText ||
-                  profile.description ||
-                  translate("agent.chatList.noMessages")}
+                  {lastMessage && (
+                    <span className="agent-item__time">
+                      {formatMessengerTime(lastMessage.timestamp)}
+                    </span>
+                  )}
+                </div>
+                <div className="agent-item__preview">
+                  {preview ||
+                    profile.description ||
+                    translate("agent.chatList.noMessages")}
+                </div>
+                <StatsLine isActive={isActive} />
               </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </Wrapper>
   );
 };

@@ -15,6 +15,7 @@ import {
 } from "./style";
 import TokenUsageBadge from "./TokenUsageBadge";
 import { type AttachedFile } from "./AttachedFiles";
+import { LEAVE_DURATION } from "./AttachedFiles/FileCard/animation";
 import {
   type DisplayMessage,
   fileInfoToAttached,
@@ -43,10 +44,8 @@ type Props = {
   onReset?: () => void;
   onErrorClose?: () => void;
   onApprovePlan?: (approved: boolean) => void;
-  showLayoutOption?: boolean;
-  layoutMode?: string;
-  onSetLayoutMode?: (mode: string) => void;
   emptyState?: React.ReactNode;
+  contextBar?: React.ReactNode;
   extraActions?: React.ReactNode;
   // history paging: older messages exist, one page is loading, load the next
   hasOlderMessages?: boolean;
@@ -70,10 +69,8 @@ const AgentChatView = ({
   onReset,
   onErrorClose,
   onApprovePlan,
-  showLayoutOption,
-  layoutMode,
-  onSetLayoutMode,
   emptyState,
+  contextBar,
   extraActions,
   hasOlderMessages,
   isLoadingOlder,
@@ -265,14 +262,24 @@ const AgentChatView = ({
     }
   };
 
-  const removeAttachedFile = (index: number) => {
-    setAttachedFiles((prev) => {
-      const removed = prev[index];
+  const removeAttachedFile = (fileId: string) => {
+    setAttachedFiles((prev) =>
+      prev.map((fileItem) =>
+        fileItem.id === fileId ? { ...fileItem, isRemoving: true } : fileItem,
+      ),
+    );
+
+    setTimeout(() => {
+      const removed = attachedFilesRef.current.find(
+        (fileItem) => fileItem.id === fileId,
+      );
       if (removed) {
         cleanupFile(removed);
       }
-      return prev.filter((_, i) => i !== index);
-    });
+      setAttachedFiles((prev) =>
+        prev.filter((fileItem) => fileItem.id !== fileId),
+      );
+    }, LEAVE_DURATION);
   };
 
   const clearAttachedFiles = () => {
@@ -463,7 +470,10 @@ const AgentChatView = ({
       }, 6000);
     }
 
-    onSend(trimmed, attachedFiles);
+    const listFileToSend = attachedFiles.filter(
+      (fileItem) => !fileItem.isRemoving,
+    );
+    onSend(trimmed, listFileToSend);
     setDraftMessage("");
     clearAttachedFiles();
   };
@@ -629,10 +639,8 @@ const AgentChatView = ({
           onAddFiles={handleAddFilesClick}
           onRemoveFile={removeAttachedFile}
           onPaste={handlePaste}
-          showLayoutOption={showLayoutOption}
-          layoutMode={layoutMode}
-          onSetLayoutMode={onSetLayoutMode}
           messageHistory={userMessageHistory}
+          contextBar={contextBar}
           extraActions={extraActions}
         />
       </div>

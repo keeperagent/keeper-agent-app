@@ -4,6 +4,7 @@ import { sidebarWidth, collapsedSidebarWidth } from "../style";
 
 const TopBarWrapper = styled.div`
   max-width: 100vw;
+  min-height: 5.3rem;
   padding: 1.1rem 3rem;
   font-size: 1.5rem;
   border-bottom: 0.5px solid
@@ -28,6 +29,7 @@ const TopBarWrapper = styled.div`
   }
 
   &.workflow-view {
+    min-height: 0;
     padding-right: 0.9rem;
   }
 

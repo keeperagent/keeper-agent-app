@@ -6,12 +6,12 @@ import { safeStringify } from "@/electron/agentCore/utils";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { nodeEndpointGroupDB } from "@/electron/database/nodeEndpointGroup";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { decryptWallet } from "@/electron/service/wallet";
 import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { ToolContext } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
+import { decryptWalletOfProfiles } from "./utils";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_TOP_N = 5;
@@ -127,15 +127,7 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
           profiles = resProfiles?.data || [];
         }
 
-        wallets =
-          profiles
-            ?.map((profile) => {
-              const wallet = profile?.wallet
-                ? decryptWallet(profile?.wallet, effectiveEncryptKey || "")
-                : profile?.wallet;
-              return wallet;
-            })
-            ?.filter((wallet): wallet is IWallet => Boolean(wallet)) || [];
+        wallets = decryptWalletOfProfiles(profiles, effectiveEncryptKey);
       }
 
       if (!wallets.length) {

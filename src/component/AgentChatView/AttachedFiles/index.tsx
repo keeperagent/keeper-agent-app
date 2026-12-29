@@ -1,31 +1,51 @@
-import { useState, Fragment } from "react";
+import { RefObject, useEffect, useRef, useState, Fragment } from "react";
 import { Modal } from "antd";
-import { CloseIcon } from "@/component/Icon";
-import { useTranslation, useReadFileAsDataUrl } from "@/hook";
-import { AttachedFileCard, AttachedFilesWrapper } from "./style";
+import { useReadFileAsDataUrl } from "@/hook";
+import FileCard from "./FileCard";
+import { AttachedFilesWrapper } from "./style";
 
 export type AttachedFile = {
+  id: string; // the same file can be added twice, so the path is not enough
   path: string;
   name: string;
   extension: string; // e.g. "pdf", "jpg"
   type: "image" | "other";
   previewUrl?: string; // only set when we can show an image preview
   isTemp?: boolean; // true for clipboard-pasted images saved to ka_temp
+  isPicked?: boolean; // true when it comes from the attach button, not from paste or drag
+  isRemoving?: boolean; // the remove animation is playing, the file is not sent anymore
 };
 
 type AttachedFilesProps = {
   files: AttachedFile[];
-  onRemove: (index: number) => void;
+  onRemove: (fileId: string) => void;
+  attachButtonRef: RefObject<HTMLButtonElement | null>;
 };
 
-const getDisplayExtension = (file: AttachedFile): string =>
-  file.extension ? file.extension.toUpperCase() : "FILE";
+// milliseconds
+const ENTER_DELAY_STEP = 70;
+const MAX_ENTER_DELAY = 420;
 
-const AttachedFiles = ({ files, onRemove }: AttachedFilesProps) => {
-  const { translate } = useTranslation();
+const AttachedFiles = ({
+  files,
+  onRemove,
+  attachButtonRef,
+}: AttachedFilesProps) => {
   const { readFileAsDataUrl } = useReadFileAsDataUrl();
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [previewName, setPreviewName] = useState<string>("");
+
+  const previousCountRef = useRef(0);
+
+  useEffect(() => {
+    previousCountRef.current = files.length;
+  }, [files.length]);
+
+  // 3 new files next to 2 old ones wait 0, 70 and 140 milliseconds
+  const getEnterDelay = (index: number): number => {
+    const newFileIndex = Math.max(0, index - previousCountRef.current);
+    return Math.min(newFileIndex * ENTER_DELAY_STEP, MAX_ENTER_DELAY);
+  };
 
   const handleImageClick = async (file: AttachedFile) => {
     if (file.previewUrl) {
@@ -49,42 +69,15 @@ const AttachedFiles = ({ files, onRemove }: AttachedFilesProps) => {
     <Fragment>
       <AttachedFilesWrapper>
         {files.map((file, index) => (
-          <AttachedFileCard key={`${file.path}-${index}`}>
-            <button
-              type="button"
-              className="card-remove"
-              onClick={() => onRemove(index)}
-              aria-label={translate("agent.removeAttachment")}
-            >
-              <CloseIcon width={12} height={12} color="currentColor" />
-            </button>
-
-            {file.previewUrl ? (
-              <div
-                className="card-preview card-preview--image card-preview--clickable"
-                onClick={() => handleImageClick(file)}
-              >
-                <img src={file.previewUrl} alt={file.name} />
-              </div>
-            ) : file.type === "image" ? (
-              <div
-                className="card-preview card-preview--other card-preview--clickable"
-                onClick={() => handleImageClick(file)}
-              >
-                <span className="card-extension">
-                  {getDisplayExtension(file)}
-                </span>
-                <span className="card-filename">{file.name}</span>
-              </div>
-            ) : (
-              <div className="card-preview card-preview--other">
-                <span className="card-extension">
-                  {getDisplayExtension(file)}
-                </span>
-                <span className="card-filename">{file.name}</span>
-              </div>
-            )}
-          </AttachedFileCard>
+          <FileCard
+            key={file.id}
+            file={file}
+            enterDelay={getEnterDelay(index)}
+            isLastFile={files.every((fileItem) => fileItem.isRemoving)}
+            attachButtonRef={attachButtonRef}
+            onPreview={() => handleImageClick(file)}
+            onRemove={() => onRemove(file.id)}
+          />
         ))}
       </AttachedFilesWrapper>
 

@@ -1,3 +1,4 @@
+import type { ICampaign } from "@/electron/type";
 import { ipcMain, IpcMainEvent } from "electron";
 import { RESPONSE_CODE } from "@/electron/constant";
 import { mainWindow } from "@/electron/main";
@@ -39,4 +40,14 @@ export const onIpc = <T = any>(
       });
     }
   });
+};
+
+export const getUsedByCampaignError = (
+  itemName: string,
+  listCampaign: ICampaign[],
+): string => {
+  const listCampaignName = listCampaign
+    .map((campaign) => campaign.name)
+    .join(", ");
+  return `Nothing was deleted. ${itemName} is used by campaign: ${listCampaignName}`;
 };

@@ -4,11 +4,19 @@ import { ITheme } from "@/style/theme";
 const PresetItemWrapper = styled.div<{ $isActive?: boolean }>`
   display: flex;
   align-items: center;
-  padding: 1rem 0.7rem;
+  padding: 1.2rem 0;
   border-radius: var(--border-radius);
   font-size: 1.2rem;
   border-bottom: 1px solid
     ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &:last-child {
+    border-bottom: none;
+  }
 
   .preset-item-info {
     flex: 1;
@@ -64,21 +72,13 @@ const PresetItemWrapper = styled.div<{ $isActive?: boolean }>`
 
   .preset-item-actions {
     display: flex;
-    gap: 1.3rem;
+    gap: 0.8rem;
     margin-left: 0.8rem;
-    font-size: 1.1rem;
     flex-shrink: 0;
 
-    & > span {
-      cursor: pointer;
-
-      &:hover {
-        text-decoration: underline;
-      }
-    }
-
-    .preset-action-delete {
+    .preset-action-delete:hover {
       color: var(--color-error);
+      border-color: var(--color-error);
     }
   }
 `;

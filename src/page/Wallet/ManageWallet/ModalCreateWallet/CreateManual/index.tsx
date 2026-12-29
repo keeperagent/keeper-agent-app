@@ -1,23 +1,18 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Form, Input, Button, Select } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { useCreateWallet, useGetListWalletGroup, useTranslation } from "@/hook";
 import { RootState } from "@/redux/store";
-import { PasswordInput } from "@/component/Input";
-import { TagOption } from "@/component";
 import { IWalletGroup } from "@/electron/type";
 import { actSaveSelectedWalletGroup } from "@/redux/walletGroup";
 import { FormWrapper, OptionWrapper } from "./style";
+import EncryptCard from "@/component/EncryptCard";
 import { EMPTY_STRING } from "@/config/constant";
 
 const { Option } = Select;
 const { TextArea } = Input;
 let searchWalletGroupTimeOut: any = null;
-const ENCRYPT_MODE = {
-  NO_ENSCRYPT: "NO_ENSCRYPT",
-  ENCRYPT: "ENCRYPT",
-};
 
 type ICreateManualProps = {
   listWalletGroup: IWalletGroup[];
@@ -33,7 +28,6 @@ const CreateManual = (props: ICreateManualProps) => {
     props;
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { getListWalletGroup } = useGetListWalletGroup();
   const { createWallet, loading, isSuccess } = useCreateWallet();
 
@@ -62,9 +56,9 @@ const CreateManual = (props: ICreateManualProps) => {
       address: "",
       phrase: "",
       privateKey: "",
+      isEncrypt: false,
       encryptKey: "",
     });
-    setMode(ENCRYPT_MODE.NO_ENSCRYPT);
   }, [isModalOpen, selectedWalletGroup, form]);
 
   useEffect(() => {
@@ -109,7 +103,7 @@ const CreateManual = (props: ICreateManualProps) => {
         style={{ marginTop: "2rem", width: "100%" }}
       >
         <Form.Item
-          label={translate("wallet.walletGroup")}
+          label={`${translate("wallet.walletGroup")}:`}
           name="groupId"
           rules={[
             {
@@ -141,7 +135,7 @@ const CreateManual = (props: ICreateManualProps) => {
           </Select>
         </Form.Item>
 
-        <Form.Item label={translate("address")} name="address">
+        <Form.Item label={`${translate("address")}:`} name="address">
           <Input
             placeholder={translate("wallet.inputAddressPlaceholder")}
             className="custom-input"
@@ -151,53 +145,40 @@ const CreateManual = (props: ICreateManualProps) => {
           />
         </Form.Item>
 
-        <Form.Item label={translate("wallet.phrase")} name="phrase">
+        <Form.Item label={`${translate("wallet.phrase")}:`} name="phrase">
           <TextArea
             placeholder={translate("wallet.enterPhrasePlaceholder")}
-            rows={3}
+            rows={2}
             className="custom-input"
           />
         </Form.Item>
 
-        <Form.Item label="Private key:" name="privateKey">
+        <Form.Item
+          label={`${translate("wallet.privateKey")}:`}
+          name="privateKey"
+        >
           <TextArea
             placeholder={translate("wallet.enterPrivateKey")}
-            rows={3}
+            rows={2}
             className="custom-input"
           />
         </Form.Item>
 
-        <div className="encript">
-          <TagOption
-            content={translate("wallet.noEncryption")}
-            checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-            onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-          />
-
-          <TagOption
-            content={translate("wallet.encryption")}
-            checked={mode === ENCRYPT_MODE.ENCRYPT}
-            onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-          />
-        </div>
-
-        {mode === ENCRYPT_MODE.ENCRYPT && (
-          <Form.Item
-            label={`${translate("wallet.encryptKey")}`}
-            name="encryptKey"
-          >
-            <PasswordInput
-              name="encryptKey"
-              placeholder={`${translate("wallet.enterEncryptKey")}`}
-              extendClass="encryptKey-manual"
-            />
-          </Form.Item>
-        )}
+        <EncryptCard
+          title={translate("wallet.encryptWallet")}
+          description={translate("wallet.encryptWalletDescription")}
+          extendClass="encryptKey-manual"
+        />
       </Form>
 
-      <Button type="primary" onClick={onSubmitForm} loading={loading}>
-        {translate("button.createNew")}
-      </Button>
+      <div className="list-button">
+        <Button onClick={() => setModalOpen(false)}>
+          {translate("cancel")}
+        </Button>
+        <Button type="primary" onClick={onSubmitForm} loading={loading}>
+          {translate("button.createNew")}
+        </Button>
+      </div>
     </FormWrapper>
   );
 };

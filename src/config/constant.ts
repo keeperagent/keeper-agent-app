@@ -24,6 +24,7 @@ export const RESPONSE_CODE = {
 };
 
 export const EMPTY_STRING = "--";
+export const HIDDEN_VALUE = "••••••";
 
 export const COLORS = [
   "#13c2c2",

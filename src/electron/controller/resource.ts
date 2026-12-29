@@ -3,11 +3,12 @@ import { resourceGroupDB } from "@/electron/database/resourceGroup";
 import {
   importResourceFromFile,
   encryptResource,
-  decryptResource,
+  encryptEditedResource,
+  unlockResource,
   exportResource,
 } from "@/electron/service/resource";
-import { NUMBER_OF_COLUMN, MESSAGE } from "@/electron/constant";
-import { IResource, IResourceGroup } from "@/electron/type";
+import { MESSAGE } from "@/electron/constant";
+import { IResource } from "@/electron/type";
 import { onIpc } from "./helpers";
 import type {
   IpcImportResourcePayload,
@@ -50,7 +51,7 @@ export const resourceController = () => {
     MESSAGE.EXPORT_RESOURCE_RES,
     async (event, payload) => {
       const { groupId, folderPath, fileName, encryptKey } = payload;
-      const err = await exportResource({
+      const [lockedCount, err] = await exportResource({
         groupId,
         folderPath,
         fileName,
@@ -58,6 +59,7 @@ export const resourceController = () => {
       });
 
       event.reply(MESSAGE.EXPORT_RESOURCE_RES, {
+        data: { lockedCount },
         error: err?.message,
       });
     },
@@ -78,7 +80,7 @@ export const resourceController = () => {
       let listData = res?.data;
       if (encryptKey) {
         listData = listData?.map((resource: IResource) =>
-          decryptResource(resource, encryptKey),
+          unlockResource(resource, encryptKey),
         );
       }
 
@@ -129,19 +131,36 @@ export const resourceController = () => {
     MESSAGE.UPDATE_RESOURCE_RES,
     async (event, payload) => {
       const { encryptKey, data } = payload;
-      let encryptedData: IResource = data;
-      // if update, then take config directly from Resource, don't get config from Resource Group
-      const config: IResourceGroup = Object.fromEntries(
-        Array.from({ length: NUMBER_OF_COLUMN }, (_, i) => {
-          const num = i + 1;
-          return [
-            `col${num}IsEncrypt`,
-            (encryptedData as any)?.[`col${num}IsEncrypt`],
-          ];
-        }),
+      const [savedResource, savedResourceErr] = await resourceDB.getOneResource(
+        data?.id!,
       );
-      if (encryptKey) {
-        encryptedData = encryptResource(encryptedData, config, encryptKey);
+      if (savedResourceErr || !savedResource) {
+        event.reply(MESSAGE.UPDATE_RESOURCE_RES, {
+          error: savedResourceErr?.message || "Resource not found",
+        });
+        return;
+      }
+
+      const [resourceGroup, resourceGroupErr] =
+        await resourceGroupDB.getOneResourceGroup(savedResource.groupId!);
+      if (resourceGroupErr || !resourceGroup) {
+        event.reply(MESSAGE.UPDATE_RESOURCE_RES, {
+          error: resourceGroupErr?.message || "Resource group not found",
+        });
+        return;
+      }
+
+      const [encryptedData, encryptErr] = encryptEditedResource(
+        data,
+        savedResource,
+        resourceGroup,
+        encryptKey,
+      );
+      if (encryptErr || !encryptedData) {
+        event.reply(MESSAGE.UPDATE_RESOURCE_RES, {
+          error: encryptErr?.message,
+        });
+        return;
       }
 
       const [res, err] = await resourceDB.updateResource(encryptedData);

@@ -20,23 +20,31 @@ export const ToolCallRowWrapper = styled.div`
   gap: 0.25rem;
   margin-bottom: 0.5rem;
 
+  &::before {
+    content: "";
+    position: absolute;
+    left: -1.5rem;
+    top: 2.1rem;
+    bottom: -1rem;
+    width: 1px;
+    background: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+  }
+
+  &:last-child::before {
+    bottom: 0;
+  }
+
   .tool-icon {
     position: absolute;
-    left: -1.75rem;
+    left: -2.15rem;
     top: 0;
     width: 1.4rem;
-    text-align: center;
+    height: 1.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: 1.4rem;
     line-height: 1;
-    padding: 0.2rem 0;
-    z-index: 1;
-
-    &.tool-icon--error {
-      color: var(--color-error, #ff4d4f);
-      font-size: 2rem;
-      font-weight: 700;
-      margin-top: -0.5rem;
-    }
   }
 
   .tool-row-header {
@@ -51,10 +59,19 @@ export const ToolCallRowWrapper = styled.div`
       gap: 0.5rem;
     }
 
+    .tool-action {
+      flex-shrink: 0;
+      font-size: 1.2rem;
+      line-height: 1.8rem;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    }
+
     .tool-name {
       font-size: 1.2rem;
-      font-weight: 600;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+      font-weight: 400;
+      line-height: 1.8rem;
+      color: ${({ theme }: { theme: ITheme }) =>
+        `color-mix(in srgb, ${theme?.colorTextPrimary} 80%, ${theme?.colorTextSecondary})`};
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -145,6 +162,19 @@ export const ToolCallRowWrapper = styled.div`
       background: var(--color-success, #52c41a);
       flex-shrink: 0;
       animation: ${dotPulse} 1.4s ease-in-out infinite;
+    }
+
+    .approved,
+    .rejected {
+      font-size: 1rem;
+    }
+
+    .approved {
+      color: var(--color-success);
+    }
+
+    .rejected {
+      color: var(--color-error);
     }
 
     .result-count {

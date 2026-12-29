@@ -1,0 +1,17 @@
+import styled from "styled-components";
+
+const OptionWrapper = styled.div`
+  padding-bottom: 0.5rem;
+
+  .name {
+    font-size: 1.3rem;
+    font-weight: 500;
+  }
+
+  .description {
+    font-size: 1rem;
+    font-weight: 300;
+  }
+`;
+
+export { OptionWrapper };

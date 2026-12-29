@@ -102,3 +102,28 @@ export const ChartBox = styled.div`
     opacity: 0.5;
   }
 `;
+
+export const HeatLegend = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  height: 20px;
+  padding-right: 10px;
+  font-size: 1rem;
+  color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
+
+  .tile {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 0.3rem;
+  }
+
+  .tile:first-of-type {
+    margin-left: 0.3rem;
+  }
+
+  .tile:last-of-type {
+    margin-right: 0.3rem;
+  }
+`;

@@ -4,7 +4,8 @@ import {
   createRandomWallet,
   createWalletFromPhrase,
   encryptWallet,
-  decryptWallet,
+  unlockWallet,
+  encryptEditedWallet,
   exportWallet,
 } from "@/electron/service/wallet";
 import { MESSAGE } from "@/electron/constant";
@@ -40,7 +41,7 @@ export const runWalletController = () => {
     async (event, payload) => {
       const { groupId, folderPath, fileName, encryptKey, listWalletId } =
         payload;
-      const err = await exportWallet({
+      const [lockedCount, err] = await exportWallet({
         groupId,
         folderPath,
         fileName,
@@ -49,6 +50,7 @@ export const runWalletController = () => {
       });
 
       event.reply(MESSAGE.EXPORT_WALLET_RES, {
+        data: { lockedCount },
         error: err?.message,
       });
     },
@@ -72,7 +74,7 @@ export const runWalletController = () => {
       let listData = res?.data;
       if (encryptKey) {
         listData = listData?.map((wallet: IWallet) =>
-          decryptWallet(wallet, encryptKey),
+          unlockWallet(wallet, encryptKey),
         );
       }
 
@@ -86,10 +88,20 @@ export const runWalletController = () => {
     MESSAGE.UPDATE_WALLET,
     MESSAGE.UPDATE_WALLET_RES,
     async (event, payload) => {
-      const { data, encryptKey } = payload;
-      let encryptedData: IWallet = data;
-      if (encryptKey) {
-        encryptedData = encryptWallet(encryptedData, encryptKey);
+      const { data, encryptKey, viewKey, isOnlyColor } = payload;
+      let encryptedData: IWallet = { id: data?.id, color: data?.color };
+      if (!isOnlyColor) {
+        const [editedWallet, encryptErr] = encryptEditedWallet(
+          data,
+          encryptKey,
+        );
+        if (encryptErr || !editedWallet) {
+          event.reply(MESSAGE.UPDATE_WALLET_RES, {
+            error: encryptErr?.message,
+          });
+          return;
+        }
+        encryptedData = editedWallet;
       }
 
       const [res, err] = await walletDB.updateWallet(encryptedData);
@@ -97,9 +109,12 @@ export const runWalletController = () => {
         event.reply(MESSAGE.UPDATE_WALLET_RES, { error: err?.message });
         return;
       }
-      let wallet: IWallet = res as IWallet;
-      if (wallet && encryptKey) {
-        wallet = decryptWallet(wallet, encryptKey);
+      let wallet: IWallet = {
+        ...res,
+        isOriginalEncrypted: res?.isEncrypted,
+      };
+      if (viewKey) {
+        wallet = unlockWallet(wallet, viewKey);
       }
       event.reply(MESSAGE.UPDATE_WALLET_RES, {
         data: wallet,

@@ -8,7 +8,6 @@ interface ICampaignState {
   page: number;
   pageSize: number;
   selectedCampaign: ICampaign | null;
-  currentModalStep: number;
   isModalOpen: boolean;
   sortField: ISorter | {};
   tableViewMode: string;
@@ -21,7 +20,6 @@ const initialState: ICampaignState = {
   page: 1,
   pageSize: DEFAULT_PAGE_SIZE,
   selectedCampaign: null,
-  currentModalStep: 0,
   isModalOpen: false,
   sortField: {},
   tableViewMode: "",
@@ -75,12 +73,6 @@ export const campaignSlice = createSlice({
     ) => {
       state.isModalOpen = action?.payload;
     },
-    actSetCurrentModalStep: (
-      state: ICampaignState,
-      action: PayloadAction<number>,
-    ) => {
-      state.currentModalStep = action?.payload;
-    },
     actSetSortField: (
       state: ICampaignState,
       action: PayloadAction<ISorter | null>,
@@ -112,7 +104,6 @@ export const {
   actSaveCreateCampaign,
   actSaveUpdateCampaign,
   actSetModalCampaignOpen,
-  actSetCurrentModalStep,
   actSetSortField,
   actSetTableViewMode,
   actShowProfileStatistic,

@@ -1,7 +1,6 @@
 import { IIconProps } from "./index";
 
-// https://www.flaticon.com/search?word=chart&weight=regular&corner=rounded&type=uicon
-
+// 3 circles, like the bubble chart it opens
 const BubbleIcon = (props: IIconProps) => {
   const {
     color = "#6e6b7b",
@@ -17,9 +16,13 @@ const BubbleIcon = (props: IIconProps) => {
       width={width}
       height={height}
       className={className}
-      fill={color}
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
     >
-      <path d="M22,7a2,2,0,0,0,2-2V1a1,1,0,0,0-2,0V5H18c-.018,0-.032.009-.05.01a6.411,6.411,0,0,0-11.89,0C6.039,5.011,6.021,5,6,5H2V1A1,1,0,0,0,0,1V5A2,2,0,0,0,2,7H5.485L4.472,11H1a1,1,0,0,0,0,2H3.965l-.145.573L3.8,13.7a8.37,8.37,0,0,0-.07,1.032A8.2,8.2,0,0,0,4.053,17H2a2,2,0,0,0-2,2v4a1,1,0,0,0,2,0V19H4.93a8.248,8.248,0,0,0,14.14,0H22v4a1,1,0,0,0,2,0V19a2,2,0,0,0-2-2H19.947a8.2,8.2,0,0,0,.325-2.273A8.37,8.37,0,0,0,20.2,13.7l-.175-.7H23a1,1,0,0,0,0-2H19.522L18.513,7ZM12,21a6.279,6.279,0,0,1-6.272-6.273A6.188,6.188,0,0,1,5.775,14L7.805,5.97a4.448,4.448,0,0,1,8.376-.041L18.225,14a6.188,6.188,0,0,1,.047.725A6.279,6.279,0,0,1,12,21Z" />
+      <circle cx="7.5" cy="7.5" r="6.5" />
+      <circle cx="18.5" cy="15.5" r="4" />
+      <circle cx="8" cy="20.5" r="2.5" />
     </svg>
   );
 };

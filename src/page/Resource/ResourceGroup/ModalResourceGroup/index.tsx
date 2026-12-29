@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Modal, Form, Steps, Row, Button } from "antd";
+import { Drawer, Form } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
@@ -13,20 +13,14 @@ import {
   useCreateResourceGroup,
   useTranslation,
 } from "@/hook";
-import { ModalWrapper } from "./style";
-import InfoForm from "./InfoForm";
-import ConfigForm from "./ConfigForm";
-import { IColumnConfig } from "./ConfigForm";
+import { NUMBER_OF_COLUMN } from "@/electron/constant";
+import NameNoteField from "@/component/NameNoteField";
+import PanelFooter from "@/component/PanelFooter";
+import ConfigForm, { type IColumnConfig } from "./ConfigForm";
 
 const ModalResourceGroup = (props: any) => {
   const { translate } = useTranslation();
-  const {
-    isModalOpen,
-    setModalOpen,
-    selectedResourceGroup,
-    setCurrentStep,
-    currentStep,
-  } = props;
+  const { isModalOpen, setModalOpen, selectedResourceGroup } = props;
   const [config, setConfig] = useState<IColumnConfig>({});
   const [form] = Form.useForm();
 
@@ -54,7 +48,6 @@ const ModalResourceGroup = (props: any) => {
     setModalOpen(false);
     setTimeout(() => {
       props?.actSaveSelectedResourceGroup(null);
-      setCurrentStep(0);
     }, 300);
   };
 
@@ -87,86 +80,52 @@ const ModalResourceGroup = (props: any) => {
     } catch {}
   };
 
-  const goBackStep = () => {
-    setCurrentStep(currentStep - 1);
-  };
+  const getSummary = () => {
+    const totalColumn = _.range(1, NUMBER_OF_COLUMN + 1).filter(
+      (columnIndex) =>
+        config?.[`col${columnIndex}Variable`] &&
+        config?.[`col${columnIndex}Label`],
+    ).length;
 
-  const goNextStep = async () => {
-    try {
-      await form.validateFields(["name", "note"]);
-      setCurrentStep(currentStep + 1);
-    } catch {}
-  };
-
-  const onChangeStep = (step: number) => {
-    setCurrentStep(step);
+    if (totalColumn === 0) {
+      return "";
+    }
+    const columnText =
+      totalColumn === 1
+        ? translate("resource.columnUnit")
+        : translate("resource.columnsUnit");
+    return `${totalColumn} ${columnText}`;
   };
 
   return (
-    <Modal
+    <Drawer
       open={isModalOpen}
       title={
         !selectedResourceGroup
           ? translate("resource.createGroup")
           : translate("resource.editGroup")
       }
-      onCancel={onCloseModal}
+      placement="right"
+      size="74rem"
+      onClose={onCloseModal}
       mask={{ closable: false }}
-      width="70rem"
-      onOk={onSubmitForm}
-      confirmLoading={isCreateLoading || isUpdateLoading}
-      footer={null}
-    >
-      <ModalWrapper>
-        <Steps
-          onChange={onChangeStep}
-          current={currentStep}
-          labelPlacement="vertical"
-          items={[
-            {
-              title: translate("info"),
-            },
-            {
-              title: translate("resource.columnConfig"),
-            },
-          ]}
-          size="small"
-          style={{ padding: "0 5rem" }}
+      destroyOnHidden
+      footer={
+        <PanelFooter
+          summary={getSummary()}
+          isUpdate={Boolean(selectedResourceGroup)}
+          loading={isCreateLoading || isUpdateLoading}
+          onCancel={onCloseModal}
+          onSubmit={onSubmitForm}
         />
+      }
+    >
+      <Form layout="vertical" form={form}>
+        <NameNoteField namePlaceholder={translate("enterGroupName")} />
+      </Form>
 
-        {currentStep === 0 && <InfoForm form={form} />}
-
-        {currentStep === 1 && (
-          <ConfigForm
-            setConfig={setConfig}
-            config={config}
-            isModalOpen={isModalOpen}
-          />
-        )}
-
-        <Row justify="start">
-          {currentStep === 0 && (
-            <Button onClick={goNextStep}>{translate("next")}</Button>
-          )}
-
-          {currentStep === 1 && (
-            <Button onClick={goBackStep}>{translate("back")}</Button>
-          )}
-
-          {(currentStep === 1 || selectedResourceGroup) && (
-            <Button
-              type="primary"
-              onClick={onSubmitForm}
-              style={{ marginLeft: "auto" }}
-            >
-              {selectedResourceGroup
-                ? translate("button.update")
-                : translate("button.createNew")}
-            </Button>
-          )}
-        </Row>
-      </ModalWrapper>
-    </Modal>
+      <ConfigForm setConfig={setConfig} config={config} />
+    </Drawer>
   );
 };
 

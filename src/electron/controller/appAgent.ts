@@ -234,8 +234,12 @@ export const agentController = () => {
         // Parse context from user message and inject into tools before running.
         // encryptKey is passed via a separate IPC field (never embedded in message text).
         const parsedCtx = parseToolContextFromInput(input);
-        if (encryptKey) {
-          parsedCtx.encryptKey = encryptKey;
+        // the key of the last campaign must not be used for a new campaign
+        const isNewCampaign =
+          Boolean(parsedCtx.campaignId) &&
+          parsedCtx.campaignId !== session.toolContext.campaignId;
+        if (encryptKey || isNewCampaign) {
+          parsedCtx.encryptKey = encryptKey || "";
         }
         session.toolContext.update(parsedCtx);
 

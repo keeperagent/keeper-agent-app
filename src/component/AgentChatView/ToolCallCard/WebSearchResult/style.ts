@@ -44,6 +44,7 @@ export const WebSearchResultRow = styled.div`
     flex: 0 0 1.4rem;
     border-radius: 3px;
     object-fit: contain;
+    background: rgba(255, 255, 255, 0.85);
   }
 
   .title {
@@ -70,10 +71,8 @@ export const WebSearchResultRow = styled.div`
 
   .extract-done {
     flex: 0 0 auto;
-    width: 0.6rem;
-    height: 0.6rem;
-    border-radius: 50%;
-    background: var(--color-success, #52c41a);
+    font-size: 1.1rem;
+    color: var(--color-success);
     margin-left: 0.4rem;
   }
 

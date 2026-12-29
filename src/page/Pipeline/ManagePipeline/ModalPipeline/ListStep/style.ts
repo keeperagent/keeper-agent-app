@@ -2,13 +2,7 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const Wrapper = styled.div`
-  margin-bottom: 2rem;
-  margin-top: var(--margin-top);
-  max-height: 60rem;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  margin-right: -1.5rem;
-  padding-right: 1rem;
+  margin-bottom: 1.5rem;
 `;
 
 const Connector = styled.div`

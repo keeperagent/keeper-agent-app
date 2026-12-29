@@ -12,7 +12,6 @@ import { actSetModalInstructionOpen } from "@/redux/layout";
 import { trimText } from "@/service/util";
 import { EMPTY_STRING, CAMPAIGN_VIEW_MODE } from "@/config/constant";
 import WorkflowContent from "./WorkflowContent";
-import UserInfo from "./UserInfo";
 import DownloadBrowser from "./DownloadBrowser";
 import ModalInstruction from "./ModalInstruction";
 import { TopBarWrapper } from "./style";
@@ -154,8 +153,6 @@ const TopBar = (props: IProps) => {
 
       <div className="setting">
         <ThemeSwitch />
-
-        {!isWorkflow && <UserInfo />}
       </div>
 
       <ModalInstruction />

@@ -5,7 +5,7 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { UploadIcon } from "@/component/Icon";
 import { useChooseFolder, useExportResource, useTranslation } from "@/hook";
-import { PasswordInput } from "@/component/Input";
+import EncryptCard from "@/component/EncryptCard";
 import { ModalWrapper, IconWrapper } from "./style";
 
 const cacheItemName = "exportResourceFolderPath";
@@ -25,9 +25,9 @@ const ModalExportResource = (props: any) => {
         form.setFieldsValue({
           folderPath: cacheItem,
           fileName: "exported_resource",
-          encryptKey: "",
         });
       }
+      form.setFieldsValue({ isEncrypt: false, encryptKey: "" });
     }
   }, [isModalOpen]);
 
@@ -127,7 +127,7 @@ const ModalExportResource = (props: any) => {
                   }
 
                   return Promise.reject(
-                    Error(translate("wallet.validateNameFile"))
+                    Error(translate("wallet.validateNameFile")),
                   );
                 },
               },
@@ -141,16 +141,11 @@ const ModalExportResource = (props: any) => {
             />
           </Form.Item>
 
-          <Form.Item
-            label={`${translate("wallet.encryptKey")}`}
-            name="encryptKey"
-          >
-            <PasswordInput
-              name="encryptKey"
-              placeholder={`${translate("wallet.enterEncryptKey")}`}
-              extendClass="encryptKey-manual"
-            />
-          </Form.Item>
+          <EncryptCard
+            title={translate("wallet.decryptData")}
+            description={translate("wallet.decryptDataDescription")}
+            extendClass="encryptKey-export"
+          />
         </Form>
       </ModalWrapper>
     </Modal>
@@ -161,5 +156,5 @@ export default connect(
   (state: RootState) => ({
     selectedResourceGroup: state?.ResourceGroup?.selectedResourceGroup,
   }),
-  {}
+  {},
 )(ModalExportResource);

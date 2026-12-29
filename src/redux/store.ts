@@ -139,6 +139,7 @@ const persistedReducer = persistReducer(
       "Resource",
       "Profile",
       "CampaignProfile",
+      "Extension",
     ],
     migrate: createMigrate(migration, { debug: true }),
     version: CURRENT_REDUX_PERSIST_VERSION,

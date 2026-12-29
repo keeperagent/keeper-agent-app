@@ -2,10 +2,12 @@ import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { IPreference } from "@/electron/type";
 import { useUpdatePreference } from "@/hook/preference";
+import { useTranslation } from "@/hook";
 import {
   BASE_TOOL_REGISTRY,
   BASE_TOOL_GROUP_LABELS,
   BaseToolGroup,
+  BaseToolRegistryItem,
 } from "@/electron/agentCore/baseTool/registry";
 import ToolItem from "./ToolItem";
 import { Wrapper } from "./style";
@@ -18,16 +20,29 @@ const GROUPS: BaseToolGroup[] = [
   BaseToolGroup.WORKFLOW,
   BaseToolGroup.SCHEDULER,
   BaseToolGroup.RESEARCH,
-  BaseToolGroup.DATA_MANAGEMENT,
   BaseToolGroup.VISUALIZATION,
 ];
 
 const ToolsManager = (props: { preference: IPreference | null }) => {
   const { preference } = props;
   const { updatePreference, loading } = useUpdatePreference();
+  const { translate } = useTranslation();
 
   const disabledTools: string[] = preference?.disabledTools || [];
   const disabledSet = new Set(disabledTools);
+
+  const isToolOn = (tool: BaseToolRegistryItem) =>
+    Boolean(tool.locked) || !disabledSet.has(tool.key);
+
+  // Example: "4 of 5 on", or "Always on" when no tool can be turned off
+  const getGroupStatus = (tools: BaseToolRegistryItem[]) => {
+    if (tools.every((tool) => tool.locked)) {
+      return translate("agent.toolAlwaysOn");
+    }
+
+    const totalOn = tools.filter(isToolOn).length;
+    return `${totalOn} ${translate("agent.toolOf")} ${tools.length} ${translate("agent.toolOn")}`;
+  };
 
   const onToggle = (toolKey: string, checked: boolean) => {
     if (!preference) {
@@ -47,13 +62,19 @@ const ToolsManager = (props: { preference: IPreference | null }) => {
 
         return (
           <div key={group} className="group">
-            <div className="group-title">{BASE_TOOL_GROUP_LABELS[group]}</div>
+            <div className="group-header">
+              <span className="group-title">
+                {BASE_TOOL_GROUP_LABELS[group]}
+              </span>
+              <span className="group-status">{getGroupStatus(tools)}</span>
+            </div>
+
             <div className="group-items">
               {tools.map((tool) => (
                 <ToolItem
                   key={tool.key}
                   tool={tool}
-                  enabled={!disabledSet.has(tool.key)}
+                  enabled={isToolOn(tool)}
                   loading={loading}
                   onToggle={onToggle}
                 />

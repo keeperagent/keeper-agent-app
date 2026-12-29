@@ -1,9 +1,11 @@
 import {
   EXTENSION,
   EXTENSION_NAME_SEARCH,
+  PROFILE_TYPE,
   WORKFLOW_TYPE,
 } from "@/electron/constant";
 import {
+  ICampaign,
   IFlowProfile,
   IGenerateProfileNodeConfig,
   INodeConfig,
@@ -13,6 +15,8 @@ import {
 import { settingDB } from "@/electron/database/setting";
 import { extensionDB } from "@/electron/database/extension";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
+import { unlockCampaignProfile } from "@/electron/service/campaignProfile";
+import { decryptListGlobalVariable } from "@/electron/service/globalVariable";
 import { licenseService } from "@/electron/service/licenseService";
 import { sleep } from "@/electron/simulator/util";
 import { INode, IRunInput, IWorkflowData } from "./common";
@@ -34,17 +38,69 @@ export const checkLicense = async (): Promise<Error | null> => {
     : null;
 };
 
-export const loadGlobalVariables = async (): Promise<IWorkflowVariable[]> => {
-  const [globalSettingRows] = await settingDB.getListSetting(
+export const loadGlobalVariables = async (
+  workflowData: string,
+): Promise<[IWorkflowVariable[], Error | null]> => {
+  const [globalSettingRows, err] = await settingDB.getListSetting(
     1,
     1000,
     undefined,
     undefined,
     SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
   );
-  return (globalSettingRows?.data || [])
-    .filter((row) => row.workflowGlobalVariable?.variable)
-    .map((row) => row.workflowGlobalVariable!);
+  if (err) {
+    return [[], err];
+  }
+  return decryptListGlobalVariable(globalSettingRows?.data || [], workflowData);
+};
+
+const CHECK_KEY_PROFILE_COUNT = 10;
+
+/**
+ * Stops the run before it starts when the typed key can't open some of its first 10 profiles.
+ * Example: "3 of the first 10 profiles can't be decrypted with this key"
+ * No key is fine: a workflow that never uses the wallet or resources runs without it.
+ */
+export const checkEncryptKey = async (
+  campaign: ICampaign,
+  { encryptKey, shouldResetRound }: IRunInput,
+): Promise<Error | null> => {
+  if (!encryptKey) {
+    return null;
+  }
+
+  // the profiles that ProfilePicker takes first
+  const [result, err] = await campaignProfileDB.getListCampaignProfile({
+    page: 1,
+    pageSize: CHECK_KEY_PROFILE_COUNT,
+    isActive: true,
+    campaignId: campaign.id,
+    // after a reset every profile runs again, also the finished ones
+    numberOfRound: shouldResetRound ? undefined : campaign.numberOfRound || 1,
+    listId:
+      campaign.profileType === PROFILE_TYPE.CUSTOM_SELECT
+        ? campaign.listCampaignProfileId || []
+        : [],
+    excludeIds: getClaimedProfileIds(),
+    sortField: {
+      field: campaign.sortField || "",
+      order: campaign.sortOrder || "",
+    },
+  });
+  if (err) {
+    return err;
+  }
+
+  const listProfile = result?.data || [];
+  const listLockedProfile = listProfile.filter(
+    (profile) => unlockCampaignProfile(profile, encryptKey).isLocked,
+  );
+  if (listLockedProfile.length === 0) {
+    return null;
+  }
+  return new Error(
+    `${listLockedProfile.length} of the first ${listProfile.length} profiles can't be decrypted with this key`,
+  );
 };
 
 // makes the profiles of a campaign ready to be picked

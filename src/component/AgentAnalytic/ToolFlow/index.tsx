@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import ReactECharts from "echarts-for-react";
+import { CHART_THEME } from "@/config/chart";
 import _ from "lodash";
 import { useTranslation } from "@/hook";
 import { IAgentToolUse } from "@/electron/type";
@@ -7,15 +8,12 @@ import { buildToolFlow, IAgentSlice, IChartTheme } from "../util";
 
 const CHART_HEIGHT = 380;
 const CHART_PADDING = 10;
-const TOOL_LABEL_WIDTH = 190;
+const TOOL_LABEL_WIDTH = 230;
+const MAX_LABEL_LENGTH = 25;
 const MIN_NODE_GAP = 14;
-const MAX_NODE_GAP = 80;
-const MAX_NODE_HEIGHT = 24; // average height of one tool
+const MAX_NODE_GAP = 40;
+const MAX_NODE_HEIGHT = 16;
 
-/**
- * The chart always fills its height, so a few tools would become huge blocks.
- * Example: 3 tools get 72px of bands with 80px gaps, in the middle of the card
- */
 const getFlowLayout = (listNode: { name: string }[]) => {
   const listColumn = _.countBy(listNode, ({ name }) => name.split(":")[0]);
   const nodeCount = Math.max(...Object.values(listColumn), 1);
@@ -86,13 +84,14 @@ const ToolFlow = ({ listToolUse, listSlice, theme }: IProps) => {
           nodeGap,
           draggable: false,
           itemStyle: { borderWidth: 0, borderRadius: 4 },
-          lineStyle: { curveness: 0.5, opacity: 0.28 },
+          // each band goes from the color of its start to the color of its end
+          lineStyle: { color: "gradient", curveness: 0.5, opacity: 0.35 },
           label: {
             color: theme.text,
             fontSize: 12,
             width: TOOL_LABEL_WIDTH,
-            overflow: "truncate",
-            formatter: ({ name }: any) => mapLabel[name],
+            formatter: ({ name, value }: any) =>
+              `${_.truncate(mapLabel[name], { length: MAX_LABEL_LENGTH, omission: "…" })} · ${value}`,
           },
           emphasis: { focus: "trajectory", lineStyle: { opacity: 0.6 } },
           blur: {
@@ -105,10 +104,7 @@ const ToolFlow = ({ listToolUse, listSlice, theme }: IProps) => {
             failed,
             itemStyle: { color },
           })),
-          links: listLink.map(({ color, ...link }) => ({
-            ...link,
-            lineStyle: { color },
-          })),
+          links: listLink,
         },
       ],
     };
@@ -116,6 +112,7 @@ const ToolFlow = ({ listToolUse, listSlice, theme }: IProps) => {
 
   return (
     <ReactECharts
+      theme={CHART_THEME}
       option={option}
       style={{ height: CHART_HEIGHT, width: "100%" }}
       notMerge={true}

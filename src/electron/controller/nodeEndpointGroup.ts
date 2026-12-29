@@ -21,8 +21,11 @@ export const nodeEndpointGroupController = () => {
         pageSize,
         searchText,
       );
+      const listGroup = await nodeEndpointGroupDB.addListUsedBy(
+        res?.data || [],
+      );
       event.reply(MESSAGE.GET_LIST_NODE_ENDPOINT_GROUP_RES, {
-        data: res,
+        data: res ? { ...res, data: listGroup } : res,
       });
     },
   );
@@ -74,8 +77,9 @@ export const nodeEndpointGroupController = () => {
         return;
       }
       await loadRpcLimits();
+      const [group] = await nodeEndpointGroupDB.addListUsedBy(res ? [res] : []);
       event.reply(MESSAGE.UPDATE_NODE_ENDPOINT_GROUP_RES, {
-        data: res,
+        data: group || res,
       });
     },
   );

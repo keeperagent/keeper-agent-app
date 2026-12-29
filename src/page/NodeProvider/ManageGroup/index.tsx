@@ -15,6 +15,7 @@ import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, EyeOpenIcon } from "@/component/Icon";
 import { TotalData, AnimatedNumber } from "@/component";
+import ListItemCell from "@/component/ListItemCell";
 import {
   useGetListNodeEndpointGroup,
   useDeleteNodeEndpointGroup,
@@ -23,7 +24,7 @@ import {
 } from "@/hook";
 import { actSaveSelectedNodeEndpointGroup } from "@/redux/nodeEndpointGroup";
 import { actSetPageSize } from "@/redux/nodeEndpointGroup";
-import { INodeEndpointGroup } from "@/electron/type";
+import { INodeEndpointGroup, INodeEndpointGroupUser } from "@/electron/type";
 import { CHAIN_TYPE } from "@/electron/constant";
 import {
   EMPTY_STRING,
@@ -44,97 +45,130 @@ const renderColumns = (
   searchText: string,
   translate: any,
   locale: string,
-) => [
-  {
-    title: translate("indexTable"),
-    dataIndex: "index",
-    width: "7%",
-  },
-  {
-    title: translate("groupName"),
-    dataIndex: "name",
-    width: "40%",
-    render: (value: string, record: INodeEndpointGroup) => (
-      <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
-        <div className="name">
-          <Highlighter
-            textToHighlight={record?.name || EMPTY_STRING}
-            searchWords={[searchText]}
-            highlightClassName="highlight"
-          />
-        </div>
+) => {
+  const getUsedByItem = (user: INodeEndpointGroupUser) => {
+    const isAgent = user.type === "AGENT";
+    return {
+      key: `${user.type}-${user.id}`,
+      name: user.name,
+      description: isAgent
+        ? translate("sidebar.askAgent")
+        : translate("sidebar.workflow"),
+      link: isAgent
+        ? `/dashboard/ask-agent?tab=AGENTS&agentProfileId=${user.id}`
+        : `/dashboard/workflow?workflowId=${user.id}`,
+    };
+  };
 
-        <div className="note">
-          <Highlighter
-            textToHighlight={trimText(record?.note || "", 55)}
-            searchWords={[searchText]}
-            highlightClassName="highlight"
-          />
-        </div>
-      </LinkHoverWrapper>
-    ),
-  },
-  {
-    title: translate("wallet.blockchainType"),
-    dataIndex: "chainType",
-    width: "20%",
-    render: (chainType: string, record: INodeEndpointGroup) => {
-      chainType = chainType || CHAIN_TYPE.EVM;
-
-      return (
-        <ChainWrapper>
-          <div className="icon">
-            <img src={getChainImg(chainType)} alt="" />
-          </div>
-
-          <div className="chain-info">
-            <span className="text">
-              {(
-                _.find(getChainConfig(locale), {
-                  key: chainType,
-                }) as IChainConfig
-              )?.name || EMPTY_STRING}
-            </span>
-
-            {record?.chainId && record.chainId > 0 ? (
-              <span className="chain-id">Chain ID: {record.chainId}</span>
-            ) : null}
-          </div>
-        </ChainWrapper>
-      );
+  return [
+    {
+      title: translate("indexTable"),
+      dataIndex: "index",
+      width: "6%",
     },
-  },
-  {
-    title: translate("nodeProvider.totalNode"),
-    dataIndex: "totalNodeEndpoint",
-    width: "13%",
-    render: (value: number) => <AnimatedNumber value={value || 0} />,
-  },
-  {
-    title: translate("updatedAt"),
-    dataIndex: "updateAt",
-    width: "18%",
-    render: (value: number) => formatTime(Number(value)),
-  },
-  {
-    title: "",
-    width: "10%",
-    render: (text: any, record: INodeEndpointGroup) => (
-      <IconButtonGroup>
-        <IconButton
-          title={translate("view")}
-          icon={<EyeOpenIcon />}
-          onClick={() => onViewGroup(record?.id!)}
+    {
+      title: translate("groupName"),
+      dataIndex: "name",
+      width: "20%",
+      render: (value: string, record: INodeEndpointGroup) => (
+        <LinkHoverWrapper onClick={() => onViewGroup(record?.id!)}>
+          <div className="name">
+            <Highlighter
+              textToHighlight={record?.name || EMPTY_STRING}
+              searchWords={[searchText]}
+              highlightClassName="highlight"
+            />
+          </div>
+
+          <div className="note">
+            <Highlighter
+              textToHighlight={trimText(record?.note || "", 55)}
+              searchWords={[searchText]}
+              highlightClassName="highlight"
+            />
+          </div>
+        </LinkHoverWrapper>
+      ),
+    },
+    {
+      title: translate("wallet.blockchainType"),
+      dataIndex: "chainType",
+      width: "14%",
+      render: (chainType: string, record: INodeEndpointGroup) => {
+        chainType = chainType || CHAIN_TYPE.EVM;
+
+        return (
+          <ChainWrapper>
+            <div className="icon">
+              <img src={getChainImg(chainType)} alt="" />
+            </div>
+
+            <div className="chain-info">
+              <span className="text">
+                {(
+                  _.find(getChainConfig(locale), {
+                    key: chainType,
+                  }) as IChainConfig
+                )?.name || EMPTY_STRING}
+              </span>
+
+              {record?.chainId && record.chainId > 0 ? (
+                <span className="chain-id">Chain ID: {record.chainId}</span>
+              ) : null}
+            </div>
+          </ChainWrapper>
+        );
+      },
+    },
+    {
+      title: translate("nodeProvider.endpoints"),
+      dataIndex: "totalNodeEndpoint",
+      width: "9%",
+      render: (value: number) => <AnimatedNumber value={value || 0} />,
+    },
+    {
+      title: translate("nodeProvider.requestsPerSecond"),
+      dataIndex: "requestsPerSecond",
+      width: "14%",
+      render: (value: number | null) =>
+        value || translate("nodeProvider.noLimit"),
+    },
+    {
+      title: translate("usedBy"),
+      dataIndex: "listUsedBy",
+      width: "14%",
+      render: (_value: unknown, record: INodeEndpointGroup) => (
+        <ListItemCell
+          listItem={(record?.listUsedBy || []).map(getUsedByItem)}
         />
-        <IconButton
-          title={translate("button.edit")}
-          icon={<EditIcon />}
-          onClick={() => onEditNodeEndpointGroup(record)}
-        />
-      </IconButtonGroup>
-    ),
-  },
-];
+      ),
+    },
+    {
+      title: translate("updatedAt"),
+      dataIndex: "updateAt",
+      width: "15%",
+      render: (value: number) => formatTime(Number(value)),
+    },
+    {
+      title: "",
+      width: "8%",
+      render: (text: any, record: INodeEndpointGroup) => (
+        <IconButtonGroup>
+          <IconButton
+            title={translate("view")}
+            icon={<EyeOpenIcon />}
+            onClick={() => onViewGroup(record?.id!)}
+          />
+          <IconButton
+            title={translate("button.edit")}
+            icon={<EditIcon />}
+            onClick={() => onEditNodeEndpointGroup(record)}
+          />
+        </IconButtonGroup>
+      ),
+    },
+  ];
+};
 
 const NodeProviderGroup = (props: any) => {
   const { translate, locale } = useTranslation();
@@ -299,7 +333,7 @@ const NodeProviderGroup = (props: any) => {
           showTotal: onShowTotalData,
           locale: { items_per_page: `/ ${translate("page")}` },
         }}
-        scroll={{ x: 900, y: "70vh" }}
+        scroll={{ x: 1200, y: "70vh" }}
         loading={getDataLoading}
         onChange={onTableChange}
         size="middle"

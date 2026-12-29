@@ -1,4 +1,4 @@
-import { Form, Button, Row, Input, Switch, Typography, message } from "antd";
+import { Form, Button, Input, message } from "antd";
 import { useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -12,9 +12,8 @@ import { IPreference, LLMProvider } from "@/electron/type";
 import { PasswordInput } from "@/component/Input";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { ProviderLabel } from "@/page/Setting/ProviderLabel";
-import { Wrapper } from "./style";
-
-const { Text } = Typography;
+import SettingGroup from "@/page/Setting/SettingGroup";
+import SwitchRow from "@/component/SwitchRow";
 
 type IProps = {
   preference: IPreference | null;
@@ -79,30 +78,32 @@ const OpenAISetting = (props: IProps) => {
   };
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={
+        <ProviderLabel
+          provider={LLMProvider.OPENAI}
+          label={translate("setting.openAI")}
+        />
+      }
+      description={translate("setting.openAIDescription")}
+    >
       <Form layout="vertical" form={form}>
         <Form.Item
-          label={
-            <ProviderLabel
-              provider={LLMProvider.OPENAI}
-              label={`${translate("workflow.openAIApiKeyLabel")}:`}
-            />
-          }
+          label={`${translate("setting.apiKey")}:`}
           name="openAIApiKey"
           tooltip={translate("workflow.openAIApiKeyTooltip")}
         >
           <PasswordInput
             name="openAIApiKey"
-            placeholder={translate("workflow.enterOpenAIApiKeyPlaceholder")}
+            placeholder={translate("setting.enterApiKey")}
             extendClass="openAIApiKey"
           />
         </Form.Item>
 
         <Form.Item
-          label={`${translate("workflow.openAIModelLabel")}:`}
+          label={`${translate("setting.model")}:`}
           name="openAIModel"
           tooltip={translate("workflow.openAIModelTooltip")}
-          style={{ marginTop: "-1.5rem" }}
         >
           <Input
             className="custom-input"
@@ -112,7 +113,7 @@ const OpenAISetting = (props: IProps) => {
         </Form.Item>
 
         <Form.Item
-          label={`${translate("workflow.openAIBackgroundModelLabel")}:`}
+          label={`${translate("setting.backgroundModel")}:`}
           name="openAIBackgroundModel"
           tooltip={translate("workflow.backgroundModelTooltip")}
         >
@@ -123,29 +124,25 @@ const OpenAISetting = (props: IProps) => {
           />
         </Form.Item>
 
-        <Form.Item
-          label={`${translate("setting.useCodexCLI")}:`}
-          tooltip={translate("setting.useCodexCLITooltip")}
-        >
-          <Switch
-            checked={Boolean(preference?.useCodexCLI)}
-            onChange={onToggleCodexCLI}
-          />
-
-          {preference?.useCodexCLI && (
-            <Text type="secondary" style={{ marginLeft: 12, fontSize: 12 }}>
-              {translate("setting.useCodexCLIActive")}
-            </Text>
-          )}
-        </Form.Item>
+        <SwitchRow
+          name="useCodexCLI"
+          title={translate("setting.useCodexCLI")}
+          description={
+            preference?.useCodexCLI
+              ? translate("setting.useCodexCLIActive")
+              : translate("setting.useCodexCLIDescription")
+          }
+          isChecked={Boolean(preference?.useCodexCLI)}
+          onChange={onToggleCodexCLI}
+        />
       </Form>
 
-      <Row justify="end">
+      <div className="button">
         <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

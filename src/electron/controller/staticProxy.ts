@@ -1,6 +1,6 @@
 import { staticProxyDB } from "@/electron/database/staticProxy";
 import { MESSAGE, RESPONSE_CODE } from "@/electron/constant";
-import { onIpc } from "./helpers";
+import { getUsedByCampaignError, onIpc } from "./helpers";
 import type {
   IpcGetListStaticProxyPayload,
   IpcCreateStaticProxyPayload,
@@ -61,7 +61,21 @@ export const staticProxyController = () => {
     MESSAGE.DELETE_PROXY,
     MESSAGE.DELETE_PROXY_RES,
     async (event, payload) => {
-      const [res, err] = await staticProxyDB.deleteStaticProxy(payload?.data);
+      const listProxyId: number[] = payload?.data;
+
+      // the database also deletes the campaign profiles of a deleted proxy,
+      // so a proxy that a campaign uses is never deleted
+      const listCampaign =
+        await staticProxyDB.getListCampaignByProxy(listProxyId);
+      if (listCampaign.length > 0) {
+        event.reply(MESSAGE.DELETE_PROXY_RES, {
+          error: getUsedByCampaignError("Proxy", listCampaign),
+        });
+        return;
+      }
+
+      await staticProxyDB.releaseProxy(listProxyId);
+      const [res, err] = await staticProxyDB.deleteStaticProxy(listProxyId);
       if (err) {
         event.reply(MESSAGE.DELETE_PROXY_RES, { error: err?.message });
         return;

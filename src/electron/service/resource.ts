@@ -2,11 +2,17 @@ import xlsx from "xlsx";
 import { resourceDB } from "@/electron/database/resource";
 import { IResource, IResourceGroup } from "@/electron/type";
 import { exportDataToExcel, logEveryWhere } from "./util";
-import { encryptionService } from "./encrypt";
+import {
+  encryptionService,
+  checkDecryptResult,
+  isEncryptedText,
+  unlockItem,
+  CANNOT_DECRYPT_ERROR,
+} from "./encrypt";
 import { resourceGroupDB } from "@/electron/database/resourceGroup";
 import { getResourceColumn } from "@/service/tableView";
 import { WALLET_SHEET_HEADER } from "./wallet";
-import { NUMBER_OF_COLUMN } from "../constant";
+import { NUMBER_OF_COLUMN, LIST_COLUMN_NAME } from "../constant";
 
 export const SHEET_HEADER: { [key: string]: string } = Object.fromEntries(
   Array.from({ length: NUMBER_OF_COLUMN }, (_, i) => {
@@ -14,6 +20,33 @@ export const SHEET_HEADER: { [key: string]: string } = Object.fromEntries(
     return [`COLUMN_${num}`, `COLUMN_${num}`];
   }),
 );
+
+/**
+ * Read one row of the import file. The column name can be "COLUMN_1" (sample file)
+ * or the label, e.g. "Username" (file exported from the app).
+ * Values that are already encrypted are marked, so the key can unlock them later.
+ */
+const getResourceFromRow = (
+  row: any,
+  groupId: number,
+  resourceGroup: IResourceGroup,
+): IResource => {
+  const isRowEncrypted = Number(row[WALLET_SHEET_HEADER.IS_ENCRYPTED]) === 1;
+  const resource: any = { groupId, isEncrypted: false };
+
+  for (let i = 1; i <= NUMBER_OF_COLUMN; i++) {
+    const label = (resourceGroup as any)?.[`col${i}Label`];
+    const colValue = row[SHEET_HEADER[`COLUMN_${i}`]] || row[label];
+    resource[`col${i}`] = colValue;
+
+    if (isRowEncrypted && isEncryptedText(colValue)) {
+      resource[`col${i}IsEncrypt`] = true;
+      resource.isEncrypted = true;
+    }
+  }
+
+  return resource;
+};
 
 const importResourceFromFile = async (
   listFilePath: string[],
@@ -29,15 +62,9 @@ const importResourceFromFile = async (
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
     const listData = xlsx.utils.sheet_to_json(sheet);
     listData.forEach((data: any) => {
-      const colValues: any = {};
-      for (let i = 1; i <= NUMBER_OF_COLUMN; i++) {
-        colValues[`col${i}`] = data[SHEET_HEADER[`COLUMN_${i}`]];
-      }
-      let resource: IResource = {
-        groupId,
-        ...colValues,
-      };
-      if (encryptKey) {
+      let resource = getResourceFromRow(data, groupId, resourceGroup);
+      // never encrypt a second time
+      if (encryptKey && !resource.isEncrypted) {
         resource = encryptResource(resource, resourceGroup, encryptKey);
       }
       listResource.push(resource);
@@ -58,13 +85,13 @@ const exportResource = async ({
   folderPath: string;
   fileName: string;
   encryptKey?: string;
-}): Promise<Error | null> => {
+}): Promise<[number, Error | null]> => {
   try {
     if (!groupId) {
-      return Error("@groupId is empty");
+      return [0, Error("@groupId is empty")];
     }
     if (!folderPath) {
-      return Error("@folderPath is empty");
+      return [0, Error("@folderPath is empty")];
     }
 
     let currentPage = 1;
@@ -88,17 +115,17 @@ const exportResource = async ({
       currentPage += 1;
     }
 
-    const excelWalletData = await convertResourceDataToExcelData(
+    const { excelData, lockedCount } = await convertResourceDataToExcelData(
       listResource,
       groupId,
       encryptKey,
     );
 
-    await exportDataToExcel(excelWalletData, `${folderPath}/${fileName}.xlsx`);
-    return null;
+    await exportDataToExcel(excelData, `${folderPath}/${fileName}.xlsx`);
+    return [lockedCount, null];
   } catch (err: any) {
     logEveryWhere({ message: `exportWallet() error: ${err?.message}` });
-    return err;
+    return [0, err];
   }
 };
 
@@ -125,6 +152,63 @@ const encryptResource = (
   }
 
   return encrypted;
+};
+
+/**
+ * Prepare an edited resource before saving it.
+ * A value that is still encrypted (the list was not unlocked, so the form sent
+ * back the same encrypted text) is kept as it is, never encrypted a second time.
+ * The marks "isEncrypted" and "col1IsEncrypt" always match what is really saved.
+ */
+const encryptEditedResource = (
+  editedResource: IResource,
+  savedResource: IResource,
+  resourceGroup: IResourceGroup,
+  encryptKey?: string,
+): [IResource | null, Error | null] => {
+  const edited: any = editedResource;
+  const saved: any = savedResource;
+  const result: any = { ...editedResource, isEncrypted: false };
+
+  for (let i = 1; i <= NUMBER_OF_COLUMN; i++) {
+    const colKey = `col${i}`;
+    const colIsEncryptKey = `col${i}IsEncrypt`;
+    // the form only sends the columns it shows
+    const colValue =
+      edited[colKey] === undefined ? saved[colKey] : edited[colKey];
+    const isStillEncrypted = isEncryptedText(colValue);
+    const shouldEncrypt =
+      Boolean(colValue) &&
+      Boolean(encryptKey) &&
+      Boolean((resourceGroup as any)[colIsEncryptKey]);
+
+    // one resource must not have columns encrypted with different keys
+    if (
+      isStillEncrypted &&
+      encryptKey &&
+      !encryptionService.decryptData(colValue, encryptKey)
+    ) {
+      return [
+        null,
+        Error("This resource is already encrypted with a different key"),
+      ];
+    }
+
+    result[colKey] =
+      shouldEncrypt && !isStillEncrypted
+        ? encryptionService.encryptData(colValue, encryptKey)
+        : colValue;
+    result[colIsEncryptKey] = isStillEncrypted || shouldEncrypt;
+    if (result[colIsEncryptKey]) {
+      result.isEncrypted = true;
+    }
+  }
+
+  return [result, null];
+};
+
+const unlockResource = (resource: IResource, encryptKey: string): IResource => {
+  return unlockItem(resource, LIST_COLUMN_NAME, encryptKey);
 };
 
 const decryptResource = (
@@ -157,32 +241,48 @@ const convertResourceDataToExcelData = async (
 ) => {
   const excelData = [];
   if (listResourceData.length === 0) {
-    return [];
+    return { excelData: [], lockedCount: 0 };
   }
 
   const [group, err] = await resourceGroupDB.getOneResourceGroup(groupId);
   if (err || !group) {
-    return [];
+    return { excelData: [], lockedCount: 0 };
   }
   const columnConfig = getResourceColumn(group);
+  const listField = columnConfig?.map((column) => column?.dataIndex!);
   const sheetHeader = columnConfig?.map((column) => column?.title);
   sheetHeader.push(WALLET_SHEET_HEADER.IS_ENCRYPTED);
 
   // Push column name
   excelData.push(sheetHeader);
 
+  let lockedCount = 0;
+  let hasOpened = false;
+
   // Iterate through each object in data
   for (const resource of listResourceData) {
     const row: any[] = [];
 
-    const resourceData: any =
-      encryptKey && resource?.isEncrypted
-        ? decryptResource({ ...resource }, encryptKey)
-        : resource;
+    let resourceData: any = resource;
+    let isEncrypted = resource?.isEncrypted ? "1" : "0";
 
-    let isEncrypted = "0";
-    if (resource?.isEncrypted && !encryptKey) {
-      isEncrypted = "1";
+    if (encryptKey && resource?.isEncrypted) {
+      const decrypted = decryptResource({ ...resource }, encryptKey);
+      const { isLocked, isOpened } = checkDecryptResult(
+        resource,
+        decrypted,
+        listField,
+      );
+      if (isOpened) {
+        hasOpened = true;
+      }
+      // keep it encrypted in the file, never write empty cells
+      if (isLocked) {
+        lockedCount += 1;
+      } else {
+        resourceData = decrypted;
+        isEncrypted = "0";
+      }
     }
 
     columnConfig?.forEach((column) => {
@@ -192,12 +292,18 @@ const convertResourceDataToExcelData = async (
     excelData.push(row);
   }
 
-  return excelData;
+  if (lockedCount > 0 && !hasOpened) {
+    throw Error(CANNOT_DECRYPT_ERROR);
+  }
+
+  return { excelData, lockedCount };
 };
 
 export {
   importResourceFromFile,
   exportResource,
   encryptResource,
+  encryptEditedResource,
   decryptResource,
+  unlockResource,
 };

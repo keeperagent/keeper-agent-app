@@ -9,7 +9,7 @@ import {
   IWallet,
   IStructuredLogPayload,
 } from "@/electron/type";
-import { MESSAGE } from "@/electron/constant";
+import { MESSAGE, LIST_COLUMN_NAME } from "@/electron/constant";
 import { getNodeContext } from "@/electron/simulator/nodeContext";
 import { decryptWallet } from "./wallet";
 import { decryptResource } from "./resource";
@@ -170,27 +170,11 @@ const searchProfile = (
           )
         : profile?.listResource || [];
 
-    let isResourceMatch = false;
-    for (let i = 0; i < listResource?.length; i++) {
-      const resource = listResource[i];
-      if (
-        isSearchMatch(searchText, resource?.col1) ||
-        isSearchMatch(searchText, resource?.col2) ||
-        isSearchMatch(searchText, resource?.col3) ||
-        isSearchMatch(searchText, resource?.col4) ||
-        isSearchMatch(searchText, resource?.col5) ||
-        isSearchMatch(searchText, resource?.col6) ||
-        isSearchMatch(searchText, resource?.col7) ||
-        isSearchMatch(searchText, resource?.col8) ||
-        isSearchMatch(searchText, resource?.col9) ||
-        isSearchMatch(searchText, resource?.col10)
-      ) {
-        isResourceMatch = true;
-        break;
-      }
-    }
-
-    return isResourceMatch;
+    return listResource.some((resource: any) =>
+      LIST_COLUMN_NAME.some((name) =>
+        isSearchMatch(searchText, resource?.[name]),
+      ),
+    );
   });
 };
 

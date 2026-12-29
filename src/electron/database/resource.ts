@@ -1,3 +1,4 @@
+import { LIST_COLUMN_NAME } from "@/electron/constant";
 import { Op, Sequelize } from "sequelize";
 import _ from "lodash";
 import { ResourceGroupModel, ResourceModel, db } from "./index";
@@ -30,18 +31,9 @@ class ResourceDB {
         [Op.and]: [
           searchText
             ? {
-                [Op.or]: [
-                  { col1: { [Op.like]: `%${searchText}%` } },
-                  { col2: { [Op.like]: `%${searchText}%` } },
-                  { col3: { [Op.like]: `%${searchText}%` } },
-                  { col4: { [Op.like]: `%${searchText}%` } },
-                  { col5: { [Op.like]: `%${searchText}%` } },
-                  { col6: { [Op.like]: `%${searchText}%` } },
-                  { col7: { [Op.like]: `%${searchText}%` } },
-                  { col8: { [Op.like]: `%${searchText}%` } },
-                  { col9: { [Op.like]: `%${searchText}%` } },
-                  { col10: { [Op.like]: `%${searchText}%` } },
-                ],
+                [Op.or]: LIST_COLUMN_NAME.map((name) => ({
+                  [name]: { [Op.like]: `%${searchText}%` },
+                })),
               }
             : {},
           groupId ? { groupId } : {},

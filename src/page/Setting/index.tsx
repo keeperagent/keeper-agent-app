@@ -18,30 +18,13 @@ import WebSearch from "./WebSearch";
 import OpenRouterSetting from "./OpenRouterSetting";
 import OllamaSetting from "./OllamaSetting";
 import KeeperMcp from "./KeeperMcp";
-import WorkflowSetting from "./Workflow";
 
 const TAB = {
   GENERAL_SETTING: "GENERAL_SETTING",
   AGENT_SETTING: "AGENT_SETTING",
   KEEPER_MCP: "KEEPER_MCP",
   DATABASE_SETTING: "DATABASE_SETTING",
-  WORKFLOW: "WORKFLOW",
 };
-
-type SettingSectionProps = {
-  label: string;
-  children: React.ReactNode;
-};
-
-const SettingSection = ({ label, children }: SettingSectionProps) => (
-  <div className="form">
-    <div className="heading">
-      <span>{label}</span>
-    </div>
-
-    {children}
-  </div>
-);
 
 const SettingPage = (props: any) => {
   const { translate } = useTranslation();
@@ -85,10 +68,6 @@ const SettingPage = (props: any) => {
               label: translate("setting.keeperMcp"),
             },
             {
-              key: TAB.WORKFLOW,
-              label: translate("setting.workflow"),
-            },
-            {
               key: TAB.DATABASE_SETTING,
               label: translate("setting.database"),
             },
@@ -100,27 +79,15 @@ const SettingPage = (props: any) => {
       {activeTab === TAB.GENERAL_SETTING && (
         <Row style={{ width: "100%" }} justify="space-between">
           <Col span={7}>
-            <SettingSection label={translate("setting.connectTelegram")}>
-              <ConnectTelegram />
-            </SettingSection>
-
+            <ConnectTelegram />
             <Divider />
-
-            <SettingSection label={translate("setting.connectWhatsApp")}>
-              <ConnectWhatsApp />
-            </SettingSection>
+            <ConnectWhatsApp />
           </Col>
 
           <Col span={7}>
-            <SettingSection label={translate("setting.limits")}>
-              <Limit />
-            </SettingSection>
-
+            <Limit />
             <Divider />
-
-            <SettingSection label={translate("setting.otherSetting")}>
-              <Other />
-            </SettingSection>
+            <Other />
           </Col>
 
           <Col span={7}></Col>
@@ -130,39 +97,27 @@ const SettingPage = (props: any) => {
       {activeTab === TAB.AGENT_SETTING && (
         <Row style={{ width: "100%" }} justify="space-between">
           <Col span={7}>
-            <SettingSection label={translate("setting.anthropic")}>
-              <AnthropicSetting />
-            </SettingSection>
+            <AnthropicSetting />
 
             <Divider />
 
-            <SettingSection label={translate("setting.openAI")}>
-              <OpenAISetting />
-            </SettingSection>
+            <OpenAISetting />
 
             <Divider />
 
-            <SettingSection label={translate("setting.gemini")}>
-              <GeminiSetting />
-            </SettingSection>
+            <GeminiSetting />
           </Col>
 
           <Col span={7}>
-            <SettingSection label={translate("setting.openRouter")}>
-              <OpenRouterSetting />
-            </SettingSection>
+            <OpenRouterSetting />
 
             <Divider />
 
-            <SettingSection label={translate("setting.ollama")}>
-              <OllamaSetting />
-            </SettingSection>
+            <OllamaSetting />
 
             <Divider />
 
-            <SettingSection label={translate("setting.webSearch")}>
-              <WebSearch />
-            </SettingSection>
+            <WebSearch />
           </Col>
 
           <Col span={7}></Col>
@@ -172,15 +127,11 @@ const SettingPage = (props: any) => {
       {activeTab === TAB.DATABASE_SETTING && (
         <Row style={{ width: "100%" }} justify="space-between">
           <Col span={7}>
-            <SettingSection label={translate("setting.syncData")}>
-              <ImportDatabase />
-            </SettingSection>
+            <ImportDatabase />
           </Col>
 
           <Col span={7}>
-            <SettingSection label={translate("setting.exportData")}>
-              <ExportDatabase />
-            </SettingSection>
+            <ExportDatabase />
           </Col>
 
           <Col span={7}></Col>
@@ -188,8 +139,6 @@ const SettingPage = (props: any) => {
       )}
 
       {activeTab === TAB.KEEPER_MCP && <KeeperMcp />}
-
-      {activeTab === TAB.WORKFLOW && <WorkflowSetting />}
     </Wrapper>
   );
 };

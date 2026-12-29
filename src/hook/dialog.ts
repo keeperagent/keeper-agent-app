@@ -77,6 +77,7 @@ const useSaveClipboardImage = () => {
           const data = payload?.data;
           if (data) {
             result = {
+              id: crypto.randomUUID(),
               path: data.path,
               name: data.name,
               extension: data.extension,

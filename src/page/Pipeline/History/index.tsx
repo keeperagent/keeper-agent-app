@@ -26,6 +26,7 @@ import {
   useListReset,
 } from "@/hook";
 import { SearchInput, TotalData } from "@/component";
+import EmptyText from "@/component/EmptyText";
 import TabAction from "@/component/TabAction";
 import { DeleteButton } from "@/component/Button";
 import { SettingIcon } from "@/component/Icon";
@@ -77,7 +78,7 @@ type IStatusTagProps = {
 
 const StatusTag = ({ status, translate }: IStatusTagProps) => {
   if (!status) {
-    return <Fragment>{EMPTY_STRING}</Fragment>;
+    return <EmptyText />;
   }
   return (
     <Tag color={statusColorMap[status] || "default"}>
@@ -318,7 +319,7 @@ const History = (props: IProps) => {
         dataIndex: "campaign",
         width: 200,
         render: (_: any, record: IPipelineExecution) =>
-          record.campaign?.name || EMPTY_STRING,
+          record.campaign?.name || <EmptyText />,
       },
       {
         title: translate("pipelineHistory.trigger"),
@@ -340,16 +341,18 @@ const History = (props: IProps) => {
         dataIndex: "startedAt",
         width: 190,
         render: (value: number) =>
-          value ? formatTimeToDate(value) : EMPTY_STRING,
+          value ? formatTimeToDate(value) : <EmptyText />,
       },
       {
         title: translate("pipelineHistory.duration"),
         dataIndex: "finishedAt",
         width: 120,
         render: (_: any, record: IPipelineExecution) =>
-          record.startedAt && record.finishedAt
-            ? formatDurationBetween(record.startedAt, record.finishedAt)
-            : EMPTY_STRING,
+          record.startedAt && record.finishedAt ? (
+            formatDurationBetween(record.startedAt, record.finishedAt)
+          ) : (
+            <EmptyText />
+          ),
       },
       {
         title: translate("scheduleLog.error"),
@@ -357,7 +360,7 @@ const History = (props: IProps) => {
         ellipsis: true,
         render: (_: any, record: IPipelineExecution) => {
           const text = record.errorMessage || record.skipReason;
-          return text ? <Tooltip title={text}>{text}</Tooltip> : EMPTY_STRING;
+          return text ? <Tooltip title={text}>{text}</Tooltip> : <EmptyText />;
         },
       },
       {

@@ -2,12 +2,8 @@ import styled from "styled-components";
 import { ITheme } from "@/style/theme";
 
 const WalletViewWrapper = styled.div`
-  border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-  border-radius: var(--border-radius);
-  padding: var(--padding);
-
-  .divider {
-    margin: 1.5rem 0 !important;
+  .ant-form-item .ant-form-item {
+    margin-bottom: 0 !important;
   }
 `;
 
@@ -138,21 +134,4 @@ const PortfolioAppWrapper = styled.div`
   }
 `;
 
-const RadioWrapper = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-
-  & > .label {
-    margin-top: 0.2rem;
-    margin-right: 2rem;
-  }
-`;
-
-export {
-  WalletViewWrapper,
-  ChainWrapper,
-  OptionWrapper,
-  RadioWrapper,
-  PortfolioAppWrapper,
-};
+export { WalletViewWrapper, ChainWrapper, OptionWrapper, PortfolioAppWrapper };

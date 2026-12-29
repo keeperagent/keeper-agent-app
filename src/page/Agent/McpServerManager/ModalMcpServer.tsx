@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { connect } from "react-redux";
-import { Form, Input, Modal, Switch } from "antd";
+import { Form, Input, Modal } from "antd";
 import CodeEditor from "@/component/CodeEditor";
+import SectionCard from "@/component/SectionCard";
+import SwitchCard from "@/component/SwitchCard";
 import {
   actSetModalOpenMcpServer,
   actSaveSelectedMcpServer,
@@ -10,6 +12,7 @@ import { RootState } from "@/redux/store";
 import { useCreateMcpServer, useUpdateMcpServer } from "@/hook/mcpServer";
 import { useTranslation } from "@/hook/useTranslation";
 import { IMcpServer, MCPServerStatus } from "@/electron/type";
+import { FormWrapper } from "./style";
 
 const { TextArea } = Input;
 
@@ -28,6 +31,19 @@ const sampleConfig = `{
     }
   }
 }`;
+
+const getConfigError = (config: string): string => {
+  try {
+    const parsedConfig = JSON.parse(config);
+    const firstServer = Object.values(parsedConfig?.mcpServers || {})[0];
+    if (!firstServer || typeof firstServer !== "object") {
+      return "agent.noServerInConfig";
+    }
+    return "";
+  } catch {
+    return "agent.invalidConfigJson";
+  }
+};
 
 type JsonEditorProps = {
   value?: string;
@@ -89,6 +105,17 @@ const ModalMcpServer = (props: any) => {
     setTimeout(() => form.resetFields(), 300);
   };
 
+  const validateConfig = async (_rule: unknown, config: string) => {
+    const errorKey = getConfigError(config || "");
+    if (errorKey) {
+      throw new Error(translate(errorKey));
+    }
+  };
+
+  const onChangeConfig = () => {
+    form.setFields([{ name: "config", errors: [] }]);
+  };
+
   const onSubmitForm = async () => {
     try {
       const { name, description, config, isEnabled } =
@@ -104,6 +131,8 @@ const ModalMcpServer = (props: any) => {
         description,
         config: configStr,
         isEnabled: isEnabled ?? true,
+        // not in this form, without it the update turns all tools back on
+        disabledTools: selectedMcpServer?.disabledTools || [],
         status: MCPServerStatus.DISCONNECTED,
       };
 
@@ -131,7 +160,7 @@ const ModalMcpServer = (props: any) => {
           : translate("button.createNew")
       }
       cancelText={translate("cancel")}
-      width="65rem"
+      width="60rem"
       mask={{ closable: false }}
       confirmLoading={isCreateLoading || isUpdateLoading}
       style={{ top: "6rem" }}
@@ -157,6 +186,7 @@ const ModalMcpServer = (props: any) => {
         <Form.Item
           label={`${translate("agent.description")}:`}
           name="description"
+          tooltip={translate("agent.serverDescriptionTooltip")}
         >
           <TextArea
             className="custom-input"
@@ -166,26 +196,27 @@ const ModalMcpServer = (props: any) => {
           />
         </Form.Item>
 
-        <Form.Item
-          label={translate("agent.configJson")}
-          name="config"
-          rules={[
-            {
-              required: true,
-              message: translate("form.requiredField"),
-            },
-          ]}
-        >
-          <ConfigJsonEditor />
-        </Form.Item>
+        <FormWrapper>
+          <SectionCard
+            title={translate("agent.config")}
+            description={translate("agent.configDescription")}
+          >
+            <Form.Item
+              name="config"
+              className="config"
+              validateTrigger={[]}
+              rules={[{ validator: validateConfig }]}
+            >
+              <ConfigJsonEditor onChange={onChangeConfig} />
+            </Form.Item>
+          </SectionCard>
 
-        <Form.Item
-          label={translate("agent.enabled")}
-          name="isEnabled"
-          valuePropName="checked"
-        >
-          <Switch />
-        </Form.Item>
+          <SwitchCard
+            name="isEnabled"
+            title={translate("agent.enabled")}
+            description={translate("agent.enabledDescription")}
+          />
+        </FormWrapper>
       </Form>
     </Modal>
   );

@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
-import { Button, Input, Popconfirm, Table } from "antd";
-import { DeleteIcon } from "@/component/Icon";
+import { Button, Input, message, Popconfirm, Switch, Table } from "antd";
+import { DeleteIcon, LockIcon } from "@/component/Icon";
 import { useSelector } from "react-redux";
 import { Code } from "@/component";
 import { ISetting, SETTING_TYPE } from "@/electron/type";
+import { HIDDEN_VALUE } from "@/config/constant";
 import { useTranslation } from "@/hook";
 import {
   useCreateSetting,
@@ -18,12 +19,14 @@ type IEditingValues = {
   variable: string;
   value: string;
   label: string;
+  isSecret: boolean;
 };
 
 type INewRowValues = {
   variable: string;
   value: string;
   label: string;
+  isSecret: boolean;
 };
 
 const GlobalVariable = () => {
@@ -38,17 +41,19 @@ const GlobalVariable = () => {
     variable: "",
     value: "",
     label: "",
+    isSecret: false,
   });
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingValues, setEditingValues] = useState<IEditingValues>({
     variable: "",
     value: "",
     label: "",
+    isSecret: false,
   });
   const { createSetting, loading: createLoading } = useCreateSetting({
     onSuccess: () => {
       setIsAddingRow(false);
-      setNewRowValues({ variable: "", value: "", label: "" });
+      setNewRowValues({ variable: "", value: "", label: "", isSecret: false });
     },
   });
   const { updateSetting, loading: updateLoading } = useUpdateSetting({
@@ -82,35 +87,53 @@ const GlobalVariable = () => {
       variable: setting.workflowGlobalVariable?.variable || setting.name,
       value: String(setting.workflowGlobalVariable?.value || ""),
       label: setting.workflowGlobalVariable?.label || "",
+      isSecret: Boolean(setting.workflowGlobalVariable?.isSecret),
     });
   };
 
+  const checkDuplicated = (variableName: string, settingId?: number) => {
+    const isDuplicated = listSetting.some(
+      (setting: ISetting) =>
+        setting.type === SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE &&
+        setting.name === variableName &&
+        setting.id !== settingId,
+    );
+    if (isDuplicated) {
+      message.error(translate("form.duplicatedVariable"));
+    }
+    return isDuplicated;
+  };
+
   const handleSaveNew = () => {
-    if (!newRowValues.variable.trim()) {
+    const variableName = newRowValues.variable.trim();
+    if (!variableName || checkDuplicated(variableName)) {
       return;
     }
     const encodedData = JSON.stringify({
       label: newRowValues.label || "",
       value: newRowValues.value || "",
+      isSecret: newRowValues.isSecret,
     });
     createSetting({
-      name: newRowValues.variable.trim(),
+      name: variableName,
       type: SETTING_TYPE.WORKFLOW_GLOBAL_VARIABLE,
       data: encodedData,
     });
   };
 
   const handleSaveEdit = (setting: ISetting) => {
-    if (!editingValues.variable.trim()) {
+    const variableName = editingValues.variable.trim();
+    if (!variableName || checkDuplicated(variableName, setting.id)) {
       return;
     }
     const encodedData = JSON.stringify({
       label: editingValues.label || "",
       value: editingValues.value || "",
+      isSecret: editingValues.isSecret,
     });
     updateSetting({
       ...setting,
-      name: editingValues.variable.trim(),
+      name: variableName,
       data: encodedData,
     });
   };
@@ -121,7 +144,19 @@ const GlobalVariable = () => {
 
   const handleAddRow = () => {
     setIsAddingRow(true);
-    setNewRowValues({ variable: "", value: "", label: "" });
+    setNewRowValues({ variable: "", value: "", label: "", isSecret: false });
+  };
+
+  const NewValueInput = newRowValues.isSecret ? Input.Password : Input;
+  const EditingValueInput = editingValues.isSecret ? Input.Password : Input;
+
+  const getEditingPlaceholder = (wasSecret: boolean) => {
+    if (!wasSecret) {
+      return translate("value");
+    }
+    return editingValues.isSecret
+      ? translate("setting.keepSecretValue")
+      : translate("setting.typeValueAgain");
   };
 
   const columns = [
@@ -190,7 +225,7 @@ const GlobalVariable = () => {
       render: (value: string, record: any) => {
         if (record.isNewRow) {
           return (
-            <Input
+            <NewValueInput
               className="custom-input"
               value={newRowValues.value}
               placeholder={translate("value")}
@@ -202,9 +237,10 @@ const GlobalVariable = () => {
         }
         if (editingId === record.id) {
           return (
-            <Input
+            <EditingValueInput
               className="custom-input"
               value={editingValues.value}
+              placeholder={getEditingPlaceholder(record.isSecret)}
               onChange={(event) =>
                 setEditingValues({
                   ...editingValues,
@@ -219,16 +255,47 @@ const GlobalVariable = () => {
             style={{ cursor: "pointer", display: "block" }}
             onClick={() => handleStartEdit(record.setting)}
           >
-            {value}
+            {record.isSecret ? HIDDEN_VALUE : value}
           </span>
         );
+      },
+    },
+    {
+      title: translate("setting.secretVariable"),
+      dataIndex: "isSecret",
+      key: "isSecret",
+      width: "10%",
+      render: (isSecret: boolean, record: any) => {
+        if (record.isNewRow) {
+          return (
+            <Switch
+              size="small"
+              checked={newRowValues.isSecret}
+              onChange={(isChecked) =>
+                setNewRowValues({ ...newRowValues, isSecret: isChecked })
+              }
+            />
+          );
+        }
+        if (editingId === record.id) {
+          return (
+            <Switch
+              size="small"
+              checked={editingValues.isSecret}
+              onChange={(isChecked) =>
+                setEditingValues({ ...editingValues, isSecret: isChecked })
+              }
+            />
+          );
+        }
+        return isSecret ? <LockIcon width={14} height={14} /> : null;
       },
     },
     {
       title: translate("workflow.variableDescription"),
       dataIndex: "description",
       key: "description",
-      width: "25%",
+      width: "20%",
       render: (value: string, record: any) => {
         if (record.isNewRow) {
           return (
@@ -342,6 +409,7 @@ const GlobalVariable = () => {
       variable: setting.workflowGlobalVariable?.variable || setting.name,
       description: setting.workflowGlobalVariable?.label || "",
       value: String(setting.workflowGlobalVariable?.value || ""),
+      isSecret: Boolean(setting.workflowGlobalVariable?.isSecret),
       setting,
       isNewRow: false,
     }));

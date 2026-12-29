@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import ReactECharts from "echarts-for-react";
+import { CHART_THEME } from "@/config/chart";
 import _ from "lodash";
 import { AnimatedNumber } from "@/component";
 import { useTranslation } from "@/hook";
@@ -53,6 +54,7 @@ const AgentDonut = ({ listSlice, theme }: IProps) => {
     <Wrapper>
       <div className="donut">
         <ReactECharts
+          theme={CHART_THEME}
           option={option}
           style={{ height: "100%", width: "100%" }}
           notMerge={true}

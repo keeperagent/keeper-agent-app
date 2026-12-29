@@ -1,10 +1,10 @@
 import { useEffect } from "react";
-import { Button, Form, InputNumber, Row, message } from "antd";
+import { Button, Form, InputNumber, message } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useTranslation, useUpdatePreference } from "@/hook";
 import { IPreference } from "@/electron/type";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
 
 const DEFAULT_MAX_WORKFLOW = 10;
 const DEFAULT_MAX_AGENT = 5;
@@ -68,7 +68,10 @@ const Limit = (props: IProps) => {
   ];
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={translate("setting.limits")}
+      description={translate("setting.limitsDescription")}
+    >
       <Form layout="vertical" form={form}>
         {listField.map((field) => (
           <Form.Item
@@ -89,12 +92,12 @@ const Limit = (props: IProps) => {
         ))}
       </Form>
 
-      <Row justify="end">
+      <div className="button">
         <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

@@ -1,5 +1,6 @@
 import { MESSAGE } from "@/electron/constant";
 import { settingDB } from "@/electron/database/setting";
+import { encryptGlobalVariable } from "@/electron/service/globalVariable";
 import type {
   IpcGetListSettingPayload,
   IpcCreateSettingPayload,
@@ -33,7 +34,7 @@ export const settingController = () => {
     MESSAGE.CREATE_AGENT_SETTING,
     MESSAGE.CREATE_AGENT_SETTING_RES,
     async (event, payload) => {
-      const { data } = payload;
+      const data = await encryptGlobalVariable(payload.data);
       const [res, err] = await settingDB.createSetting(data);
       event.reply(MESSAGE.CREATE_AGENT_SETTING_RES, {
         data: res,
@@ -46,7 +47,7 @@ export const settingController = () => {
     MESSAGE.UPDATE_AGENT_SETTING,
     MESSAGE.UPDATE_AGENT_SETTING_RES,
     async (event, payload) => {
-      const { data } = payload;
+      const data = await encryptGlobalVariable(payload.data);
       const [res, err] = await settingDB.updateSetting(data);
       event.reply(MESSAGE.UPDATE_AGENT_SETTING_RES, {
         data: res,

@@ -5,14 +5,9 @@ const AutoGenerateWrapper = styled.div`
   flex-direction: column;
   align-items: flex-end;
 
-  .encript {
+  .list-button {
     display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 48%;
-    }
+    gap: 1rem;
   }
 `;
 

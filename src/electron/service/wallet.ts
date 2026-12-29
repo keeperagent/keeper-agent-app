@@ -14,7 +14,13 @@ import { CHAIN_TYPE } from "@/electron/constant";
 import { walletDB } from "@/electron/database/wallet";
 import { IWallet } from "@/electron/type";
 import { exportDataToExcel, logEveryWhere } from "./util";
-import { encryptionService } from "./encrypt";
+import {
+  encryptionService,
+  checkDecryptResult,
+  isEncryptedText,
+  unlockItem,
+  CANNOT_DECRYPT_ERROR,
+} from "./encrypt";
 
 export const WALLET_SHEET_HEADER = {
   ADDRESS: "Address",
@@ -23,13 +29,15 @@ export const WALLET_SHEET_HEADER = {
   IS_ENCRYPTED: "Is_Encrypted",
 };
 
+const LIST_SECRET_FIELD = ["address", "phrase", "privateKey"];
+
 const convertWalletDataToExcelData = (
   listWalletData: IWallet[],
   encryptKey?: string,
 ) => {
   const excelData = [];
   if (listWalletData.length === 0) {
-    return [];
+    return { excelData: [], lockedCount: 0 };
   }
 
   const sheetHeader = [
@@ -42,19 +50,35 @@ const convertWalletDataToExcelData = (
   // Push column name
   excelData.push(sheetHeader);
 
+  let lockedCount = 0;
+  let hasOpened = false;
+
   // Iterate through each object in data
   for (const wallet of listWalletData) {
     const row: any[] = [];
 
-    const walletData: any =
-      encryptKey && wallet?.isEncrypted
-        ? decryptWallet({ ...wallet }, encryptKey)
-        : wallet;
+    let walletData: any = wallet;
+    let isEncrypted = wallet?.isEncrypted ? "1" : "0";
 
-    let isEncrypted = "0";
-    if (wallet?.isEncrypted && !encryptKey) {
-      isEncrypted = "1";
+    if (encryptKey && wallet?.isEncrypted) {
+      const decrypted = decryptWallet({ ...wallet }, encryptKey);
+      const { isLocked, isOpened } = checkDecryptResult(
+        wallet,
+        decrypted,
+        LIST_SECRET_FIELD,
+      );
+      if (isOpened) {
+        hasOpened = true;
+      }
+      // keep it encrypted in the file, never write empty cells
+      if (isLocked) {
+        lockedCount += 1;
+      } else {
+        walletData = decrypted;
+        isEncrypted = "0";
+      }
     }
+
     row.push(walletData?.address);
     row.push(walletData?.phrase);
     row.push(walletData?.privateKey);
@@ -63,7 +87,11 @@ const convertWalletDataToExcelData = (
     excelData.push(row);
   }
 
-  return excelData;
+  if (lockedCount > 0 && !hasOpened) {
+    throw Error(CANNOT_DECRYPT_ERROR);
+  }
+
+  return { excelData, lockedCount };
 };
 
 const importWalletFromFile = async (
@@ -82,7 +110,8 @@ const importWalletFromFile = async (
       const phrase = data[WALLET_SHEET_HEADER.PHRASE];
       const address = data[WALLET_SHEET_HEADER.ADDRESS];
       const privateKey = data[WALLET_SHEET_HEADER.PRIVATE_KEY];
-      const isEncrypted = data[WALLET_SHEET_HEADER.IS_ENCRYPTED];
+      // check the text itself, the "Is_Encrypted" column can be changed in Excel
+      const isEncrypted = [phrase, address, privateKey].some(isEncryptedText);
 
       if (phrase || address || privateKey) {
         let wallet: IWallet = {
@@ -91,9 +120,10 @@ const importWalletFromFile = async (
           privateKey,
           groupId: walletGroupId,
           index: 0,
-          isEncrypted: Number(isEncrypted) === 1,
+          isEncrypted,
         };
-        if (encryptKey) {
+        // never encrypt a second time
+        if (encryptKey && !isEncrypted) {
           wallet = encryptWallet(wallet, encryptKey);
         }
         listWallet.push(wallet);
@@ -116,13 +146,13 @@ const exportWallet = async ({
   fileName: string;
   encryptKey?: string;
   listWalletId: number[];
-}): Promise<Error | null> => {
+}): Promise<[number, Error | null]> => {
   try {
     if (!groupId) {
-      return Error("@groupId is empty");
+      return [0, Error("@groupId is empty")];
     }
     if (!folderPath) {
-      return Error("@folderPath is empty");
+      return [0, Error("@folderPath is empty")];
     }
 
     let currentPage = 1;
@@ -157,16 +187,16 @@ const exportWallet = async ({
       currentPage += 1;
     }
 
-    const excelWalletData = convertWalletDataToExcelData(
+    const { excelData, lockedCount } = convertWalletDataToExcelData(
       listWallet,
       encryptKey,
     );
 
-    await exportDataToExcel(excelWalletData, `${folderPath}/${fileName}.xlsx`);
-    return null;
+    await exportDataToExcel(excelData, `${folderPath}/${fileName}.xlsx`);
+    return [lockedCount, null];
   } catch (err: any) {
     logEveryWhere({ message: `exportWallet() error: ${err?.message}` });
-    return err;
+    return [0, err];
   }
 };
 
@@ -420,6 +450,42 @@ const createSolanaWalletFromPhrase = async (
   };
 };
 
+const unlockWallet = (wallet: IWallet, encryptKey: string): IWallet =>
+  unlockItem(wallet, LIST_SECRET_FIELD, encryptKey);
+
+/**
+ * Prepare an edited wallet before saving it. A value that is still encrypted is
+ * kept as it is. One wallet can't mix normal text and encrypted text, or two keys.
+ */
+const encryptEditedWallet = (
+  wallet: IWallet,
+  encryptKey?: string,
+): [IWallet | null, Error | null] => {
+  const listValue = LIST_SECRET_FIELD.map(
+    (field) => (wallet as any)[field],
+  ).filter(Boolean);
+  const listLockedValue = listValue.filter((value) => isEncryptedText(value));
+
+  if (listLockedValue.length === 0) {
+    return [encryptWallet(wallet, encryptKey), null];
+  }
+  if (!encryptKey) {
+    if (listLockedValue.length === listValue.length) {
+      return [{ ...wallet, isEncrypted: true }, null];
+    }
+    return [null, Error("Enter the encrypt key of this wallet to edit it")];
+  }
+
+  const unlockedWallet = unlockWallet(wallet, encryptKey);
+  if (unlockedWallet === wallet) {
+    return [
+      null,
+      Error("This wallet is already encrypted with a different key"),
+    ];
+  }
+  return [encryptWallet(unlockedWallet, encryptKey), null];
+};
+
 export {
   importWalletFromFile,
   exportWallet,
@@ -427,4 +493,6 @@ export {
   createWalletFromPhrase,
   decryptWallet,
   encryptWallet,
+  unlockWallet,
+  encryptEditedWallet,
 };

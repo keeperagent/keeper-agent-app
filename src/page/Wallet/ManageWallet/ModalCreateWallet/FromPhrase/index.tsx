@@ -5,8 +5,6 @@ import _ from "lodash";
 import { RootState } from "@/redux/store";
 import { actSaveSelectedWalletGroup } from "@/redux/walletGroup";
 import { IWalletGroup } from "@/electron/type";
-import { TagOption } from "@/component";
-import { PasswordInput } from "@/component/Input";
 import {
   useGenerateWalletFromPhrase,
   useGetListWalletGroup,
@@ -16,14 +14,11 @@ import { EMPTY_STRING } from "@/config/constant";
 import { CHAIN_TYPE, PORTFOLIO_APP } from "@/electron/constant";
 import { getChainConfig } from "@/service/util";
 import { FormWrapper, OptionWrapper, ChainWrapper } from "./style";
+import EncryptCard from "@/component/EncryptCard";
 
 const { Option } = Select;
 const { TextArea } = Input;
 let searchWalletGroupTimeOut: any = null;
-const ENCRYPT_MODE = {
-  NO_ENSCRYPT: "NO_ENSCRYPT",
-  ENCRYPT: "ENCRYPT",
-};
 
 type IFromPhraseProps = {
   listWalletGroup: IWalletGroup[];
@@ -46,7 +41,6 @@ const FromPhrase = (props: IFromPhraseProps) => {
   const [isRunning, setRunning] = useState(false);
   const [form] = Form.useForm();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState(ENCRYPT_MODE.NO_ENSCRYPT);
   const { getListWalletGroup } = useGetListWalletGroup();
 
   const { generateWalletFromPhrase, loading, isSuccess, count, left } =
@@ -108,6 +102,7 @@ const FromPhrase = (props: IFromPhraseProps) => {
       groupId: selectedWalletGroup?.id,
       total: 100,
       phrase: null,
+      isEncrypt: false,
       encryptKey: null,
     });
   }, [isModalOpen]);
@@ -150,7 +145,7 @@ const FromPhrase = (props: IFromPhraseProps) => {
         style={{ marginTop: "2rem", width: "100%" }}
       >
         <Form.Item
-          label={translate("wallet.walletGroup")}
+          label={`${translate("wallet.walletGroup")}:`}
           name="groupId"
           rules={[
             {
@@ -244,39 +239,18 @@ const FromPhrase = (props: IFromPhraseProps) => {
         >
           <TextArea
             placeholder={translate("wallet.enterPhrasePlaceholder")}
-            rows={3}
+            rows={2}
             className="custom-input"
             // @ts-ignore
             ref={inputRef}
           />
         </Form.Item>
 
-        <div className="encript">
-          <TagOption
-            content={translate("wallet.noEncryption")}
-            checked={mode === ENCRYPT_MODE.NO_ENSCRYPT}
-            onClick={() => setMode(ENCRYPT_MODE.NO_ENSCRYPT)}
-          />
-
-          <TagOption
-            content={translate("wallet.encryption")}
-            checked={mode === ENCRYPT_MODE.ENCRYPT}
-            onClick={() => setMode(ENCRYPT_MODE.ENCRYPT)}
-          />
-        </div>
-
-        {mode === ENCRYPT_MODE.ENCRYPT && (
-          <Form.Item
-            label={`${translate("wallet.encryptKey")}`}
-            name="encryptKey"
-          >
-            <PasswordInput
-              name="encryptKey"
-              placeholder={`${translate("wallet.enterEncryptKey")}`}
-              extendClass="encryptKey-from-phrase"
-            />
-          </Form.Item>
-        )}
+        <EncryptCard
+          title={translate("wallet.encryptWallet")}
+          description={translate("wallet.encryptWalletDescription")}
+          extendClass="encryptKey-from-phrase"
+        />
 
         {isRunning && count !== count + left && (
           <Progress
@@ -290,9 +264,14 @@ const FromPhrase = (props: IFromPhraseProps) => {
         )}
       </Form>
 
-      <Button type="primary" onClick={onSubmitForm} loading={isRunning}>
-        {translate("wallet.startCreate")}
-      </Button>
+      <div className="list-button">
+        <Button onClick={() => setModalOpen(false)}>
+          {translate("cancel")}
+        </Button>
+        <Button type="primary" onClick={onSubmitForm} loading={isRunning}>
+          {translate("wallet.startCreate")}
+        </Button>
+      </div>
     </FormWrapper>
   );
 };

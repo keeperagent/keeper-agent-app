@@ -3,6 +3,7 @@ import { Empty, Modal, Segmented, Slider, Tooltip, message } from "antd";
 import copy from "copy-to-clipboard";
 import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
+import { CHART_THEME } from "@/config/chart";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { CheckIcon, CopyIcon, PauseIcon, PlayIcon } from "@/component/Icon";
@@ -652,6 +653,7 @@ const ModalWalletTradeReplay = (props: IProps) => {
             ) : (
               <div className="chart-container">
                 <ReactECharts
+                  theme={CHART_THEME}
                   ref={chartRef}
                   option={chartOption}
                   style={{ height: "100%", width: "100%" }}

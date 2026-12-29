@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Modal, Form, Input, Select, Checkbox } from "antd";
+import { useEffect } from "react";
+import { Modal, Form, Select } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import {
@@ -17,9 +17,10 @@ import debankImg from "@/asset/debank.svg";
 import suiImg from "@/asset/chain/sui.png";
 import aptosImg from "@/asset/chain/aptos.png";
 import solImg from "@/asset/chain/sol.svg";
+import NameNoteField from "@/component/NameNoteField";
+import SwitchCard from "@/component/SwitchCard";
 import { PortfolioAppWrapper } from "./style";
 
-const { TextArea } = Input;
 const { Option } = Select;
 
 const portfolioConfig = [
@@ -49,7 +50,6 @@ const ModalWalletGroup = (props: any) => {
   const { translate } = useTranslation();
   const { isModalOpen, setModalOpen, selectedWalletGroup } = props;
   const [form] = Form.useForm();
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const {
     updateWalletGroup,
@@ -63,11 +63,6 @@ const ModalWalletGroup = (props: any) => {
   } = useCreateWalletGroup();
 
   useEffect(() => {
-    if (isModalOpen) {
-      setTimeout(() => {
-        inputRef?.current?.focus();
-      }, 100);
-    }
     form.setFieldsValue({
       name: selectedWalletGroup?.name || "",
       note: selectedWalletGroup?.note || "",
@@ -129,6 +124,7 @@ const ModalWalletGroup = (props: any) => {
       }
       onCancel={onCloseModal}
       mask={{ closable: false }}
+      destroyOnHidden
       okText={
         !selectedWalletGroup
           ? translate("button.createNew")
@@ -140,32 +136,10 @@ const ModalWalletGroup = (props: any) => {
       confirmLoading={isCreateLoading || isUpdateLoading}
     >
       <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
-        <Form.Item
-          label={`${translate("groupName")}:`}
-          name="name"
-          rules={[
-            {
-              required: true,
-              message: translate("form.requiredField"),
-            },
-          ]}
-        >
-          <Input
-            placeholder={translate("enterGroupName")}
-            className="custom-input"
-            size="large"
-            // @ts-ignore
-            ref={inputRef}
-          />
-        </Form.Item>
-
-        <Form.Item label={`${translate("describe")}:`} name="note">
-          <TextArea
-            placeholder={translate("enterDescribe")}
-            rows={3}
-            className="custom-input"
-          />
-        </Form.Item>
+        <NameNoteField
+          namePlaceholder={translate("enterGroupName")}
+          isStacked
+        />
 
         <Form.Item
           label={`${translate("wallet.pageViewPortfolio")}:`}
@@ -192,9 +166,13 @@ const ModalWalletGroup = (props: any) => {
           </Select>
         </Form.Item>
 
-        <Form.Item name="isQuickMapCampaign" valuePropName="checked">
-          <Checkbox>{translate("wallet.quickMapCampaign")}</Checkbox>
-        </Form.Item>
+        {!selectedWalletGroup && (
+          <SwitchCard
+            name="isQuickMapCampaign"
+            title={translate("wallet.quickMapCampaign")}
+            description={translate("wallet.quickMapCampaignDescription")}
+          />
+        )}
       </Form>
     </Modal>
   );

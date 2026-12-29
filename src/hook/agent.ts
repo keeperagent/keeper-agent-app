@@ -22,6 +22,10 @@ const isAskingEncryptKey = (message?: AgentMessage): boolean => {
     return false;
   }
   const text = message.content.toLowerCase();
+  // the agent sends the user to the panel, so the next message is a normal one, e.g. "try again"
+  if (text.includes("agent settings")) {
+    return false;
+  }
   return ["encryptkey", "encrypt key", "secret key", "encryption key"].some(
     (keyword) => text.includes(keyword),
   );

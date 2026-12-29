@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Form, Row, Col, Button, Alert, message } from "antd";
+import { Drawer, Form, Alert, message } from "antd";
 import _ from "lodash";
 import dayjs from "dayjs";
+import cronstrue from "cronstrue";
 import { useGetListRunningWorkflow, useTranslation } from "@/hook";
 import { updateItemInList, deleteItemInList } from "@/service/util";
 import { useCreateSchedule, useUpdateSchedule } from "@/hook";
@@ -15,9 +16,11 @@ import {
   ScheduleStepTargetType,
 } from "@/electron/type";
 import { SCHEDULE_REPEAT, SCHEDULE_REPEAT_PER_DAY } from "@/electron/constant";
-import InfoForm from "./InfoForm";
+import NameNoteField from "@/component/NameNoteField";
+import PanelFooter from "@/component/PanelFooter";
+import SectionCard from "@/component/SectionCard";
+import TriggerForm from "./TriggerForm";
 import ListStep from "./ListStep";
-import { Wrapper } from "./style";
 
 const defaultScheduleStep: IScheduleStep = {
   targetType: ScheduleStepTargetType.WORKFLOW,
@@ -26,6 +29,18 @@ const defaultScheduleStep: IScheduleStep = {
   isEnabled: true,
 };
 const emptyScheduleStep: IScheduleStep[] = [defaultScheduleStep];
+
+// Example: "0 9 * * *" -> "At 09:00 AM". Empty when the cron is not valid
+const getCronText = (cronExpr?: string) => {
+  if (!cronExpr) {
+    return "";
+  }
+  try {
+    return cronstrue.toString(cronExpr);
+  } catch {
+    return "";
+  }
+};
 
 interface IProps {
   isModalOpen: boolean;
@@ -45,6 +60,9 @@ const ModalSchedule = (props: IProps) => {
 
   const { translate } = useTranslation();
   const [form] = Form.useForm();
+  // preserve: also read the field that is hidden in the other mode
+  const cronExpr = Form.useWatch("cronExpr", { form, preserve: true });
+  const pickerTime = Form.useWatch("pickerTime", { form, preserve: true });
   const { getListRunningWorkflow, loading: isGetListRunningWorkflowLoading } =
     useGetListRunningWorkflow();
 
@@ -207,12 +225,21 @@ const ModalSchedule = (props: IProps) => {
       } else {
         createSchedule(data);
       }
-    } catch {}
+    } catch (error: any) {
+      const firstErrorField = error?.errorFields?.[0]?.name;
+      if (firstErrorField) {
+        form.scrollToField(firstErrorField, { block: "center" });
+      }
+    }
   };
 
   const onCloseModal = () => {
     props?.actSetModalOpen(false);
-    props?.actSaveSelectedSchedule(null);
+
+    // after the panel is closed, or its title changes while it slides out
+    setTimeout(() => {
+      props?.actSaveSelectedSchedule(null);
+    }, 300);
   };
 
   const onChangeScheduleStep = (scheduleStep: IScheduleStep, index: number) => {
@@ -243,81 +270,122 @@ const ModalSchedule = (props: IProps) => {
         scheduleId: selectedSchedule?.id,
       }) !== undefined
     );
-  }, [listRunningWorkflow]);
+  }, [listRunningWorkflow, selectedSchedule]);
 
   const isCreateStep = useMemo(() => {
     return _.isEmpty(selectedSchedule);
   }, [selectedSchedule]);
 
+  // Example: "Every day at 09:30"
+  const getTimeText = () => {
+    if (useCronMode) {
+      return getCronText(cronExpr);
+    }
+    if (!pickerTime) {
+      return "";
+    }
+    if (repeatMode === SCHEDULE_REPEAT.NO_REPEAT) {
+      return dayjs(pickerTime).format("YYYY-MM-DD HH:mm");
+    }
+
+    let dayText = translate("schedule.everyDay");
+    if (repeatMode === SCHEDULE_REPEAT.ODD_DAY) {
+      dayText = translate("schedule.oddDay");
+    } else if (repeatMode === SCHEDULE_REPEAT.EVEN_DAY) {
+      dayText = translate("schedule.evenDay");
+    }
+
+    // many times a day: this is only the time of the first run
+    const timeWord =
+      repeatPerDay === SCHEDULE_REPEAT_PER_DAY.MANY_TIME_PER_DAY
+        ? translate("schedule.from")
+        : translate("schedule.at");
+    return `${dayText} ${timeWord} ${dayjs(pickerTime).format("HH:mm")}`;
+  };
+
+  // Example: "2 steps". A step without a workflow or a pipeline is not counted
+  const getStepText = () => {
+    const totalStep = listScheduleStep.filter(
+      (scheduleStep) => scheduleStep?.targetId,
+    ).length;
+    if (totalStep === 0) {
+      return "";
+    }
+
+    const stepText =
+      totalStep === 1
+        ? translate("pipeline.stepUnit")
+        : translate("pipeline.stepsUnit");
+    return `${totalStep} ${stepText}`;
+  };
+
   return (
-    <Modal
+    <Drawer
+      open={isModalOpen}
       title={
         isCreateStep
           ? translate("schedule.create")
           : translate("schedule.update")
       }
-      open={isModalOpen}
-      destroyOnHidden={true}
-      mask={{ closable: true }}
-      width="85rem"
-      style={{ top: "6rem" }}
-      onCancel={onCloseModal}
-      confirmLoading={isCreateLoading || isUpdateLoading}
+      placement="right"
+      size="48rem"
+      onClose={onCloseModal}
+      mask={{ closable: false }}
+      destroyOnHidden
       footer={
-        <Row justify="end">
-          <Button
-            type="primary"
-            onClick={onSubmitForm}
-            loading={
-              isCreateLoading ||
-              isUpdateLoading ||
-              isGetListRunningWorkflowLoading
-            }
-            disabled={isScheduleRunning && !isCreateStep}
-          >
-            {selectedSchedule
-              ? translate("button.update")
-              : translate("button.createNew")}
-          </Button>
-        </Row>
+        <PanelFooter
+          summary={[getTimeText(), getStepText()].filter(Boolean).join(" · ")}
+          isUpdate={!isCreateStep}
+          loading={
+            isCreateLoading ||
+            isUpdateLoading ||
+            isGetListRunningWorkflowLoading
+          }
+          disabled={isScheduleRunning && !isCreateStep}
+          onCancel={onCloseModal}
+          onSubmit={onSubmitForm}
+        />
       }
     >
-      <Wrapper>
-        <Row gutter={25}>
-          <Col span={10}>
-            <InfoForm
-              form={form}
-              setRepeatPerDay={setRepeatPerDay}
-              repeatPerDay={repeatPerDay}
-              setRepeatMode={setRepeatMode}
-              repeatMode={repeatMode}
-              useCronMode={useCronMode}
-              setUseCronMode={setUseCronMode}
-            />
-          </Col>
+      {!isCreateStep && isScheduleRunning && (
+        <Alert
+          type="warning"
+          title={translate("schedule.stopWorkflowBeforeUpdateSchedule")}
+          style={{ marginBottom: "1.5rem" }}
+        />
+      )}
 
-          <Col span={14}>
-            <div className="list-steps-label">
-              {translate("pipeline.listSteps")}
-            </div>
-
-            <ListStep
-              onChangeStep={onChangeScheduleStep}
-              onAddStep={onAddScheduleStep}
-              onRemoveStep={onRemoveScheduleStep}
-              listStep={listScheduleStep}
-            />
-          </Col>
-        </Row>
-
-        {!isCreateStep && isScheduleRunning && (
-          <Alert
-            type="warning"
-            title={translate("schedule.stopWorkflowBeforeUpdateSchedule")}
+      <Form layout="vertical" form={form}>
+        <div style={{ marginBottom: "var(--margin-bottom-small)" }}>
+          <NameNoteField
+            namePlaceholder={translate("schedule.namePlaceholder")}
+            isStacked
           />
-        )}
-      </Wrapper>
-    </Modal>
+        </div>
+
+        <TriggerForm
+          cronPreview={getCronText(cronExpr)}
+          setRepeatPerDay={setRepeatPerDay}
+          repeatPerDay={repeatPerDay}
+          setRepeatMode={setRepeatMode}
+          repeatMode={repeatMode}
+          useCronMode={useCronMode}
+          setUseCronMode={setUseCronMode}
+        />
+      </Form>
+
+      <SectionCard
+        title={translate("schedule.whatToRun")}
+        description={translate("pipeline.stepsDescription")}
+      >
+        <ListStep
+          onChangeStep={onChangeScheduleStep}
+          onAddStep={onAddScheduleStep}
+          onRemoveStep={onRemoveScheduleStep}
+          listStep={listScheduleStep}
+        />
+      </SectionCard>
+    </Drawer>
   );
 };
 

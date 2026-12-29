@@ -14,11 +14,7 @@ const ListVariable = (props: IProps) => {
     props;
 
   return (
-    <Wrapper
-      style={{
-        overflowY: listVariable?.length > 2 ? "auto" : "hidden",
-      }}
-    >
+    <Wrapper>
       {listVariable.map((variable, index) => (
         <Variable
           key={index}

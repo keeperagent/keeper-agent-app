@@ -6,12 +6,12 @@ import { EVM_TRANSACTION_TYPE } from "@/electron/constant";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { decryptWallet } from "@/electron/service/wallet";
 import { EvmTransactionExecutor } from "@/electron/simulator/category/onchain/evmExecuteTransaction";
 import { logEveryWhere } from "@/electron/service/util";
 import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
-import { capitalizeFirstLetter, extractErrorMessage } from "../utils";
 import { TOOL_KEYS } from "@/electron/constant";
+import { capitalizeFirstLetter, extractErrorMessage } from "../utils";
+import { decryptWalletOfProfiles } from "./utils";
 
 const CONFIRMATION_TIMEOUT = 30000;
 
@@ -151,15 +151,10 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
         profiles = resProfiles?.data || [];
       }
 
-      const wallets: IWallet[] =
-        profiles
-          ?.map((profile) => {
-            const wallet = profile?.wallet
-              ? decryptWallet(profile?.wallet, effectiveEncryptKey || "")
-              : profile?.wallet;
-            return wallet;
-          })
-          ?.filter((wallet): wallet is IWallet => Boolean(wallet)) || [];
+      const wallets: IWallet[] = decryptWalletOfProfiles(
+        profiles,
+        effectiveEncryptKey,
+      );
 
       if (!wallets.length) {
         throw new Error(
@@ -181,7 +176,7 @@ Use this for custom on-chain operations that are not covered by other tools (e.g
           .slice(0, 3)
           .join(", ");
         throw new Error(
-          `Invalid wallet addresses detected for EVM chain (${chainKey}). Found ${invalidWallets.length} invalid wallet(s): ${invalidAddresses}${invalidWallets.length > 3 ? "..." : ""}. Please check: (1) If you provided the correct encryption key, (2) If you selected wallets on the correct chain (${chainKey}).`,
+          `Invalid wallet addresses detected for EVM chain (${chainKey}). Found ${invalidWallets.length} invalid wallet(s): ${invalidAddresses}${invalidWallets.length > 3 ? "..." : ""}. Please check if you selected wallets on the correct chain (${chainKey}).`,
         );
       }
 

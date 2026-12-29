@@ -14,7 +14,10 @@ const ToolItem = ({ tool, enabled, loading, onToggle }: Props) => {
   const { translate } = useTranslation();
 
   return (
-    <Wrapper className={enabled ? "" : "disabled"}>
+    <Wrapper
+      className={enabled ? "" : "disabled"}
+      $isLocked={Boolean(tool.locked)}
+    >
       <div className="tool-info">
         <div className="tool-name">{tool.name}</div>
         <div className="tool-description">{tool.description}</div>
@@ -24,7 +27,7 @@ const ToolItem = ({ tool, enabled, loading, onToggle }: Props) => {
         title={tool.locked ? translate("agent.toolLockedTooltip") : undefined}
       >
         <Switch
-          checked={tool.locked ? true : enabled}
+          checked={enabled}
           onChange={(checked) => onToggle(tool.key, checked)}
           loading={!tool.locked && loading}
           disabled={tool.locked}

@@ -1,4 +1,4 @@
-import { Form, Button, Row, Input, Switch, Typography, message } from "antd";
+import { Form, Button, Input, message } from "antd";
 import { useEffect } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -12,9 +12,8 @@ import { IPreference, LLMProvider } from "@/electron/type";
 import { PasswordInput } from "@/component/Input";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { ProviderLabel } from "@/page/Setting/ProviderLabel";
-import { Wrapper } from "./style";
-
-const { Text } = Typography;
+import SettingGroup from "@/page/Setting/SettingGroup";
+import SwitchRow from "@/component/SwitchRow";
 
 type IProps = {
   preference: IPreference | null;
@@ -79,30 +78,32 @@ const AnthropicSetting = (props: IProps) => {
   };
 
   return (
-    <Wrapper>
+    <SettingGroup
+      title={
+        <ProviderLabel
+          provider={LLMProvider.CLAUDE}
+          label={translate("setting.anthropic")}
+        />
+      }
+      description={translate("setting.anthropicDescription")}
+    >
       <Form layout="vertical" form={form}>
         <Form.Item
-          label={
-            <ProviderLabel
-              provider={LLMProvider.CLAUDE}
-              label={`${translate("workflow.anthropicApiKeyLabel")}:`}
-            />
-          }
+          label={`${translate("setting.apiKey")}:`}
           name="anthropicApiKey"
           tooltip={translate("workflow.anthropicApiKeyTooltip")}
         >
           <PasswordInput
             name="anthropicApiKey"
-            placeholder={translate("workflow.enterAnthropicApiKeyPlaceholder")}
+            placeholder={translate("setting.enterApiKey")}
             extendClass="anthropicApiKey"
           />
         </Form.Item>
 
         <Form.Item
-          label={`${translate("workflow.anthropicModelLabel")}:`}
+          label={`${translate("setting.model")}:`}
           name="anthropicModel"
           tooltip={translate("workflow.anthropicModelTooltip")}
-          style={{ marginTop: "-1.5rem" }}
         >
           <Input
             className="custom-input"
@@ -112,7 +113,7 @@ const AnthropicSetting = (props: IProps) => {
         </Form.Item>
 
         <Form.Item
-          label={`${translate("workflow.anthropicBackgroundModelLabel")}:`}
+          label={`${translate("setting.backgroundModel")}:`}
           name="anthropicBackgroundModel"
           tooltip={translate("workflow.backgroundModelTooltip")}
         >
@@ -123,29 +124,25 @@ const AnthropicSetting = (props: IProps) => {
           />
         </Form.Item>
 
-        <Form.Item
-          label={`${translate("setting.useClaudeCLI")}:`}
-          tooltip={translate("setting.useClaudeCLITooltip")}
-        >
-          <Switch
-            checked={Boolean(preference?.useClaudeCLI)}
-            onChange={onToggleClaudeCLI}
-          />
-
-          {preference?.useClaudeCLI && (
-            <Text type="secondary" style={{ marginLeft: 12, fontSize: 12 }}>
-              {translate("setting.useClaudeCLIActive")}
-            </Text>
-          )}
-        </Form.Item>
+        <SwitchRow
+          name="useClaudeCLI"
+          title={translate("setting.useClaudeCLI")}
+          description={
+            preference?.useClaudeCLI
+              ? translate("setting.useClaudeCLIActive")
+              : translate("setting.useClaudeCLIDescription")
+          }
+          isChecked={Boolean(preference?.useClaudeCLI)}
+          onChange={onToggleClaudeCLI}
+        />
       </Form>
 
-      <Row justify="end">
+      <div className="button">
         <Button type="primary" onClick={onSubmitForm} loading={loading}>
           {translate("save")}
         </Button>
-      </Row>
-    </Wrapper>
+      </div>
+    </SettingGroup>
   );
 };
 

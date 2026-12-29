@@ -1,11 +1,11 @@
 import { useMemo, useEffect } from "react";
-import { Modal } from "antd";
+import { message, Modal } from "antd";
 import _ from "lodash";
 import { connect } from "react-redux";
 import { Node } from "@xyflow/react";
 import { RootState } from "@/redux/store";
 import { actSetModalOpen, actSetNodes } from "@/redux/workflowRunner";
-import { INodeConfig, IWorkflow } from "@/electron/type";
+import { INodeConfig, ISkipSetting, IWorkflow } from "@/electron/type";
 import { NODE_TYPE, WORKFLOW_TYPE } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { ModalWrapper } from "./common/sharedStyle";
@@ -132,6 +132,16 @@ const ModalNodeConfig = (props: IModalProps) => {
     const selectedNodeID = selectedNode?.id;
     if (selectedNodeID === null) {
       return;
+    }
+
+    // the form checks only the open tab, so the Skip tab is checked here for all steps
+    const skipSetting: ISkipSetting | undefined = (config as any)?.skipSetting;
+    const isMissingCondition =
+      !skipSetting?.leftSide || !skipSetting?.condition;
+    if (skipSetting?.isSkip && isMissingCondition) {
+      message.error(translate("workflow.missingSkipCondition"));
+      // the step catches this error, so it does not close the window
+      throw new Error("Missing skip condition");
     }
 
     const newNodes = nodes.map((node: Node) => {
@@ -434,7 +444,7 @@ const ModalNodeConfig = (props: IModalProps) => {
       onCancel={onCloseModal}
       footer={null}
       style={{ top: "5rem" }}
-      mask={{ closable: true }}
+      mask={{ closable: false }}
     >
       <ModalWrapper>{renderNodeElement()}</ModalWrapper>
     </Modal>

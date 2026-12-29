@@ -1,7 +1,7 @@
 import { staticProxyGroupDB } from "@/electron/database/staticProxyGroup";
 import { staticProxyDB } from "@/electron/database/staticProxy";
 import { MESSAGE } from "@/electron/constant";
-import { onIpc } from "./helpers";
+import { getUsedByCampaignError, onIpc } from "./helpers";
 import type {
   IpcGetListStaticProxyGroupPayload,
   IpcIdPayload,
@@ -81,6 +81,18 @@ export const staticProxyGroupController = () => {
     async (event, payload) => {
       const listGroupId: number[] = payload?.data;
 
+      // the database also deletes the campaigns of a deleted proxy group,
+      // so a group that a campaign uses is never deleted
+      const listCampaign =
+        await staticProxyGroupDB.getListCampaignBlockDelete(listGroupId);
+      if (listCampaign.length > 0) {
+        event.reply(MESSAGE.DELETE_PROXY_GROUP_RES, {
+          error: getUsedByCampaignError("Proxy group", listCampaign),
+        });
+        return;
+      }
+
+      await staticProxyGroupDB.releaseGroup(listGroupId);
       let [res, err] =
         await staticProxyDB.deleteStaticProxyInGroup(listGroupId);
       if (err) {

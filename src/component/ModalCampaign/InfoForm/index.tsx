@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Form, Input, Select } from "antd";
+import { Fragment, useEffect } from "react";
+import { Form, Select } from "antd";
 import { connect } from "react-redux";
 import _ from "lodash";
 import { RootState } from "@/redux/store";
@@ -19,9 +19,10 @@ import {
 import { PROFILE_TYPE } from "@/electron/constant";
 import { TagOption } from "@/component";
 import { EMPTY_STRING } from "@/config/constant";
-import { Wrapper, OptionWrapper } from "./style";
-
-const { TextArea } = Input;
+import SectionCard from "@/component/SectionCard";
+import { FieldRow, OptionRow } from "../style";
+import { getOptionStyle } from "../util";
+import { OptionWrapper } from "./style";
 
 const { Option } = Select;
 let searchProfileGroupTimeOut: any = null;
@@ -34,13 +35,14 @@ const InfoForm = (props: any) => {
     listWorkflow,
     listPipeline,
     listProfileGroup,
-    isModalOpen,
     profileType,
     setProfileType,
     listCampaignProfile,
     selectedCampaign,
   } = props;
-  const inputRef = useRef<HTMLInputElement>(null);
+  const profileGroupId = Form.useWatch("profileGroupId");
+  const isShowProfileType =
+    Boolean(profileGroupId) || profileType === PROFILE_TYPE.CUSTOM_SELECT;
   const { getListProfileGroup } = useGetListProfileGroup();
   const { getListWorkflow } = useGetListWorkflow();
   const { getListPipeline } = useGetListPipeline();
@@ -67,19 +69,6 @@ const InfoForm = (props: any) => {
       });
     }
   }, [profileType, selectedCampaign]);
-
-  useEffect(() => {
-    if (
-      isModalOpen &&
-      !searchProfileGroupTimeOut &&
-      !searchWorkflowTimeOut &&
-      !searchCampaignProfileTimeout
-    ) {
-      setTimeout(() => {
-        inputRef?.current?.focus();
-      }, 100);
-    }
-  }, [isModalOpen]);
 
   const onSearchProfileGroup = (text: string) => {
     if (searchProfileGroupTimeOut) {
@@ -113,170 +102,174 @@ const InfoForm = (props: any) => {
     }, 200);
   };
 
+  // Example: "Keeper batch 2 · 300 profiles"
+  const getProfileGroupLabel = (group: IProfileGroup) => {
+    const totalProfile = group?.totalProfile || 0;
+    const profileText =
+      totalProfile === 1
+        ? translate("campaign.profileUnit")
+        : translate("campaign.profilesUnit");
+    return `${group?.name || EMPTY_STRING} · ${totalProfile} ${profileText}`;
+  };
+
   return (
-    <Wrapper>
-      <Form.Item
-        label={`${translate("campaign.name")}:`}
-        name="name"
-        colon={true}
-        rules={[
-          {
-            required: true,
-            message: translate("form.requiredField"),
-          },
-        ]}
+    <Fragment>
+      <SectionCard
+        title={translate("campaign.whatToRun")}
+        description={translate("campaign.whatToRunDescription")}
       >
-        <Input
-          placeholder={translate("campaign.enterName")}
-          className="custom-input"
-          size="large"
-          // @ts-ignore
-          ref={inputRef}
-        />
-      </Form.Item>
-
-      <Form.Item
-        label={`${translate("campaign.workflow")}:`}
-        name="listWorkflowId"
-      >
-        <Select
-          placeholder={translate("campaign.selectWorkflow")}
-          size="large"
-          className="custom-select"
-          mode="multiple"
-          showSearch
-          onSearch={onSearchWorkflow}
-          filterOption={false}
-          optionLabelProp="label"
-        >
-          {listWorkflow?.map((group: IWorkflow) => (
-            <Option key={group?.id} value={group?.id} label={group?.name}>
-              <OptionWrapper>
-                <div className="name">{group?.name || EMPTY_STRING}</div>
-                <div className="description">{group?.note || EMPTY_STRING}</div>
-              </OptionWrapper>
-            </Option>
-          ))}
-        </Select>
-      </Form.Item>
-
-      <Form.Item
-        label={`${translate("campaign.pipeline")}:`}
-        name="listPipelineId"
-      >
-        <Select
-          placeholder={translate("campaign.selectPipeline")}
-          size="large"
-          className="custom-select"
-          mode="multiple"
-          showSearch
-          optionLabelProp="label"
-          filterOption={(input, option) =>
-            String(option?.label || "")
-              .toLowerCase()
-              .includes(input.toLowerCase())
-          }
-        >
-          {listPipeline?.map((pipeline: IPipeline) => (
-            <Option
-              key={pipeline?.id}
-              value={pipeline?.id}
-              label={pipeline?.name}
+        <FieldRow $totalColumn={2}>
+          <Form.Item
+            label={`${translate("campaign.workflow")}:`}
+            name="listWorkflowId"
+          >
+            <Select
+              placeholder={translate("campaign.selectWorkflow")}
+              size="large"
+              className="custom-select"
+              mode="multiple"
+              showSearch
+              onSearch={onSearchWorkflow}
+              filterOption={false}
+              optionLabelProp="label"
             >
-              <OptionWrapper>
-                <div className="name">{pipeline?.name || EMPTY_STRING}</div>
-                <div className="description">
-                  {pipeline?.note || EMPTY_STRING}
-                </div>
-              </OptionWrapper>
-            </Option>
-          ))}
-        </Select>
-      </Form.Item>
+              {listWorkflow?.map((group: IWorkflow) => (
+                <Option key={group?.id} value={group?.id} label={group?.name}>
+                  <OptionWrapper>
+                    <div className="name">{group?.name || EMPTY_STRING}</div>
+                    <div className="description">
+                      {group?.note || EMPTY_STRING}
+                    </div>
+                  </OptionWrapper>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
 
-      <Form.Item
-        label={`${translate("profile.profileGroup")}:`}
-        name="profileGroupId"
+          <Form.Item
+            label={`${translate("campaign.pipeline")}:`}
+            name="listPipelineId"
+          >
+            <Select
+              placeholder={translate("campaign.selectPipeline")}
+              size="large"
+              className="custom-select"
+              mode="multiple"
+              showSearch
+              optionLabelProp="label"
+              filterOption={(input, option) =>
+                String(option?.label || "")
+                  .toLowerCase()
+                  .includes(input.toLowerCase())
+              }
+            >
+              {listPipeline?.map((pipeline: IPipeline) => (
+                <Option
+                  key={pipeline?.id}
+                  value={pipeline?.id}
+                  label={pipeline?.name}
+                >
+                  <OptionWrapper>
+                    <div className="name">{pipeline?.name || EMPTY_STRING}</div>
+                    <div className="description">
+                      {pipeline?.note || EMPTY_STRING}
+                    </div>
+                  </OptionWrapper>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        </FieldRow>
+      </SectionCard>
+
+      <SectionCard
+        title={translate("campaign.whoRunsIt")}
+        description={translate("campaign.whoRunsItDescription")}
       >
-        <Select
-          placeholder={translate("campaign.selectProfileGroup")}
-          size="large"
-          className="custom-select"
-          showSearch
-          onSearch={onSearchProfileGroup}
-          filterOption={false}
-          optionLabelProp="label"
-          disabled={!_.isEmpty(selectedCampaign)}
-        >
-          {listProfileGroup?.map((group: IProfileGroup) => (
-            <Option key={group?.id} value={group?.id} label={group?.name}>
-              <OptionWrapper>
-                <div className="name">{group?.name || EMPTY_STRING}</div>
-                <div className="description">{group?.note || EMPTY_STRING}</div>
-              </OptionWrapper>
-            </Option>
-          ))}
-        </Select>
-      </Form.Item>
-
-      <div className="mode">
-        <TagOption
-          content={translate("campaign.allProfile")}
-          checked={profileType === PROFILE_TYPE.ALL_PROFILE}
-          onClick={() => setProfileType(PROFILE_TYPE.ALL_PROFILE)}
-          style={{ fontSize: "1.1rem" }}
-        />
-
-        <TagOption
-          content={translate("campaign.customProfile")}
-          checked={profileType === PROFILE_TYPE.CUSTOM_SELECT}
-          onClick={() => setProfileType(PROFILE_TYPE.CUSTOM_SELECT)}
-          style={{ fontSize: "1.1rem" }}
-        />
-      </div>
-
-      {profileType === PROFILE_TYPE.CUSTOM_SELECT && (
         <Form.Item
-          label={`${translate("campaign.profileToRun")}`}
-          name="listCampaignProfileId"
-          rules={[
-            {
-              required: true,
-              message: translate("form.requiredField"),
-            },
-          ]}
+          label={`${translate("profile.profileGroup")}:`}
+          name="profileGroupId"
         >
           <Select
-            placeholder={translate("campaign.selectProfile")}
+            placeholder={translate("campaign.selectProfileGroup")}
             size="large"
             className="custom-select"
-            options={_.uniqBy(
-              [
-                ...listCampaignProfile,
-                ...(selectedCampaign?.listCampaignProfile || []),
-              ],
-              "id",
-            )?.map((campaignProfile: ICampaignProfile) => ({
-              value: campaignProfile?.id,
-              label: campaignProfile?.name,
-            }))}
-            mode="multiple"
             showSearch
-            onSearch={onSearchCampaignProfile}
+            onSearch={onSearchProfileGroup}
             filterOption={false}
-            loading={searchCampaignProfileLoading}
-          />
+            optionLabelProp="label"
+            disabled={!_.isEmpty(selectedCampaign)}
+          >
+            {listProfileGroup?.map((group: IProfileGroup) => (
+              <Option
+                key={group?.id}
+                value={group?.id}
+                label={getProfileGroupLabel(group)}
+              >
+                <OptionWrapper>
+                  <div className="name">{getProfileGroupLabel(group)}</div>
+                  <div className="description">
+                    {group?.note || EMPTY_STRING}
+                  </div>
+                </OptionWrapper>
+              </Option>
+            ))}
+          </Select>
         </Form.Item>
-      )}
 
-      <Form.Item label={`${translate("describe")}:`} name="note">
-        <TextArea
-          placeholder={translate("enterDescribe")}
-          rows={3}
-          className="custom-input"
-        />
-      </Form.Item>
-    </Wrapper>
+        {isShowProfileType && (
+          <OptionRow>
+            <TagOption
+              content={translate("campaign.allProfile")}
+              checked={profileType === PROFILE_TYPE.ALL_PROFILE}
+              onClick={() => setProfileType(PROFILE_TYPE.ALL_PROFILE)}
+              style={getOptionStyle(profileType === PROFILE_TYPE.ALL_PROFILE)}
+            />
+
+            <TagOption
+              content={translate("campaign.customProfile")}
+              checked={profileType === PROFILE_TYPE.CUSTOM_SELECT}
+              onClick={() => setProfileType(PROFILE_TYPE.CUSTOM_SELECT)}
+              style={getOptionStyle(profileType === PROFILE_TYPE.CUSTOM_SELECT)}
+            />
+          </OptionRow>
+        )}
+
+        {profileType === PROFILE_TYPE.CUSTOM_SELECT && (
+          <Form.Item
+            label={`${translate("campaign.profileToRun")}:`}
+            name="listCampaignProfileId"
+            rules={[
+              {
+                required: true,
+                message: translate("form.requiredField"),
+              },
+            ]}
+          >
+            <Select
+              placeholder={translate("campaign.selectProfile")}
+              size="large"
+              className="custom-select"
+              options={_.uniqBy(
+                [
+                  ...(listCampaignProfile || []),
+                  ...(selectedCampaign?.listCampaignProfile || []),
+                ],
+                "id",
+              )?.map((campaignProfile: ICampaignProfile) => ({
+                value: campaignProfile?.id,
+                label: campaignProfile?.name,
+              }))}
+              mode="multiple"
+              showSearch
+              onSearch={onSearchCampaignProfile}
+              filterOption={false}
+              loading={searchCampaignProfileLoading}
+            />
+          </Form.Item>
+        )}
+      </SectionCard>
+    </Fragment>
   );
 };
 

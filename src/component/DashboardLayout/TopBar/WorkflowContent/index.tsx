@@ -44,10 +44,7 @@ import {
 } from "@/redux/workflowRunner";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import ModalResetCampaignProfile from "@/component/ModalResetCampaignProfile";
-import {
-  actSetModalCampaignOpen,
-  actSetCurrentModalStep,
-} from "@/redux/campaign";
+import { actSetModalCampaignOpen } from "@/redux/campaign";
 import { trimText } from "@/service/util";
 import { EMPTY_STRING, CAMPAIGN_VIEW_MODE } from "@/config/constant";
 import { actSaveCampaignProfileStatus, IStatus } from "@/redux/campaignProfile";
@@ -129,7 +126,6 @@ type IProps = {
   actClearWhenStop: () => void;
   actSetShowModalSetting: (payload: boolean) => void;
   actSetModalCampaignOpen: (payload: boolean) => void;
-  actSetCurrentModalStep: (payload: number) => void;
   actSetIsSaved: (payload: boolean) => void;
   actUndo: () => void;
   actRedo: () => void;
@@ -239,7 +235,6 @@ const WorkflowContent = (props: IProps) => {
   const openModalSetting = () => {
     if (isCampaignView) {
       props?.actSetModalCampaignOpen(true);
-      props?.actSetCurrentModalStep(1);
     } else {
       props?.actSetShowModalSetting(true);
     }
@@ -500,7 +495,6 @@ export default connect(
     actRedo,
     actSetShowModalSetting,
     actSetModalCampaignOpen,
-    actSetCurrentModalStep,
     actSetIsSaved,
     actSaveSelectedWorkflow,
     actClearWhenStop,

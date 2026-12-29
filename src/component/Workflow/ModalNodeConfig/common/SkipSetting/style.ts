@@ -1,17 +1,13 @@
 import styled from "styled-components";
+import { ITheme } from "@/style/theme";
 
 const Wrapper = styled.div`
   margin-bottom: 2rem;
 
-  .mode {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--margin-bottom);
-    margin-top: var(--margin-top);
-
-    & > * {
-      flex-basis: 47%;
-    }
+  .title {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
   }
 `;
 

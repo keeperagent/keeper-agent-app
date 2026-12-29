@@ -169,7 +169,7 @@ export const campaignController = () => {
     MESSAGE.EXPORT_CAMPAIGN_PROFILE_RES,
     async (event, payload) => {
       const { campaignId, folderPath, fileName, encryptKey } = payload;
-      const err = await exportCampaignProfile({
+      const [lockedCount, err] = await exportCampaignProfile({
         campaignId,
         folderPath,
         fileName,
@@ -177,6 +177,7 @@ export const campaignController = () => {
       });
 
       event.reply(MESSAGE.EXPORT_CAMPAIGN_PROFILE_RES, {
+        data: { lockedCount },
         error: err?.message,
       });
     },

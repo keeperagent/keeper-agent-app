@@ -1,12 +1,14 @@
+import { useEffect } from "react";
+import { connect } from "react-redux";
 import { Row, Input, Alert, Spin, Form } from "antd";
 import { UploadButton } from "@/component/Button";
 import { UploadIcon } from "@/component/Icon";
 import { Code } from "@/component";
 import { useExportDatabase, useChooseFolder, useTranslation } from "@/hook";
-import { Wrapper, HelpWrapper, IconWrapper } from "./style";
-import { useEffect } from "react";
-import { connect } from "react-redux";
+import SettingGroup from "@/page/Setting/SettingGroup";
+
 import { RootState } from "@/redux/store";
+import { HelpWrapper, IconWrapper } from "./style";
 
 const cacheItemName = "exportDatabaseFolderPath";
 
@@ -45,7 +47,10 @@ const ExportDatabase = (_props: any) => {
 
   return (
     <Spin spinning={loading}>
-      <Wrapper>
+      <SettingGroup
+        title={translate("setting.exportData")}
+        description={translate("setting.exportDataDescription")}
+      >
         <Form layout="vertical" form={form}>
           <Form.Item
             label={`${translate("setting.selectFolderExport")}:`}
@@ -58,10 +63,10 @@ const ExportDatabase = (_props: any) => {
             ]}
           >
             <Input
-              className="custom-input custom-input__export"
+              className="custom-input"
               placeholder={translate("setting.selectFolderExportPlaceholder")}
               size="large"
-              addonAfter={
+              suffix={
                 <IconWrapper onClick={onChooseFolder}>
                   <UploadIcon />
                 </IconWrapper>
@@ -77,7 +82,7 @@ const ExportDatabase = (_props: any) => {
               <Code text="database.txt" isWithCopy={true} />
             </HelpWrapper>
           }
-          type="warning"
+          type="info"
           showIcon
           style={{ marginTop: "var(--margin-top)" }}
         />
@@ -90,7 +95,7 @@ const ExportDatabase = (_props: any) => {
             onClick={onSubmit}
           />
         </Row>
-      </Wrapper>
+      </SettingGroup>
     </Spin>
   );
 };

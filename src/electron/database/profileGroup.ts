@@ -2,6 +2,7 @@ import { Model, Op, Sequelize } from "sequelize";
 import _ from "lodash";
 import { walletDB } from "./wallet";
 import {
+  ICampaign,
   IProfileCount,
   IProfileGroup,
   IGetListResponse,
@@ -12,6 +13,7 @@ import { resourceDB } from "./resource";
 import { profileDB } from "./profile";
 import { formatProfileGroup } from "@/electron/service/formatData";
 import {
+  CampaignModel,
   ProfileGroupModel,
   ProfileModel,
   WalletGroupModel,
@@ -341,6 +343,17 @@ class ProfileGroupDB {
       return [null, err];
     }
   }
+
+  getListCampaignInGroup = async (
+    listGroupId: number[],
+  ): Promise<ICampaign[]> => {
+    const listCampaign: any[] = await CampaignModel.findAll({
+      attributes: ["id", "name"],
+      where: { profileGroupId: { [Op.in]: listGroupId } },
+      raw: true,
+    });
+    return listCampaign;
+  };
 
   async deleteProfileGroup(
     listGroupId: number[],

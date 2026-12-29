@@ -1,37 +1,31 @@
-import { lazy, Suspense, useState, useEffect, useMemo, Fragment } from "react";
+import { lazy, Suspense, useState, useEffect, Fragment } from "react";
 import { useSearchParams } from "react-router-dom";
 import { connect } from "react-redux";
-import { Spin, Tabs, Tooltip } from "antd";
+import { Spin, Tabs } from "antd";
 import { RootState } from "@/redux/store";
-import { AnimatedNumber } from "@/component";
 import {
   actSaveSelectedAgentProfile,
   actSetActiveTab,
+  AGENT_LAYOUT_MODE,
   LLMProvider,
 } from "@/redux/agent";
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { useAgentReadyStats } from "@/hook/agent";
 import { useUpdateAgentProfile } from "@/hook/agentProfile";
-import { LLM_PROVIDERS, isProviderConfigured } from "@/config/llmProviders";
+import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { IAgentProfile } from "@/electron/type";
-import { Wrapper, StatBadgeWrapper, CliTag } from "./style";
+import { Wrapper } from "./style";
 import ChatView from "./ChatView";
+import BalanceButton from "./ChatView/BalanceButton";
+import LayoutSwitch from "./ChatView/LayoutSwitch";
+import ModelPicker from "./ChatView/ModelPicker";
 
 const AgentAnalytic = lazy(() => import("@/component/AgentAnalytic"));
 const AgentProfileManager = lazy(() => import("./AgentProfileManager"));
 const McpServerManager = lazy(() => import("./McpServerManager"));
 const SkillsManager = lazy(() => import("./SkillsManager"));
 const ToolsManager = lazy(() => import("./ToolsManager"));
-
-const AgentStatBadge = ({ count, label }: { count: number; label: string }) => (
-  <StatBadgeWrapper title={label}>
-    <span className="value">
-      <AnimatedNumber value={count} />
-    </span>
-    <span className="label">{label}</span>
-  </StatBadgeWrapper>
-);
 
 const TabFallback = (
   <div style={{ display: "flex", justifyContent: "center", padding: "2rem" }}>
@@ -53,8 +47,8 @@ const AgentPage = (props: any) => {
     actSaveSelectedAgentProfile,
     actSetActiveTab,
     savedTab,
+    layoutMode,
     preference,
-    agentStats,
     selectedAgentProfile,
   } = props;
   const { translate } = useTranslation();
@@ -132,17 +126,12 @@ const AgentPage = (props: any) => {
     });
   };
 
-  const currentModelName = useMemo(() => {
-    if (selectedAgentProfile?.llmModel) {
+  const getModelName = (provider: LLMProvider): string => {
+    if (provider === currentProvider && selectedAgentProfile?.llmModel) {
       return selectedAgentProfile.llmModel;
     }
-    return resolveModelForProvider(currentProvider);
-  }, [selectedAgentProfile, currentProvider, preference]);
-
-  const isClaudeCLIActive =
-    currentProvider === LLMProvider.CLAUDE && Boolean(preference?.useClaudeCLI);
-  const isCodexCLIActive =
-    currentProvider === LLMProvider.OPENAI && Boolean(preference?.useCodexCLI);
+    return modelByProvider[provider] || resolveModelForProvider(provider);
+  };
 
   return (
     <Wrapper
@@ -183,62 +172,9 @@ const AgentPage = (props: any) => {
           activeKey={activeTab}
         />
 
-        {activeTab === TAB.AGENT && (
-          <Fragment>
-            <div className="agent-status">
-              <AgentStatBadge
-                count={agentStats?.subAgentsCount || 0}
-                label={translate("agent.subAgents")}
-              />
-              <AgentStatBadge
-                count={agentStats?.toolsCount || 0}
-                label={translate("agent.tools")}
-              />
-              <AgentStatBadge
-                count={agentStats?.skillsCount || 0}
-                label={translate("agent.skills")}
-              />
-            </div>
-
-            <div className="list-provider">
-              <span
-                className="model-name-wrapper"
-                style={{
-                  marginRight:
-                    isClaudeCLIActive || isCodexCLIActive ? "1.5rem" : 0,
-                }}
-              >
-                <span className="current-model">{currentModelName}</span>
-                {(isClaudeCLIActive || isCodexCLIActive) && (
-                  <CliTag color="cyan">CLI</CliTag>
-                )}
-              </span>
-
-              {LLM_PROVIDERS.map((provider) => {
-                const isDisabled = !isProviderConfigured(provider, preference);
-                const tooltipTitle = isDisabled
-                  ? translate("agent.apiKeyNotConfigured").replace(
-                      "{provider}",
-                      provider.label,
-                    )
-                  : provider.label;
-
-                return (
-                  <Tooltip key={provider.key} title={tooltipTitle}>
-                    <div
-                      className={`provider-item ${currentProvider === provider.key ? "active" : ""} ${isDisabled ? "disabled" : ""}`}
-                      onClick={() =>
-                        !isDisabled && onSelectProvider(provider.key)
-                      }
-                    >
-                      <img src={provider.icon} alt={provider.label} />
-                    </div>
-                  </Tooltip>
-                );
-              })}
-            </div>
-          </Fragment>
-        )}
+        {activeTab === TAB.AGENT &&
+          layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE && <BalanceButton />}
+        {activeTab === TAB.AGENT && <LayoutSwitch />}
       </div>
 
       {!contentReady ? (
@@ -248,7 +184,18 @@ const AgentPage = (props: any) => {
       ) : (
         <Fragment>
           {activeTab === TAB.AGENT && (
-            <ChatView setEncryptKey={setEncryptKey} encryptKey={encryptKey} />
+            <ChatView
+              setEncryptKey={setEncryptKey}
+              encryptKey={encryptKey}
+              modelPicker={
+                <ModelPicker
+                  currentProvider={currentProvider}
+                  preference={preference}
+                  getModelName={getModelName}
+                  onSelectProvider={onSelectProvider}
+                />
+              }
+            />
           )}
 
           {activeTab === TAB.AGENTS && (
@@ -289,8 +236,8 @@ const AgentPage = (props: any) => {
 export default connect(
   (state: RootState) => ({
     savedTab: state?.Agent?.activeTab,
+    layoutMode: state?.Agent?.layoutMode,
     preference: state?.Preference?.preference,
-    agentStats: state?.Agent?.agentStats || null,
     selectedAgentProfile: state?.Agent?.selectedAgentProfile || null,
   }),
   { actSaveSelectedAgentProfile, actSetActiveTab },

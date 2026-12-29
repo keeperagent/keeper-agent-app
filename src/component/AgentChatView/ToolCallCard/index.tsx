@@ -2,11 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { TOOL_KEYS } from "@/electron/constant";
 import AnimatedDuration from "./AnimatedDuration";
 import { useElapsedMs } from "./useElapsedMs";
-import {
-  ArrowRightIcon,
-  CheckCircleIcon,
-  DownArrowIcon,
-} from "@/component/Icon";
+import { ArrowRightIcon, DownArrowIcon } from "@/component/Icon";
 import { type ToolCallState, ToolCallStateStatus } from "../util";
 import {
   parseWebSearchResultItems,
@@ -97,8 +93,21 @@ const ToolCallGroup = ({
 
   const visibleToolCalls = useMemo(
     () =>
-      toolCalls.filter((toolCall) => {
+      toolCalls.filter((toolCall, index) => {
         if (HIDDEN_TOOL_NAMES.has(toolCall.toolName)) {
+          return false;
+        }
+
+        if (
+          toolCall.toolName === TOOL_KEYS.REQUEST_APPROVAL &&
+          toolCall.state === ToolCallStateStatus.DONE &&
+          toolCalls
+            .slice(index + 1)
+            .some(
+              (nextToolCall) =>
+                nextToolCall.toolName === TOOL_KEYS.CONFIRM_APPROVAL,
+            )
+        ) {
           return false;
         }
 
@@ -188,15 +197,6 @@ const ToolCallGroup = ({
                 <span className="spinner-thinking" />
               </span>
               <span className="thinking-label">Thinking</span>
-            </div>
-          )}
-
-          {!anyRunning && !isActive && (
-            <div className="done-row">
-              <span className="done-icon">
-                <CheckCircleIcon />
-              </span>
-              <span className="done-label">Done</span>
             </div>
           )}
         </div>

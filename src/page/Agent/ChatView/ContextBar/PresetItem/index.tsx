@@ -1,10 +1,14 @@
 import { useMemo } from "react";
 import _ from "lodash";
-import { Badge } from "antd";
+import { Badge, Popconfirm } from "antd";
 import { ISetting, ICampaign, INodeEndpointGroup } from "@/electron/type";
 import { useTranslation } from "@/hook";
-import { EMPTY_STRING } from "@/config/constant";
-import { listChainConfig } from "@/page/Agent/config";
+import { OutlineButton } from "@/component/Button";
+import {
+  getWalletLabel,
+  listChainConfig,
+  truncateAddress,
+} from "@/page/Agent/config";
 import { PresetItemWrapper } from "./style";
 
 interface PresetItemProps {
@@ -47,17 +51,11 @@ const PresetItem = (props: PresetItemProps) => {
     [listCampaign, parsed.campaignId],
   );
 
-  const walletLabel = useMemo(() => {
-    const profileIds = JSON.parse(parsed.selectedProfileIds || "[]");
-    if (parsed.isAllWallet) {
-      return translate("agent.allWallet");
-    }
-    if (profileIds.length > 0) {
-      return `${profileIds.length} wallets`;
-    }
-
-    return translate("agent.noWallet");
-  }, [parsed.selectedProfileIds, parsed.isAllWallet, translate]);
+  const walletLabel = getWalletLabel(
+    Boolean(parsed.isAllWallet),
+    JSON.parse(parsed.selectedProfileIds || "[]").length,
+    translate,
+  );
 
   return (
     <PresetItemWrapper $isActive={isActive}>
@@ -72,22 +70,34 @@ const PresetItem = (props: PresetItemProps) => {
         </div>
 
         <div className="preset-item-detail">
-          <span>{presetChain?.chainName || EMPTY_STRING}</span>
-          <span>{presetNodeGroup?.name || EMPTY_STRING}</span>
-          <span>{presetCampaign?.name || EMPTY_STRING}</span>
+          {presetChain && <span>{presetChain.chainName}</span>}
+          {presetNodeGroup && <span>{presetNodeGroup.name}</span>}
+          {parsed.tokenAddress && (
+            <span>{truncateAddress(parsed.tokenAddress)}</span>
+          )}
+          {presetCampaign && <span>{presetCampaign.name}</span>}
           <span>{walletLabel}</span>
         </div>
       </div>
 
       <div className="preset-item-actions">
-        <span onClick={() => onLoad(setting)}>{translate("button.load")}</span>
+        <OutlineButton
+          text={translate("button.load")}
+          onClick={() => onLoad(setting)}
+        />
 
-        <span
-          className="preset-action-delete"
-          onClick={() => onDelete(setting.id!)}
+        <Popconfirm
+          title={translate("confirmDelete")}
+          onConfirm={() => onDelete(setting.id!)}
+          okText={translate("yes")}
+          cancelText={translate("no")}
+          placement="left"
         >
-          {translate("button.delete")}
-        </span>
+          <OutlineButton
+            className="preset-action-delete"
+            text={translate("button.delete")}
+          />
+        </Popconfirm>
       </div>
     </PresetItemWrapper>
   );

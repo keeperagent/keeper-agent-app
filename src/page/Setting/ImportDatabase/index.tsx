@@ -5,7 +5,7 @@ import { UploadButton } from "@/component/Button";
 import { FILE_TYPE } from "@/config/constant";
 import { IFile } from "@/types/interface";
 import { useImportDatabase, useTranslation } from "@/hook";
-import { Wrapper } from "./style";
+import SettingGroup from "@/page/Setting/SettingGroup";
 
 const ImportDatabase = () => {
   const { translate } = useTranslation();
@@ -20,7 +20,10 @@ const ImportDatabase = () => {
 
   return (
     <Spin spinning={loading}>
-      <Wrapper>
+      <SettingGroup
+        title={translate("setting.syncData")}
+        description={translate("setting.syncDataDescription")}
+      >
         <UploadFile
           listFile={listFile}
           setListFile={setListFile}
@@ -44,7 +47,7 @@ const ImportDatabase = () => {
             onClick={onSubmit}
           />
         </Row>
-      </Wrapper>
+      </SettingGroup>
     </Spin>
   );
 };

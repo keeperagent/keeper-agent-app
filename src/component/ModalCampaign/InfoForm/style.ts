@@ -1,18 +1,5 @@
 import styled from "styled-components";
 
-const Wrapper = styled.div`
-  .mode {
-    margin-top: var(--margin-top);
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--margin-bottom);
-
-    & > * {
-      flex-basis: 47%;
-    }
-  }
-`;
-
 const OptionWrapper = styled.div`
   padding-bottom: 0.5rem;
 
@@ -34,4 +21,4 @@ const OptionWrapper = styled.div`
   }
 `;
 
-export { Wrapper, OptionWrapper };
+export { OptionWrapper };

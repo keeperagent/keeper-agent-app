@@ -6,7 +6,7 @@ import { RootState } from "@/redux/store";
 import { UploadIcon } from "@/component/Icon";
 import { useChooseFolder, useTranslation } from "@/hook";
 import { useExportCampaignProfile } from "@/hook";
-import { PasswordInput } from "@/component/Input";
+import EncryptCard from "@/component/EncryptCard";
 import { ModalWrapper, IconWrapper } from "./style";
 
 const cacheItemName = "exportCampaignProfileFolderPath";
@@ -27,9 +27,9 @@ const ModalExportProfile = (props: any) => {
         form.setFieldsValue({
           folderPath: cacheItem,
           fileName: "exported_campaign_profile",
-          encryptKey: "",
         });
       }
+      form.setFieldsValue({ isEncrypt: false, encryptKey: "" });
     }
   }, [isModalOpen]);
 
@@ -143,16 +143,11 @@ const ModalExportProfile = (props: any) => {
             />
           </Form.Item>
 
-          <Form.Item
-            label={`${translate("wallet.encryptKey")}`}
-            name="encryptKey"
-          >
-            <PasswordInput
-              name="encryptKey"
-              placeholder={`${translate("wallet.enterEncryptKey")}`}
-              extendClass="encryptKey-manual"
-            />
-          </Form.Item>
+          <EncryptCard
+            title={translate("wallet.decryptData")}
+            description={translate("wallet.decryptDataDescription")}
+            extendClass="encryptKey-export"
+          />
         </Form>
       </ModalWrapper>
     </Modal>

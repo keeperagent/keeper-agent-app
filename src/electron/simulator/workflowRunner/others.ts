@@ -47,6 +47,7 @@ import {
   IS_WALLET_EXIST,
   IS_RESOURCE_EXIST,
   NUMBER_OF_COLUMN,
+  ENCRYPT_MODE,
 } from "@/electron/constant";
 import { workflowDB } from "@/electron/database/workflow";
 import { resourceGroupDB } from "@/electron/database/resourceGroup";
@@ -98,6 +99,23 @@ const buildBrowserCode = (
         `let ${variable} = ${JSON.stringify(parseVariableValue(value))};`,
     );
   return `return (function() {\n${listDeclaration.join("\n")}\n${code}\n})()`;
+};
+
+// the key saved in this step, or empty when encryption is off
+const getNodeEncryptKey = async (
+  flowProfile: IFlowProfile,
+  mode?: ENCRYPT_MODE,
+): Promise<string> => {
+  const workflowId = flowProfile?.campaignConfig?.workflowId;
+  if (mode !== ENCRYPT_MODE.ENCRYPT || !flowProfile?.nodeID || !workflowId) {
+    return "";
+  }
+
+  const encryptKey = await nodeSecretDB.getEncryptKey(
+    workflowId,
+    flowProfile.nodeID,
+  );
+  return encryptKey || "";
 };
 
 export class OtherWorkflow {
@@ -288,13 +306,10 @@ export class OtherWorkflow {
           listVariable,
         );
 
-        let encryptKey = "";
-        if (flowProfile?.nodeID && flowProfile?.campaignConfig?.workflowId) {
-          encryptKey =
-            (await nodeSecretDB.getEncryptKey(
-              flowProfile.campaignConfig.workflowId,
-              flowProfile.nodeID,
-            )) || "";
+        const encryptKey = await getNodeEncryptKey(flowProfile, config?.mode);
+        // never save as normal text when the user wants encryption
+        if (config?.mode === ENCRYPT_MODE.ENCRYPT && !encryptKey) {
+          throw Error("Encryption is on, but this step has no encrypt key");
         }
 
         let newWallet: IWallet = {
@@ -344,14 +359,7 @@ export class OtherWorkflow {
           return flowProfile;
         }
 
-        let encryptKey = "";
-        if (flowProfile?.nodeID && flowProfile?.campaignConfig?.workflowId) {
-          encryptKey =
-            (await nodeSecretDB.getEncryptKey(
-              flowProfile.campaignConfig.workflowId,
-              flowProfile.nodeID,
-            )) || "";
-        }
+        const encryptKey = await getNodeEncryptKey(flowProfile, config?.mode);
 
         const compareValue = getSecretValue(
           config?.compareValue || "",
@@ -437,13 +445,10 @@ export class OtherWorkflow {
           throw Error("resourceGroup can not be empty");
         }
 
-        let encryptKey = "";
-        if (flowProfile?.nodeID && flowProfile?.campaignConfig?.workflowId) {
-          encryptKey =
-            (await nodeSecretDB.getEncryptKey(
-              flowProfile.campaignConfig.workflowId,
-              flowProfile.nodeID,
-            )) || "";
+        const encryptKey = await getNodeEncryptKey(flowProfile, config?.mode);
+        // never save as normal text when the user wants encryption
+        if (config?.mode === ENCRYPT_MODE.ENCRYPT && !encryptKey) {
+          throw Error("Encryption is on, but this step has no encrypt key");
         }
 
         const [resourceGroup, err] = await resourceGroupDB.getOneResourceGroup(
@@ -549,14 +554,7 @@ export class OtherWorkflow {
           return flowProfile;
         }
 
-        let encryptKey = "";
-        if (flowProfile?.nodeID && flowProfile?.campaignConfig?.workflowId) {
-          encryptKey =
-            (await nodeSecretDB.getEncryptKey(
-              flowProfile.campaignConfig.workflowId,
-              flowProfile.nodeID,
-            )) || "";
-        }
+        const encryptKey = await getNodeEncryptKey(flowProfile, config?.mode);
 
         const compareValue = getActualValue(
           config?.compareValue || "",

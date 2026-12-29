@@ -8,8 +8,6 @@ const IconWrapper = styled.div`
 `;
 
 const ExpandRowWrapper = styled.div`
-  padding: 1rem 2rem;
-
   .step-label {
     font-size: 1.2rem;
     margin-bottom: 0.5rem;
@@ -72,21 +70,19 @@ const ExpandRowWrapper = styled.div`
 
   .date {
     display: flex;
+    flex-wrap: wrap;
     margin-bottom: var(--margin-bottom);
+    font-size: 1.2rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
 
     .item {
-      margin-right: 3rem;
+      display: flex;
+      gap: 0.6rem;
+    }
 
-      .label {
-        font-weight: 600;
-        font-size: 1.2rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      }
-
-      .value {
-        font-size: 1.2rem;
-        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      }
+    .item:not(:last-child)::after {
+      content: "·";
+      margin-right: 0.6rem;
     }
   }
 `;

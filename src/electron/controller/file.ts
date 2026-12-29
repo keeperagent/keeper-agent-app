@@ -17,7 +17,11 @@ import {
 import { TEMP_PROFILE_FOLDER } from "@/electron/simulator/constant";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import type { IFolder } from "@/electron/type";
-import type { IpcFolderStatisticPayload } from "@/electron/ipcTypes";
+import { createSampleFile } from "@/electron/service/sampleFile";
+import type {
+  IpcCreateSampleFilePayload,
+  IpcFolderStatisticPayload,
+} from "@/electron/ipcTypes";
 import { onIpc } from "./helpers";
 
 // used by many runs, so no profile owns them
@@ -40,6 +44,19 @@ const addProfileName = async (listFolder: IFolder[]): Promise<IFolder[]> => {
 };
 
 export const fileController = () => {
+  onIpc<IpcCreateSampleFilePayload>(
+    MESSAGE.CREATE_SAMPLE_FILE,
+    MESSAGE.CREATE_SAMPLE_FILE_RES,
+    async (event, payload) => {
+      const { folderPath, type, groupId } = payload;
+      const [fileName, err] = await createSampleFile(folderPath, type, groupId);
+      event.reply(MESSAGE.CREATE_SAMPLE_FILE_RES, {
+        data: { fileName },
+        error: err?.message,
+      });
+    },
+  );
+
   onIpc<IpcFolderStatisticPayload>(
     MESSAGE.GET_PROFILE_FOLDER_STATISTIC,
     MESSAGE.GET_PROFILE_FOLDER_STATISTIC_RES,

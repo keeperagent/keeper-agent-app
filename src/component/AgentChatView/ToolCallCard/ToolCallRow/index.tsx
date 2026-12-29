@@ -8,6 +8,7 @@ import {
   getToolLabel,
   getSummaryPairs,
   parseWebSearchResultItems,
+  getUniqueResultItems,
   getCodeContent,
   looksLikeMarkdown,
   parseTodos,
@@ -25,11 +26,22 @@ import { ToolCallRowWrapper } from "./style";
 const ChartResult = lazy(() => import("../ChartResult"));
 const CodeEditor = lazy(() => import("@/component/CodeEditor"));
 
-const parseIsRejected = (result: string | undefined): boolean => {
+enum ApprovalStatus {
+  APPROVED = "approved",
+  REJECTED = "rejected",
+}
+
+// a tool call this short has no useful time to show, it would be "0s"
+const MIN_SHOWN_DURATION_MS = 50;
+
+const getApprovalStatus = (toolCall: ToolCallState): string => {
+  if (toolCall.toolName !== TOOL_KEYS.CONFIRM_APPROVAL) {
+    return "";
+  }
   try {
-    return JSON.parse(result || "")?.status === "rejected";
+    return JSON.parse(toolCall.result || "")?.status || "";
   } catch {
-    return false;
+    return "";
   }
 };
 
@@ -76,13 +88,24 @@ const ToolCallRow = ({
   );
 
   const summaryPairs = getSummaryPairs(toolCall.toolName, toolCall.input);
-  const webSearchResultItems = parseWebSearchResultItems(
+  const listResultItem = parseWebSearchResultItems(
     toolCall.toolName,
     toolCall.result,
     toolCall.input,
   );
+  const webSearchResultItems = getUniqueResultItems(
+    listResultItem,
+    extractWebStateMap,
+  );
   const isSearchTool = SEARCH_TOOL_NAMES.has(toolCall.toolName);
   const isTaskTool = toolCall.toolName === TOOL_KEYS.TASK;
+  const isWebSearch =
+    toolCall.toolName === TOOL_KEYS.WEB_SEARCH_TAVILY ||
+    toolCall.toolName === TOOL_KEYS.WEB_SEARCH_EXA;
+  const hasSearchedLabel =
+    isWebSearch &&
+    summaryPairs.length > 0 &&
+    toolCall.state === ToolCallStateStatus.DONE;
   const codeContent = getCodeContent(
     toolCall.toolName,
     toolCall.input,
@@ -99,10 +122,22 @@ const ToolCallRow = ({
       ? rawTodos.map((todo) => ({ ...todo, status: TodoItemStatus.PENDING }))
       : rawTodos;
 
-  const isRejected =
-    toolCall.toolName === TOOL_KEYS.CONFIRM_APPROVAL &&
-    parseIsRejected(toolCall.result);
-  const toolIcon = isRejected ? "✗" : getToolIcon(toolCall.toolName);
+  const approvalStatus = getApprovalStatus(toolCall);
+  const isApproved = approvalStatus === ApprovalStatus.APPROVED;
+  const isRejected = approvalStatus === ApprovalStatus.REJECTED;
+
+  let toolIcon = getToolIcon(toolCall.toolName);
+  if (isApproved) {
+    toolIcon = "✅";
+  } else if (isRejected) {
+    toolIcon = "❌";
+  }
+
+  const durationMs = (toolCall.endedAt || 0) - (toolCall.startedAt || 0);
+  const hasDuration =
+    typeof toolCall.startedAt === "number" &&
+    typeof toolCall.endedAt === "number" &&
+    durationMs >= MIN_SHOWN_DURATION_MS;
 
   let primaryLabel = "";
   if (isSearchTool && summaryPairs.length > 0) {
@@ -130,12 +165,12 @@ const ToolCallRow = ({
 
   return (
     <ToolCallRowWrapper>
-      <span className={`tool-icon${isRejected ? " tool-icon--error" : ""}`}>
-        {toolIcon}
-      </span>
+      <span className="tool-icon">{toolIcon}</span>
 
       <div className="tool-row-header">
         <div className="tool-row-top">
+          {hasSearchedLabel && <span className="tool-action">Searched</span>}
+
           <span
             className={`tool-name${toolCall.state === ToolCallStateStatus.RUNNING ? " tool-name--running" : ""}`}
           >
@@ -153,20 +188,20 @@ const ToolCallRow = ({
               </span>
             )}
 
-            {!isRunning &&
-              typeof toolCall.startedAt === "number" &&
-              typeof toolCall.endedAt === "number" && (
-                <span className="tool-duration">
-                  <AnimatedDuration
-                    ms={toolCall.endedAt - toolCall.startedAt}
-                  />
-                </span>
-              )}
+            {isApproved && <span className="approved">Approved</span>}
+            {isRejected && <span className="rejected">Rejected</span>}
+
+            {!isRunning && hasDuration && (
+              <span className="tool-duration">
+                <AnimatedDuration ms={durationMs} />
+              </span>
+            )}
 
             {toolCall.state === ToolCallStateStatus.DONE &&
               webSearchResultItems.length > 0 && (
                 <span className="result-count">
-                  {webSearchResultItems.length} results
+                  {webSearchResultItems.length}{" "}
+                  {webSearchResultItems.length === 1 ? "result" : "results"}
                 </span>
               )}
 

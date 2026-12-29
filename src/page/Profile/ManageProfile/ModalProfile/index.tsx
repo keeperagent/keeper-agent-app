@@ -1,14 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import {
-  Modal,
-  InputNumber,
-  Tag,
-  Select,
-  Form,
-  Button,
-  Row,
-  Alert,
-} from "antd";
+import { Modal, InputNumber, Select, Form, Alert } from "antd";
 import qs from "qs";
 import { connect } from "react-redux";
 import _ from "lodash";
@@ -21,8 +12,10 @@ import {
 } from "@/hook";
 import { IProfileGroup, IResourceGroup } from "@/electron/type";
 import { actSaveSelectedProfileGroup } from "@/redux/profileGroup";
+import PanelFooter from "@/component/PanelFooter";
+import SectionCard from "@/component/SectionCard";
 import ProfileConfigChart from "../../ProfileConfigChart";
-import { ModalWrapper } from "./style";
+import { FooterWrapper, ModalWrapper } from "./style";
 import { VIEW_MODE } from "../../constant";
 
 type IModalProfileProps = {
@@ -117,7 +110,7 @@ const ModalProfile = (props: IModalProfileProps) => {
     }
   };
 
-  const onClickTag = (value: number) => {
+  const onClickPercent = (value: number) => {
     setNumberOfProfile(Math.round((maxProfile * value) / 100));
   };
 
@@ -127,6 +120,18 @@ const ModalProfile = (props: IModalProfileProps) => {
 
   const listOption = maxProfile >= 4 ? [25, 50, 75, 100] : [50, 100];
 
+  // Example: "300 profiles"
+  const getSummary = () => {
+    if (maxProfile === 0) {
+      return "";
+    }
+    const profileText =
+      numberOfProfile === 1
+        ? translate("campaign.profileUnit")
+        : translate("campaign.profilesUnit");
+    return `${numberOfProfile} ${profileText}`;
+  };
+
   return (
     <Modal
       open={isModalOpen}
@@ -134,19 +139,16 @@ const ModalProfile = (props: IModalProfileProps) => {
       onCancel={onCloseModal}
       mask={{ closable: false }}
       footer={
-        <Row justify="end">
-          <Button onClick={onCloseModal} style={{ marginRight: "1rem" }}>
-            {translate("cancel")}
-          </Button>
-          <Button
-            type="primary"
-            onClick={onSubmitForm}
-            disabled={maxProfile === 0 || numberOfProfile === 0}
+        <FooterWrapper>
+          <PanelFooter
+            summary={getSummary()}
+            isUpdate={false}
             loading={isCreateLoading}
-          >
-            {translate("button.create")}
-          </Button>
-        </Row>
+            disabled={maxProfile === 0 || numberOfProfile === 0}
+            onCancel={onCloseModal}
+            onSubmit={onSubmitForm}
+          />
+        </FooterWrapper>
       }
       width="45rem"
       destroyOnHidden={true}
@@ -178,47 +180,37 @@ const ModalProfile = (props: IModalProfileProps) => {
           />
         </div>
 
-        <div className="slider">
-          <div className="statistic">
-            <div className="item">
-              <div className="label">{translate("profile.maxProfile")}:</div>
-              <div className="value">{maxProfile}</div>
-            </div>
+        <SectionCard
+          title={translate("profile.numberOfProfile")}
+          description={`${translate("profile.upTo")} ${maxProfile} ${translate("profile.fromThisGroup")}`}
+        >
+          <InputNumber
+            value={numberOfProfile}
+            size="large"
+            className="custom-input"
+            style={{ width: "100%" }}
+            onChange={onChangeInput}
+            min={1}
+            max={maxProfile}
+          />
 
-            <div className="item">
-              <div className="label">
-                {translate("profile.numberOfProfile")}:
-              </div>
-
-              <div className="option">
-                {listOption?.map((value: number, index: number) => (
-                  <Tag
-                    className={
-                      Math.round((maxProfile * value) / 100) === numberOfProfile
-                        ? "tag active"
-                        : "tag"
-                    }
-                    key={index}
-                    onClick={() => onClickTag(value)}
-                  >
-                    {value}%
-                  </Tag>
-                ))}
-              </div>
-
-              <div className="value">
-                <InputNumber
-                  value={numberOfProfile}
-                  className="custom-input"
-                  style={{ width: "100%", marginTop: "1rem" }}
-                  onChange={onChangeInput}
-                  min={1}
-                  max={maxProfile}
-                />
-              </div>
-            </div>
+          <div className="list-percent">
+            {listOption?.map((value: number) => (
+              <button
+                type="button"
+                className={
+                  Math.round((maxProfile * value) / 100) === numberOfProfile
+                    ? "percent active"
+                    : "percent"
+                }
+                key={value}
+                onClick={() => onClickPercent(value)}
+              >
+                {value}%
+              </button>
+            ))}
           </div>
-        </div>
+        </SectionCard>
 
         {maxProfile === 0 && (
           <Alert

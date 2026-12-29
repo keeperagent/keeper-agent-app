@@ -5,6 +5,7 @@ import { actSaveGetListProfile, actSaveUpdateProfile } from "@/redux/profile";
 import type { IpcGetListProfilePayload } from "@/electron/ipcTypes";
 import { IProfile } from "@/electron/type";
 import { useTranslation } from "./useTranslation";
+import { showExportResult } from "./showExportResult";
 import { useIpcAction } from "./useIpcAction";
 
 const useGetListProfile = () => {
@@ -122,7 +123,7 @@ const useExportProfile = () => {
     MESSAGE.EXPORT_PROFILE,
     MESSAGE.EXPORT_PROFILE_RES,
     {
-      onSuccess: () => message.success(translate("hook.exportDataDone")),
+      onSuccess: (payload) => showExportResult(payload, translate),
       onError: (error) => message?.error(error),
     },
   );
