@@ -58,6 +58,9 @@ const ISSUE_TRANSLATION_KEY = {
   [WorkflowIssueType.ERROR_NOT_CONNECTED]: "workflow.errorNotConnected",
 };
 
+// TEMP_TIER_BYPASS — set to false (or delete) to restore real tier checks.
+const TEMP_SKIP_TIER_FOR_TESTING = true;
+
 // Smaller than the default tooltip, to suit the small buttons
 const SMALL_TOOLTIP_STYLES = {
   container: {
@@ -148,6 +151,7 @@ const WorkflowContent = (props: IProps) => {
     future = [],
   } = flowData || {};
   const { edges = [], nodes = [] } = flowData?.present || {};
+  const hasUnsavedChange = !isSaved && (past?.length > 0 || future?.length > 0);
   const { pathname } = useLocation();
   const { updateWorkflow } = useUpdateWorkflow();
   const { startWorkflow, loading: isStartWorkflowLoading } = useStartWorkflow();
@@ -289,19 +293,25 @@ const WorkflowContent = (props: IProps) => {
   };
 
   const onStartWorkflow = async () => {
-    let isFreeTier =
+    const isFreeTier =
       !user?.tierStatus ||
       !user?.tierStatus?.pricingTier ||
       user?.tierStatus?.pricingTier?.price === 0;
+    // TEMP_TIER_BYPASS — local testing only, revert before committing/shipping.
+    if (isFreeTier && !TEMP_SKIP_TIER_FOR_TESTING) {
+      notification.warning({
+        title: translate("cantRunWorkflowWithFreeTier"),
+        duration: 15,
+      });
+      return;
+    }
+
     const expiredAt = user?.tierStatus?.expiredAt || 0;
     const isExpired =
       expiredAt > 0 && dayjs().isAfter(dayjs(Number(expiredAt)));
-    if (isExpired) {
-      isFreeTier = false;
-    }
-    if (isFreeTier) {
+    if (isExpired && !TEMP_SKIP_TIER_FOR_TESTING) {
       notification.warning({
-        title: translate("cantRunWorkflowWithFreeTier"),
+        title: translate("cantRunWorkflowWithExpiredPlan"),
         duration: 15,
       });
       return;
@@ -312,8 +322,6 @@ const WorkflowContent = (props: IProps) => {
     }
 
     // the run reads the saved workflow, so without saving it would run an old version
-    const hasUnsavedChange =
-      !isSaved && (past?.length > 0 || future?.length > 0);
     if (hasUnsavedChange) {
       notification.warning({
         title: translate("workflow.dataIsNotSaved"),
@@ -356,6 +364,7 @@ const WorkflowContent = (props: IProps) => {
         style={{ height: "2.9rem" }}
         onClick={onSaveFlow}
         text="Save"
+        isMarked={!hasUnsavedChange}
       />
 
       <div className="tool">

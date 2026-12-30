@@ -52,17 +52,16 @@ const Node = (props: INodeProps) => {
     }
   }, [isSelected, disableScroll]);
 
+  // sends only the changed setting: sending all of them restarts the MCP server
   const onBookMark = async () => {
     if (!isActive) {
       await updatePreference({
-        ...preference,
         nodeBlackList: preference?.nodeBlackList?.filter(
-          (workflowType: string) => workflowType !== node?.config?.workflowType
+          (workflowType: string) => workflowType !== node?.config?.workflowType,
         ),
       });
     } else {
       await updatePreference({
-        ...preference,
         nodeBlackList: [
           ...(preference?.nodeBlackList || []),
           node?.config?.workflowType!,
@@ -102,10 +101,7 @@ const Node = (props: INodeProps) => {
           }
         >
           <div className="bookmark" onClick={onBookMark}>
-            <BookMarkIcon
-              isActive={isActive}
-              id={`bookmark_${node?.config?.workflowType?.toLowerCase()}`}
-            />
+            <BookMarkIcon isActive={isActive} />
           </div>
         </Tooltip>
       )}
@@ -117,5 +113,5 @@ export default connect(
   (state: RootState) => ({
     preference: state?.Preference?.preference,
   }),
-  {}
+  {},
 )(Node);

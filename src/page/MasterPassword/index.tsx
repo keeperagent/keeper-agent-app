@@ -23,6 +23,11 @@ import ResetForm from "./ResetForm";
 import CreateForm from "./CreateForm";
 import { MasterPasswordPageWrapper, MasterPasswordFormWrapper } from "./style";
 
+// TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+// Mirrors the flag in route/RequireAuth.tsx — lets this page stay reachable
+// (to set/unlock the master password, which encrypted settings need) even
+// though the bypass means there's no real `token` in Redux.
+const TEMP_SKIP_AUTH_FOR_TESTING = true;
 const MASCOT_SIZE = 170;
 
 enum UnlockView {
@@ -32,7 +37,12 @@ enum UnlockView {
 
 const MasterPasswordPage = (props: any) => {
   const { token, user, isMasterKeyUnlocked, isAuthPending } = props;
-  const email = user?.email;
+  // TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+  // Bypass means there's no real logged-in `user`, so fall back to a fixed
+  // email for the master-password salt.
+  const email =
+    user?.email ||
+    (TEMP_SKIP_AUTH_FOR_TESTING ? "trancongtr1071997@gmail.com" : undefined);
   const [createForm] = Form.useForm();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [unlockView, setUnlockView] = useState<UnlockView>(UnlockView.Unlock);
@@ -84,6 +94,10 @@ const MasterPasswordPage = (props: any) => {
   };
 
   useEffect(() => {
+    if (TEMP_SKIP_AUTH_FOR_TESTING) {
+      return;
+    }
+
     if (isAuthPending) {
       return;
     }

@@ -5,6 +5,7 @@ const Wrapper = styled.div`
   --default-y: 0px;
   --icon-background-height: 19px;
   --icon-color-default: #8a91b4;
+  --icon-color-active: var(--color-success);
   --shadow: #{rgba(#001384, 0.16)};
   --background: var(--color-border-light);
 
@@ -16,10 +17,6 @@ const Wrapper = styled.div`
     --shadow-blur: 2px;
     --scale-x: 0.975;
     --scale-y: 0.94;
-  }
-
-  &.marked {
-    --icon-color: var(--icon-color-default);
   }
 
   // background animation when animated
@@ -51,7 +48,8 @@ const Wrapper = styled.div`
 
     path {
       fill: var(--fill, var(--background, var(--background-default)));
-      transition: fill var(--duration, 0.5s) ease 0.01s,
+      transition:
+        fill var(--duration, 0.5s) ease 0.01s,
         stroke var(--duration, 0.5s) ease 0.01s;
 
       &.default {

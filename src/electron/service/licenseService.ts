@@ -1,6 +1,9 @@
 import axios from "axios";
 import { loadAuth } from "./authSafeStorage";
 
+// TEMP_TIER_BYPASS — set to false (or delete) to restore real tier checks.
+const TEMP_SKIP_TIER_FOR_TESTING = true;
+
 const GRAPHQL_ENDPOINT = "https://api.keeperagent.com/graphql";
 const REFRESH_INTERVAL_MS = 55 * 60 * 1000; // 55 minutes
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -37,6 +40,11 @@ class LicenseService {
   }
 
   get isFreeTier(): boolean {
+    // TEMP_TIER_BYPASS — local testing only, revert before committing/shipping.
+    if (TEMP_SKIP_TIER_FOR_TESTING) {
+      return false;
+    }
+
     if (!this.tierStatus) {
       return true;
     }

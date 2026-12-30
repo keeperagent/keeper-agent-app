@@ -290,6 +290,7 @@ export const workflowSlice = createSlice({
 
       const previous = past[past.length - 1];
       const newPast = past.slice(0, past.length - 1);
+      state.isSaved = false;
       state.flowData = {
         ...state.flowData,
         past: newPast,
@@ -309,6 +310,7 @@ export const workflowSlice = createSlice({
 
       const next = future[0];
       const newFuture = future.slice(1);
+      state.isSaved = false;
       state.flowData = {
         ...state.flowData,
         past: [...past, present],

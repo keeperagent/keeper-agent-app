@@ -896,6 +896,7 @@
   "workflow.tabToClose": "Tab to close",
   "workflow.nodeNeedRunInCampaign": "This Processor can only be used inside Campaigns",
   "cantRunWorkflowWithFreeTier": "Cannot run workflow with free tier",
+  "cantRunWorkflowWithExpiredPlan": "Your plan has expired. Renew it to run workflows",
   "workflow.workflowIsRunning": "This workflow is running",
   "workflow.nativeTokenInputPlaceholder": "Enter the amount of native token sent in the transaction",
   "workflow.jsCodeToExtractResponse": "Use JavaScript to test and visualize response",

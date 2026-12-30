@@ -36,11 +36,8 @@ const ModalConfigLog = (props: IProps) => {
     try {
       const { maxLogAge } = await form.validateFields(["maxLogAge"]);
       setBtnLoading(true);
-      const updatedData = {
-        ...preference,
-        maxLogAge,
-      };
-      await updatePreference(updatedData);
+      // sends only the changed setting: sending all of them restarts the MCP server
+      await updatePreference({ maxLogAge });
       setBtnLoading(false);
       setModalOpen(false);
     } catch {}

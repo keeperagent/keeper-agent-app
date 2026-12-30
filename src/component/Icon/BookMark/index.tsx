@@ -1,43 +1,19 @@
-import gsap from "gsap";
-import { useEffect } from "react";
+import { useBookMarkAnimation } from "./useBookMarkAnimation";
 import { Wrapper } from "./style";
 
 interface BookMarkIconProps {
   style?: React.CSSProperties;
   isActive?: boolean;
-  id: string;
 }
 
 const BookMarkIcon = (props: BookMarkIconProps) => {
-  const { style, isActive, id } = props;
-
-  useEffect(() => {
-    const button = document.getElementById(id);
-    if (!isActive) {
-    }
-    if (!button) {
-      return;
-    }
-
-    if (isActive) {
-      gsap.set(button, {
-        "--icon-color": "#7FC8A9",
-      });
-      gsap.set(button, {
-        "--default-y": "0px",
-        "--default-position": "0px",
-        "--icon-background-height": "19px",
-      });
-    } else {
-      gsap.set(button, {
-        // revert to default color icon
-        "--icon-color": "var(--icon-color-default)",
-      });
-    }
-  }, [isActive, id]);
+  const { style, isActive } = props;
+  const { elementRef, firstIconStyle } = useBookMarkAnimation<HTMLDivElement>(
+    Boolean(isActive),
+  );
 
   return (
-    <Wrapper id={id} style={style}>
+    <Wrapper ref={elementRef} style={{ ...style, ...firstIconStyle }}>
       <svg viewBox="0 0 36 36">
         <path
           className="filled"

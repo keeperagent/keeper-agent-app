@@ -8,7 +8,7 @@ const BookMarkButtonWrapper = styled.button`
   --background-hover: #171827;
   --text-color: #f9faff;
   --icon-color-default: #8a91b4;
-  --icon-color-active: #f04949;
+  --icon-color-active: var(--color-success);
   --shadow: #{rgba(#001384, 0.16)};
 
   outline: none;
@@ -33,8 +33,10 @@ const BookMarkButtonWrapper = styled.button`
     backface-visibility: hidden;
     box-shadow: 0 var(--shadow-y, 2px) var(--shadow-blur, 3px) var(--shadow);
     transform: scale(var(--scale-x, 1), var(--scale-y, 1)) translateZ(0);
-    transition: box-shadow 0.2s,
-      transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), background 0.2s;
+    transition:
+      box-shadow 0.2s,
+      transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+      background 0.2s;
   }
 
   &:active {
@@ -46,10 +48,6 @@ const BookMarkButtonWrapper = styled.button`
 
   &:hover {
     --background: var(--background-hover);
-  }
-
-  &.marked {
-    --icon-color: var(--icon-color-default);
   }
 
   .text {
@@ -93,7 +91,8 @@ const BookMarkButtonWrapper = styled.button`
 
       path {
         fill: var(--fill, var(--background, var(--background-default)));
-        transition: fill var(--duration, 0.5s) ease 0.01s,
+        transition:
+          fill var(--duration, 0.5s) ease 0.01s,
           stroke var(--duration, 0.5s) ease 0.01s;
 
         &.default {

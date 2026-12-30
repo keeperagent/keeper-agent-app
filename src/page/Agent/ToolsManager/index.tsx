@@ -52,7 +52,8 @@ const ToolsManager = (props: { preference: IPreference | null }) => {
     const next = checked
       ? disabledTools.filter((key) => key !== toolKey)
       : [...disabledTools, toolKey];
-    updatePreference({ ...preference, disabledTools: next }, true);
+    // sends only the changed setting: sending all of them restarts the MCP server
+    updatePreference({ disabledTools: next }, true);
   };
 
   return (

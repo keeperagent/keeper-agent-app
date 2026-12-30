@@ -41,7 +41,6 @@ const ModalPreference = (props: IProps) => {
 
   const onChangeMinimapCheckbox = async (event: any) => {
     await updatePreference({
-      ...preference,
       hideMinimap: event?.target?.checked,
     });
   };
@@ -83,9 +82,9 @@ const ModalPreference = (props: IProps) => {
               title={
                 <HelpWrapper>
                   <span>{translate("workflow.preferencePrefixHelper")}</span>
-                  <BookMarkIcon isActive={true} id="alert-true" />{" "}
+                  <BookMarkIcon isActive={true} />{" "}
                   <span>{translate("or")}</span>{" "}
-                  <BookMarkIcon isActive={false} id="alert-false" />
+                  <BookMarkIcon isActive={false} />
                   <span>{translate("workflow.preferenceSufixHelper")}</span>
                 </HelpWrapper>
               }
