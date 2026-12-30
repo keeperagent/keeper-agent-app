@@ -825,16 +825,6 @@ const getNodeContent = (workflowType: string, translate?: any) => {
       };
     }
 
-    case WORKFLOW_TYPE.SNIPE_TELEGRAM: {
-      return {
-        description: (
-          <DescriptionWrapper>
-            <div>{translate("guide.snipeTelegram.title")}</div>
-          </DescriptionWrapper>
-        ),
-      };
-    }
-
     // Others
     case WORKFLOW_TYPE.UPDATE_PROFILE: {
       return {

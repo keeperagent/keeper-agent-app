@@ -220,7 +220,7 @@ const ChatView = (props: any) => {
           </PanelSplitter.Panel>
 
           <PanelSplitter.Panel className="chat-panel">
-            <ChatLayout>{renderChatPanel()}</ChatLayout>
+            <ChatLayout encryptKey={encryptKey}>{renderChatPanel()}</ChatLayout>
           </PanelSplitter.Panel>
         </PanelSplitter>
       ) : (

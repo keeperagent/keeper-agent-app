@@ -695,6 +695,14 @@ const snipeContract = defineCatalogEntry<IEVMSnipeContractNodeConfig>({
       allowVariable: false,
     },
     {
+      path: "input.maxEventAge",
+      type: "number",
+      unit: "seconds",
+      description:
+        "Skip events older than this; leave empty to keep all (only when isStartFromCurrentBlock is true).",
+      allowVariable: false,
+    },
+    {
       path: "input.profileMode",
       type: "enum",
       enum: Object.values(CONTRACT_SNIPER_MODE),

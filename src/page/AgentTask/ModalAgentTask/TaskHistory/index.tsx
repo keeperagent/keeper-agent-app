@@ -28,10 +28,6 @@ interface ITaskHistoryEntry {
 
 const getCreatorLabel = (creatorType?: AgentTaskCreatorType): string => {
   switch (creatorType) {
-    case AgentTaskCreatorType.TELEGRAM:
-      return "Telegram";
-    case AgentTaskCreatorType.WHATSAPP:
-      return "WhatsApp";
     case AgentTaskCreatorType.MCP:
       return "MCP";
     case AgentTaskCreatorType.AGENT:
@@ -132,7 +128,11 @@ export const TaskHistory = ({ task }: TaskHistoryProps) => {
     <Wrapper>
       <div className="history-title">
         {translate("agentTaskHistoryLabel")}
-        {duration && <span className="history-duration">{duration}</span>}
+        {duration && (
+          <span className="history-duration">
+            {translate("agentTask.ranFor")} {duration}
+          </span>
+        )}
       </div>
 
       {historyEntries.map((entry, index) => (

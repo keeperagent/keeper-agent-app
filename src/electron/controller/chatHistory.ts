@@ -1,6 +1,6 @@
 import { MESSAGE } from "@/electron/constant";
-import { chatHistoryDB } from "@/electron/database/chatHistory";
-import { ChatPlatform, ChatRole } from "@/electron/chatGateway/types";
+import { AGENT_CHAT_ID, chatHistoryDB } from "@/electron/database/chatHistory";
+import { ChatRole } from "@/electron/chatGateway/types";
 import type {
   IpcChatHistorySaveMessagePayload,
   IpcChatHistoryLoadPayload,
@@ -28,8 +28,7 @@ export const chatHistoryController = () => {
         role: (role as ChatRole) || ChatRole.HUMAN,
         content: content || "",
         timestamp: timestamp || Date.now(),
-        platformId: ChatPlatform.KEEPER,
-        platformChatId: ChatPlatform.KEEPER,
+        platformChatId: AGENT_CHAT_ID,
         sessionId: sessionId || null,
         runId: runId || null,
         toolCallSequence: toolCallSequence || null,
@@ -51,8 +50,7 @@ export const chatHistoryController = () => {
       // one extra row tells whether an older page exists
       const [rows, err] = await chatHistoryDB.getRecentMessages(
         pageSize + 1,
-        ChatPlatform.KEEPER,
-        ChatPlatform.KEEPER,
+        AGENT_CHAT_ID,
         agentProfileId,
         before,
       );
@@ -75,8 +73,7 @@ export const chatHistoryController = () => {
     async (event, payload) => {
       const { agentProfileId } = payload || {};
       const [data, err] = await chatHistoryDB.clearHistory(
-        ChatPlatform.KEEPER,
-        ChatPlatform.KEEPER,
+        AGENT_CHAT_ID,
         agentProfileId,
       );
       event.reply(MESSAGE.CHAT_HISTORY_CLEAR_RES, {

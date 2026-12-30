@@ -49,14 +49,14 @@ const TradeItem = (props: IProps) => {
         <div className="pair">
           <TokenLogo
             symbol={fromName}
-            logo={getTokenLogo(trade.token0Address)}
+            logo={getTokenLogo(trade.chain, trade.token0Address)}
             size="1.4rem"
           />
           <span className="symbol">{fromName}</span>
           <span className="arrow">→</span>
           <TokenLogo
             symbol={toName}
-            logo={getTokenLogo(trade.token1Address)}
+            logo={getTokenLogo(trade.chain, trade.token1Address)}
             size="1.4rem"
           />
           <span className="symbol">{toName}</span>

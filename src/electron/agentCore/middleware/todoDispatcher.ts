@@ -23,11 +23,10 @@ const STEP_ALLOWED_SUBAGENTS: Record<string, string[]> = {
   manage: ["scheduler_agent", "task_management_agent"],
 };
 
-// Subagents that always require user approval before execution
+// Subagents that always require user approval before execution.
+// transfer_agent and launch_agent are not here: their tools show the approval card
 const ALWAYS_APPROVAL_REQUIRED = new Set([
   "trade_agent",
-  "transfer_agent",
-  "launch_agent",
   "code_execution_agent",
 ]);
 
@@ -162,7 +161,8 @@ const buildInProgressReminder = (
     if (!planState) {
       transactionNextStep =
         "If this step requires on-chain data (price, balance), call task(query_agent) now. " +
-        "If you have all required data and are ready to execute a swap or transfer, call request_approval next.";
+        "For a transfer, call task(transfer_agent) now. For a token launch, call task(launch_agent) now. They ask the user for approval themselves. " +
+        "If you have all required data and are ready to execute a swap, call request_approval next.";
     } else if (planState === "drafted") {
       transactionNextStep =
         "request_approval already called. Your next action MUST be: call confirm_approval with a summary table now. Do NOT call task yet.";
@@ -249,7 +249,8 @@ const buildStallNudge = (
     return (
       `CRITICAL: Step "${stepName}" is in_progress but you produced no tool call. ` +
       "If this step needs on-chain data (balance, price), call task(query_agent) NOW. " +
-      "If you have all required data and are ready to execute, call request_approval NOW. " +
+      "For a transfer, call task(transfer_agent) NOW. For a token launch, call task(launch_agent) NOW. Both without request_approval. " +
+      "If you have all required data and are ready to execute a swap, call request_approval NOW. " +
       "Do NOT output any text."
     );
   }
@@ -296,8 +297,9 @@ const buildStallNudge = (
  *    - Reads the `type` field on the in_progress item from write_todos.
  *    - Stores it in toolContext.currentStepType so the allowlist middleware can enforce it.
  *
- * 3. Approval gate — blocks execution subagents (trade/transfer/launch/workflow) until
+ * 3. Approval gate — blocks execution subagents (trade/code/workflow) until
  *    the user has approved via request_approval → confirm_approval.
+ *    A transfer and a token launch ask for approval inside their own tool.
  *
  * 4. Auto-advance — marks steps completed automatically after a successful task() call,
  *    and auto-completes communicate steps when the model outputs a text response.
@@ -663,7 +665,7 @@ export const createTodoDispatcherMiddleware = (toolContext: ToolContext) => {
     }
 
     // Enforce approval gate — block execution subagents until planState is APPROVED.
-    // trade/transfer/launch always require approval (they only perform on-chain execution).
+    // trade always requires approval (it only performs on-chain execution).
     // workflow_agent requires approval only for "workflow" step type (run_workflow) —
     // not for search/list/check operations which use a "manage" or "transaction" step type.
     const needsApproval =

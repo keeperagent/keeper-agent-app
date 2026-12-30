@@ -1,10 +1,9 @@
 import { Fragment } from "react";
 import { Tag } from "antd";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { AgentScheduleStatus, IPipelineExecutionStep } from "@/electron/type";
 import { formatTimeToDate } from "@/service/util";
 import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
+import MarkdownContent from "@/component/MarkdownContent";
 import StoredToolCalls from "@/component/StoredToolCalls";
 import { HistoryItemWrapper } from "./HistoryItem/style";
 
@@ -51,11 +50,9 @@ const PipelineStepItem = ({ step, isExpanded, onToggle }: Props) => {
           <Fragment>
             <StoredToolCalls toolCalls={step.toolCalls} />
             {step.result && (
-              <div className="markdown-result">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {normalizeAgentMessageContent(step.result)}
-                </ReactMarkdown>
-              </div>
+              <MarkdownContent
+                content={normalizeAgentMessageContent(step.result)}
+              />
             )}
             {step.errorMessage && (
               <div className="error-text">{step.errorMessage}</div>

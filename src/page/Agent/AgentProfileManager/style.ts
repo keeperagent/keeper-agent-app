@@ -37,13 +37,6 @@ const Wrapper = styled.div`
     }
   }
 
-  .loading-center {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 20rem;
-  }
-
   .pagination {
     display: flex;
     justify-content: center;

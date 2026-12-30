@@ -6,7 +6,6 @@ import { SwapOnJupiterManager } from "@/electron/simulator/category/onchain/jupi
 import {
   SOL_MINT_ADDRESS,
   SwapDirection,
-  TOKEN_TYPE,
   USDC_MINT_ADDRESS_ON_SOLANA,
   USDT_MINT_ADDRESS_ON_SOLANA,
   USD1_MINT_ADDRESS_ON_SOLANA,
@@ -15,12 +14,19 @@ import {
   WALLET_ACTIVITY_SOURCE,
   WALLET_ACTIVITY_PROTOCOL,
 } from "@/electron/constant";
-import { Pricing } from "@/electron/simulator/category/pricing";
+import { sharedPricing } from "@/electron/simulator/category/pricing";
 import { IJupiterSwapInput, IWallet } from "@/electron/type";
 import { safeStringify } from "@/electron/agentCore/utils";
-import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
 import { logEveryWhere } from "@/electron/service/util";
 import { recordActivity } from "@/electron/service/walletActivity";
+import {
+  NATIVE_TOKEN_ADDRESS,
+  SOLANA_CHAIN_KEY,
+} from "@/electron/service/walletBalance/config";
+import {
+  IFreshBalance,
+  readFreshBalance,
+} from "@/electron/service/walletBalance/freshBalance";
 import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
 import {
@@ -38,6 +44,7 @@ import {
   selectFundingOptionForAmount,
   countByKey,
   computePlannedAmounts,
+  checkPayCoin,
   resolveSellPercentage,
   resolveAmountStrategy,
   resolveNodeProviders,
@@ -45,10 +52,16 @@ import {
   BALANCE_SKIP_REASONS,
   SwapFailureReason,
 } from "./utils";
+import {
+  IWalletResult,
+  MAX_SWAP_AT_ONCE,
+  formatAmount,
+  retryWhenBusy,
+  runWallets,
+} from "./walletRun";
 
 const MIN_SOL_REQUIRED_FOR_SWAP_GAS = 0.0001;
 const SOL_SPENDABLE_GAS_RESERVE = MIN_SOL_REQUIRED_FOR_SWAP_GAS;
-const BALANCE_BATCH_SIZE = 5;
 const SOLANA_AUTO_BUY_FUNDING_PRIORITY = [
   SOL_MINT_ADDRESS,
   USDC_MINT_ADDRESS_ON_SOLANA,
@@ -76,6 +89,8 @@ const SOLANA_TOKEN_LABEL_TO_ADDRESS: Record<string, string> =
       address,
     ]),
   );
+
+const NODE_ERROR = "The node endpoint did not answer";
 
 const swapOnJupiterSchema = z
   .object({
@@ -175,23 +190,27 @@ export const swapOnJupiterTool = (
     description:
       "Swap tokens on Solana via Jupiter. BUY = swap one funding token per wallet to target token. If the user specifies a funding token by name (SOL/USDC/USDT/USD1), pass the symbol in inputTokenSymbol and the amount in that token's native quantity (e.g. 'buy with 5 SOL' → inputTokenSymbol='SOL', amount=5). If the user does not specify, leave both inputTokenSymbol and inputTokenAddress empty to auto-resolve by priority (SOL→USDC→USDT→USD1) with amount in USD. SELL = swap token to SOL. Strategies: EQUAL_PER_WALLET, RANDOM_PER_WALLET, TOTAL_SPLIT_RANDOM. Solana only — use swap_on_kyberswap for EVM.",
     schema: swapOnJupiterSchema,
-    func: async ({
-      swapDirection,
-      inputTokenSymbol,
-      inputTokenAddress,
-      outputTokenAddress,
-      amountStrategy,
-      amount,
-      totalAmount,
-      minAmount,
-      maxAmount,
-      sellPercentage,
-      slippagePercentage = 0,
-      maxPriceImpactPercentage = 5,
-    }) => {
+    func: async (
+      {
+        swapDirection,
+        inputTokenSymbol,
+        inputTokenAddress,
+        outputTokenAddress,
+        amountStrategy,
+        amount,
+        totalAmount,
+        minAmount,
+        maxAmount,
+        sellPercentage,
+        slippagePercentage = 0,
+        maxPriceImpactPercentage = 5,
+      },
+      runManager,
+      config,
+    ) => {
       if (inputTokenSymbol) {
         const resolved =
-          SOLANA_TOKEN_LABEL_TO_ADDRESS[inputTokenSymbol.toUpperCase()];
+          SOLANA_TOKEN_LABEL_TO_ADDRESS[inputTokenSymbol.trim().toUpperCase()];
         if (resolved) {
           inputTokenAddress = resolved;
         }
@@ -214,6 +233,13 @@ export const swapOnJupiterTool = (
       if (toolContext?.chainKey?.toLowerCase() !== "solana") {
         throw new Error(
           `swap_on_jupiter only supports Solana. Current chain: ${toolContext?.chainKey || "unknown"}. Use swap_on_kyberswap for EVM chains.`,
+        );
+      }
+      if (isBuy) {
+        checkPayCoin(
+          inputTokenSymbol,
+          inputTokenAddress,
+          Object.values(SOLANA_BUY_INPUT_TOKEN_LABEL),
         );
       }
       if (isBuy && sellPercentage) {
@@ -300,13 +326,10 @@ export const swapOnJupiterTool = (
 
       const jupiterManager = new SwapOnJupiterManager();
       const swapper = await jupiterManager.getSwapOnJupiter(listNodeProvider);
-      const solanaProvider = new SolanaProvider();
 
-      const balanceInfo: WalletBalanceInfo[] = [];
       let solPrice = 0;
       if (shouldAutoResolveBuyInputToken) {
-        const pricing = new Pricing(1000);
-        const [price] = await pricing.getTokenPrice({
+        const [price] = await sharedPricing.getTokenPrice({
           name: "sol_price_for_swap",
           sleep: 0,
           dataSource: PRICE_DATA_SOURCE.COINGECKO,
@@ -328,24 +351,45 @@ export const swapOnJupiterTool = (
       logEveryWhere({
         message: `[Agent] Fetching ${fetchLabel} for ${wallets.length} wallets`,
       });
-      for (const batchWallet of _.chunk(wallets, BALANCE_BATCH_SIZE)) {
-        const batchResults = await Promise.all(
-          batchWallet.map((wallet) =>
-            fetchWalletBalanceInfo({
-              walletAddress: wallet?.address || "",
+      const listFundingMint = SOLANA_AUTO_BUY_FUNDING_PRIORITY.filter(
+        (mint) => mint !== SOL_MINT_ADDRESS && mint !== sellTokenAddress,
+      );
+      let listBalanceToken = [sellTokenAddress];
+      if (shouldAutoResolveBuyInputToken) {
+        listBalanceToken = [NATIVE_TOKEN_ADDRESS, ...listFundingMint];
+      } else if (fundingTokenAddress === SOL_MINT_ADDRESS) {
+        listBalanceToken = [NATIVE_TOKEN_ADDRESS];
+      } else if (fundingTokenAddress) {
+        listBalanceToken = [NATIVE_TOKEN_ADDRESS, fundingTokenAddress];
+      }
+      const freshBalance = await readFreshBalance({
+        chainKey: SOLANA_CHAIN_KEY,
+        listEndpoint: listNodeProvider,
+        listWalletAddress: wallets.map((wallet) => wallet.address || ""),
+        listTokenAddress: listBalanceToken,
+        listInfoAddress: [sellTokenAddress],
+      });
+      if (!freshBalance.getToken(sellTokenAddress)) {
+        throw new Error(`${sellTokenAddress} is not a token on Solana`);
+      }
+      const balanceInfo = wallets.map((wallet) =>
+        shouldAutoResolveBuyInputToken
+          ? getAutoFundingInfo({
+              walletAddress: wallet.address || "",
+              freshBalance,
+              listFundingMint,
+              solPrice,
+              outputTokenAddress: sellTokenAddress,
+            })
+          : getWalletBalanceInfo({
+              walletAddress: wallet.address || "",
               isBuy,
-              shouldAutoResolveBuyInputToken,
+              freshBalance,
               fundingTokenAddress,
               sellTokenAddress,
               buyInputTokenLabel,
-              listNodeProvider,
-              solanaProvider,
-              solPrice,
             }),
-          ),
-        );
-        balanceInfo.push(...batchResults);
-      }
+      );
       const endTime = new Date().getTime();
       logEveryWhere({
         message: `[Agent] Fetching balance for ${wallets.length} wallets done, take: ${(endTime - startTime) / 1000} seconds`,
@@ -413,40 +457,27 @@ export const swapOnJupiterTool = (
         );
       }
 
-      const results: Array<{
-        wallet: string;
-        balanceInSol?: number;
-        amount: number;
-        fundingToken?: string;
-        signature: string | null;
-        error?: string;
-        failureReason?: SwapFailureReason;
-      }> = [];
-
       const actualPerWalletAmounts: number[] = [];
       const usedFundingTokenLabels: string[] = [];
       const amountByFundingToken: Record<string, number> = {};
       let totalAmountUsd = 0;
 
-      for (let i = 0; i < wallets.length; i++) {
-        const wallet = wallets[i];
-        const plannedAmount = plannedAdjusted[i];
-        const balance = balanceInfo[i];
+      const swapOneWallet = async (index: number): Promise<IWalletResult> => {
+        const wallet = wallets[index];
+        const plannedAmount = plannedAdjusted[index];
+        const balance = balanceInfo[index];
 
         if (balance.error) {
           actualPerWalletAmounts.push(0);
-          results.push({
+          return {
             wallet: wallet?.address || "",
-            balanceInSol: undefined,
             amount: plannedAmount,
-            signature: null,
+            txHash: null,
             error: balance.error,
             failureReason: balance.failureReason,
-          });
-          continue;
+          };
         }
 
-        const balanceNum = balance.balance || 0;
         const plannedAmountBig = new Big(plannedAmount.toString());
         let selectedFundingTokenAddress = balance.fundingTokenAddress;
         let selectedFundingTokenLabel = balance.fundingTokenLabel;
@@ -461,18 +492,15 @@ export const swapOnJupiterTool = (
 
           if (!fundingResolution) {
             actualPerWalletAmounts.push(0);
-            results.push({
+            return {
               wallet: wallet?.address || "",
-              balanceInSol: balanceNum,
               amount: plannedAmount,
-              fundingToken: undefined,
-              signature: null,
+              txHash: null,
               error:
                 "No single funding token can fully cover the requested BUY amount. Supported auto funding order: SOL, USDC, USDT, USD1.",
               failureReason:
                 SwapFailureReason.NO_SINGLE_FUNDING_TOKEN_COVERS_AMOUNT,
-            });
-            continue;
+            };
           }
 
           selectedFundingTokenAddress = fundingResolution.fundingTokenAddress;
@@ -517,16 +545,14 @@ export const swapOnJupiterTool = (
           const assetName = isBuy
             ? selectedFundingTokenLabel || buyInputTokenLabel
             : "token";
-          results.push({
+          return {
             wallet: wallet?.address || "",
-            balanceInSol: balanceNum,
             amount: plannedAmount,
             fundingToken: selectedFundingTokenLabel || undefined,
-            signature: null,
+            txHash: null,
             error: `Insufficient ${assetName} balance`,
             failureReason: SwapFailureReason.INSUFFICIENT_BALANCE,
-          });
-          continue;
+          };
         }
         if (selectedFundingTokenLabel) {
           usedFundingTokenLabels.push(selectedFundingTokenLabel);
@@ -549,14 +575,11 @@ export const swapOnJupiterTool = (
         };
 
         try {
-          const [txHash, err, outAmountRaw] = await swapper.swapNormal(
-            swapInput,
-            wallet?.privateKey || "",
-            90000,
-            {
+          const [txHash, err, outAmountRaw] = await retryWhenBusy(() =>
+            swapper.swapNormal(swapInput, wallet?.privateKey || "", 90000, {
               campaignId: 0,
               workflowId: 0,
-            },
+            }),
           );
 
           if (txHash && !err) {
@@ -574,89 +597,82 @@ export const swapOnJupiterTool = (
             }
 
             if (wallet?.address) {
-              const [connection] =
-                solanaProvider.getNextProvider(listNodeProvider);
-              if (connection) {
-                const [tokenOutDecimals, token1Symbol, token0Symbol] =
-                  await Promise.all([
-                    solanaProvider
-                      .getTokenDecimal(swapInput.outputTokenAddress, connection)
-                      .catch(() => null),
-                    solanaProvider.getTokenSymbol(
-                      swapInput.outputTokenAddress,
-                      connection,
-                    ),
-                    solanaProvider.getTokenSymbol(
-                      swapInput.inputTokenAddress,
-                      connection,
-                    ),
-                  ]);
-                const token1Amount =
-                  outAmountRaw && tokenOutDecimals !== null
-                    ? new Big(outAmountRaw)
-                        .div(new Big(10).pow(tokenOutDecimals))
-                        .toString()
-                    : undefined;
-
-                await recordActivity(
-                  {
-                    walletId: wallet.id,
-                    walletGroupId: wallet.groupId,
-                    walletAddress: wallet.address,
-                    chain: "solana",
-                    txHash,
-                    actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
-                    protocol: WALLET_ACTIVITY_PROTOCOL.JUPITER,
-                    source: WALLET_ACTIVITY_SOURCE.AGENT,
-                    token0Address: swapInput.inputTokenAddress,
-                    token0Symbol:
-                      token0Symbol ||
-                      (swapInput.inputTokenAddress === SOL_MINT_ADDRESS
-                        ? "SOL"
-                        : undefined),
-                    token0Amount: swapInput.amount,
-                    token1Address: swapInput.outputTokenAddress,
-                    token1Symbol:
-                      token1Symbol ||
-                      (swapInput.outputTokenAddress === SOL_MINT_ADDRESS
-                        ? "SOL"
-                        : undefined),
-                    token1Amount,
-                  },
-                  {
-                    isToken0Native:
-                      swapInput.inputTokenAddress === SOL_MINT_ADDRESS,
-                    isToken1Native:
-                      swapInput.outputTokenAddress === SOL_MINT_ADDRESS,
-                  },
-                );
-              }
+              await recordActivity(
+                {
+                  walletId: wallet.id,
+                  walletGroupId: wallet.groupId,
+                  walletAddress: wallet.address,
+                  chain: SOLANA_CHAIN_KEY,
+                  txHash,
+                  actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
+                  protocol: WALLET_ACTIVITY_PROTOCOL.JUPITER,
+                  source: WALLET_ACTIVITY_SOURCE.AGENT,
+                  token0Address: swapInput.inputTokenAddress,
+                  token0Symbol: getSymbol(
+                    freshBalance,
+                    swapInput.inputTokenAddress,
+                  ),
+                  token0Amount: swapInput.amount,
+                  token1Address: swapInput.outputTokenAddress,
+                  token1Symbol: getSymbol(
+                    freshBalance,
+                    swapInput.outputTokenAddress,
+                  ),
+                  token1Amount: getAmountOut(
+                    freshBalance,
+                    swapInput.outputTokenAddress,
+                    outAmountRaw,
+                  ),
+                },
+                {
+                  isToken0Native:
+                    swapInput.inputTokenAddress === SOL_MINT_ADDRESS,
+                  isToken1Native:
+                    swapInput.outputTokenAddress === SOL_MINT_ADDRESS,
+                },
+              );
             }
           }
 
-          results.push({
+          return {
             wallet: wallet?.address || "",
-            balanceInSol: balanceNum,
             amount: effectiveAmount,
             fundingToken: selectedFundingTokenLabel || undefined,
-            signature: txHash,
+            txHash,
             error: err ? extractErrorMessage(err) : undefined,
-          });
+            note: getSwapNote(
+              freshBalance,
+              swapInput,
+              effectiveAmount,
+              outAmountRaw,
+            ),
+          };
         } catch (err: any) {
-          results.push({
+          return {
             wallet: wallet?.address || "",
-            balanceInSol: balanceNum,
             amount: effectiveAmount,
             fundingToken: selectedFundingTokenLabel || undefined,
-            signature: null,
+            txHash: null,
             error: extractErrorMessage(err),
             failureReason: SwapFailureReason.SWAP_EXECUTION_FAILED,
-          });
+          };
         }
-      }
+      };
+
+      const { results, notStartedCount } = await runWallets({
+        toolContext,
+        toolName: TOOL_KEYS.SWAP_ON_JUPITER,
+        runId: runManager?.runId,
+        signal: config?.signal,
+        chain: SOLANA_CHAIN_KEY,
+        listWalletAddress: wallets.map((wallet) => wallet.address || ""),
+        maxAtOnce: MAX_SWAP_AT_ONCE,
+        isOneAtATimePerWallet: true,
+        runWallet: swapOneWallet,
+      });
 
       const successCount = results.filter(
-        (result) => result.signature && !result.error,
+        (result) => result.txHash && !result.error,
       ).length;
       const skippedEntries = results.filter(
         (result) =>
@@ -680,9 +696,9 @@ export const swapOnJupiterTool = (
         (entry) => entry.failureReason,
       );
 
-      // Consume the approval after execution — any retry attempt will be blocked
-      // at the planState check, preventing double-spend without re-approval
-      if (successCount > 0) {
+      // Close the approval when anything was sent, also when it is not confirmed yet:
+      // it may still arrive, so a second try needs a new approval
+      if (results.some((result) => result.txHash)) {
         toolContext?.resetPlanState();
       }
 
@@ -711,6 +727,7 @@ export const swapOnJupiterTool = (
           successCount,
           skippedCount: skippedEntries.length,
           failedCount: failedEntries.length,
+          ...(notStartedCount > 0 && { notStartedCount }),
           ...(shouldAutoResolveBuyInputToken
             ? { totalAmountUsd, totalByFundingToken: amountByFundingToken }
             : { totalAmount: totalSwapped }),
@@ -725,7 +742,7 @@ export const swapOnJupiterTool = (
             wallet: result.wallet,
             amount: result.amount,
             ...(result.fundingToken && { fundingToken: result.fundingToken }),
-            txHash: result.signature,
+            txHash: result.txHash,
             ...(result.error && { error: result.error }),
             ...(result.failureReason && {
               failureReason: result.failureReason,
@@ -743,39 +760,74 @@ export const swapOnJupiterTool = (
     },
   });
 
-const resolveAutoBuyFundingForWallet = async ({
+const getSymbol = (
+  freshBalance: IFreshBalance,
+  mint: string,
+): string | undefined =>
+  SOLANA_BUY_INPUT_TOKEN_LABEL[mint] || freshBalance.getToken(mint)?.symbol;
+
+// example: "11800000000" => "118000" for a token with 5 decimals
+const getAmountOut = (
+  freshBalance: IFreshBalance,
+  mint: string,
+  outAmountRaw: string | null,
+): string | undefined => {
+  const token = freshBalance.getToken(
+    mint === SOL_MINT_ADDRESS ? NATIVE_TOKEN_ADDRESS : mint,
+  );
+  if (!outAmountRaw || !token) {
+    return undefined;
+  }
+  return new Big(outAmountRaw)
+    .div(new Big(10).pow(token.decimals || 0))
+    .toFixed();
+};
+
+// example: "0.1 SOL → ~118,000 BONK"
+const getSwapNote = (
+  freshBalance: IFreshBalance,
+  swapInput: IJupiterSwapInput,
+  amount: number,
+  outAmountRaw: string | null,
+): string => {
+  const { inputTokenAddress, outputTokenAddress } = swapInput;
+  const symbolIn = getSymbol(freshBalance, inputTokenAddress) || "token";
+  const symbolOut = getSymbol(freshBalance, outputTokenAddress) || "token";
+  const amountOut = getAmountOut(
+    freshBalance,
+    outputTokenAddress,
+    outAmountRaw,
+  );
+  const amountIn = `${formatAmount(amount)} ${symbolIn}`;
+  return amountOut
+    ? `${amountIn} → ~${formatAmount(Number(amountOut))} ${symbolOut}`
+    : amountIn;
+};
+
+const getAutoFundingInfo = ({
   walletAddress,
-  listNodeProvider,
-  solanaProvider,
+  freshBalance,
+  listFundingMint,
   solPrice,
   outputTokenAddress,
 }: {
   walletAddress: string;
-  listNodeProvider: string[];
-  solanaProvider: SolanaProvider;
+  freshBalance: IFreshBalance;
+  listFundingMint: string[];
   solPrice: number;
   outputTokenAddress: string;
-}): Promise<WalletBalanceInfo> => {
-  const stablecoinFundingMints = SOLANA_AUTO_BUY_FUNDING_PRIORITY.filter(
-    (mint) => mint !== SOL_MINT_ADDRESS && mint !== outputTokenAddress,
+}): WalletBalanceInfo => {
+  const gasBalanceStr = freshBalance.getAmount(
+    walletAddress,
+    NATIVE_TOKEN_ADDRESS,
   );
-
-  const [[gasBalanceStr, gasBalanceErr], [stablecoinBalances, stablecoinErr]] =
-    await Promise.all([
-      solanaProvider.getNativeBalance(walletAddress, listNodeProvider, 15000),
-      solanaProvider.getTokenBalancesByOwner(
-        walletAddress,
-        listNodeProvider,
-        stablecoinFundingMints,
-        15000,
-      ),
-    ]);
-
-  if (gasBalanceErr) {
-    return makeBalanceError(
-      extractErrorMessage(gasBalanceErr),
-      SwapFailureReason.BALANCE_FETCH_FAILED,
-    );
+  const isUnread = listFundingMint.some(
+    (mint) =>
+      freshBalance.getToken(mint) &&
+      freshBalance.getAmount(walletAddress, mint) === null,
+  );
+  if (gasBalanceStr === null || isUnread) {
+    return makeBalanceError(NODE_ERROR, SwapFailureReason.BALANCE_FETCH_FAILED);
   }
 
   const gasBalanceBig = new Big(gasBalanceStr || "0");
@@ -789,14 +841,6 @@ const resolveAutoBuyFundingForWallet = async ({
         availableStr: "0",
         gasBalanceStr,
       },
-    );
-  }
-
-  if (stablecoinErr) {
-    return makeBalanceError(
-      extractErrorMessage(stablecoinErr),
-      SwapFailureReason.BALANCE_FETCH_FAILED,
-      { gasBalanceStr },
     );
   }
 
@@ -819,8 +863,8 @@ const resolveAutoBuyFundingForWallet = async ({
     };
   }
 
-  stablecoinFundingMints.forEach((mint) => {
-    const stableBalanceStr = stablecoinBalances?.[mint] || "0";
+  listFundingMint.forEach((mint) => {
+    const stableBalanceStr = freshBalance.getAmount(walletAddress, mint) || "0";
     const stableBalanceBig = new Big(stableBalanceStr);
     fundingOptions[mint] = {
       balance: stableBalanceBig.toNumber(),
@@ -867,88 +911,36 @@ const resolveEffectiveTokenAddress = (
   return tokenAddress;
 };
 
-const fetchWalletBalanceInfo = async ({
+const getWalletBalanceInfo = ({
   walletAddress,
   isBuy,
-  shouldAutoResolveBuyInputToken,
+  freshBalance,
   fundingTokenAddress,
   sellTokenAddress,
   buyInputTokenLabel,
-  listNodeProvider,
-  solanaProvider,
-  solPrice,
 }: {
   walletAddress: string;
   isBuy: boolean;
-  shouldAutoResolveBuyInputToken: boolean;
+  freshBalance: IFreshBalance;
   fundingTokenAddress: string | null;
   sellTokenAddress: string;
   buyInputTokenLabel: string;
-  listNodeProvider: string[];
-  solanaProvider: SolanaProvider;
-  solPrice: number;
-}): Promise<WalletBalanceInfo> => {
-  if (isBuy && shouldAutoResolveBuyInputToken) {
-    return resolveAutoBuyFundingForWallet({
-      walletAddress,
-      listNodeProvider,
-      solanaProvider,
-      solPrice,
-      outputTokenAddress: sellTokenAddress,
-    });
+}): WalletBalanceInfo => {
+  const gasBalanceStr = isBuy
+    ? freshBalance.getAmount(walletAddress, NATIVE_TOKEN_ADDRESS)
+    : null;
+  let balanceStr = gasBalanceStr;
+  if (!isBuy) {
+    balanceStr = freshBalance.getAmount(walletAddress, sellTokenAddress);
+  } else if (fundingTokenAddress !== SOL_MINT_ADDRESS) {
+    balanceStr = freshBalance.getAmount(walletAddress, fundingTokenAddress!);
   }
 
-  let balanceStr: string | null = null;
-  let balanceErr: Error | null | undefined = null;
-  let gasBalanceStr: string | null = null;
-  let gasBalanceErr: Error | null | undefined = null;
-
-  if (isBuy) {
-    if (fundingTokenAddress === SOL_MINT_ADDRESS) {
-      [balanceStr, balanceErr] = await solanaProvider.getNativeBalance(
-        walletAddress,
-        listNodeProvider,
-        15000,
-      );
-    } else {
-      [balanceStr, balanceErr] = await solanaProvider.getWalletBalance(
-        listNodeProvider,
-        TOKEN_TYPE.SOLANA_TOKEN,
-        walletAddress,
-        fundingTokenAddress!,
-        15000,
-      );
-      [gasBalanceStr, gasBalanceErr] = await solanaProvider.getNativeBalance(
-        walletAddress,
-        listNodeProvider,
-        15000,
-      );
-    }
-  } else {
-    [balanceStr, balanceErr] = await solanaProvider.getWalletBalance(
-      listNodeProvider,
-      TOKEN_TYPE.SOLANA_TOKEN,
-      walletAddress,
-      sellTokenAddress,
-      15000,
-    );
-  }
-
-  if (balanceErr) {
-    return makeBalanceError(
-      extractErrorMessage(balanceErr),
-      SwapFailureReason.BALANCE_FETCH_FAILED,
-    );
+  if (balanceStr === null || (isBuy && gasBalanceStr === null)) {
+    return makeBalanceError(NODE_ERROR, SwapFailureReason.BALANCE_FETCH_FAILED);
   }
 
   if (isBuy && fundingTokenAddress !== SOL_MINT_ADDRESS) {
-    if (gasBalanceErr) {
-      return makeBalanceError(
-        extractErrorMessage(gasBalanceErr),
-        SwapFailureReason.BALANCE_FETCH_FAILED,
-        { balanceStr, gasBalanceStr },
-      );
-    }
     const gasBalanceBig = new Big(gasBalanceStr || "0");
     if (gasBalanceBig.lte(MIN_SOL_REQUIRED_FOR_SWAP_GAS)) {
       return makeBalanceError(

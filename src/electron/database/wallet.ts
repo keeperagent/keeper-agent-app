@@ -160,6 +160,26 @@ class WalletDB {
     }
   }
 
+  // without the phrase and the private key
+  async getListWalletAddress(
+    listID: number[],
+  ): Promise<[IWallet[] | null, Error | null]> {
+    try {
+      const listData: any = await WalletModel.findAll({
+        where: { id: { [Op.in]: listID } },
+        attributes: ["id", "address"],
+        raw: true,
+      });
+
+      return [listData, null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListWalletAddress() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
   async getOneWallet(id: number): Promise<[IWallet | null, Error | null]> {
     try {
       const data = await WalletModel.findOne({

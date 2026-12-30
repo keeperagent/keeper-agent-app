@@ -40,7 +40,6 @@
     "@uniswap/v3-sdk": "^3.31.8",
     "@uniswap/v4-sdk": "^2.4.4",
     "@vscode/sqlite3": "^5.1.12-vscode",
-    "@whiskeysockets/baileys": "^7.0.0-rc.9",
     "@xenova/transformers": "^2.17.2",
     "async-lock": "^1.4.1",
     "axios": "^1.13.3",

@@ -2,24 +2,54 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
-import { DatesSetArg, EventContentArg, EventInput } from "@fullcalendar/core";
-import { CronExpressionParser } from "cron-parser";
-import { ISchedule, AgentScheduleStatus } from "@/electron/type";
+import {
+  DatesSetArg,
+  EventClickArg,
+  EventContentArg,
+} from "@fullcalendar/core";
+import { ISchedule, IScheduleRun, AgentScheduleStatus } from "@/electron/type";
 import { Tooltip } from "antd";
-import cronstrue from "cronstrue";
 import dayjs from "dayjs";
-import { useMemo, useState } from "react";
-import { CalendarWrapper, EventTile, TooltipContent } from "./style";
-import { SCHEDULE_REPEAT } from "@/electron/constant";
-import { useTranslation } from "@/hook";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useGetListScheduleRun,
+  useOnExecutionUpdated,
+  useTranslation,
+} from "@/hook";
+import EventHint from "./EventHint";
+import EventMenu from "./EventMenu";
+import { CalendarWrapper, EventTile } from "./style";
+import { generateCalendarEvents, ICalendarItem } from "./util";
 
 interface IProps {
   listSchedule: ISchedule[];
   runningAgentScheduleIds: number[];
+  isStopAllSchedule: boolean;
   onEditSchedule: (schedule: ISchedule) => void;
+  onRunScheduleNow: (scheduleId: number) => void;
+  onViewLog: (scheduleId: number) => void;
+  onTogglePause: (scheduleId: number, isPaused: boolean) => void;
 }
 
-const PAUSED_EVENT_COLOR = "var(--color-text-secondary)";
+type IOpenMenu = {
+  item: ICalendarItem;
+  position: DOMRect;
+};
+
+const GRAY_EVENT_COLOR = "var(--color-text-secondary)";
+const MONTH_VIEW = "dayGridMonth";
+const TIME_VIEW_HEIGHT = "max(40rem, calc(100vh - 25rem))";
+const TIME_FORMAT = "HH:mm";
+const MAX_RUN_PER_DAY = { month: 3, week: 6 };
+const MAX_SIDE_BY_SIDE = { week: 2, day: 5 };
+const NO_RUN: IScheduleRun[] = [];
+
+const STATUS_MARK: Record<string, string> = {
+  [AgentScheduleStatus.SUCCESS]: "✓",
+  [AgentScheduleStatus.ERROR]: "✕",
+  [AgentScheduleStatus.INTERRUPTED]: "■",
+  [AgentScheduleStatus.SKIPPED]: "–",
+};
 
 const SCHEDULE_PALETTE = [
   "#45aaf2",
@@ -58,245 +88,139 @@ const getScheduleColor = (scheduleId: number): string => {
   return SCHEDULE_PALETTE[scheduleId % SCHEDULE_PALETTE.length];
 };
 
-const generateCalendarEvents = (
-  listSchedule: ISchedule[],
-  runningAgentScheduleIds: number[],
-  rangeStart: Date,
-  rangeEnd: Date,
-): EventInput[] => {
-  const events: EventInput[] = [];
-
-  for (const schedule of listSchedule) {
-    const isRunning = runningAgentScheduleIds.includes(schedule.id!);
-    const isPaused = Boolean(schedule.isPaused);
-
-    const backgroundColor = isPaused
-      ? PAUSED_EVENT_COLOR
-      : getScheduleColor(schedule.id!);
-
-    const eventBase: Partial<EventInput> = {
-      title: schedule.name || "",
-      backgroundColor,
-      borderColor: "transparent",
-      display: "block",
-      extendedProps: { schedule, isRunning },
-    };
-
-    if (schedule.cronExpr) {
-      try {
-        // Detect interval by comparing two consecutive occurrences
-        const probeInterval = CronExpressionParser.parse(schedule.cronExpr, {
-          currentDate: rangeStart,
-        } as any);
-        const firstOccurrence = probeInterval.next().toDate();
-        const secondOccurrence = probeInterval.next().toDate();
-        const intervalMinutes =
-          (secondOccurrence.getTime() - firstOccurrence.getTime()) / 60000;
-
-        const projectedOccurrences = Math.ceil(
-          (rangeEnd.getTime() - rangeStart.getTime()) /
-            (intervalMinutes * 60_000),
-        );
-        if (projectedOccurrences > 150) {
-          const current = new Date(rangeStart);
-          let dayCount = 0;
-          while (current <= rangeEnd && dayCount < 150) {
-            const dayStart = new Date(current);
-            dayStart.setHours(0, 0, 0, 0);
-            const dayEnd = new Date(current);
-            dayEnd.setHours(23, 59, 59, 999);
-            try {
-              const dayInterval = CronExpressionParser.parse(
-                schedule.cronExpr,
-                { currentDate: dayStart, endDate: dayEnd } as any,
-              );
-              const firstRunOfDay = dayInterval.next().toDate();
-              events.push({
-                ...eventBase,
-                id: `agent-${schedule.id}-day-${dayCount}`,
-                start: firstRunOfDay,
-              });
-            } catch {
-              // no occurrence on this day
-            }
-            current.setDate(current.getDate() + 1);
-            dayCount++;
-          }
-        } else {
-          // Normal frequency: show each individual occurrence
-          const interval = CronExpressionParser.parse(schedule.cronExpr, {
-            currentDate: rangeStart,
-            endDate: rangeEnd,
-          } as any);
-          let count = 0;
-          while (count < 150) {
-            try {
-              const nextDate = interval.next().toDate();
-              events.push({
-                ...eventBase,
-                id: `agent-${schedule.id}-${count}`,
-                start: nextDate,
-              });
-              count++;
-            } catch {
-              break;
-            }
-          }
-        }
-      } catch {}
-    } else if (schedule.startTime) {
-      const templateDate = new Date(schedule.startTime);
-      const hours = templateDate.getHours();
-      const minutes = templateDate.getMinutes();
-
-      if (schedule.repeat === SCHEDULE_REPEAT.NO_REPEAT) {
-        if (templateDate >= rangeStart && templateDate <= rangeEnd) {
-          events.push({
-            ...eventBase,
-            id: `workflow-${schedule.id}`,
-            start: templateDate,
-          });
-        }
-      } else {
-        const loopStart = new Date(
-          Math.max(rangeStart.getTime(), templateDate.getTime()),
-        );
-        loopStart.setHours(0, 0, 0, 0);
-        const current = new Date(loopStart);
-        let count = 0;
-
-        while (current <= rangeEnd && count < 150) {
-          const dayOfMonth = current.getDate();
-          const shouldInclude =
-            schedule.repeat === SCHEDULE_REPEAT.EVERY_DAY ||
-            (schedule.repeat === SCHEDULE_REPEAT.ODD_DAY &&
-              dayOfMonth % 2 !== 0) ||
-            (schedule.repeat === SCHEDULE_REPEAT.EVEN_DAY &&
-              dayOfMonth % 2 === 0);
-
-          if (shouldInclude) {
-            const eventDate = new Date(current);
-            eventDate.setHours(hours, minutes, 0, 0);
-            events.push({
-              ...eventBase,
-              id: `workflow-${schedule.id}-${count}`,
-              start: eventDate,
-            });
-            count++;
-          }
-          current.setDate(current.getDate() + 1);
-        }
-      }
-    }
-  }
-
-  return events;
+// the sign in front of the time. A run in the future has no sign
+const getMark = ({ outcome }: ICalendarItem): string => {
+  return STATUS_MARK[outcome?.status || ""] || "";
 };
 
 const CalendarView = ({
   listSchedule,
   runningAgentScheduleIds,
+  isStopAllSchedule,
   onEditSchedule,
+  onRunScheduleNow,
+  onViewLog,
+  onTogglePause,
 }: IProps) => {
   const { translate } = useTranslation();
 
   const now = new Date();
   const [visibleRange, setVisibleRange] = useState({
-    start: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-    end: new Date(now.getFullYear(), now.getMonth() + 3, 0),
+    start: new Date(now.getFullYear(), now.getMonth(), 1),
+    end: new Date(now.getFullYear(), now.getMonth() + 1, 1),
   });
+
+  const [viewType, setViewType] = useState(MONTH_VIEW);
+  const [openMenu, setOpenMenu] = useState<IOpenMenu | null>(null);
+  const calendarRef = useRef<FullCalendar>(null);
+  const isMonth = viewType === MONTH_VIEW;
+
+  const { data, getListScheduleRun } = useGetListScheduleRun();
+  // the answer can still be for the month the user just left
+  const listRun =
+    data?.startTime === visibleRange.start.getTime() ? data.listRun : NO_RUN;
+
+  const loadHistory = useCallback(() => {
+    getListScheduleRun({
+      startTime: visibleRange.start.getTime(),
+      endTime: visibleRange.end.getTime(),
+    });
+  }, [visibleRange]);
+  const loadHistoryRef = useRef(loadHistory);
+  loadHistoryRef.current = loadHistory;
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
+  const onExecutionUpdated = useCallback(() => {
+    loadHistoryRef.current();
+  }, []);
+  useOnExecutionUpdated(onExecutionUpdated);
 
   const events = useMemo(
     () =>
       generateCalendarEvents(
         listSchedule,
         runningAgentScheduleIds,
-        visibleRange.start,
-        visibleRange.end,
+        isStopAllSchedule,
+        listRun,
+        {
+          rangeStart: visibleRange.start,
+          rangeEnd: visibleRange.end,
+          maxRunPerDay: isMonth ? MAX_RUN_PER_DAY.month : MAX_RUN_PER_DAY.week,
+          hasTopRow: !isMonth,
+        },
       ),
-    [listSchedule, runningAgentScheduleIds, visibleRange],
+    [
+      listSchedule,
+      runningAgentScheduleIds,
+      isStopAllSchedule,
+      listRun,
+      visibleRange,
+      isMonth,
+    ],
   );
+
+  // week and day open one hour before now, not at 00:00
+  useEffect(() => {
+    if (!isMonth) {
+      const hour = Math.max(dayjs().hour() - 1, 0);
+      calendarRef.current?.getApi().scrollToTime({ hours: hour });
+    }
+  }, [isMonth, visibleRange]);
 
   const onDatesSet = (dateInfo: DatesSetArg) => {
     setVisibleRange({ start: dateInfo.start, end: dateInfo.end });
+    setViewType(dateInfo.view.type);
   };
 
-  const onEventClick = (clickInfo: any) => {
-    const { schedule } = clickInfo.event.extendedProps;
-    onEditSchedule(schedule);
+  const onEventClick = ({ event, el }: EventClickArg) => {
+    setOpenMenu({
+      item: event.extendedProps as ICalendarItem,
+      position: el.getBoundingClientRect(),
+    });
   };
+
+  const onCloseMenu = useCallback(() => setOpenMenu(null), []);
 
   const renderEventContent = (eventArg: EventContentArg) => {
-    const { schedule, isRunning } = eventArg.event.extendedProps as {
-      schedule: ISchedule;
-      isRunning: boolean;
-    };
+    const item = eventArg.event.extendedProps as ICalendarItem;
+    const { schedule, isPaused, isMany, runCount, outcome } = item;
+    const { start } = eventArg.event;
 
-    let cronHuman = "";
-    if (schedule.cronExpr) {
-      try {
-        cronHuman = cronstrue.toString(schedule.cronExpr, {
-          use24HourTimeFormat: true,
-        });
-      } catch {}
-    }
-
-    const lastLog =
-      schedule.recentExecutions?.[schedule.recentExecutions.length - 1];
-    const lastStatus = lastLog?.status;
-    const nextRunLabel = schedule.nextRunAt
-      ? dayjs(schedule.nextRunAt).fromNow()
-      : null;
-
-    const statusColorClass =
-      lastStatus === AgentScheduleStatus.SUCCESS
-        ? "success"
-        : lastStatus === AgentScheduleStatus.ERROR ||
-            lastStatus === AgentScheduleStatus.INTERRUPTED
-          ? "error"
-          : "";
-
-    const tooltipNode = (
-      <TooltipContent>
-        <div className="tooltip-name">{schedule.name}</div>
-        {schedule.note && <div className="tooltip-note">{schedule.note}</div>}
-
-        {cronHuman && (
-          <div className="tooltip-row">
-            <span className="label">
-              {translate("schedule.scheduleColumn")}:
-            </span>
-            <span className="value">{cronHuman}</span>
-          </div>
-        )}
-
-        {nextRunLabel && (
-          <div className="tooltip-row">
-            <span className="label">{translate("schedule.nextRun")}:</span>
-            <span className="value">{nextRunLabel}</span>
-          </div>
-        )}
-
-        {lastStatus && (
-          <div className="tooltip-row">
-            <span className="label">{translate("schedule.lastStatus")}:</span>
-            <span className={`value ${statusColorClass}`}>{lastStatus}</span>
-          </div>
-        )}
-
-        {isRunning && (
-          <div className="tooltip-row">
-            <span className="label">{translate("status")}:</span>
-            <span className="value running">● {translate("running")}</span>
-          </div>
-        )}
-      </TooltipContent>
-    );
+    const isToday = dayjs(start).isSame(dayjs(), "day");
+    const isRunning =
+      outcome?.status === AgentScheduleStatus.RUNNING ||
+      (isMany && isToday && item.isRunning);
+    const mark = getMark(item);
+    // a pause stops the next runs, but the runs of the past keep their color
+    const isGray =
+      outcome?.status === AgentScheduleStatus.SKIPPED || (!outcome && isPaused);
 
     return (
-      <Tooltip title={tooltipNode} placement="top" mouseEnterDelay={0.4}>
-        <EventTile $isRunning={isRunning}>
+      <Tooltip
+        title={<EventHint item={item} start={start} />}
+        placement="top"
+        mouseEnterDelay={0.4}
+        open={openMenu ? false : undefined}
+      >
+        <EventTile
+          $color={isGray ? GRAY_EVENT_COLOR : getScheduleColor(schedule.id!)}
+          $isGray={isGray}
+        >
+          {mark && (
+            <span className={`mark ${outcome?.status || ""}`}>{mark}</span>
+          )}
+          {!isMany && (
+            <span className="time">{dayjs(start).format(TIME_FORMAT)}</span>
+          )}
           <span className="title">{eventArg.event.title}</span>
+          {isMany && (
+            <span className="time">
+              · {runCount} {translate("agentAnalytic.runs")}
+            </span>
+          )}
           {isRunning && <span className="running-badge" />}
         </EventTile>
       </Tooltip>
@@ -306,8 +230,9 @@ const CalendarView = ({
   return (
     <CalendarWrapper>
       <FullCalendar
+        ref={calendarRef}
         plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-        initialView="dayGridMonth"
+        initialView={MONTH_VIEW}
         headerToolbar={{
           left: "prev,next today",
           center: "",
@@ -323,13 +248,33 @@ const CalendarView = ({
         eventContent={renderEventContent}
         eventClick={onEventClick}
         datesSet={onDatesSet}
-        height="auto"
+        height={isMonth ? "auto" : TIME_VIEW_HEIGHT}
+        fixedWeekCount={false}
         dayMaxEvents={3}
-        allDaySlot={false}
+        allDaySlot={events.some((event) => event.allDay)}
+        allDayContent=""
+        slotEventOverlap={false}
+        views={{
+          timeGridWeek: { eventMaxStack: MAX_SIDE_BY_SIDE.week },
+          timeGridDay: { eventMaxStack: MAX_SIDE_BY_SIDE.day },
+        }}
         nowIndicator
-        scrollTime={dayjs().subtract(1, "hour").format("HH:mm:ss")}
+        eventMinHeight={24}
         slotLabelInterval="01:00:00"
+        slotLabelContent={(slot) => dayjs(slot.date).format(TIME_FORMAT)}
       />
+
+      {openMenu && (
+        <EventMenu
+          item={openMenu.item}
+          position={openMenu.position}
+          onClose={onCloseMenu}
+          onRunNow={onRunScheduleNow}
+          onViewLog={onViewLog}
+          onEdit={onEditSchedule}
+          onTogglePause={onTogglePause}
+        />
+      )}
     </CalendarWrapper>
   );
 };

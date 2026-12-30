@@ -5,6 +5,7 @@ import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
 import { runCoordinator } from "@/electron/execution/runCoordinator";
 import type {
   IpcGetListSchedulePayload,
+  IpcGetListScheduleRunPayload,
   IpcCreateSchedulePayload,
   IpcUpdateSchedulePayload,
   IpcDeletePayload,
@@ -13,6 +14,7 @@ import type { IRunningSchedule } from "@/electron/type";
 import { preferenceService } from "@/electron/service/preference";
 import { runManager } from "@/electron/simulator/workflow/runManager";
 import { findScheduleIdsByStatus } from "@/electron/service/lastRun";
+import { getListScheduleRun } from "@/electron/service/scheduleRun";
 import { onIpc } from "./helpers";
 
 const getListRunningSchedule = async (): Promise<IRunningSchedule[]> => {
@@ -82,6 +84,20 @@ export const runScheduleController = () => {
 
       event.reply(MESSAGE.GET_LIST_SCHEDULE_RES, {
         data: res,
+      });
+    },
+  );
+
+  onIpc<IpcGetListScheduleRunPayload>(
+    MESSAGE.GET_LIST_SCHEDULE_RUN,
+    MESSAGE.GET_LIST_SCHEDULE_RUN_RES,
+    async (event, payload) => {
+      const { startTime, endTime } = payload;
+      const [listRun, err] = await getListScheduleRun(startTime, endTime);
+
+      event.reply(MESSAGE.GET_LIST_SCHEDULE_RUN_RES, {
+        data: { startTime, listRun },
+        error: err?.message,
       });
     },
   );

@@ -1,21 +1,88 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
-import { PublicKey } from "@solana/web3.js";
-import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
-import { Pumpfun } from "@/electron/simulator/category/onchain/pumpfun";
-import { ICampaignProfile, IWallet } from "@/electron/type";
-import { safeStringify } from "@/electron/agentCore/utils";
-import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { logEveryWhere } from "@/electron/service/util";
-import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
+import Big from "big.js";
+import _ from "lodash";
 import { TOOL_KEYS } from "@/electron/constant";
-import { decryptListWallet } from "./utils";
+import { Pumpfun } from "@/electron/simulator/category/onchain/pumpfun";
+import { safeStringify } from "@/electron/agentCore/utils";
+import { logEveryWhere } from "@/electron/service/util";
+import {
+  NATIVE_TOKEN_ADDRESS,
+  SOLANA_CHAIN_KEY,
+} from "@/electron/service/walletBalance/config";
+import { readFreshBalance } from "@/electron/service/walletBalance/freshBalance";
+import { ToolContext } from "@/electron/agentCore/toolContext";
+import { isValidSolanaAddress } from "../utils";
+import {
+  askApproval,
+  decryptWalletOfProfiles,
+  getActiveProfiles,
+  resolveNodeProviders,
+} from "./utils";
+import {
+  ILaunchWallet,
+  chooseLaunchWallet,
+  createLaunchText,
+  getNeededSol,
+} from "./launchPlan";
+
+// the selected wallets with their SOL balance, the oldest first
+const getListLaunchWallet = async (
+  toolContext: ToolContext,
+  listEndpoint: string[],
+): Promise<ILaunchWallet[]> => {
+  const listProfile = await getActiveProfiles({
+    campaignId: toolContext.campaignId!,
+    isAllWallet: toolContext.isAllWallet || false,
+    listProfileIds: toolContext.listCampaignProfileId || [],
+  });
+  const listProfileWithWallet = _.sortBy(
+    listProfile.filter((profile) => profile.wallet),
+    "id",
+  );
+  const listWallet = decryptWalletOfProfiles(
+    listProfileWithWallet,
+    toolContext.encryptKey,
+  )
+    .map((wallet, index) => ({
+      wallet,
+      address: wallet.address || "",
+      name: listProfileWithWallet[index].name,
+    }))
+    .filter(
+      ({ wallet, address }) =>
+        Boolean(wallet.privateKey) && isValidSolanaAddress(address),
+    );
+  if (listWallet.length === 0) {
+    throw new Error(
+      "No selected wallet is a Solana wallet with a private key. Nothing was sent.",
+    );
+  }
+
+  const freshBalance = await readFreshBalance({
+    chainKey: SOLANA_CHAIN_KEY,
+    listEndpoint,
+    listWalletAddress: listWallet.map(({ address }) => address),
+    listTokenAddress: [NATIVE_TOKEN_ADDRESS],
+  });
+  return listWallet.map((launchWallet) => {
+    const solAmount = freshBalance.getAmount(
+      launchWallet.address,
+      NATIVE_TOKEN_ADDRESS,
+    );
+    if (solAmount === null) {
+      throw new Error("The node endpoint did not answer. Nothing was sent.");
+    }
+    return { ...launchWallet, sol: new Big(solAmount) };
+  });
+};
 
 export const launchPumpfunTokenTool = (toolContext?: ToolContext) =>
   new DynamicStructuredTool({
     name: TOOL_KEYS.LAUNCH_PUMPFUN_TOKEN,
     description: `Launch a new token on Pump.fun (Solana only).
-ONLY use when chainKey from context is "solana". Uses the first wallet from selected campaign profiles.
+ONLY use when chainKey from context is "solana". Uses one wallet: the first selected wallet with enough SOL.
+It shows the user an approval card with the wallet and the token, waits for the answer, then launches. Do not ask for approval before it.
 Required: tokenName, symbol. If imageUrl omitted, the first image in the user's attached files is used.
 Optional: imageUrl (URL or local file path), description, twitter, telegram, website, buyAmountSol, slippagePercentage, unitLimit, unitPrice, enableCashback.`,
     schema: z.object({
@@ -63,33 +130,24 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
           "Lets traders of this token earn volume-based cashback rewards from Pump.fun. Does not change the creator fee. Default false.",
         ),
     }),
-    func: async ({
-      tokenName,
-      symbol,
-      imageUrl,
-      description,
-      twitter,
-      telegram,
-      website,
-      buyAmountSol,
-      slippagePercentage,
-      unitLimit,
-      unitPrice,
-      enableCashback,
-    }) => {
-      console.log(
-        `[launch_pumpfun_token] planState="${toolContext?.planState}" expected="${PlanState.APPROVED}"`,
-      );
-      if (
-        !toolContext?.autoApprove &&
-        toolContext?.planState !== PlanState.APPROVED
-      ) {
-        return safeStringify({
-          error:
-            "Cannot launch token in planning mode. Call confirm_approval with your execution plan first to get user approval.",
-          status: "blocked_planning_mode",
-        });
-      }
+    func: async (
+      {
+        tokenName,
+        symbol,
+        imageUrl,
+        description,
+        twitter,
+        telegram,
+        website,
+        buyAmountSol,
+        slippagePercentage,
+        unitLimit,
+        unitPrice,
+        enableCashback,
+      },
+      _runManager,
+      config,
+    ) => {
       // Resolve image: use provided imageUrl or first image from attached files
       let effectiveImageUrl = imageUrl?.trim() || "";
       if (!effectiveImageUrl && toolContext?.attachedFiles?.length) {
@@ -114,111 +172,57 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
         );
       }
 
-      const effectiveNodeEndpointGroupId = toolContext?.nodeEndpointGroupId;
-      const effectiveEncryptKey = toolContext?.encryptKey;
-      const effectiveCampaignId = toolContext?.campaignId;
-      if (!effectiveCampaignId) {
+      if (!toolContext.campaignId) {
         throw new Error(
           "campaignId is required. Please provide it from context or specify it explicitly.",
         );
       }
 
-      if (!effectiveNodeEndpointGroupId) {
-        throw new Error(
-          "nodeEndpointGroupId is required. Please provide it from context or specify it explicitly.",
-        );
-      }
-
-      const [listNodeEndpoint, errList] =
-        await nodeEndpointDB.getListNodeEndpointByGroupId(
-          effectiveNodeEndpointGroupId,
-        );
-      if (errList) {
-        throw errList;
-      }
-      const listNodeProvider =
-        listNodeEndpoint
-          ?.map((node) => node?.endpoint || "")
-          ?.filter((endpoint) => Boolean(endpoint)) || [];
-      if (!listNodeProvider.length) {
-        throw new Error(
-          "The configured node endpoint group has no active endpoints",
-        );
-      }
-
-      const effectiveIsAllWallet = toolContext?.isAllWallet || false;
-      const effectiveListCampaignProfileId =
-        toolContext?.listCampaignProfileId || [];
-
-      // Resolve wallets from campaign profiles
-      let profiles: ICampaignProfile[] = [];
-      if (effectiveIsAllWallet) {
-        const [allProfiles, errAll] =
-          await campaignProfileDB.getAllProfileOfCampaign(
-            effectiveCampaignId,
-            true,
-          );
-        if (errAll) throw errAll;
-        profiles = allProfiles || [];
-      } else {
-        if (!effectiveListCampaignProfileId.length) {
-          throw new Error(
-            "listCampaignProfileId is required when isAllWallet is false",
-          );
-        }
-        const [resProfiles, errListProfiles] =
-          await campaignProfileDB.getListCampaignProfile({
-            page: 1,
-            pageSize: effectiveListCampaignProfileId.length,
-            campaignId: effectiveCampaignId,
-            listId: effectiveListCampaignProfileId,
-          });
-        if (errListProfiles) throw errListProfiles;
-        profiles = resProfiles?.data || [];
-      }
-
-      if (!profiles.length) {
-        throw new Error("No wallet profiles found for the specified campaign");
-      }
-
-      // Use the first wallet for token launch
-      const profile = profiles[0];
-      const wallet: IWallet | null = profile.wallet || null;
-
-      if (!wallet) {
-        throw new Error(
-          `Profile ${profile.id} does not have an associated wallet`,
-        );
-      }
-
-      // Decrypt wallet first before validation
-      const [decryptedWallet] = decryptListWallet(
-        [wallet],
-        effectiveEncryptKey,
+      const listEndpoint = await resolveNodeProviders(
+        toolContext.nodeEndpointGroupId,
       );
-      if (!decryptedWallet.privateKey) {
-        throw new Error("The selected wallet does not have a private key.");
-      }
+      const listLaunchWallet = await getListLaunchWallet(
+        toolContext,
+        listEndpoint,
+      );
+      const launchWallet = chooseLaunchWallet(
+        listLaunchWallet,
+        getNeededSol(buyAmountSol, unitLimit, unitPrice),
+      );
 
-      // Validate wallet is Solana wallet (check decrypted address)
-      if (!decryptedWallet.address) {
-        throw new Error(
-          "The selected wallet does not have an address. Please select a valid wallet from your campaign profiles.",
+      if (!toolContext.autoApprove) {
+        const launchText = createLaunchText(
+          {
+            tokenName,
+            symbol,
+            imageUrl: effectiveImageUrl,
+            description,
+            twitter,
+            telegram,
+            website,
+            buyAmountSol,
+            enableCashback,
+          },
+          launchWallet,
         );
-      }
-
-      try {
-        new PublicKey(decryptedWallet.address);
-      } catch {
-        throw new Error(
-          "The selected wallet is not a Solana wallet. Please select a Solana wallet from your campaign profiles, then try again.",
+        const isApproved = await askApproval(
+          toolContext,
+          launchText,
+          config?.signal,
         );
+        if (!isApproved) {
+          return safeStringify({
+            status: "rejected",
+            error:
+              "The user did not approve the launch. Nothing was sent. Do not try again.",
+          });
+        }
       }
 
       const pumpfun = new Pumpfun();
       const [txHash, tokenAddress, error] = await pumpfun.createToken(
-        decryptedWallet.privateKey,
-        listNodeProvider,
+        launchWallet.wallet.privateKey!,
+        listEndpoint,
         {
           name: tokenName,
           sleep: 0,
@@ -237,11 +241,12 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
         },
       );
 
+      if (txHash) {
+        toolContext.resetPlanState();
+      }
       if (error) {
         throw error;
       }
-
-      toolContext?.resetPlanState();
 
       const toolResult = safeStringify({
         success: true,
@@ -249,7 +254,7 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
         symbol,
         tokenAddress,
         transactionHash: txHash,
-        wallet: decryptedWallet.address,
+        wallet: launchWallet.address,
       });
 
       logEveryWhere({

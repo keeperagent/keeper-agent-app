@@ -54,15 +54,15 @@ const Wrapper = styled.div`
     flex: 1;
     padding: 1rem 1.2rem;
     font-size: 1.25rem;
-    line-height: 1.7rem;
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
     word-break: break-word;
 
     .plan-review-plan-box {
       padding: 0.8rem 1rem;
     }
 
-    ${markdownStyles}
+    .markdown-content {
+      ${markdownStyles}
+    }
   }
 
   .plan-review-actions {

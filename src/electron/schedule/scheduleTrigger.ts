@@ -25,6 +25,7 @@ class ScheduleTrigger {
   private tasks = new Map<number, cron.ScheduledTask>();
 
   init = async (): Promise<void> => {
+    setScheduleTriggerUnregister(this.unregister);
     try {
       await executionHistoryService.recoverOnStartup();
       await agentTaskExecutionService.recoverOnStartup();
@@ -204,4 +205,3 @@ class ScheduleTrigger {
 }
 
 export const scheduleTrigger = new ScheduleTrigger();
-setScheduleTriggerUnregister(scheduleTrigger.unregister);

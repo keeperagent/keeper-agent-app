@@ -2,19 +2,28 @@ import { useEffect, useState } from "react";
 import _ from "lodash";
 import { Popover, theme } from "antd";
 import { DownOutlined } from "@ant-design/icons";
-import AnimatedNumber from "@/component/AnimatedNumber";
 import SidePanel from "../SidePanel";
 import { useChangeTint } from "../SidePanel/useChangeTint";
 import { useSidePanelData } from "../SidePanel/useSidePanelData";
-import { USD_FORMAT_OPTION } from "../SidePanel/util";
+import UsdValue from "../SidePanel/UsdValue";
 import { BalancePickerButton } from "./style";
 
-const BalanceButton = () => {
-  const sidePanelData = useSidePanelData();
+type IProps = {
+  encryptKey: string;
+};
+
+const BalanceButton = (props: IProps) => {
+  const { encryptKey } = props;
+  const sidePanelData = useSidePanelData(encryptKey);
   const { token } = theme.useToken();
   const [isOpen, setIsOpen] = useState(false);
-  const total = _.round(sidePanelData.balance?.totalUsdValue || 0, 2);
-  const totalRef = useChangeTint<HTMLSpanElement>(total);
+  const { balance } = sidePanelData;
+  const totalUsdValue = balance ? balance.totalUsdValue : null;
+  const total = totalUsdValue === null ? null : _.round(totalUsdValue, 2);
+  const totalRef = useChangeTint<HTMLSpanElement>(
+    total || 0,
+    !balance || balance.isLoading,
+  );
 
   useEffect(() => {
     if (!isOpen) {
@@ -29,7 +38,7 @@ const BalanceButton = () => {
     return () => window.removeEventListener("blur", onWindowBlur);
   }, [isOpen]);
 
-  if (!sidePanelData.balance) {
+  if (!balance) {
     return null;
   }
 
@@ -50,7 +59,7 @@ const BalanceButton = () => {
         $borderRadius={token.borderRadius}
       >
         <span className="total" ref={totalRef}>
-          <AnimatedNumber value={total} format={USD_FORMAT_OPTION} />
+          <UsdValue value={total} />
         </span>
         <DownOutlined className="arrow" />
       </BalancePickerButton>

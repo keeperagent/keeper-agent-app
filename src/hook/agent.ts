@@ -462,6 +462,16 @@ const useDashboardAgent = (profileId: number | null = null) => {
       }
     };
 
+    const handleToolProgress = (_event: any, payload: any) => {
+      const { sessionId: payloadSessionId, runId, progress } = payload || {};
+      const toolCall = toolCallMapRef.current.get(runId);
+      if (payloadSessionId !== sessionIdRef.current || !toolCall) {
+        return;
+      }
+      toolCallMapRef.current.set(runId, { ...toolCall, progress });
+      setToolCallStates(Array.from(toolCallMapRef.current.values()));
+    };
+
     const handleToolComplete = (_event: any, payload: any) => {
       const {
         sessionId: payloadSessionId,
@@ -645,6 +655,10 @@ const useDashboardAgent = (profileId: number | null = null) => {
         handleStreamChunk,
       ),
       window?.electron?.on(MESSAGE.DASHBOARD_AGENT_TOOL_START, handleToolStart),
+      window?.electron?.on(
+        MESSAGE.DASHBOARD_AGENT_TOOL_PROGRESS,
+        handleToolProgress,
+      ),
       window?.electron?.on(
         MESSAGE.DASHBOARD_AGENT_TOOL_COMPLETE,
         handleToolComplete,

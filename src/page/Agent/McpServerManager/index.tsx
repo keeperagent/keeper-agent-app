@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { connect } from "react-redux";
-import { Button, Pagination, Select, Spin } from "antd";
-import { SearchInput } from "@/component/Input";
+import { Pagination } from "antd";
 import { PuzzleIcon } from "@/component/Icon";
 import EmptyBox from "@/component/EmptyBox";
 import {
@@ -16,11 +15,13 @@ import {
 } from "@/redux/mcpServer";
 import { RootState } from "@/redux/store";
 import { IMcpServer, ISorter } from "@/electron/type";
-import { SORT_ORDER } from "@/electron/constant";
 import { useTranslation } from "@/hook/useTranslation";
+import { useHasLoaded } from "@/hook/useHasLoaded";
 import ModalMcpServer from "./ModalMcpServer";
 import ModalMcpServerTools from "./ModalMcpServerTools";
 import McpServerItem from "./McpServerItem";
+import CardSkeleton from "../ListSkeleton/CardSkeleton";
+import ListToolbar from "../ListSkeleton/ListToolbar";
 import { Wrapper } from "./style";
 
 const PAGE_SIZE = 9;
@@ -30,6 +31,7 @@ const McpServerManager = (props: any) => {
   const { loading, getListMcpServer } = useGetListMcpServer();
   const { deleteMcpServer } = useDeleteMcpServer();
   const { updateMcpServer } = useUpdateMcpServer();
+  const hasLoaded = useHasLoaded(loading);
   const { translate } = useTranslation();
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -41,24 +43,6 @@ const McpServerManager = (props: any) => {
     disabledTools: string[];
     item: IMcpServer;
   } | null>(null);
-
-  const listSortField = useMemo(
-    () => [
-      { label: translate("name"), value: "name" },
-      { label: translate("description"), value: "description" },
-      { label: translate("agent.activeStatus"), value: "isEnabled" },
-      { label: translate("createdAt"), value: "createAt" },
-      { label: translate("updatedAt"), value: "updateAt" },
-    ],
-    [translate],
-  );
-  const listSortOrder = useMemo(
-    () => [
-      { label: translate("ascending"), value: SORT_ORDER.ASC },
-      { label: translate("descending"), value: SORT_ORDER.DESC },
-    ],
-    [translate],
-  );
 
   const sortSorter =
     sortField && "field" in sortField ? (sortField as ISorter) : undefined;
@@ -144,51 +128,24 @@ const McpServerManager = (props: any) => {
     updateMcpServer({ ...toolsModal.item, disabledTools: updatedDisabled });
   };
 
-  const isListEmpty = listMcpServer?.length === 0;
+  const isFirstLoad = !listMcpServer?.length && !hasLoaded;
+  const isListEmpty = !listMcpServer?.length && !isFirstLoad;
   const showAddInBox = isListEmpty && !searchText;
 
   return (
     <Wrapper>
-      <div className="actions">
-        <SearchInput
-          placeholder={translate("button.search")}
-          value={searchText}
-          onChange={setSearchText}
-          style={{ width: "30rem" }}
-        />
+      <ListToolbar
+        searchText={searchText}
+        sortField={sortField}
+        addText={translate("agent.addServer")}
+        isAddHidden={showAddInBox}
+        onSearch={setSearchText}
+        onChangeSortField={onChangeSortField}
+        onChangeSortOrder={onChangeSortOrder}
+        onAdd={handleAdd}
+      />
 
-        <Select
-          className="custom-select"
-          placeholder={translate("sortBy")}
-          allowClear
-          size="large"
-          options={listSortField}
-          style={{ width: "15rem" }}
-          value={sortField?.field || null}
-          onChange={onChangeSortField}
-          loading={loading}
-        />
-
-        <Select
-          className="custom-select"
-          placeholder={translate("sortOrder")}
-          allowClear
-          size="large"
-          options={listSortOrder}
-          style={{ width: "15rem" }}
-          value={sortField?.order || null}
-          onChange={onChangeSortOrder}
-          loading={loading}
-        />
-
-        {!showAddInBox && (
-          <Button type="primary" onClick={handleAdd} className="btn-add">
-            {translate("agent.addServer")}
-          </Button>
-        )}
-      </div>
-
-      {!loading && isListEmpty && (
+      {isListEmpty && (
         <EmptyBox
           icon={<PuzzleIcon />}
           title={translate("agent.noMcpServer")}
@@ -199,32 +156,31 @@ const McpServerManager = (props: any) => {
         />
       )}
 
-      <Spin size="medium" spinning={loading} style={{ minHeight: "70vh" }}>
-        <div className="list-item">
-          {listMcpServer?.map((item: IMcpServer) => (
-            <McpServerItem
-              key={item.id}
-              item={item}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              onToggle={handleToggle}
-              onViewTools={handleViewTools}
-            />
-          ))}
-        </div>
+      <div className="list-item">
+        {isFirstLoad && <CardSkeleton isMcp />}
+        {listMcpServer?.map((item: IMcpServer) => (
+          <McpServerItem
+            key={item.id}
+            item={item}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onToggle={handleToggle}
+            onViewTools={handleViewTools}
+          />
+        ))}
+      </div>
 
-        {totalData > PAGE_SIZE && (
-          <div className="pagination-wrap">
-            <Pagination
-              current={page}
-              pageSize={PAGE_SIZE}
-              total={totalData}
-              showSizeChanger={false}
-              onChange={onPageChange}
-            />
-          </div>
-        )}
-      </Spin>
+      {totalData > PAGE_SIZE && (
+        <div className="pagination-wrap">
+          <Pagination
+            current={page}
+            pageSize={PAGE_SIZE}
+            total={totalData}
+            showSizeChanger={false}
+            onChange={onPageChange}
+          />
+        </div>
+      )}
 
       <ModalMcpServer />
       <ModalMcpServerTools

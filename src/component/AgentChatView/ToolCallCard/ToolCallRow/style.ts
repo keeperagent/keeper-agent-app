@@ -1,6 +1,6 @@
 import styled, { keyframes } from "styled-components";
 import { ITheme } from "@/style/theme";
-import { markdownStyles } from "@/style/markdown";
+import { compactMarkdownStyles } from "@/style/markdown";
 
 const textScan = keyframes`
   0%   { background-position: -200% center; }
@@ -143,7 +143,7 @@ export const ToolCallRowWrapper = styled.div`
         line-height: 1.6;
         word-break: break-word;
 
-        ${markdownStyles}
+        ${compactMarkdownStyles}
       }
     }
 

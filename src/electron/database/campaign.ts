@@ -198,6 +198,24 @@ class CampaignDB {
     }
   }
 
+  // the token addresses the user wrote in the campaign setting
+  async getListTokenAddress(
+    campaignId: number,
+  ): Promise<[string | null, Error | null]> {
+    try {
+      const data: any = await CampaignModel.findByPk(campaignId, {
+        attributes: ["listTokenAddress"],
+        raw: true,
+      });
+      return [data?.listTokenAddress || "", null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListTokenAddress() error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
   async getOneCampaign(id: number): Promise<[ICampaign | null, Error | null]> {
     try {
       const data = await CampaignModel.findOne({

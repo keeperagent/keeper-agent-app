@@ -1,5 +1,4 @@
-import { Modal, Form, Input, Select } from "antd";
-import { McpTokenPermission } from "@/electron/type";
+import { Modal, Form, Input } from "antd";
 import { useTranslation } from "@/hook";
 
 type IProps = {
@@ -32,27 +31,6 @@ const ModalMcpToken = ({ open, loading, form, onOk, onCancel }: IProps) => {
           <Input
             placeholder={translate("mcp.tokenNamePlaceholder")}
             className="custom-input"
-            size="large"
-          />
-        </Form.Item>
-
-        <Form.Item
-          label={translate("mcp.permission")}
-          name="permission"
-          initialValue={McpTokenPermission.READ}
-        >
-          <Select
-            options={[
-              {
-                value: McpTokenPermission.READ,
-                label: translate("mcp.permissionRead"),
-              },
-              {
-                value: McpTokenPermission.READ_WRITE,
-                label: translate("mcp.permissionReadWrite"),
-              },
-            ]}
-            className="custom-select"
             size="large"
           />
         </Form.Item>

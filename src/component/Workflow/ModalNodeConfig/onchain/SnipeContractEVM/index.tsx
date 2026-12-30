@@ -94,6 +94,7 @@ const SnipeContractEVM = (props: Props) => {
       toBlock: config?.input?.toBlock,
       blockStep: config?.input?.blockStep || 1,
       confirmationBlock: config?.input?.confirmationBlock || 0,
+      maxEventAge: config?.input?.maxEventAge,
       listVariable: config?.input?.listVariable || [],
       onSuccess: config?.onSuccess || NODE_ACTION.CONTINUE_RUN,
       onError: config?.onError || NODE_ACTION.PAUSE_THREAD,
@@ -166,6 +167,7 @@ const SnipeContractEVM = (props: Props) => {
         toBlock,
         blockStep,
         confirmationBlock,
+        maxEventAge,
         nodeEndpointGroupId,
         listVariable,
         onError,
@@ -188,6 +190,7 @@ const SnipeContractEVM = (props: Props) => {
         "toBlock",
         "blockStep",
         "confirmationBlock",
+        "maxEventAge",
         "nodeEndpointGroupId",
         "listVariable",
         "onSuccess",
@@ -212,10 +215,15 @@ const SnipeContractEVM = (props: Props) => {
           profileMode,
           contractAddress,
           eventAbi: "",
-          fromBlock,
-          toBlock,
+          // the form still has the old numbers when the user switches to the latest block
+          fromBlock: isStartFromCurrentBlock ? undefined : fromBlock,
+          toBlock: isStartFromCurrentBlock ? undefined : toBlock,
           blockStep,
           confirmationBlock,
+          // old blocks are wanted when the user chooses the block numbers
+          maxEventAge: isStartFromCurrentBlock
+            ? maxEventAge || undefined
+            : undefined,
           listVariable,
           listNodeEndpoint: [],
         },
@@ -537,6 +545,22 @@ const SnipeContractEVM = (props: Props) => {
                 </Form.Item>
               </Col>
             </Row>
+
+            {isStartFromCurrentBlock && (
+              <Form.Item
+                label={`${translate("workflow.maxEventAge")}:`}
+                name="maxEventAge"
+                tooltip={translate("workflow.maxEventAgeTooltip")}
+              >
+                <InputNumber
+                  placeholder={translate("workflow.maxEventAgePlaceholder")}
+                  className="custom-input-number"
+                  size="large"
+                  style={{ width: "100%" }}
+                  min={1}
+                />
+              </Form.Item>
+            )}
 
             <Form.Item
               label={`${translate("nodeEndpoint.group")}:`}

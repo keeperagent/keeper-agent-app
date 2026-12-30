@@ -27,6 +27,7 @@ export const exportCampaignConfig = async (
       ...columnKeys,
       "sortField",
       "sortOrder",
+      "listTokenAddress",
     ]);
     const fileData = JSON.stringify(campaignInfo);
     const encryptedData = encryptionService.encryptData(fileData, FILE_KEY);

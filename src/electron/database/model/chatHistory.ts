@@ -1,5 +1,4 @@
 import { DataTypes, Sequelize } from "sequelize";
-import { ChatPlatform } from "@/electron/chatGateway/types";
 
 export default (db: Sequelize) =>
   db.define(
@@ -36,11 +35,7 @@ export default (db: Sequelize) =>
         type: DataTypes.INTEGER,
         allowNull: false,
       },
-      platformId: {
-        type: DataTypes.STRING,
-        allowNull: false,
-        defaultValue: ChatPlatform.KEEPER,
-      },
+      // AGENT_CHAT_ID, or "workflow:12" for the AI chat of workflow 12
       platformChatId: {
         type: DataTypes.STRING,
         allowNull: false,
@@ -80,7 +75,7 @@ export default (db: Sequelize) =>
     {
       timestamps: false,
       indexes: [
-        { fields: ["platformId", "platformChatId", "isSummary"] },
+        { fields: ["platformChatId", "isSummary"] },
         { fields: ["runId"] },
         { fields: ["agentProfileId"] },
       ],

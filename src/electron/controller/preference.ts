@@ -3,6 +3,7 @@ import { preferenceService } from "@/electron/service/preference";
 import { browserDownloader } from "@/electron/service/browserDownloader";
 import { MESSAGE, RESPONSE_CODE, DEFAULT_MCP_PORT } from "@/electron/constant";
 import { IpcUpdatePreferencePayload } from "@/electron/ipcTypes";
+import type { IPreference } from "@/electron/type";
 import { keeperMcpServer } from "@/electron/mcpServer/index";
 import { logEveryWhere } from "@/electron/service/util";
 import { claudeCliAuth } from "@/electron/agentCore/claudeCli/claudeCliAuth";
@@ -15,6 +16,14 @@ import {
 } from "@/electron/service/limit/appLimits";
 import { onIpc } from "./helpers";
 import { recreateAllAgents } from "./appAgent";
+
+// stops first, so a new port is used at once
+const applyMcpServer = async (preference: IPreference | null) => {
+  await keeperMcpServer.stop();
+  if (preference?.isMcpServerOn) {
+    await keeperMcpServer.start(preference.mcpServerPort || DEFAULT_MCP_PORT);
+  }
+};
 
 export const perferenceController = () => {
   ipcMain.on(MESSAGE.INIT_PREFERENCE, async (_event, _payload) => {
@@ -74,17 +83,13 @@ export const perferenceController = () => {
         recreateAllAgents();
       }
 
-      if (Boolean(data?.isMcpServerOn) && !keeperMcpServer.getIsRunning()) {
-        const port = res?.mcpServerPort || DEFAULT_MCP_PORT;
-        keeperMcpServer.start(port).catch((err) => {
+      // other settings, like Telegram, must not stop the MCP server
+      const isMcpChanged =
+        data?.isMcpServerOn !== undefined || data?.mcpServerPort !== undefined;
+      if (isMcpChanged) {
+        applyMcpServer(res).catch((err) => {
           logEveryWhere({
-            message: `Failed to start Keeper MCP server: ${err?.message}`,
-          });
-        });
-      } else if (!data?.isMcpServerOn && keeperMcpServer.getIsRunning()) {
-        keeperMcpServer.stop().catch((err) => {
-          logEveryWhere({
-            message: `Failed to stop Keeper MCP server: ${err?.message}`,
+            message: `Failed to start or stop Keeper MCP server: ${err?.message}`,
           });
         });
       }

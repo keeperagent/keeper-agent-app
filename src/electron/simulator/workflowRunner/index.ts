@@ -10,7 +10,6 @@ import { SwapOnCetusManager } from "@/electron/simulator/category/onchain/cetus"
 import { KyberswapManager } from "@/electron/simulator/category/onchain/kyberswap";
 import { SwapOnJupiterManager } from "@/electron/simulator/category/onchain/jupiter";
 import { Pumpfun } from "@/electron/simulator/category/onchain/pumpfun";
-import { TelegramSniperManager } from "@/electron/simulator/category/social/telegramSniper";
 import { PriceCheckingManager } from "@/electron/simulator/category/pricing/priceChecking";
 import { MarketcapCheckingManager } from "@/electron/simulator/category/pricing/marketcapChecking";
 import { IFlowProfile } from "@/electron/type";
@@ -29,7 +28,6 @@ export type WorkflowRunnerArgs = {
   cetusManager: SwapOnCetusManager;
   randomOnOff: RandomOnOff;
   evmContractSnipperManager: EVMContractSnipperManager;
-  telegramSniperManager: TelegramSniperManager;
   priceCheckingManager: PriceCheckingManager;
   marketcapCheckingManager: MarketcapCheckingManager;
   pumpfun: Pumpfun;

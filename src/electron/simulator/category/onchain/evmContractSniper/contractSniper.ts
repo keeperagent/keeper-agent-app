@@ -26,6 +26,8 @@ class ContractSniper {
   private fromBlock: number;
   private toBlock: number;
   private confirmationBlock: number;
+  private maxEventAge: number; // in seconds, 0: keep all events
+  private isOldestTaken = false; // a profile of this round already has it
   private contractAddress: string;
   private eventAbi: string;
   private listNodeEndpoint: string[];
@@ -52,7 +54,8 @@ class ContractSniper {
     this.fromBlock = input.fromBlock || 0;
     this.toBlock = input.toBlock || 0;
     this.blockStep = input.blockStep || 1;
-    this.confirmationBlock = input.confirmationBlock || 1;
+    this.confirmationBlock = input.confirmationBlock || 0;
+    this.maxEventAge = input.maxEventAge || 0;
     this.blockTime = 0;
     this.listVariable = input.listVariable;
     this.shouldStop = false;
@@ -66,6 +69,7 @@ class ContractSniper {
     await this.lock.acquire(this.lockKey, () => {
       if (this.profileMode === CONTRACT_SNIPER_MODE.ONE_EVENT_ALL_PROFILE) {
         const removedOldResult = this.results.shift();
+        this.isOldestTaken = false;
         logEveryWhere({
           message: `Contract sniper removedOldResult: ${JSON.stringify(removedOldResult)}`,
         });
@@ -84,6 +88,7 @@ class ContractSniper {
 
   getOldestResult = async (): Promise<ISnipeContractResult | null> => {
     return await this.lock.acquire(this.lockKey, () => {
+      this.removeOldEvents();
       if (this.results?.length === 0) {
         return null;
       }
@@ -92,7 +97,24 @@ class ContractSniper {
         const oldestEvent = this.results.shift();
         return oldestEvent || null;
       }
+      this.isOldestTaken = true;
       return this.results[0];
+    });
+  };
+
+  private removeOldEvents = () => {
+    if (!this.maxEventAge) {
+      return;
+    }
+    const newestBlock = this.latestBlock - this.confirmationBlock;
+    this.results = this.results.filter((event, index) => {
+      if (index === 0 && this.isOldestTaken) {
+        return true;
+      }
+      const age =
+        (newestBlock - Number(event[SNIPE_CONTRACT_BLOCK_NUMBER])) *
+        this.blockTime;
+      return age <= this.maxEventAge;
     });
   };
 
@@ -105,33 +127,35 @@ class ContractSniper {
     while (!this.shouldStop) {
       const blockTime = await this.getBlockTime();
       const waitTime = Math.max((blockTime / 3) * 1000, MIN_WAIT_MS);
+      this.removeOldEvents();
       // Enough events wait for a profile: read the next blocks later.
       // Nothing is lost, it goes on from the same block
       if (this.results.length >= MAX_WAITING_EVENT) {
         await sleep(waitTime);
         continue;
       }
-      if (this.latestBlock === null) {
-        this.latestBlock = await this.getLastestBlockNumber();
+      if (!this.latestBlock) {
+        await sleep(MIN_WAIT_MS); // cronLastestBlock() did not get it yet
+        continue;
       }
       if (this.currentBlock === 0) {
         this.currentBlock = this.latestBlock;
       }
 
       const maxBlockNumber = this.latestBlock - this.confirmationBlock;
-      if (this.currentBlock >= maxBlockNumber) {
+      if (this.currentBlock > maxBlockNumber) {
         await sleep(waitTime);
         continue;
       }
 
-      let toBlock = this.currentBlock + this.blockStep;
+      // both ends are read: from block 100 with step 5 is 100 to 104
+      let toBlock = this.currentBlock + this.blockStep - 1;
       if (!this.shouldCatchUpLatestBlock() && toBlock > this.toBlock) {
         toBlock = this.toBlock;
       }
 
       if (toBlock > maxBlockNumber) {
         toBlock = maxBlockNumber;
-        await sleep(waitTime);
       }
 
       const err = await this.monitorBlock(this.currentBlock, toBlock);

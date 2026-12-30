@@ -36,6 +36,7 @@ import agentTaskExecutionFactory from "./model/agentTaskExecution";
 import pipelineExecutionFactory from "./model/pipelineExecution";
 import pipelineExecutionStepFactory from "./model/pipelineExecutionStep";
 import walletActivityFactory from "./model/walletActivity";
+import tokenInfoFactory from "./model/tokenInfo";
 
 logEveryWhere({ message: `DB_PATH: ${getDbPath()}` });
 const db = new Sequelize({
@@ -78,6 +79,7 @@ export const AgentTaskExecutionModel = agentTaskExecutionFactory(db);
 export const PipelineExecutionModel = pipelineExecutionFactory(db);
 export const PipelineExecutionStepModel = pipelineExecutionStepFactory(db);
 export const WalletActivityModel = walletActivityFactory(db);
+export const TokenInfoModel = tokenInfoFactory(db);
 
 // @CampaignModel -> @ProfileGroupModel
 CampaignModel.belongsTo(ProfileGroupModel, {

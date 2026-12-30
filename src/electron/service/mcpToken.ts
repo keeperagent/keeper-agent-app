@@ -7,7 +7,6 @@ class McpTokenService {
     id: setting.id,
     name: setting.name,
     tokenHash: setting.mcpTokenSetting?.tokenHash,
-    permission: setting.mcpTokenSetting?.permission,
     createAt: setting.createAt,
     updateAt: setting.updateAt,
   });
@@ -83,7 +82,6 @@ class McpTokenService {
         type: SETTING_TYPE.MCP_TOKEN,
         data: JSON.stringify({
           tokenHash: data.tokenHash || "",
-          permission: data.permission,
         }),
       });
       if (!setting) {
@@ -109,7 +107,6 @@ class McpTokenService {
         name: data.name || current.name,
         data: JSON.stringify({
           tokenHash: data.tokenHash || current.mcpTokenSetting?.tokenHash || "",
-          permission: data.permission || current.mcpTokenSetting?.permission,
         }),
       });
       if (!setting) {

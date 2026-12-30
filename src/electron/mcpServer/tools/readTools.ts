@@ -5,20 +5,30 @@ import {
   searchWorkflowsTool,
   checkWorkflowStatusTool,
   getTokenPriceTool,
-  webSearchTavilyTool,
-  webSearchExaTool,
-  webExtractTavilyTool,
-  findSimilarExaTool,
   getSolanaTokenBalanceTool,
   getEvmTokenBalanceTool,
 } from "@/electron/agentCore/baseTool";
 import { listAgentSchedulesTool } from "@/electron/agentCore/baseTool/scheduler";
 import { ToolContext } from "@/electron/agentCore/toolContext";
+import { encryptKeyCache } from "@/electron/service/encryptKeyCache";
 import { registerAgentTaskReadTools } from "./agentTaskTools";
 
 const wrapText = (text: string) => ({
   content: [{ type: "text" as const, text }],
 });
+
+const ENCRYPT_KEY_NOTE =
+  "If an encrypt key is missing or wrong, tell the user to enter it in the Keeper Agent app. Never ask for it in the chat.";
+
+// An outside agent never sees the encrypt key, so it can't leak it. The app uses the key
+// that the user entered for this campaign in the last 30 minutes
+const getSavedEncryptKey = (campaignId?: number): string | undefined => {
+  if (!campaignId) {
+    return undefined;
+  }
+  const cacheKey = encryptKeyCache.getCacheKey(campaignId);
+  return encryptKeyCache.get(cacheKey) || undefined;
+};
 
 const registerReadTools = (server: McpServer) => {
   const searchCampaignsInstance = searchCampaignsTool();
@@ -80,7 +90,8 @@ const registerReadTools = (server: McpServer) => {
     "get_solana_token_balance",
     {
       description:
-        "Get SOL or SPL token balance for any Solana wallet address. Provide walletAddresses to query any wallet directly — no campaignId or nodeEndpointGroupId needed. Read-only, no confirmation needed.",
+        "Get SOL or SPL token balance for any Solana wallet address. Provide walletAddresses to query any wallet directly — no campaignId or nodeEndpointGroupId needed. Read-only, no confirmation needed. " +
+        ENCRYPT_KEY_NOTE,
       inputSchema: {
         walletAddresses: z
           .array(z.string())
@@ -102,10 +113,6 @@ const registerReadTools = (server: McpServer) => {
           .describe(
             "Node endpoint group ID (auto-detected from DB when omitted)",
           ),
-        encryptKey: z
-          .string()
-          .optional()
-          .describe("Encryption key to decrypt wallet data"),
         isAllWallet: z
           .boolean()
           .optional()
@@ -123,7 +130,6 @@ const registerReadTools = (server: McpServer) => {
       tokenAddress,
       campaignId,
       nodeEndpointGroupId,
-      encryptKey,
       isAllWallet,
       listCampaignProfileId,
     }: any) => {
@@ -131,7 +137,7 @@ const registerReadTools = (server: McpServer) => {
       toolCtx.update({
         campaignId,
         nodeEndpointGroupId,
-        encryptKey,
+        encryptKey: getSavedEncryptKey(campaignId),
         isAllWallet: isAllWallet !== false,
         listCampaignProfileId,
       });
@@ -150,7 +156,8 @@ const registerReadTools = (server: McpServer) => {
     "get_evm_token_balance",
     {
       description:
-        "Get native or ERC-20 token balance for any EVM wallet address. Provide walletAddresses to query any wallet directly — no campaignId or nodeEndpointGroupId needed. Read-only, no confirmation needed.",
+        "Get native or ERC-20 token balance for any EVM wallet address. Provide walletAddresses to query any wallet directly — no campaignId or nodeEndpointGroupId needed. Read-only, no confirmation needed. " +
+        ENCRYPT_KEY_NOTE,
       inputSchema: {
         walletAddresses: z
           .array(z.string())
@@ -180,10 +187,6 @@ const registerReadTools = (server: McpServer) => {
           .describe(
             "Node endpoint group ID (auto-detected from DB when omitted)",
           ),
-        encryptKey: z
-          .string()
-          .optional()
-          .describe("Encryption key to decrypt wallet data"),
         isAllWallet: z
           .boolean()
           .optional()
@@ -202,7 +205,6 @@ const registerReadTools = (server: McpServer) => {
       chainKey,
       campaignId,
       nodeEndpointGroupId,
-      encryptKey,
       isAllWallet,
       listCampaignProfileId,
     }: any) => {
@@ -211,7 +213,7 @@ const registerReadTools = (server: McpServer) => {
         campaignId,
         nodeEndpointGroupId,
         chainKey,
-        encryptKey,
+        encryptKey: getSavedEncryptKey(campaignId),
         isAllWallet: isAllWallet !== false,
         listCampaignProfileId,
       });
@@ -225,50 +227,6 @@ const registerReadTools = (server: McpServer) => {
       } as any);
       return wrapText(result.toString());
     },
-  );
-
-  const webSearchTavilyInstance = webSearchTavilyTool();
-  server.registerTool(
-    "web_search_tavily",
-    {
-      description: webSearchTavilyInstance.description,
-      inputSchema: webSearchTavilyInstance.schema.shape as any,
-    },
-    async (args: any) =>
-      wrapText((await webSearchTavilyInstance.invoke(args)).toString()),
-  );
-
-  const webSearchExaInstance = webSearchExaTool();
-  server.registerTool(
-    "web_search_exa",
-    {
-      description: webSearchExaInstance.description,
-      inputSchema: webSearchExaInstance.schema.shape as any,
-    },
-    async (args: any) =>
-      wrapText((await webSearchExaInstance.invoke(args)).toString()),
-  );
-
-  const webExtractTavilyInstance = webExtractTavilyTool();
-  server.registerTool(
-    "web_extract_tavily",
-    {
-      description: webExtractTavilyInstance.description,
-      inputSchema: webExtractTavilyInstance.schema.shape as any,
-    },
-    async (args: any) =>
-      wrapText((await webExtractTavilyInstance.invoke(args)).toString()),
-  );
-
-  const findSimilarExaInstance = findSimilarExaTool();
-  server.registerTool(
-    "find_similar_exa",
-    {
-      description: findSimilarExaInstance.description,
-      inputSchema: findSimilarExaInstance.schema.shape as any,
-    },
-    async (args: any) =>
-      wrapText((await findSimilarExaInstance.invoke(args)).toString()),
   );
 
   registerAgentTaskReadTools(server);

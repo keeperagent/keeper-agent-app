@@ -3,24 +3,34 @@ import { connect } from "react-redux";
 import { useTranslation } from "@/hook";
 import { RootState } from "@/redux/store";
 import { actSaveTokenAddress } from "@/redux/agent";
-import AnimatedNumber from "@/component/AnimatedNumber";
-import { IWalletBalance } from "../type";
+import { WALLET_BALANCE_STATUS } from "@/electron/constant";
+import { IWalletBalance } from "@/electron/type";
+import { RefreshIcon } from "@/component/Icon";
 import { useChangeTint } from "../useChangeTint";
-import { USD_FORMAT_OPTION } from "../util";
+import UsdValue from "../UsdValue";
 import TokenList from "./TokenList";
+import WalletCount from "./WalletCount";
 
 type IProps = {
   balance: IWalletBalance;
+  onReload: () => void;
+  onLoadAll: () => void;
   chosenTokenAddress: string;
   actSaveTokenAddress: (tokenAddress: string) => void;
 };
 
 const BalanceSection = (props: IProps) => {
-  const { balance, chosenTokenAddress, actSaveTokenAddress } = props;
-  const { walletLabel, totalUsdValue, listToken, otherToken } = balance;
+  const {
+    balance,
+    onReload,
+    onLoadAll,
+    chosenTokenAddress,
+    actSaveTokenAddress,
+  } = props;
+  const { status, totalUsdValue, isLoading, listToken, otherToken } = balance;
   const { translate } = useTranslation();
-  const shownTotal = _.round(totalUsdValue, 2);
-  const totalRef = useChangeTint<HTMLDivElement>(shownTotal);
+  const shownTotal = totalUsdValue === null ? null : _.round(totalUsdValue, 2);
+  const totalRef = useChangeTint<HTMLDivElement>(shownTotal || 0, isLoading);
 
   const onClickToken = (tokenAddress: string) => {
     actSaveTokenAddress(
@@ -31,17 +41,28 @@ const BalanceSection = (props: IProps) => {
   return (
     <div className="section">
       <div className="title">
-        <span>
-          {translate("agent.totalBalance")} ({walletLabel})
-        </span>
+        <span>{translate("agent.totalBalance")}</span>
+        {status === WALLET_BALANCE_STATUS.OK && (
+          <button
+            type="button"
+            className={isLoading ? "reload loading" : "reload"}
+            onClick={onReload}
+            disabled={isLoading}
+          >
+            <RefreshIcon color="currentColor" width={12} height={12} />
+          </button>
+        )}
       </div>
 
       <div className="total" ref={totalRef}>
-        <AnimatedNumber value={shownTotal} format={USD_FORMAT_OPTION} />
+        <UsdValue value={shownTotal} />
       </div>
+
+      <WalletCount balance={balance} onLoadAll={onLoadAll} />
 
       <TokenList
         listToken={listToken}
+        isLoading={isLoading}
         chosenTokenAddress={chosenTokenAddress}
         onClickToken={onClickToken}
       />
@@ -56,10 +77,7 @@ const BalanceSection = (props: IProps) => {
                 : translate("agent.otherTokens")}
             </span>
             <span className="value">
-              <AnimatedNumber
-                value={otherToken.usdValue}
-                format={USD_FORMAT_OPTION}
-              />
+              <UsdValue value={otherToken.usdValue} />
             </span>
           </div>
         </div>

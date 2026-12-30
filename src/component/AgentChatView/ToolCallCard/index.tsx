@@ -13,6 +13,7 @@ import {
 } from "./util";
 import { Wrapper } from "./style";
 import ToolCallRow from "./ToolCallRow";
+import { hasProgressBar } from "./WalletProgress/util";
 
 type ToolCallGroupProps = {
   toolCalls: ToolCallState[];
@@ -41,15 +42,18 @@ const ToolCallGroup = ({
       tryParseChart(toolCall.result),
   );
 
+  const hasPinnedResult =
+    hasChart || toolCalls.some((toolCall) => hasProgressBar(toolCall.progress));
+
   const [expanded, setExpanded] = useState(
-    () => alwaysExpanded || anyRunning || Boolean(isActive) || hasChart,
+    () => alwaysExpanded || anyRunning || Boolean(isActive) || hasPinnedResult,
   );
 
   useEffect(() => {
     if (alwaysExpanded) {
       return;
     }
-    if (!anyRunning && !isActive && !hasChart) {
+    if (!anyRunning && !isActive && !hasPinnedResult) {
       const timer = setTimeout(() => setExpanded(false), 5000);
       return () => clearTimeout(timer);
     }
@@ -57,7 +61,7 @@ const ToolCallGroup = ({
     if (anyRunning || isActive) {
       setExpanded(true);
     }
-  }, [anyRunning, isActive, hasChart, alwaysExpanded]);
+  }, [anyRunning, isActive, hasPinnedResult, alwaysExpanded]);
 
   const summaryText = getGroupSummary(toolCalls, false);
   const startedTimes = toolCalls

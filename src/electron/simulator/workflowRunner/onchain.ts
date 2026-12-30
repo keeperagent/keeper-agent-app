@@ -58,7 +58,7 @@ import {
   getEvmChainKeyFromChainId,
 } from "@/electron/constant";
 import { recordActivity } from "@/electron/service/walletActivity";
-import { Pricing } from "@/electron/simulator/category/pricing";
+import { sharedPricing } from "@/electron/simulator/category/pricing";
 import { logEveryWhere } from "@/electron/service/util";
 import {
   ICheckTokenPriceCondition,
@@ -83,7 +83,6 @@ export class OnChainWorkflow {
   private solanaProvider: SolanaProvider;
   private evmTransactionExecutor: EvmTransactionExecutor;
   private solanaTransactionExecutor: SolanaTransactionExecutor;
-  private pricing: Pricing;
   private priceCheckingManager: PriceCheckingManager;
   private marketcapCheckingManager: MarketcapCheckingManager;
 
@@ -101,7 +100,6 @@ export class OnChainWorkflow {
     this.aptosProvider = aptosProvider;
     this.suiProvider = suiProvider;
     this.solanaProvider = solanaProvider;
-    this.pricing = new Pricing(5000);
     this.priceCheckingManager = priceCheckingManager;
     this.marketcapCheckingManager = marketcapCheckingManager;
     this.evmTransactionExecutor = new EvmTransactionExecutor();
@@ -1011,7 +1009,7 @@ export class OnChainWorkflow {
         flowProfile.profile?.proxy,
         Boolean(flowProfile.campaignConfig?.isUseProxy),
       );
-      const [price, err] = await this.pricing.getTokenPrice(
+      const [price, err] = await sharedPricing.getTokenPrice(
         {
           ...config,
           coingeckoId,
@@ -1021,6 +1019,9 @@ export class OnChainWorkflow {
       );
       if (err) {
         throw err;
+      }
+      if (!price) {
+        throw new Error("Token price not found");
       }
 
       const newListVariable = updateVariable(listVariable, {
@@ -1200,12 +1201,15 @@ export class OnChainWorkflow {
 
       // a finished sniper can still have events that no profile took
       while (result === null) {
+        throwIfNodeStopped(); // a deleted thread must not take an event
         const { isRunning } = contractSniper;
         result = await contractSniper.getOldestResult();
         if (result === null && !isRunning) {
           throw new Error("Contract sniper ended without a new event");
         }
-        await sleep(1000);
+        if (result === null) {
+          await sleep(1000);
+        }
       }
 
       let newListVariable = listVariable;

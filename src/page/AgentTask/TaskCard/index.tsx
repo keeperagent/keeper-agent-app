@@ -40,10 +40,6 @@ const getSourceBadge = (
   creatorType: AgentTaskCreatorType | undefined,
 ): { label: string; color: string } | null => {
   switch (creatorType) {
-    case AgentTaskCreatorType.TELEGRAM:
-      return { label: "TG", color: "#229ED9" };
-    case AgentTaskCreatorType.WHATSAPP:
-      return { label: "WA", color: "#25D366" };
     case AgentTaskCreatorType.MCP:
       return { label: "MCP", color: "#8b5cf6" };
     default:

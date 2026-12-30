@@ -11,7 +11,7 @@ import {
   safeStringify,
   capitalizeFirstLetter,
 } from "@/electron/agentCore/utils";
-import { Pricing } from "@/electron/simulator/category/pricing";
+import { sharedPricing } from "@/electron/simulator/category/pricing";
 import { PRICE_DATA_SOURCE } from "@/electron/constant";
 import { TOOL_KEYS } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
@@ -31,11 +31,8 @@ const getNativeTokenSymbolForChain = (chainKey: string): string | null => {
 };
 
 const DEFAULT_TIMEOUT_MS = 10000;
-const DEFAULT_CACHE_TIME_MS = 5000; // 5 seconds cache
 
 export const getTokenPriceTool = (toolContext?: ToolContext) => {
-  const pricing = new Pricing(DEFAULT_CACHE_TIME_MS);
-
   return new DynamicStructuredTool({
     name: TOOL_KEYS.GET_TOKEN_PRICE,
     description:
@@ -51,7 +48,7 @@ export const getTokenPriceTool = (toolContext?: ToolContext) => {
         .describe("Token contract address or empty for native token"),
     }),
     func: async ({ chainKey, tokenAddress }) => {
-      const effectiveChainKey = (toolContext?.chainKey || chainKey || "solana")
+      const effectiveChainKey = (chainKey || toolContext?.chainKey || "solana")
         .toLowerCase()
         .trim();
       try {
@@ -115,7 +112,7 @@ export const getTokenPriceTool = (toolContext?: ToolContext) => {
             getNativeTokenSymbolForChain(normalizedChainKey);
 
           // Use CoinGecko for native tokens
-          const [price, err] = await pricing.getTokenPrice({
+          const [price, err] = await sharedPricing.getTokenPrice({
             name: "get_token_price_tool",
             sleep: 0,
             dataSource: PRICE_DATA_SOURCE.COINGECKO,
@@ -145,8 +142,6 @@ export const getTokenPriceTool = (toolContext?: ToolContext) => {
             nativeTokenSymbol: nativeTokenSymbol || null,
             chain: capitalizeFirstLetter(effectiveChainKey),
             unit: "USD",
-            message:
-              "Note: We only support getting native token price for the current chain. To get native token price for other chains, please switch to that chain in the app first.",
           });
           logEveryWhere({
             message: `[get_token_price] result: ${nativeResult}`,
@@ -176,7 +171,7 @@ export const getTokenPriceTool = (toolContext?: ToolContext) => {
           });
         }
 
-        const [price, err] = await pricing.getTokenPrice({
+        const [price, err] = await sharedPricing.getTokenPrice({
           name: "get_token_price_tool",
           sleep: 0,
           dataSource: PRICE_DATA_SOURCE.DEXSCREENER,

@@ -1,3 +1,5 @@
+import { IToolProgress } from "@/electron/type";
+
 export interface IAttachedFileContext {
   name?: string;
   filePath: string;
@@ -13,6 +15,14 @@ export enum PlanState {
 export interface IPendingCode {
   language: "javascript";
   code: string;
+}
+
+// a swap or a transfer that goes through many wallets
+export interface IWalletRun {
+  isActive: () => boolean;
+  isStopping: () => boolean;
+  stop: () => void; // no new wallet starts, the current ones finish
+  getReport: () => string;
 }
 
 interface IToolContextData {
@@ -44,6 +54,10 @@ interface IToolContextData {
   experienceHint?: string | null;
   // When true the session runs autonomously — approval gate is bypassed for all execution tools
   autoApprove?: boolean;
+  // Shows the progress of a tool that works on many wallets
+  onToolProgress?: (runId: string, progress: IToolProgress) => void;
+  // Called when the last wallets finished after the user pressed Stop
+  onWalletRunStopped?: () => void;
 }
 
 /**
@@ -56,6 +70,8 @@ interface IToolContextData {
 export class ToolContext {
   private data: IToolContextData = {};
   private _secrets = new Map<string, string>();
+  private _listWalletRun: IWalletRun[] = [];
+  private _setTypedAddress = new Set<string>();
 
   get secrets(): Map<string, string> {
     return this._secrets;
@@ -65,6 +81,36 @@ export class ToolContext {
     for (const [token, value] of newSecrets) {
       this._secrets.set(token, value);
     }
+  }
+
+  // the wallet runs of the current agent run
+  get listWalletRun(): IWalletRun[] {
+    return this._listWalletRun;
+  }
+
+  addWalletRun(walletRun: IWalletRun): void {
+    this._listWalletRun.push(walletRun);
+  }
+
+  clearWalletRun(): void {
+    this._listWalletRun = [];
+  }
+
+  // Solana addresses that the user typed or pasted in this chat, a transfer can go to them
+  addTypedAddress(text: string): void {
+    const listAddress =
+      text.match(
+        /(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])/g,
+      ) || [];
+    listAddress.forEach((address) => this._setTypedAddress.add(address));
+  }
+
+  isTypedAddress(address: string): boolean {
+    return this._setTypedAddress.has(address);
+  }
+
+  clearTypedAddress(): void {
+    this._setTypedAddress.clear();
   }
 
   clearSecrets(): void {
@@ -128,6 +174,12 @@ export class ToolContext {
     }
     if ("experienceHint" in data) {
       this.data.experienceHint = data.experienceHint;
+    }
+    if ("onToolProgress" in data) {
+      this.data.onToolProgress = data.onToolProgress;
+    }
+    if ("onWalletRunStopped" in data) {
+      this.data.onWalletRunStopped = data.onWalletRunStopped;
     }
     if (data.autoApprove !== undefined) {
       this.data.autoApprove = data.autoApprove;
@@ -219,6 +271,16 @@ export class ToolContext {
 
   get experienceHint(): string | null | undefined {
     return this.data.experienceHint;
+  }
+
+  get onToolProgress():
+    | ((runId: string, progress: IToolProgress) => void)
+    | undefined {
+    return this.data.onToolProgress;
+  }
+
+  get onWalletRunStopped(): (() => void) | undefined {
+    return this.data.onWalletRunStopped;
   }
 
   get autoApprove(): boolean {

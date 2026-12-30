@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, Fragment } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { connect } from "react-redux";
-import { Button, Pagination, Spin } from "antd";
+import { Button, Pagination } from "antd";
 import { SearchInput } from "@/component/Input";
 import { AgentIcon } from "@/component/Icon";
 import EmptyBox from "@/component/EmptyBox";
@@ -14,9 +14,11 @@ import { actSaveSelectedAgentProfile } from "@/redux/agentProfile";
 import { RootState } from "@/redux/store";
 import { IAgentProfile } from "@/electron/type";
 import { useTranslation } from "@/hook/useTranslation";
+import { useHasLoaded } from "@/hook/useHasLoaded";
 import AgentProfileCard from "./AgentProfileCard";
 import AgentProfileDetail from "./AgentProfileDetail";
 import ModalAgentProfile from "./ModalAgentProfile";
+import ProfileCardSkeleton from "./ProfileSkeleton/ProfileCardSkeleton";
 import { Wrapper } from "./style";
 
 const PAGE_SIZE = 12;
@@ -45,6 +47,7 @@ const AgentProfileManager = (props: Props) => {
   const { translate } = useTranslation();
 
   const { loading, getListAgentProfile } = useGetListAgentProfile();
+  const hasLoaded = useHasLoaded(loading);
   const { getOneAgentProfile, data: fetchedAgentProfile } =
     useGetOneAgentProfile();
   const { deleteAgentProfile } = useDeleteAgentProfile();
@@ -149,7 +152,8 @@ const AgentProfileManager = (props: Props) => {
     );
   }
 
-  const isListEmpty = listAgentProfile?.length === 0;
+  const isFirstLoad = listAgentProfile.length === 0 && !hasLoaded;
+  const isListEmpty = listAgentProfile.length === 0 && !isFirstLoad;
   const showAddInBox = isListEmpty && !searchText;
 
   return (
@@ -175,49 +179,42 @@ const AgentProfileManager = (props: Props) => {
         )}
       </div>
 
-      {loading && listAgentProfile.length === 0 ? (
-        <div className="loading-center">
-          <Spin />
+      <div className="card-grid">
+        {isFirstLoad && <ProfileCardSkeleton />}
+        {listAgentProfile.map((profile: IAgentProfile) => (
+          <AgentProfileCard
+            key={profile.id}
+            profile={profile}
+            onEdit={onOpenEdit}
+            onDelete={onDelete}
+            onOpenChat={onOpenDetail}
+            onChat={onOpenChat}
+          />
+        ))}
+      </div>
+
+      {isListEmpty && (
+        <EmptyBox
+          icon={<AgentIcon />}
+          title={translate("agent.noProfileAgents")}
+          description={translate("agent.addProfileDesc")}
+          buttonText={translate("agent.addProfile")}
+          onAdd={onOpenCreate}
+          searchText={searchText}
+        />
+      )}
+
+      {totalData > PAGE_SIZE && (
+        <div className="pagination">
+          <Pagination
+            current={page}
+            pageSize={PAGE_SIZE}
+            total={totalData}
+            onChange={onPageChange}
+            showSizeChanger={false}
+            size="small"
+          />
         </div>
-      ) : (
-        <Fragment>
-          <div className="card-grid">
-            {listAgentProfile.map((profile: IAgentProfile) => (
-              <AgentProfileCard
-                key={profile.id}
-                profile={profile}
-                onEdit={onOpenEdit}
-                onDelete={onDelete}
-                onOpenChat={onOpenDetail}
-                onChat={onOpenChat}
-              />
-            ))}
-          </div>
-
-          {isListEmpty && (
-            <EmptyBox
-              icon={<AgentIcon />}
-              title={translate("agent.noProfileAgents")}
-              description={translate("agent.addProfileDesc")}
-              buttonText={translate("agent.addProfile")}
-              onAdd={onOpenCreate}
-              searchText={searchText}
-            />
-          )}
-
-          {totalData > PAGE_SIZE && (
-            <div className="pagination">
-              <Pagination
-                current={page}
-                pageSize={PAGE_SIZE}
-                total={totalData}
-                onChange={onPageChange}
-                showSizeChanger={false}
-                size="small"
-              />
-            </div>
-          )}
-        </Fragment>
       )}
 
       <ModalAgentProfile

@@ -52,7 +52,6 @@ import MartianWalletApprove from "./wallet/MartianWalletApprove";
 import MartianWalletUnlock from "./wallet/MartianWalletUnlock";
 import MartianWalletSwitch from "./wallet/MartianWalletSwitch";
 import TelegramBotMessage from "./social/TelegramBotMessage";
-import SnipeTelegram from "./social/SnipeTelegram";
 import SelectToken from "./onchain/SelectToken";
 import SelectChain from "./onchain/SelectChain";
 import TwitterFollow from "./social/TwitterFollow";
@@ -340,9 +339,6 @@ const ModalNodeConfig = (props: IModalProps) => {
 
       case WORKFLOW_TYPE.SEND_TELEGRAM:
         return <TelegramBotMessage {...propsNodeConfig} />;
-
-      case WORKFLOW_TYPE.SNIPE_TELEGRAM:
-        return <SnipeTelegram {...propsNodeConfig} />;
 
       case WORKFLOW_TYPE.LOGIN_TWITTER:
         return <TwitterLogin {...propsNodeConfig} />;

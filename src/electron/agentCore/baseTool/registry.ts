@@ -25,8 +25,6 @@ export const BASE_TOOL_KEYS = {
   SWAP_ON_KYBERSWAP: "swap_on_kyberswap",
   TRANSFER_SOLANA_TOKEN: "transfer_solana_token",
   LAUNCH_PUMPFUN_TOKEN: "launch_pumpfun_token",
-  BROADCAST_TRANSACTION_EVM: "broadcast_transaction_evm",
-  BROADCAST_TRANSACTION_SOLANA: "broadcast_transaction_solana",
   WRITE_JAVASCRIPT: "write_javascript",
   EXECUTE_JAVASCRIPT: "execute_javascript",
   SEARCH_CAMPAIGNS: "search_campaigns",
@@ -104,21 +102,7 @@ export const BASE_TOOL_REGISTRY: BaseToolRegistryItem[] = [
     key: BASE_TOOL_KEYS.TRANSFER_SOLANA_TOKEN,
     name: "Transfer Solana token",
     description:
-      "Send SOL or SPL tokens from one wallet to multiple target wallets",
-    group: BaseToolGroup.TRANSACTION,
-  },
-  {
-    key: BASE_TOOL_KEYS.BROADCAST_TRANSACTION_EVM,
-    name: "Broadcast EVM transaction",
-    description:
-      "Broadcast a raw transaction to an EVM chain using campaign wallets",
-    group: BaseToolGroup.TRANSACTION,
-  },
-  {
-    key: BASE_TOOL_KEYS.BROADCAST_TRANSACTION_SOLANA,
-    name: "Broadcast Solana transaction",
-    description:
-      "Broadcast a serialized transaction to Solana using campaign wallets",
+      "Send SOL or SPL tokens between the wallets of a campaign, or to an address that you type in the chat",
     group: BaseToolGroup.TRANSACTION,
   },
   // Workflow Tools

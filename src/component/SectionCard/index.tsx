@@ -4,9 +4,9 @@ import { Wrapper } from "./style";
 
 type IProps = {
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
-  // buttons on the right of the title, only for a card that is always open
+  // on the right of the title
   extra?: ReactNode;
   // only for a card that can be closed
   // summary: its values in one line, for example "5 threads · 3 rounds"
@@ -29,7 +29,7 @@ const SectionCard = (props: IProps) => {
   const heading = (
     <span className="heading">
       <span className="title">{title}</span>
-      <span className="description">{description}</span>
+      {description && <span className="description">{description}</span>}
     </span>
   );
 
@@ -43,7 +43,8 @@ const SectionCard = (props: IProps) => {
           onClick={() => setOpen(!isOpen)}
         >
           {heading}
-          {!isOpen && <span className="summary">{summary}</span>}
+          {!isOpen && summary && <span className="summary">{summary}</span>}
+          {extra && <div className="extra">{extra}</div>}
           <ArrowRightIcon className="arrow" />
         </button>
       ) : (

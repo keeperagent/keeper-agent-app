@@ -43,7 +43,7 @@ import {
   type WorkflowAgentSession,
   type WorkflowCanvas,
 } from "@/electron/workflowAgent/session";
-import { ChatPlatform, ChatRole } from "@/electron/chatGateway/types";
+import { ChatRole } from "@/electron/chatGateway/types";
 import { extractMemoryFromConversation } from "@/electron/chatGateway/memoryExtraction";
 
 export type SavedWorkflowAgentMessage = {
@@ -175,7 +175,6 @@ class WorkflowAgentBridge {
     editorSession.workflowId = workflowId;
     const [rows] = await chatHistoryDB.getRecentMessages(
       MAX_HISTORY_MESSAGES * 2,
-      ChatPlatform.KEEPER,
       getWorkflowAgentChatId(workflowId),
     );
     const history: HistoryMessage[] = [];
@@ -262,7 +261,6 @@ class WorkflowAgentBridge {
 
     const workflowAgent = await agentProfileDB.getWorkflowAgentProfile();
     const baseRow = {
-      platformId: ChatPlatform.KEEPER,
       platformChatId: getWorkflowAgentChatId(editorSession.workflowId),
       agentProfileId: workflowAgent?.id || null,
     };
@@ -343,7 +341,6 @@ class WorkflowAgentBridge {
     // one extra row tells whether older messages exist
     const [rows] = await chatHistoryDB.getRecentMessages(
       pageSize + 1,
-      ChatPlatform.KEEPER,
       getWorkflowAgentChatId(workflowId),
       undefined,
       before || null,
@@ -690,7 +687,6 @@ class WorkflowAgentBridge {
     // the Reset button: delete the saved chat, learn nothing from it
     if (workflowIdToClearChat) {
       await chatHistoryDB.clearHistory(
-        ChatPlatform.KEEPER,
         getWorkflowAgentChatId(workflowIdToClearChat),
       );
       return;

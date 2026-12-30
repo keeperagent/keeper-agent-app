@@ -3,7 +3,7 @@ import type {
   AgentRunInfo,
   AgentSupervisorState,
 } from "@/electron/service/agentSupervisor";
-import { AgentRunStatus, AgentRunType } from "@/electron/type";
+import { AgentRunStatus } from "@/electron/type";
 
 interface IAgentSupervisorState {
   runs: AgentRunInfo[];
@@ -26,9 +26,7 @@ export const agentSupervisorSlice = createSlice({
       const runs = action.payload?.runs || [];
       state.runs = runs;
       state.isAgentBusy = runs.some(
-        (run) =>
-          run.status === AgentRunStatus.RUNNING &&
-          run.type !== AgentRunType.PLATFORM_CHAT,
+        (run) => run.status === AgentRunStatus.RUNNING,
       );
     },
   },

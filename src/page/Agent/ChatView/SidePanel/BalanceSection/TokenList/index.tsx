@@ -1,17 +1,26 @@
 import { useLayoutEffect, useRef } from "react";
 import { Tooltip } from "antd";
 import { CheckOutlined } from "@ant-design/icons";
-import AnimatedNumber from "@/component/AnimatedNumber";
 import TokenLogo from "@/component/TokenLogo";
-import { ITokenBalance } from "../../type";
+import { ITokenBalance } from "@/electron/type";
+import UsdValue from "../../UsdValue";
 import { playCoinPop, playMove, playTint } from "../../animation";
-import {
-  USD_FORMAT_OPTION,
-  formatFullAmount,
-  formatTokenAmount,
-} from "../../util";
+import { formatFullAmount, formatTokenAmount, getTokenLogo } from "../../util";
 
 const COIN_STEP = 60; // ms
+
+// EVM addresses can be written with big or small letters
+const isSameAddress = (address: string, otherAddress: string): boolean =>
+  address.startsWith("0x")
+    ? address.toLowerCase() === otherAddress.trim().toLowerCase()
+    : address === otherAddress.trim();
+
+const getRowClass = (canChoose: boolean, isChosen: boolean): string => {
+  if (isChosen) {
+    return "row token link active";
+  }
+  return canChoose ? "row token link" : "row token";
+};
 
 type ILastBalance = {
   top: number; // the place in the list, in px from the top
@@ -20,18 +29,21 @@ type ILastBalance = {
 
 type IProps = {
   listToken: ITokenBalance[];
+  isLoading: boolean;
   chosenTokenAddress: string;
   onClickToken: (tokenAddress: string) => void;
 };
 
 const TokenList = (props: IProps) => {
-  const { listToken, chosenTokenAddress, onClickToken } = props;
+  const { listToken, isLoading, chosenTokenAddress, onClickToken } = props;
   const listRef = useRef<HTMLDivElement>(null);
+  const wasLoadingRef = useRef(isLoading);
   const mapLastBalanceRef = useRef<Map<string, ILastBalance>>(new Map());
 
   useLayoutEffect(() => {
     const mapLastBalance = mapLastBalanceRef.current;
     const isFirstTime = mapLastBalance.size === 0;
+    const wasLoading = wasLoadingRef.current;
     const mapBalance = new Map<string, ILastBalance>();
 
     listToken.forEach((balance, index) => {
@@ -41,8 +53,8 @@ const TokenList = (props: IProps) => {
       }
       const top = row.offsetTop;
       const amount = Number(balance.amount) || 0;
-      const lastBalance = mapLastBalance.get(balance.tokenAddress);
-      mapBalance.set(balance.tokenAddress, { top, amount });
+      const lastBalance = mapLastBalance.get(balance.id);
+      mapBalance.set(balance.id, { top, amount });
 
       if (isFirstTime || !lastBalance) {
         const logo = row.querySelector(".line")?.firstElementChild;
@@ -53,29 +65,40 @@ const TokenList = (props: IProps) => {
         playMove(row, lastBalance.top - top);
       }
       // only a new amount gets a color, a new price just rolls the number
-      if (lastBalance.amount !== amount) {
+      if (!isLoading && !wasLoading && lastBalance.amount !== amount) {
         playTint(row.querySelector(".value"), amount > lastBalance.amount);
       }
     });
 
     mapLastBalanceRef.current = mapBalance;
-  }, [listToken]);
+    wasLoadingRef.current = isLoading;
+  }, [listToken, isLoading]);
 
   return (
     <div className="list-token" ref={listRef}>
       {listToken.map((balance) => {
         const shortAmount = formatTokenAmount(balance.amount);
         const fullAmount = formatFullAmount(balance.amount);
-        const isChosen = balance.tokenAddress === chosenTokenAddress;
+        const canChoose = Boolean(balance.tokenAddress);
+        const isChosen =
+          canChoose && isSameAddress(balance.tokenAddress, chosenTokenAddress);
 
         return (
           <div
-            key={balance.tokenAddress}
-            className={isChosen ? "row link token active" : "row link token"}
-            onClick={() => onClickToken(balance.tokenAddress)}
+            key={balance.id}
+            className={getRowClass(canChoose, isChosen)}
+            onClick={
+              canChoose ? () => onClickToken(balance.tokenAddress) : undefined
+            }
           >
             <div className="line">
-              <TokenLogo symbol={balance.symbol} logo={balance.logo} />
+              <TokenLogo
+                symbol={balance.symbol}
+                logo={getTokenLogo(
+                  balance.chainKey,
+                  balance.tokenAddress || balance.id,
+                )}
+              />
 
               <span className="name">
                 {balance.symbol}
@@ -86,10 +109,7 @@ const TokenList = (props: IProps) => {
               </span>
 
               <span className="value">
-                <AnimatedNumber
-                  value={balance.usdValue}
-                  format={USD_FORMAT_OPTION}
-                />
+                <UsdValue value={balance.usdValue} />
               </span>
             </div>
           </div>

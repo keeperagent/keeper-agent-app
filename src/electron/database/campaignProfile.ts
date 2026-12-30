@@ -213,7 +213,7 @@ class CampaignProfileDB {
     }
   }
 
-  // the same wallets the agent uses: "all wallets" means only the active profiles
+  // the same wallets the agent uses: only the active profiles
   async getListWalletIdOfCampaign(
     campaignId: number,
     isAllWallet: boolean,
@@ -224,11 +224,11 @@ class CampaignProfileDB {
         where: {
           campaignId,
           walletId: { [Op.not]: null },
-          ...(isAllWallet
-            ? { isActive: true }
-            : { id: { [Op.in]: listCampaignProfileId } }),
+          isActive: true,
+          ...(isAllWallet ? {} : { id: { [Op.in]: listCampaignProfileId } }),
         },
         attributes: ["walletId"],
+        order: [["id", "ASC"]],
         raw: true,
       });
       return [_.uniq(listProfile.map((profile) => profile.walletId)), null];

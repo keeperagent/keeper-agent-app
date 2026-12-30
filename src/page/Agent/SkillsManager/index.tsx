@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { connect } from "react-redux";
-import { Button, Pagination, Select, Spin } from "antd";
-import { SearchInput } from "@/component/Input";
+import { Pagination } from "antd";
 import { BookIcon } from "@/component/Icon";
 import EmptyBox from "@/component/EmptyBox";
 import {
@@ -16,10 +15,12 @@ import {
 } from "@/redux/agentSkill";
 import { RootState } from "@/redux/store";
 import { IAgentSkill } from "@/electron/type";
-import { SORT_ORDER } from "@/electron/constant";
 import { useTranslation } from "@/hook/useTranslation";
+import { useHasLoaded } from "@/hook/useHasLoaded";
 import ModalAgentSkill from "./ModalAgentSkill";
 import AgentSkillItem from "./AgentSkillItem";
+import CardSkeleton from "../ListSkeleton/CardSkeleton";
+import ListToolbar from "../ListSkeleton/ListToolbar";
 import { Wrapper } from "./style";
 
 const PAGE_SIZE = 9;
@@ -29,28 +30,11 @@ const SkillsManager = (props: any) => {
   const { loading, getListAgentSkill } = useGetListAgentSkill();
   const { deleteAgentSkill } = useDeleteAgentSkill();
   const { updateAgentSkill } = useUpdateAgentSkill();
+  const hasLoaded = useHasLoaded(loading);
   const { translate } = useTranslation();
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [searchText, setSearchText] = useState("");
-
-  const listSortField = useMemo(
-    () => [
-      { label: translate("name"), value: "name" },
-      { label: translate("description"), value: "description" },
-      { label: translate("agent.activeStatus"), value: "isEnabled" },
-      { label: translate("createdAt"), value: "createAt" },
-      { label: translate("updatedAt"), value: "updateAt" },
-    ],
-    [translate],
-  );
-  const listSortOrder = useMemo(
-    () => [
-      { label: translate("ascending"), value: SORT_ORDER.ASC },
-      { label: translate("descending"), value: SORT_ORDER.DESC },
-    ],
-    [translate],
-  );
 
   const fetchList = (currentPage: number = 1) => {
     getListAgentSkill({
@@ -114,53 +98,24 @@ const SkillsManager = (props: any) => {
     updateAgentSkill({ ...item, isEnabled: !item.isEnabled });
   };
 
-  const isListEmpty = listAgentSkill?.length === 0;
+  const isFirstLoad = !listAgentSkill?.length && !hasLoaded;
+  const isListEmpty = !listAgentSkill?.length && !isFirstLoad;
   const showAddInBox = isListEmpty && !searchText;
 
   return (
     <Wrapper>
-      <div className="header">
-        <div className="actions">
-          <SearchInput
-            placeholder={translate("button.search")}
-            value={searchText}
-            onChange={setSearchText}
-            style={{ width: "30rem" }}
-          />
+      <ListToolbar
+        searchText={searchText}
+        sortField={sortField}
+        addText={translate("agent.addSkill")}
+        isAddHidden={showAddInBox}
+        onSearch={setSearchText}
+        onChangeSortField={onChangeSortField}
+        onChangeSortOrder={onChangeSortOrder}
+        onAdd={handleAdd}
+      />
 
-          <Select
-            className="custom-select"
-            placeholder={translate("sortBy")}
-            allowClear
-            size="large"
-            options={listSortField}
-            style={{ width: "15rem" }}
-            value={sortField?.field || null}
-            onChange={onChangeSortField}
-            loading={loading}
-          />
-
-          <Select
-            className="custom-select"
-            placeholder={translate("sortOrder")}
-            allowClear
-            size="large"
-            options={listSortOrder}
-            style={{ width: "15rem" }}
-            value={sortField?.order || null}
-            onChange={onChangeSortOrder}
-            loading={loading}
-          />
-
-          {!showAddInBox && (
-            <Button type="primary" onClick={handleAdd} className="btn-add">
-              {translate("agent.addSkill")}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {!loading && isListEmpty && (
+      {isListEmpty && (
         <EmptyBox
           icon={<BookIcon />}
           title={translate("agent.noSkill")}
@@ -171,31 +126,30 @@ const SkillsManager = (props: any) => {
         />
       )}
 
-      <Spin size="medium" spinning={loading} style={{ minHeight: "70vh" }}>
-        <div className="list-item">
-          {listAgentSkill?.map((item: IAgentSkill) => (
-            <AgentSkillItem
-              key={item.id}
-              item={item}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              onToggle={handleToggle}
-            />
-          ))}
-        </div>
+      <div className="list-item">
+        {isFirstLoad && <CardSkeleton />}
+        {listAgentSkill?.map((item: IAgentSkill) => (
+          <AgentSkillItem
+            key={item.id}
+            item={item}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onToggle={handleToggle}
+          />
+        ))}
+      </div>
 
-        {totalData > PAGE_SIZE && (
-          <div className="pagination-wrap">
-            <Pagination
-              current={page}
-              pageSize={PAGE_SIZE}
-              total={totalData}
-              showSizeChanger={false}
-              onChange={onPageChange}
-            />
-          </div>
-        )}
-      </Spin>
+      {totalData > PAGE_SIZE && (
+        <div className="pagination-wrap">
+          <Pagination
+            current={page}
+            pageSize={PAGE_SIZE}
+            total={totalData}
+            showSizeChanger={false}
+            onChange={onPageChange}
+          />
+        </div>
+      )}
 
       <ModalAgentSkill />
     </Wrapper>

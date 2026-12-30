@@ -9,6 +9,21 @@ export type IPriceAndMarketcap = {
   marketcap: number | null;
 };
 
+/**
+ * How the app gets token prices and marketcaps, and how long each part keeps them.
+ * Only "Check marketcap" uses getMarketcap(), all others use the price:
+ *
+ *  WORKFLOW            WORKFLOW                AGENT        TRADE       BALANCE
+ *  "Get token price"   "Check price" /         price tool   HISTORY     panel
+ *  5 s                 "Check marketcap"       5 s          15 s        60 s
+ *        │             no cache                  │            │           │
+ *        │                 ├─→ history → chart   │            │           │
+ *        └─────────────────┴────────┬────────────┴────────────┘           │
+ *                                Pricing                                  │
+ *                        ┌──────────┴──────────┐                          │
+ *                    CoinGecko            Dexscreenesr ←───────────────────┘
+ *                  (coins, by id)     (tokens, 30 pools, wrong pools removed)
+ */
 export class Pricing {
   private coingecko: Coingecko;
   private dexscreener: Dexsceener;
@@ -18,10 +33,7 @@ export class Pricing {
       "https://api.coingecko.com/api/v3",
       cacheTimeMilisecond,
     );
-    this.dexscreener = new Dexsceener(
-      "https://api.dexscreener.com",
-      cacheTimeMilisecond,
-    );
+    this.dexscreener = new Dexsceener(cacheTimeMilisecond);
   }
 
   getTokenPrice = async (
@@ -74,3 +86,6 @@ export class Pricing {
     return [item, err];
   };
 }
+
+// one cache for all runs, agents and swaps. A price is at most 5 seconds old
+export const sharedPricing = new Pricing(5000);

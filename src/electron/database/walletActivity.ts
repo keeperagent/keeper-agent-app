@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
 import _ from "lodash";
 import { WalletActivityModel } from "./index";
 import {
@@ -82,6 +82,48 @@ class WalletActivityDB {
       return [listTrade, null];
     } catch (err: any) {
       logEveryWhere({ message: `getListAgentTrade() error: ${err?.message}` });
+      return [null, err];
+    }
+  }
+
+  // the last tokens these wallets swapped or sent, the newest first
+  async getListTradedToken(
+    listWalletId: number[],
+    chain: string,
+    limit: number,
+  ): Promise<[string[] | null, Error | null]> {
+    try {
+      const getListToken = (column: string): Promise<any[]> =>
+        WalletActivityModel.findAll({
+          attributes: [
+            [Sequelize.col(column), "address"],
+            [Sequelize.fn("MAX", Sequelize.col("createAt")), "lastTime"],
+          ],
+          where: {
+            walletId: { [Op.in]: listWalletId },
+            chain,
+            [column]: { [Op.notIn]: [""] },
+          },
+          group: [column],
+          order: [[Sequelize.literal("lastTime"), "DESC"]],
+          limit,
+          raw: true,
+        });
+      const [listToken0, listToken1] = await Promise.all([
+        getListToken("token0Address"),
+        getListToken("token1Address"),
+      ]);
+      const listToken = _.orderBy(
+        [...listToken0, ...listToken1],
+        ["lastTime"],
+        ["desc"],
+      );
+      const listAddress = _.uniq(listToken.map((token) => token.address));
+      return [listAddress.slice(0, limit), null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListTradedToken() error: ${err?.message}`,
+      });
       return [null, err];
     }
   }

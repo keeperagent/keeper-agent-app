@@ -1,5 +1,3 @@
-import { proto, initAuthCreds, BufferJSON } from "@whiskeysockets/baileys";
-import type { AuthenticationState } from "@whiskeysockets/baileys";
 import { IPreference, ILlmSetting, SETTING_TYPE } from "@/electron/type";
 import { settingDB } from "@/electron/database/setting";
 import { logEveryWhere } from "@/electron/service/util";
@@ -34,14 +32,12 @@ class PreferenceService {
         [generalResult],
         [llmResult],
         [telegramResult],
-        [whatsappResult],
         [dexResult],
         [masterPwResult],
       ] = await Promise.all([
         settingDB.getSettingByType(SETTING_TYPE.GENERAL_SETTING),
         settingDB.getSettingByType(SETTING_TYPE.LLM_SETTING),
         settingDB.getSettingByType(SETTING_TYPE.TELEGRAM_SETTING),
-        settingDB.getSettingByType(SETTING_TYPE.WHATSAPP_SETTING),
         settingDB.getSettingByType(SETTING_TYPE.DEX_SETTING),
         settingDB.getSettingByType(SETTING_TYPE.MASTER_PASSWORD_SETTING),
       ]);
@@ -53,7 +49,6 @@ class PreferenceService {
       const llm = llmResult?.llmSetting || {};
       const dex = dexResult?.dexSetting || {};
       const telegram = telegramResult?.telegramSetting || {};
-      const whatsapp = whatsappResult?.whatsappSetting || {};
       const masterPw = masterPwResult?.masterPasswordSetting || {};
 
       const preference: IPreference = {
@@ -62,7 +57,6 @@ class PreferenceService {
         ...llm,
         ...dex,
         ...telegram,
-        isWhatsAppOn: whatsapp.isWhatsAppOn,
         masterPasswordVerifier: masterPw.masterPasswordVerifier,
       };
 
@@ -211,15 +205,6 @@ class PreferenceService {
         );
       }
 
-      // WhatsApp setting
-      if (preference.isWhatsAppOn !== undefined) {
-        updates.push(
-          this.patchSetting(SETTING_TYPE.WHATSAPP_SETTING, {
-            isWhatsAppOn: preference.isWhatsAppOn,
-          }),
-        );
-      }
-
       // Master password setting
       if (preference.masterPasswordVerifier !== undefined) {
         updates.push(
@@ -238,78 +223,6 @@ class PreferenceService {
     } catch (err: any) {
       logEveryWhere({ message: `updatePreference() error: ${err?.message}` });
       return [null, err];
-    }
-  };
-
-  getWhatsAppAuthState = async (): Promise<{
-    state: AuthenticationState;
-    saveCreds: () => Promise<void>;
-  }> => {
-    let store: Record<string, any> = {};
-    try {
-      const [setting] = await settingDB.getSettingByType(
-        SETTING_TYPE.WHATSAPP_SETTING,
-      );
-      const raw = setting?.whatsappSetting?.whatsappAuthState || "{}";
-      store = JSON.parse(raw, BufferJSON.reviver);
-    } catch {}
-    const creds = store.creds || initAuthCreds();
-
-    const saveStore = async () => {
-      await this.patchSetting(SETTING_TYPE.WHATSAPP_SETTING, {
-        whatsappAuthState: JSON.stringify(store, BufferJSON.replacer),
-      });
-    };
-
-    return {
-      state: {
-        creds,
-        keys: {
-          get: async (type, ids) => {
-            const data: Record<string, any> = {};
-            for (const id of ids) {
-              const entryKey = `${type}-${id}`;
-              let value = store[entryKey] || null;
-              if (type === "app-state-sync-key" && value) {
-                value = proto.Message.AppStateSyncKeyData.fromObject(value);
-              }
-              data[id] = value;
-            }
-            return data;
-          },
-          set: async (data) => {
-            const entries = data as Record<string, Record<string, any>>;
-            for (const category in entries) {
-              for (const id in entries[category]) {
-                const entryKey = `${category}-${id}`;
-                const value = entries[category][id];
-                if (value) {
-                  store[entryKey] = value;
-                } else {
-                  delete store[entryKey];
-                }
-              }
-            }
-            await saveStore();
-          },
-        },
-      },
-      saveCreds: async () => {
-        store.creds = creds;
-        await saveStore();
-      },
-    };
-  };
-
-  clearWhatsAppAuthState = async (): Promise<void> => {
-    try {
-      await this.patchSetting(SETTING_TYPE.WHATSAPP_SETTING, {
-        whatsappAuthState: "{}",
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `clearWhatsAppAuthState() error: ${err?.message}`,
-      });
     }
   };
 

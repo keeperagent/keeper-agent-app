@@ -109,13 +109,23 @@ export const HistoryItemWrapper = styled.div`
       }
     }
 
-    .markdown-result {
+    > .markdown-content {
       font-size: 1.2rem;
-      line-height: 1.6;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
       padding-bottom: 0.8rem;
 
       ${markdownStyles}
+
+      h1,
+      h2 {
+        font-size: 1.4rem;
+      }
+
+      h3,
+      h4,
+      h5,
+      h6 {
+        font-size: 1.25rem;
+      }
     }
 
     .error-text {

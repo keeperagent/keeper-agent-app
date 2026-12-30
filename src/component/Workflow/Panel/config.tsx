@@ -317,12 +317,6 @@ export const mapNodeIcon: { [key: string]: ReactElement } = {
     </NodeIconWrapper>
   ),
 
-  [WORKFLOW_TYPE.SNIPE_TELEGRAM]: (
-    <NodeIconWrapper className="large">
-      <img src={telegramImg} alt="" />
-    </NodeIconWrapper>
-  ),
-
   [WORKFLOW_TYPE.SAVE_WALLET]: <WalletIcon color="var(--color-primary)" />,
   [WORKFLOW_TYPE.SELECT_WALLET]: (
     <WalletArrowIcon color="var(--color-primary)" />
@@ -1326,18 +1320,6 @@ export const getListNode = (): INodeGroup[] => {
             sleep: DEFAULT_SLEEP_TIME,
             name: SCRIPT_NAME[WORKFLOW_TYPE.SEND_TELEGRAM],
             workflowType: WORKFLOW_TYPE.SEND_TELEGRAM,
-            status: NODE_STATUS.INVALID,
-          },
-          version: "v1.1",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.SNIPE_TELEGRAM],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.SNIPE_TELEGRAM],
-            workflowType: WORKFLOW_TYPE.SNIPE_TELEGRAM,
             status: NODE_STATUS.INVALID,
           },
           version: "v1.1",

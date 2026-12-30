@@ -14,7 +14,6 @@ import { MarketcapCheckingManager } from "./simulator/category/pricing/marketcap
 import { KyberswapManager } from "./simulator/category/onchain/kyberswap";
 import { SwapOnJupiterManager } from "./simulator/category/onchain/jupiter";
 import { Pumpfun } from "./simulator/category/onchain/pumpfun";
-import { TelegramSniperManager } from "./simulator/category/social/telegramSniper";
 import { RunResources } from "./simulator/workflow/runResources";
 
 const getNewThreadManager = (
@@ -101,7 +100,6 @@ const getNewExecutor = (runId: string, resources: RunResources): Executor => {
     cetusManager,
     randomOnOff: new RandomOnOff(),
     evmContractSnipperManager,
-    telegramSniperManager: new TelegramSniperManager(resources),
     priceCheckingManager: new PriceCheckingManager(resources),
     marketcapCheckingManager: new MarketcapCheckingManager(resources),
     pumpfun,

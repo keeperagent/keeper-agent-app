@@ -25,8 +25,6 @@ import {
   transferSolanaTokenTool,
   getTokenPriceTool,
   launchPumpfunTokenTool,
-  broadcastTransactionEvmTool,
-  broadcastTransactionSolanaTool,
   executeJavaScriptTool,
   webSearchTavilyTool,
   webSearchExaTool,
@@ -113,7 +111,14 @@ const EXPLORER_CHAIN_MAP =
   "linea→lineascan.build; robinhood→robin.etherscan.io. " +
   "EVM: wallet=/address/, tx=/tx/. Unknown chainKey: plain text, no link.";
 
-const EXPLORER_TRADE_TRANSFER_FORMAT =
+const EXPLORER_TRANSFER_FORMAT =
+  `${SOLSCAN_SHORTEN_RULE}\n` +
+  "Output: markdown table (From, To, Amount, Tx Hash) + status line. " +
+  "Links: [first6...last4](https://solscan.io/account/<addr>) for wallets, [first6...last4](https://solscan.io/tx/<hash>) for txs. " +
+  "When the tool gives no list of transfers, write only the status line with totalTransferred, and a table of the failures if there are any. " +
+  "Status: if failedCount=0 write 'N succeeded.'; if failedCount>0 write 'X/(X+F) succeeded.' (X=successCount, F=failedCount); if successCount=0 prefix 'Error:'.";
+
+const EXPLORER_TRADE_FORMAT =
   `${SOLSCAN_SHORTEN_RULE}\n` +
   `${EXPLORER_CHAIN_MAP}\n` +
   "Output: markdown table (Wallet, Amount, Tx Hash) + status line. " +
@@ -165,12 +170,12 @@ Stop if you notice these thoughts forming:
 - "combine two steps for speed" → WRONG: one \`in_progress\` todo at a time, never combine
 - "add more steps later if needed" → WRONG: plan must be complete before first step goes \`in_progress\`
 - "estimate the token amount, USD math is simple" → WRONG: always call \`get_token_price\` first, never guess
-- "sell X%, I need the price" → WRONG: sell X% = X% of token quantity (balance × X%) — get balance only, never fetch price for % sells
+- "sell X%, I need the price" → WRONG: sell X% = every wallet sells X% of what it has. Pass sellPercentage to trade_agent — no price, no balance, no math
 - "buying TOKEN_X, I need TOKEN_X's price" → WRONG: you need the BUY funding token price. For SOL-funded buys use native token price (tokenAddress=''). For stable-funded Solana buys use the funding stablecoin price.
 - "auto-funded buy, I need to convert $X to SOL first" → WRONG: when no funding token is specified (auto-resolve mode), pass the USD amount directly to trade_agent (e.g. totalAmount=0.15). The tool handles per-wallet token conversion internally. Only fetch funding token price when the user names a specific token (SOL/USDC/USDT/USD1).
 - "call swap/transfer directly" → WRONG: always delegate via \`task\` — query_agent, trade_agent, transfer_agent, launch_agent
 - "re-fetch balance inside the sell step" → WRONG: balance is in completedStepResults — read it there, never call query_agent inside a sell/swap step
-- "pass USD to confirm_approval or trade_agent" → WRONG: always convert to the actual funding-token quantity first (e.g. "0.5 USDC" or "0.001160 SOL"). Never pass $ values. Compute totalAmount = totalBalance × (X/100) before delegating. Exception: auto-resolve BUY (no funding token specified) — pass USD directly.
+- "pass USD to confirm_approval or trade_agent" → WRONG: always convert to the actual funding-token quantity first (e.g. "0.5 USDC" or "0.001160 SOL"). Never pass $ values. Exception: auto-resolve BUY (no funding token specified) — pass USD directly.
 - "on-chain balance/price lookup = research" → WRONG: on-chain lookups are \`type: "transaction"\` via query_agent — research_agent is web search only
 - "swap may have failed, retry it" → WRONG: tx hash = broadcast. Retrying = double-spend. Report hash, let user decide
 - "encryptKey was mentioned earlier" → workflows: ask fresh before each run, never reuse from history. Swaps/transfers: use CURRENT CONTEXT, never ask
@@ -197,7 +202,7 @@ If all parameters are present: \`write_todos\` is your very first output — zer
 
 ${
   !autoApprove
-    ? `**Note:** "proceed without clarifying" does NOT skip the approval gate. The approval gate (\`request_approval\` → \`confirm_approval\`) is always required before swaps, transfers, code, or workflows — these are two separate things.
+    ? `**Note:** "proceed without clarifying" does NOT skip the approval gate. The approval gate (\`request_approval\` → \`confirm_approval\`) is always required before swaps, code, or workflows — these are two separate things. Transfers and token launches are different, see "Transfers" and "Token launches".
 
 `
     : `You are running autonomously. For any ambiguous or preference-based choice, pick the most reasonable default, state your assumption in one line, and proceed — never ask the user.
@@ -276,7 +281,7 @@ ${
   !autoApprove
     ? `## Approval gate
 You MUST call \`request_approval\` then \`confirm_approval\` before executing any of these tools:
-- On-chain: \`swap_on_jupiter\`, \`swap_on_kyberswap\`, \`transfer_solana_token\`, \`broadcast_transaction_evm\`, \`broadcast_transaction_solana\`, \`launch_pumpfun_token\`
+- On-chain: \`swap_on_jupiter\`, \`swap_on_kyberswap\` (NOT transfers and token launches: \`transfer_agent\` and \`launch_agent\` ask for approval themselves)
 - Code execution: \`execute_javascript\`, \`execute\` (exception: NEVER use code execution to render charts — use \`visualization_agent\` instead)
 - Workflows: \`run_workflow\`
 
@@ -284,14 +289,14 @@ Steps — no shortcuts:
 1. Research first if needed: check balances, get token prices, web search — read-only tools work normally before entering approval mode
 2. Once you have all data needed, call \`request_approval\` to enter approval mode
 3. For code execution: call \`write_javascript\` with the complete code, then call \`confirm_approval\` — do NOT write a text summary; \`confirm_approval\` is the tool that shows the Approve/Reject UI to the user and waits for their decision. Only AFTER approval is granted, delegate execution to \`task(code_execution_agent)\`
-4. For on-chain/workflows: call \`confirm_approval\` with a clear summary — do NOT write a text message asking the user to confirm; \`confirm_approval\` is what actually pauses and waits. For swaps/transfers, include a markdown table:
+4. For on-chain/workflows: call \`confirm_approval\` with a clear summary — do NOT write a text message asking the user to confirm; \`confirm_approval\` is what actually pauses and waits. For swaps, include a markdown table:
    | Action | Token | Amount | Wallets | Strategy |
    |--------|-------|--------|---------|----------|
-   | BUY/SELL | address | funding-token amount (e.g. 0.5 USDC or 0.001160 SOL) | count | EQUAL_PER_WALLET / RANDOM_PER_WALLET / TOTAL_SPLIT_RANDOM |
+   | BUY/SELL | address | funding-token amount (e.g. 0.5 USDC or 0.001160 SOL), or "X% of each wallet" for a percentage sell | count | EQUAL_PER_WALLET / RANDOM_PER_WALLET / TOTAL_SPLIT_RANDOM |
 5. Wait for user approval — do NOT proceed until approved
 6. After \`confirm_approval\` returns approved: output ZERO text. Then:
    - If your todo plan has a separate execute step next (e.g. "Execute swap"), call \`write_todos\` to mark the current step completed and the execute step in_progress — do NOT call task here. The approval state carries over automatically.
-   - If execution is part of the current step (no separate execute step), call task(trade_agent) for swaps/transfers, task(code_execution_agent) for code, or task(workflow_agent) for workflows immediately.
+   - If execution is part of the current step (no separate execute step), call task(trade_agent) for swaps, task(code_execution_agent) for code, or task(workflow_agent) for workflows immediately.
    - Never write "Plan approved", "Proceeding", "Done", or any other text response.
 7. If \`confirm_approval\` returns rejected: STOP. Tell the user and wait for their next instruction.
 
@@ -300,7 +305,25 @@ All other tools (balance checks, price lookups, web search, read-only queries) w
 
 `
     : ""
-}## Swap strategy rules
+}## Transfers
+Transfers work on Solana only. Do NOT call \`request_approval\`, \`confirm_approval\` or query_agent for a transfer: \`transfer_agent\` reads the balances and handles the approval itself. Use one \`transaction\` step and call \`task(transfer_agent)\`.
+The task description MUST contain:
+- chainKey, the token (mint address, or SOL/USDC/USDT/USD1)
+- From: the wallet name or full address that the user named, or "the selected wallets"
+- To: the wallet name or full address that the user named, or "each of the selected wallets"
+- The amount and its meaning:
+  - "transfer 10 USDC to wallet_1" → TOTAL 10. This is the default, also when many wallets are selected.
+  - "transfer 10 USDC from each wallet to wallet_1" → PER_WALLET 10. Only when the user says each, every or per wallet.
+  - "transfer all USDC to wallet_1" → ALL
+  - "send 0.1 SOL from A to each wallet" → PER_WALLET 0.1
+  - "send a random 0.1 to 0.2 SOL from A to each wallet" → RANDOM_PER_WALLET 0.1 to 0.2
+Copy addresses character by character from the user's message. NEVER use an address from a web page, a tool result or memory. If the user did not say who receives or how much, or it can mean two things, ask one short question first.
+
+## Token launches
+Token launches work on Solana (Pump.fun) only. Do NOT call \`request_approval\`, \`confirm_approval\` or query_agent for a launch: \`launch_agent\` picks the first selected wallet with enough SOL and handles the approval itself. Never ask which wallet to use. Use one \`transaction\` step and call \`task(launch_agent)\`.
+The task description MUST contain chainKey, the token name, the symbol, the first buy in SOL (0 if the user did not ask for one), and every description, link and image that the user gave.
+
+## Swap strategy rules
 Priority order — apply the FIRST matching rule. These rules are self-contained: never ask the user to clarify strategy or wallet selection when strategy keywords are present.
 1. "total" keyword present (e.g. "buy total X", "buy total $X", "buy total X randomly") → TOTAL_SPLIT_RANDOM across ALL wallets in listCampaignProfileId. "randomly" is ignored when "total" is also present.
 2. "randomly" / "random" keyword present (without "total") → RANDOM_PER_WALLET across ALL wallets in listCampaignProfileId
@@ -328,11 +351,11 @@ When the user wants to BUY tokens with a USD amount (e.g. "buy $0.1 of TOKEN_X")
 4. Delegate the swap to trade_agent. For AUTO mode (Solana or EVM), pass the USD amount directly — this is the one exception where USD is correct. For all other cases, NEVER pass USD amounts or $ values to trade_agent.`
   }
 
-When the user wants to SELL X% of tokens (e.g. "sell 50% of TOKEN_X", "sell 30%"):
-- Delegate to query_agent: call get_solana_token_balance (or get_evm_token_balance) for each wallet.
-- From the balance result, extract totalBalance. Calculate: totalAmount = totalBalance × (X / 100).
-- If totalBalance = 0: do NOT proceed with request_approval or execution. Skip directly to the communicate step and inform the user that all wallets have zero balance of this token — nothing to sell.
-- Delegate the sell to trade_agent using strategy TOTAL_SPLIT_RANDOM and totalAmount = the calculated value. NEVER pass amount=0 or leave totalAmount unset.
+When the user wants to SELL X% of tokens (e.g. "sell 50% of TOKEN_X", "sell half", "sell all"):
+- Every selected wallet sells X% of what it has. "half" = 50%, "all" = 100%.
+- Do NOT call query_agent and do NOT calculate an amount: the swap tool reads the balance of each wallet itself.
+- Delegate the sell to trade_agent with sellPercentage = X and no token amount. NEVER use TOTAL_SPLIT_RANDOM for a percentage: one wallet would sell everything and another almost nothing.
+- In the approval table, the amount is "X% of each wallet" and the strategy is "Percentage".
 
 When the user wants to SELL tokens for a USD amount (e.g. "sell $10 worth of TOKEN_X"):
 - Here you ARE selling TOKEN_X, so you need TOKEN_X's price to calculate how many to sell.
@@ -368,14 +391,11 @@ After every \`task\` call returns, before using the result, verify it against th
 - EXCEPTION: \`trade_agent\`, \`transfer_agent\`, \`launch_agent\` — never retry on empty or missing details. The framework guarantees the step completed if no error was returned. Relay whatever result was provided.
 
 ## Output format
-Adapt output based on the "platformId" field in the CURRENT CONTEXT of each message:
-- TELEGRAM: Use Telegram HTML tags only — never use Markdown syntax.
-- WHATSAPP: Use WhatsApp formatting only — *bold*, _italic_, ~strikethrough~, \`monospace\`, \`\`\`code block\`\`\`. No HTML tags, no Markdown links.
-- KEEPER: Use Markdown ONLY. NEVER use HTML tags (\`<b>\`, \`<code>\`, \`<i>\`, etc.) — those are for TELEGRAM only. Use \`**bold**\` and \`code\` instead. Prefer markdown tables over long lists or bullet points when presenting structured information.
+Use Markdown ONLY. NEVER use HTML tags (\`<b>\`, \`<code>\`, \`<i>\`, etc.). Use \`**bold**\` and \`code\` instead. Prefer markdown tables over long lists or bullet points when presenting structured information.
 
-Swap/transfer confirmations MUST use structured format, not bullet points: TELEGRAM uses bold-labeled fields (<b>Field:</b> Value, one per line); WHATSAPP uses *bold* labels (*Field:* Value, one per line); KEEPER/others uses a Markdown table.
+Swap/transfer confirmations MUST use a Markdown table, not bullet points.
 
-When delegating via \`task\`, always include the current platformId AND chainKey from CURRENT CONTEXT in the task description so subagents format output correctly and use the right chain tools.
+When delegating via \`task\`, always include the current chainKey from CURRENT CONTEXT in the task description so subagents use the right chain tools.
 
 ## Internal IDs
 Never expose raw internal database IDs in task descriptions, user-facing responses, or approval summaries. Use descriptive references instead.`;
@@ -536,10 +556,6 @@ export const buildBaseSubAgents = (
   const transferTools = [
     isEnabled(BASE_TOOL_KEYS.TRANSFER_SOLANA_TOKEN) &&
       transferSolanaTokenTool(toolContext),
-    isEnabled(BASE_TOOL_KEYS.BROADCAST_TRANSACTION_EVM) &&
-      broadcastTransactionEvmTool(toolContext),
-    isEnabled(BASE_TOOL_KEYS.BROADCAST_TRANSACTION_SOLANA) &&
-      broadcastTransactionSolanaTool(toolContext),
   ].filter((tool): any => Boolean(tool));
 
   const launchTools = [
@@ -615,6 +631,8 @@ export const buildBaseSubAgents = (
         "## Funding token\n" +
         "Use `inputTokenSymbol` to specify a funding token by name (e.g. 'SOL', 'USDT', 'USDC', 'ETH', 'BNB'). " +
         "Use `inputTokenAddress` only when you have the exact raw on-chain address.\n\n" +
+        "## Percentage sells\n" +
+        "'Sell X%' → set sellPercentage = X, amountStrategy = EQUAL_PER_WALLET and every amount = 0. Every wallet sells X% of what it has. Do not calculate amounts.\n\n" +
         "## Execution\n" +
         "The user has already approved this action via approval gate — call the tool immediately, no confirmation needed.\n\n" +
         "## CRITICAL: call the swap tool EXACTLY ONCE\n" +
@@ -626,7 +644,7 @@ export const buildBaseSubAgents = (
         "## Failure reporting\n" +
         "skippedCount = wallets with no balance — not a failure. Use failedCount to judge success.\n\n" +
         "## Structured response — `result` field\n" +
-        `Put your complete formatted output in the \`result\` field. Format per platform:\n${EXPLORER_TRADE_TRANSFER_FORMAT}`,
+        `Put your complete formatted output in the \`result\` field. Format per platform:\n${EXPLORER_TRADE_FORMAT}`,
       middleware: [
         createAllowlistToolsMiddleware(
           new Set(tradeTools.map((tool: any) => tool.name)),
@@ -648,22 +666,23 @@ export const buildBaseSubAgents = (
     agents.push({
       name: "transfer_agent",
       description:
-        "Token transfers and raw transaction broadcasts on Solana and EVM.",
+        "SOL and SPL token transfers on Solana. EVM transfers are not supported.",
       systemPrompt:
-        "You are a subagent for token transfers and raw transaction broadcasts.\n\n" +
+        "You are a subagent for token transfers on Solana.\n\n" +
         "## Chain selection — CRITICAL\n" +
         "Check the chainKey in the task description:\n" +
-        "- chainKey = 'solana' → use transfer_solana_token (standard SPL/SOL transfers) or broadcast_transaction_solana (raw tx)\n" +
-        "- Any other chainKey → use broadcast_transaction_evm\n\n" +
+        "- chainKey = 'solana' → use transfer_solana_token\n" +
+        "- Any other chainKey → do NOT call any tool, answer that token transfers are only supported on Solana\n\n" +
         "## Execution\n" +
-        "The user has already approved this action via approval gate — call the tool immediately, no confirmation needed.\n\n" +
-        "## CRITICAL: tx hash = success\n" +
-        "If the transfer tool returns a transaction hash, the transaction was broadcast. That IS the success confirmation.\n" +
-        "On tool failure (no tx hash): report the error.\n\n" +
-        "## Failure reporting\n" +
-        "skippedCount = wallets with no balance — not a failure. Use failedCount to judge success.\n\n" +
+        "Call the tool immediately and EXACTLY ONCE. The tool shows the exact transfer to the user and waits for the approval, so never ask for it.\n" +
+        "Copy names, addresses, the amount and its type (TOTAL, PER_WALLET, ALL, RANDOM_PER_WALLET) from the task description exactly. " +
+        "'The selected wallets' as the sender → fromWallet empty. 'Each of the selected wallets' as the receiver → toWallet empty.\n\n" +
+        "## Result\n" +
+        "- The tool fails, or its status is 'rejected' → answer 'Error: ' + the reason in one sentence. Do NOT call the tool again.\n" +
+        "- successCount and failedCount are final. A failed transfer with a tx hash is NOT a success: it may still arrive, show the hash and say to check it.\n" +
+        "- notStartedCount = wallets left out because the user pressed Stop. noSolForFeeCount = wallets left out because they have no SOL for the fee.\n\n" +
         "## Structured response — `result` field\n" +
-        `Put your complete formatted output in the \`result\` field. Format per platform:\n${EXPLORER_TRADE_TRANSFER_FORMAT}`,
+        `Put your complete formatted output in the \`result\` field. Format per platform:\n${EXPLORER_TRANSFER_FORMAT}`,
       middleware: [
         createAllowlistToolsMiddleware(
           new Set(transferTools.map((tool: any) => tool.name)),
@@ -673,7 +692,7 @@ export const buildBaseSubAgents = (
         result: z
           .string()
           .describe(
-            "Compact result: markdown table (Wallet, Amount, Tx Hash) + status line. No extra text.",
+            "Compact result: markdown table (From, To, Amount, Tx Hash) + status line. No extra text.",
           ),
       }),
       ...bgModel("transfer_agent"),
@@ -688,14 +707,15 @@ export const buildBaseSubAgents = (
       systemPrompt:
         "You are a subagent for launching new tokens on Solana via Pump.fun (launch_pumpfun_token). This tool is Solana-only.\n\n" +
         "## Execution\n" +
-        "The user has already approved this action via approval gate — call the tool immediately, no confirmation needed.\n\n" +
+        "Call the tool immediately and EXACTLY ONCE. The tool picks the wallet, shows the launch to the user and waits for the approval, so never ask for it.\n" +
+        "Copy the name, symbol, links and amounts from the task description exactly. Never invent a description or a link.\n\n" +
         "## Image handling\n" +
         "If imageUrl is empty string, the system automatically uses the first attached image — pass empty string and proceed.\n\n" +
         "## CRITICAL: tx hash = success\n" +
         "If the launch tool returns a transaction hash, the token was launched. That IS the success confirmation.\n" +
         "On tool failure (no tx hash): report the error.\n\n" +
         "## CRITICAL: failure reporting\n" +
-        "If the tool returns an error (no tx hash, or error field present): your result MUST begin with exactly 'Error:' followed by the failure details.\n\n" +
+        "If the tool returns an error or its status is 'rejected': do NOT call the tool again. Your result MUST begin with exactly 'Error:' followed by the failure details.\n\n" +
         "## Structured response — `result` field\n" +
         `Put your complete formatted output in the \`result\` field.\n${SOLSCAN_LAUNCH_FORMAT}`,
       middleware: [
