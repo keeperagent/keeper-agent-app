@@ -1,5 +1,7 @@
-import axios, { AxiosProxyConfig } from "axios";
+import _ from "lodash";
+import type { AxiosProxyConfig } from "axios";
 import { CUSTOM_CHAIN_ID } from "@/electron/constant";
+import { getListDexscreenerPool } from "@/electron/service/limit/dexscreenerApi";
 import { TimeoutCache } from "@/electron/service/timeoutCache";
 import { logEveryWhere } from "@/electron/service/util";
 import { IPriceAndMarketcap } from "./index";
@@ -27,25 +29,67 @@ const mapChainIdToName: { [key: number]: string } = {
   [CUSTOM_CHAIN_ID.TON]: "ton",
 };
 
-type DexScreenPool = {
+export type IDexscreenerPool = {
   chainId: string;
-  pairAddress: string;
-  priceUsd: string;
-  marketCap: number;
-  liquidity: {
-    usd: number;
-  };
-  baseToken: {
-    address: string;
-  };
+  priceUsd?: string; // price of the first token
+  priceNative?: string; // the same price, counted in the second token
+  marketCap?: number; // of the first token
+  liquidity?: { usd?: number };
+  baseToken?: { address?: string }; // first token
+  quoteToken?: { address?: string }; // second token
+  info?: { imageUrl?: string }; // about the first token
+};
+
+type IPoolPrice = { price: number; marketcap: number; liquidity: number };
+
+const MIN_POOL_TO_FILTER = 5;
+const MAX_PRICE_GAP = 0.2; // 20%
+
+const filterOutNoiseData = (listPrice: IPoolPrice[]): IPoolPrice[] => {
+  if (listPrice.length < MIN_POOL_TO_FILTER) {
+    return listPrice;
+  }
+  const listSorted = _.sortBy(listPrice, "price");
+  const middlePrice = listSorted[Math.floor(listSorted.length / 2)].price;
+  return listPrice.filter(
+    ({ price }) => Math.abs(price - middlePrice) <= middlePrice * MAX_PRICE_GAP,
+  );
+};
+
+export const findPoolPrice = (
+  listPool: IDexscreenerPool[],
+  tokenAddress: string,
+  chainName: string,
+): IPoolPrice | null => {
+  const isToken = (token?: { address?: string }) =>
+    token?.address?.toLowerCase() === tokenAddress.toLowerCase();
+  const listChainPool = listPool.filter((pool) => pool.chainId === chainName);
+
+  const listFirst = listChainPool
+    .filter((pool) => isToken(pool.baseToken))
+    .map((pool) => ({
+      price: Number(pool.priceUsd) || 0,
+      marketcap: Number(pool.marketCap) || 0,
+      liquidity: pool.liquidity?.usd || 0,
+    }));
+  const listSecond = listChainPool
+    .filter((pool) => isToken(pool.quoteToken) && Number(pool.priceNative) > 0)
+    .map((pool) => ({
+      price: (Number(pool.priceUsd) || 0) / Number(pool.priceNative),
+      marketcap: 0,
+      liquidity: pool.liquidity?.usd || 0,
+    }));
+
+  const listPrice = (listFirst.length > 0 ? listFirst : listSecond).filter(
+    ({ price }) => price > 0,
+  );
+  return _.maxBy(filterOutNoiseData(listPrice), "liquidity") || null;
 };
 
 export class Dexsceener {
-  private endpoint: string;
   private timeoutCache: TimeoutCache<IPriceAndMarketcap>;
 
-  constructor(endpoint: string, cacheTimeMilisecond: number) {
-    this.endpoint = endpoint;
+  constructor(cacheTimeMilisecond: number) {
     this.timeoutCache = new TimeoutCache(cacheTimeMilisecond);
   }
 
@@ -70,35 +114,20 @@ export class Dexsceener {
         return [cachedPrice.price, null];
       }
 
-      const url = `${this.endpoint}/latest/dex/tokens/${tokenAddress}`;
-      const response = await axios.get(url, {
+      const listPool: IDexscreenerPool[] = await getListDexscreenerPool(
+        chainName,
+        tokenAddress,
         timeout,
         proxy,
-      });
-      const listPool = (response?.data?.pairs as DexScreenPool[]) || [];
-
-      // Optionally filter out noise data
-      const filteredListPool =
-        listPool.length > 4 ? this.filterOutNoiseData(listPool) : listPool;
-
-      // Sort the pools based on liquidity
-      filteredListPool.sort(
-        (a, b) => (a?.liquidity?.usd || 0) - (b?.liquidity?.usd || 0),
       );
 
-      let tokenPrice = 0;
-      for (const pool of filteredListPool) {
-        if (
-          pool.baseToken.address.toLowerCase() !==
-          tokenAddress?.toLocaleLowerCase()
-        ) {
-          continue;
-        }
-        if (chainName !== pool.chainId) {
-          continue;
-        }
-
-        tokenPrice = parseFloat(pool.priceUsd);
+      const tokenPrice = findPoolPrice(
+        listPool,
+        tokenAddress,
+        chainName,
+      )?.price;
+      if (!tokenPrice) {
+        return [null, null];
       }
 
       this.timeoutCache.set(cacheKey, { price: tokenPrice, marketcap: null });
@@ -109,26 +138,6 @@ export class Dexsceener {
       });
       return [null, err];
     }
-  }
-
-  // Filter out noise data based on price deviation
-  private filterOutNoiseData(data: DexScreenPool[]): DexScreenPool[] {
-    const threshold = 2;
-    const mean =
-      data.reduce((sum, pool) => sum + parseFloat(pool.priceUsd), 0) /
-      data.length;
-
-    const stdDev = Math.sqrt(
-      data.reduce(
-        (sum, pool) => sum + Math.pow(parseFloat(pool.priceUsd) - mean, 2),
-        0,
-      ) / data.length,
-    );
-
-    return data.filter(
-      (pool) =>
-        Math.abs(parseFloat(pool.priceUsd) - mean) <= threshold * stdDev,
-    );
   }
 
   getMarketcap = async (
@@ -152,45 +161,23 @@ export class Dexsceener {
         return [cachedMarketcap, null];
       }
 
-      const url = `${this.endpoint}/latest/dex/tokens/${tokenAddress}`;
-      const response = await axios.get(url, {
+      const listPool: IDexscreenerPool[] = await getListDexscreenerPool(
+        chainName,
+        tokenAddress,
         timeout,
         proxy,
-      });
-      const listPool = (response?.data?.pairs as DexScreenPool[]) || [];
-
-      // Optionally filter out noise data
-      const filteredListPool =
-        listPool.length > 4 ? this.filterOutNoiseData(listPool) : listPool;
-
-      // Sort the pools based on liquidity
-      filteredListPool.sort(
-        (a, b) => (a?.liquidity?.usd || 0) - (b?.liquidity?.usd || 0),
       );
 
-      let marketcap = 0;
-      let tokenPrice = 0;
-      for (const pool of filteredListPool) {
-        if (
-          pool.baseToken.address.toLowerCase() !==
-          tokenAddress?.toLocaleLowerCase()
-        ) {
-          continue;
-        }
-        if (chainName !== pool.chainId) {
-          continue;
-        }
-
-        marketcap = Number(pool.marketCap);
-        tokenPrice = parseFloat(pool.priceUsd);
+      const poolPrice = findPoolPrice(listPool, tokenAddress, chainName);
+      if (!poolPrice?.marketcap) {
+        return [null, null];
       }
 
       const price: IPriceAndMarketcap = {
-        marketcap,
-        price: tokenPrice,
+        marketcap: poolPrice.marketcap,
+        price: poolPrice.price,
       };
-
-      this.timeoutCache.set(cacheKey, { marketcap, price: tokenPrice });
+      this.timeoutCache.set(cacheKey, price);
       return [price, null];
     } catch (err: any) {
       logEveryWhere({

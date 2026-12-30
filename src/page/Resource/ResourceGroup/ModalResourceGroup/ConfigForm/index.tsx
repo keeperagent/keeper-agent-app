@@ -1,44 +1,27 @@
 import { Fragment, useState } from "react";
-import { Alert } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
-import { Code } from "@/component";
 import { useTranslation } from "@/hook";
-import { actSetShouldShowResourceHelpAlert } from "@/redux/preference";
 import { UploadButton } from "@/component/Button";
 import { IResourceGroup } from "@/electron/type";
 import SectionCard from "@/component/SectionCard";
-import ColumnPreview from "./ColumnPreview";
-import ColumnConfig from "./ColumnConfig";
+import ColumnEditor from "@/component/ColumnEditor";
+import { IColumnConfig } from "@/component/ColumnEditor/util";
 import ModalImportConfig from "./ModalImportConfig";
 import ModalExportConfig from "./ModalExportConfig";
-import { NUMBER_OF_COLUMN } from "@/electron/constant";
-import { HelpWrapper, FormWrapper } from "./style";
 
 type IConfigFormProps = {
   setConfig: (value: IColumnConfig) => void;
   config: IColumnConfig;
-  showResourceHelpAlert: boolean;
-  actSetShouldShowResourceHelpAlert: (payload: boolean) => void;
   selectedResourceGroup: IResourceGroup | null;
 };
 
-export type IColumnConfig = {
-  [key: string]: string | null;
-};
-
 const ConfigForm = (props: IConfigFormProps) => {
-  const { setConfig, config, showResourceHelpAlert, selectedResourceGroup } =
-    props;
-  const [activeCol, setActiveCol] = useState<number | null>(null);
+  const { setConfig, config, selectedResourceGroup } = props;
   const [isModalImportConfigOpen, setModalImportConfigOpen] = useState(false);
   const [isModalExportConfigOpen, setModalExportConfigOpen] = useState(false);
 
   const { translate } = useTranslation();
-
-  const onCloseAlert = () => {
-    props?.actSetShouldShowResourceHelpAlert(false);
-  };
 
   const onOpenModalImportConfig = (_event: any) => {
     setModalImportConfigOpen(true);
@@ -72,72 +55,23 @@ const ConfigForm = (props: IConfigFormProps) => {
       description={translate("resource.columnsDescription")}
       extra={importExportButton}
     >
-      <FormWrapper>
-        {showResourceHelpAlert && (
-          <Alert
-            title={
-              <HelpWrapper>
-                {translate("resource.youCanPress")}
-                <Code text="Tab" />
-                {translate("resource.toMoveBetweenColumn")}
-              </HelpWrapper>
-            }
-            type="warning"
-            showIcon
-            className="help"
-            closable
-            onClose={onCloseAlert}
-          />
-        )}
+      <ColumnEditor config={config} setConfig={setConfig} isWithEncrypt />
 
-        <div className="list-column">
-          {Array.from(Array(NUMBER_OF_COLUMN).keys()).map(
-            (value: any, index: number) => (
-              <ColumnConfig
-                index={index}
-                key={index}
-                setActiveCol={setActiveCol}
-                activeCol={activeCol}
-                setConfig={setConfig}
-                config={config}
-              />
-            ),
-          )}
-        </div>
-
-        <div className="preview">
-          {Array.from(Array(NUMBER_OF_COLUMN).keys()).map(
-            (value: any, index: number) => (
-              <ColumnPreview
-                index={index}
-                key={index}
-                setActiveCol={setActiveCol}
-                activeCol={activeCol}
-                config={config}
-              />
-            ),
-          )}
-        </div>
-
-        <ModalImportConfig
-          isModalOpen={isModalImportConfigOpen}
-          setModalOpen={setModalImportConfigOpen}
-        />
-        <ModalExportConfig
-          isModalOpen={isModalExportConfigOpen}
-          setModalOpen={setModalExportConfigOpen}
-        />
-      </FormWrapper>
+      <ModalImportConfig
+        isModalOpen={isModalImportConfigOpen}
+        setModalOpen={setModalImportConfigOpen}
+      />
+      <ModalExportConfig
+        isModalOpen={isModalExportConfigOpen}
+        setModalOpen={setModalExportConfigOpen}
+      />
     </SectionCard>
   );
 };
 
 export default connect(
   (state: RootState) => ({
-    showResourceHelpAlert: state?.Preference?.showResourceHelpAlert,
     selectedResourceGroup: state?.ResourceGroup?.selectedResourceGroup,
   }),
-  {
-    actSetShouldShowResourceHelpAlert,
-  },
+  {},
 )(ConfigForm);

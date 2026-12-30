@@ -191,6 +191,7 @@ export type IpcGetListCampaignProfilePayload = IpcSortedPagePayload & {
   campaignId: number;
   encryptKey?: string;
   isRunning?: boolean;
+  isActive?: boolean;
 };
 
 export type IpcUpdateCampaignProfilePayload = {
@@ -288,6 +289,18 @@ export type IpcGetListAgentTradePayload = {
   walletKey: string; // comes back in the answer, so the page knows which wallets it is for
 };
 
+export type IpcGetWalletBalancePayload = {
+  requestId: string; // comes back in every answer
+  chainKey: string;
+  nodeEndpointGroupId: number | null;
+  campaignId: number;
+  isAllWallet: boolean;
+  listCampaignProfileId: number[];
+  encryptKey: string;
+  isLoadAll: boolean; // false: only the first wallets
+  isReload: boolean; // true: read all balances again
+};
+
 export type IpcGetWalletTradeReplayPayload = {
   walletAddress: string;
   chain: string;
@@ -370,6 +383,10 @@ export type IpcGetListSchedulePayload = IpcPagePayload & {
   sortBy?: ISorter;
   scheduleId?: number;
   status?: CAMPAIGN_STATUS;
+};
+export type IpcGetListScheduleRunPayload = {
+  startTime: number;
+  endTime: number;
 };
 export type IpcCreateSchedulePayload = {
   data: ISchedule;

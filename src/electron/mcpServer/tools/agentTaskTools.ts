@@ -1,24 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { IMcpToken } from "@/electron/type";
 import {
   listAgentTasksTool,
   getAgentTaskTool,
-  createAgentTaskTool,
-  updateAgentTaskTool,
 } from "@/electron/agentCore/baseTool/agentTask";
-import { showApprovalDialog, ApprovalResult } from "../approvalDialog";
 
 const wrapText = (text: string) => ({
   content: [{ type: "text" as const, text }],
 });
-
-const DENIED_RESPONSE = wrapText("Action denied by user.");
-
-const formatArgs = (args: Record<string, unknown>) =>
-  Object.entries(args)
-    .filter(([, value]) => value !== undefined && value !== null)
-    .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
-    .join("\n");
 
 export const registerAgentTaskReadTools = (server: McpServer) => {
   const listInstance = listAgentTasksTool();
@@ -40,58 +28,5 @@ export const registerAgentTaskReadTools = (server: McpServer) => {
     },
     async (args: any) =>
       wrapText((await getOneInstance.invoke(args)).toString()),
-  );
-};
-
-export const registerAgentTaskWriteTools = (
-  server: McpServer,
-  mcpToken: IMcpToken,
-) => {
-  const displayName = mcpToken.name || "External agent";
-
-  const createInstance = createAgentTaskTool();
-  server.registerTool(
-    "create_task",
-    {
-      description: createInstance.description,
-      inputSchema: createInstance.schema.shape,
-    },
-    async (args: any) => {
-      const approval = await showApprovalDialog(
-        displayName,
-        "create_task",
-        createInstance.description,
-        formatArgs(args),
-      );
-      const approved = approval !== ApprovalResult.DENIED;
-      if (!approved) {
-        return DENIED_RESPONSE;
-      }
-      const result = (await createInstance.invoke(args)).toString();
-      return wrapText(result as string);
-    },
-  );
-
-  const updateInstance = updateAgentTaskTool();
-  server.registerTool(
-    "update_task",
-    {
-      description: updateInstance.description,
-      inputSchema: updateInstance.schema.shape,
-    },
-    async (args: any) => {
-      const approval = await showApprovalDialog(
-        displayName,
-        "update_task",
-        updateInstance.description,
-        formatArgs(args),
-      );
-      const approved = approval !== ApprovalResult.DENIED;
-      if (!approved) {
-        return DENIED_RESPONSE;
-      }
-      const result = (await updateInstance.invoke(args)).toString();
-      return wrapText(result as string);
-    },
   );
 };

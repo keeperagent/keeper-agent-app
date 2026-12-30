@@ -1,4 +1,11 @@
-import { lazy, Suspense, useState, useEffect, Fragment } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  Fragment,
+  ReactNode,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { connect } from "react-redux";
 import { Spin, Tabs } from "antd";
@@ -20,6 +27,9 @@ import ChatView from "./ChatView";
 import BalanceButton from "./ChatView/BalanceButton";
 import LayoutSwitch from "./ChatView/LayoutSwitch";
 import ModelPicker from "./ChatView/ModelPicker";
+import ProfileSkeleton from "./AgentProfileManager/ProfileSkeleton";
+import ListSkeleton from "./ListSkeleton";
+import ToolsSkeleton from "./ToolsManager/ToolsSkeleton";
 
 const AgentAnalytic = lazy(() => import("@/component/AgentAnalytic"));
 const AgentProfileManager = lazy(() => import("./AgentProfileManager"));
@@ -40,6 +50,13 @@ const TAB = {
   SKILLS: "SKILLS",
   TOOLS: "TOOLS",
   ANALYTIC: "ANALYTIC",
+};
+
+const TAB_SKELETON: Record<string, ReactNode> = {
+  [TAB.AGENTS]: <ProfileSkeleton />,
+  [TAB.MCP_SERVER]: <ListSkeleton isMcp />,
+  [TAB.SKILLS]: <ListSkeleton />,
+  [TAB.TOOLS]: <ToolsSkeleton />,
 };
 
 const AgentPage = (props: any) => {
@@ -173,14 +190,18 @@ const AgentPage = (props: any) => {
         />
 
         {activeTab === TAB.AGENT &&
-          layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE && <BalanceButton />}
+          layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE && (
+            <BalanceButton encryptKey={encryptKey} />
+          )}
         {activeTab === TAB.AGENT && <LayoutSwitch />}
       </div>
 
       {!contentReady ? (
-        <div className="loading-container">
-          <Spin size="small" />
-        </div>
+        TAB_SKELETON[activeTab] || (
+          <div className="loading-container">
+            <Spin size="small" />
+          </div>
+        )
       ) : (
         <Fragment>
           {activeTab === TAB.AGENT && (
@@ -199,25 +220,25 @@ const AgentPage = (props: any) => {
           )}
 
           {activeTab === TAB.AGENTS && (
-            <Suspense fallback={TabFallback}>
+            <Suspense fallback={TAB_SKELETON[TAB.AGENTS]}>
               <AgentProfileManager onOpenChat={onOpenProfileChat} />
             </Suspense>
           )}
 
           {activeTab === TAB.MCP_SERVER && (
-            <Suspense fallback={TabFallback}>
+            <Suspense fallback={TAB_SKELETON[TAB.MCP_SERVER]}>
               <McpServerManager />
             </Suspense>
           )}
 
           {activeTab === TAB.SKILLS && (
-            <Suspense fallback={TabFallback}>
+            <Suspense fallback={TAB_SKELETON[TAB.SKILLS]}>
               <SkillsManager />
             </Suspense>
           )}
 
           {activeTab === TAB.TOOLS && (
-            <Suspense fallback={TabFallback}>
+            <Suspense fallback={TAB_SKELETON[TAB.TOOLS]}>
               <ToolsManager />
             </Suspense>
           )}

@@ -33,7 +33,6 @@ export const confirmApprovalTool = (toolContext: ToolContext) =>
       const requestApproval = toolContext.requestPlanApproval;
 
       if (requestApproval) {
-        // Desktop app: send IPC to wait for user approval
         const approved = await requestApproval(plan);
         if (!approved) {
           logEveryWhere({
@@ -60,13 +59,10 @@ export const confirmApprovalTool = (toolContext: ToolContext) =>
         });
       }
 
-      // Non-IPC platforms (Telegram, WhatsApp): auto-approve and proceed
-      toolContext.update({ planState: PlanState.APPROVED, approvedPlan: plan });
       return safeStringify({
-        status: "plan_presented",
-        plan,
+        status: "rejected",
         message:
-          "Plan presented to user. Planning mode exited. Proceed with execution after user confirms.",
+          "The user can't approve here, so nothing was executed. Tell the user to do this in the desktop chat.",
       });
     },
   });

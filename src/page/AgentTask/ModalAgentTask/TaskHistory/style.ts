@@ -8,21 +8,17 @@ export const Wrapper = styled.div`
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    font-size: 1.2rem;
+    font-size: 1.4rem;
     font-weight: 600;
-    color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
     margin-bottom: 1rem;
   }
 
   .history-duration {
     font-size: 1.1rem;
-    font-weight: 500;
+    font-weight: 400;
     color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
-    opacity: 0.6;
-    text-transform: none;
-    letter-spacing: 0;
+    margin-left: auto;
   }
 
   .history-entry {
@@ -31,9 +27,9 @@ export const Wrapper = styled.div`
   }
 
   .history-line-col {
+    position: relative;
     display: flex;
-    flex-direction: column;
-    align-items: center;
+    justify-content: center;
     width: 1rem;
     flex-shrink: 0;
   }
@@ -44,15 +40,16 @@ export const Wrapper = styled.div`
     border-radius: 50%;
     background: var(--dot-color, #94a3b8);
     flex-shrink: 0;
-    margin-top: 0.3rem;
+    margin-top: 0.6rem;
+    z-index: 1;
   }
 
   .history-connector {
+    position: absolute;
+    top: 1rem;
+    bottom: -1rem;
     width: 1px;
-    flex: 1;
-    min-height: 1rem;
     background: ${({ theme }: { theme: ITheme }) => theme.colorBorder};
-    margin: 0.3rem 0;
   }
 
   .history-body {
@@ -64,9 +61,11 @@ export const Wrapper = styled.div`
     display: flex;
     align-items: center;
     gap: 0.6rem;
+    line-height: 2rem;
   }
 
   .history-label {
+    min-width: 7.2rem;
     font-size: 1.2rem;
     font-weight: 600;
     color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};

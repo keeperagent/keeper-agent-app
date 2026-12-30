@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { connect } from "react-redux";
-import { ChatPlatform } from "@/electron/chatGateway/types";
 import { RootState } from "@/redux/store";
 import {
   useDashboardAgent,
@@ -200,7 +199,6 @@ const AgentView = (props: any) => {
     }
 
     const context = {
-      platformId: ChatPlatform.KEEPER,
       currentDate: new Date().toLocaleString("sv"),
       chainKey,
       tokenAddress,

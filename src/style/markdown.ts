@@ -1,7 +1,8 @@
 import { css } from "styled-components";
 import { ITheme } from "./theme";
 
-export const markdownStyles = css`
+// small and quiet, for the details inside a tool card
+export const compactMarkdownStyles = css`
   white-space: normal;
 
   h1,
@@ -106,4 +107,89 @@ export const markdownStyles = css`
       ${({ theme }: { theme: ITheme }) => theme?.colorBorder || "#eee"};
     margin: 1rem 0;
   }
+`;
+
+// what an agent answer adds to the compact style
+export const answerMarkdownStyles = css`
+  line-height: 1.55;
+  color: ${({ theme }: { theme: ITheme }) =>
+    `color-mix(in srgb, ${theme?.colorTextPrimary} 85%, ${theme?.colorTextSecondary})`};
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  strong {
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 2rem 0 0.6rem;
+    font-size: 1.4rem;
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+
+  h1,
+  h2 {
+    font-size: 1.6rem;
+  }
+
+  hr {
+    margin: 1.8rem 0;
+    border-top-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorBorderSubtle};
+  }
+
+  /* the line above already separates the parts */
+  hr + * {
+    margin-top: 0;
+  }
+
+  /* space for numbers up to "99.", or they are cut off at the edge */
+  ol {
+    padding-left: 3.2rem;
+  }
+
+  table {
+    margin: 1rem 0;
+    line-height: 1.5;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  th,
+  td {
+    padding: 0.8rem 1.6rem 0.8rem 0;
+    border: none;
+    border-bottom: 1px solid
+      ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
+  }
+
+  th {
+    font-weight: 500;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    background: none;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+`;
+
+// the look of all agent answers: chat, Workflow Agent, task result, history...
+export const markdownStyles = css`
+  ${compactMarkdownStyles}
+  ${answerMarkdownStyles}
 `;

@@ -20,7 +20,6 @@ import { registerSwapHandlers } from "@/electron/simulator/workflowRunner/swap";
 import { MESSAGE_LOOP_DONE } from "@/electron/simulator/constant";
 import { ILoopNodeConfig } from "@/electron/type";
 import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain/evmContractSniper";
-import { TelegramSniperManager } from "@/electron/simulator/category/social/telegramSniper";
 import { PriceCheckingManager } from "@/electron/simulator/category/pricing/priceChecking";
 import { MarketcapCheckingManager } from "@/electron/simulator/category/pricing/marketcapChecking";
 import { licenseService } from "@/electron/service/licenseService";
@@ -29,14 +28,12 @@ export class Executor {
   private handlers = new Map<string, NodeHandler>();
   threadManager: ThreadManager;
   contractSniperManager: EVMContractSnipperManager;
-  telegramSniperManager: TelegramSniperManager;
   priceCheckingManager: PriceCheckingManager;
   marketcapCheckingManager: MarketcapCheckingManager;
 
   constructor(args: WorkflowRunnerArgs) {
     this.threadManager = args.threadManager;
     this.contractSniperManager = args.evmContractSnipperManager;
-    this.telegramSniperManager = args.telegramSniperManager;
     this.priceCheckingManager = args.priceCheckingManager;
     this.marketcapCheckingManager = args.marketcapCheckingManager;
 

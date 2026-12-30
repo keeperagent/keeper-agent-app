@@ -38,7 +38,7 @@ import {
   DownArrowIcon,
   UpArrowIcon,
   BackIcon,
-  SettingIcon,
+  ColumnIcon,
   EditIcon,
   ExpandLineIcon,
   CollapseLineIcon,
@@ -1198,8 +1198,8 @@ const ManageCampaignProfile = (props: IProps) => {
 
         <IconButtonGroup className="tool-group">
           <IconButton
-            title={translate("campaign.configSubColumn")}
-            icon={<SettingIcon />}
+            title={translate("campaign.additionalColumn")}
+            icon={<ColumnIcon />}
             onClick={onOpenModal}
           />
           <IconButton

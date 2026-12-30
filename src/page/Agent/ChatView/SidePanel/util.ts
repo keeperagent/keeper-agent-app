@@ -1,6 +1,22 @@
-import { SOL_MINT_ADDRESS } from "@/electron/constant";
+import {
+  MAP_CHAIN_KEY_TO_NATIVE_SYMBOL,
+  SOL_MINT_ADDRESS,
+  TOKEN_LOGO_URL,
+} from "@/electron/constant";
+import {
+  EVM_NATIVE_ADDRESS,
+  NATIVE_TOKEN_ADDRESS,
+} from "@/electron/service/walletBalance/config";
 import { EMPTY_STRING } from "@/config/constant";
 import solImg from "@/asset/chain/sol.svg";
+import ethImg from "@/asset/chain/eth.png";
+import bnbImg from "@/asset/chain/bnb.png";
+import polygonImg from "@/asset/chain/polygon.webp";
+import avaxImg from "@/asset/chain/avax.png";
+import sonicImg from "@/asset/chain/sonic.png";
+import berachainImg from "@/asset/chain/berachain.png";
+import monadImg from "@/asset/chain/monad.svg";
+import hyperevmImg from "@/asset/chain/hyperevm.svg";
 
 const MILLION = 1000000;
 const SMALLEST_AMOUNT = 0.0001;
@@ -60,6 +76,33 @@ export const formatShortTime = (time: number, currentTime: number): string => {
   return `${Math.floor(totalHour / 24)}d`;
 };
 
+const mapNativeLogo: Record<string, string> = {
+  SOL: solImg,
+  ETH: ethImg,
+  BNB: bnbImg,
+  POL: polygonImg,
+  AVAX: avaxImg,
+  SONIC: sonicImg,
+  BERA: berachainImg,
+  MON: monadImg,
+  HYPE: hyperevmImg,
+};
+
+const listNativeAddress = [
+  NATIVE_TOKEN_ADDRESS,
+  EVM_NATIVE_ADDRESS,
+  SOL_MINT_ADDRESS,
+];
+
 // checks the address, because any token can call itself "SOL"
-export const getTokenLogo = (tokenAddress?: string): string | undefined =>
-  tokenAddress === SOL_MINT_ADDRESS ? solImg : undefined;
+export const getTokenLogo = (
+  chainKey?: string,
+  tokenAddress?: string,
+): string | undefined => {
+  if (!chainKey || !tokenAddress) {
+    return undefined;
+  }
+  return listNativeAddress.includes(tokenAddress)
+    ? mapNativeLogo[MAP_CHAIN_KEY_TO_NATIVE_SYMBOL[chainKey]]
+    : `${TOKEN_LOGO_URL}${chainKey}/${tokenAddress}`;
+};

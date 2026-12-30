@@ -25,8 +25,8 @@ import {
   SCROLL_TYPE,
   SELECTOR_TYPE,
   SET_ATTRIBUTE_MODE,
-  TELEGRAM_SNIPER_MODE,
   TOKEN_TYPE,
+  WALLET_BALANCE_STATUS,
   WINDOW_TYPE,
 } from "./constant";
 import { NODE_ACTION } from "./simulator/constant";
@@ -634,6 +634,7 @@ export type ICampaign = {
   listColumnForCalculate?: string | string[];
   unitForCalculate?: string;
   columnOrder?: string[];
+  listTokenAddress?: string; // the text the user typed, example: "0xabc, 0xdef"
   createAt?: number;
   updateAt?: number;
 };
@@ -888,7 +889,6 @@ export type INodeConfig =
   | IReTweetTwitterNodeConfig
   | IReplyTweetTwitterNodeConfig
   | ISendTelegramNodeConfig
-  | ISnipeTelegramNodeConfig
   | IImportPhantomWalletNodeConfig
   | IUnlockPhantomWalletNodeConfig
   | IConnectPhantomWalletNodeConfig
@@ -1547,26 +1547,6 @@ export type ISendTelegramNodeConfig = {
   chatId?: string; // chat id to send
 };
 
-// SNIPE_TELEGRAM @workflowType
-export type ISnipeTelegramNodeConfig = {
-  workflowType?: WORKFLOW_TYPE; // workflow type to snipe telegram messages
-  status?: NODE_STATUS; // status of the node
-  name: string; // name of the node
-  onSuccess?: NODE_ACTION; // action to perform when success
-  onError?: NODE_ACTION; // action to perform when error occurs
-  sleep: number; // sleep time between each node
-  timeout?: number; // timeout for the node
-  retry?: number; // number of retries on failure
-  maxConcurrency?: number; // max concurrent threads for this node
-  skipSetting?: ISkipSetting; // skip setting for the node
-  alertTelegramWhenError?: boolean; // alert telegram when error occurs
-
-  botToken?: string; // Bot token for authentication (no phone auth needed)
-  chatId?: string; // Chat ID or username to listen to (can be channel username or chat ID)
-  variable?: string; // variable name to store the message content
-  profileMode?: TELEGRAM_SNIPER_MODE; // profile mode to snipe telegram messages
-};
-
 // RELOAD_PAGE @workflowType
 export type IReloadPageNodeConfig = {
   workflowType?: WORKFLOW_TYPE; // type of the workflow
@@ -2145,6 +2125,7 @@ export type ISnipeContractInput = {
   toBlock: number; // to block to snipe the contract
   blockStep: number; // block step to snipe the contract
   confirmationBlock: number; // confirmation block to snipe the contract
+  maxEventAge?: number; // in seconds, older events are skipped. Empty: keep all
   listVariable: string[]; // list variable to store the result
   profileMode: CONTRACT_SNIPER_MODE; // profile mode to snipe the contract, default is ONE_EVENT_ALL_PROFILE
 };
@@ -2689,7 +2670,6 @@ export type IPreference = {
   chatIdTelegram?: number;
   isTelegramOn?: boolean;
   botTokenTelegram?: string;
-  isWhatsAppOn?: boolean;
   hideMinimap?: boolean;
   deviceId?: string;
   isChromeDownloaded?: boolean;
@@ -2729,16 +2709,10 @@ export type IPreference = {
   useCodexCLI?: boolean;
 };
 
-export enum McpTokenPermission {
-  READ = "READ",
-  READ_WRITE = "READ_WRITE",
-}
-
 export type IMcpToken = {
   id?: number;
   name?: string;
   tokenHash?: string;
-  permission?: McpTokenPermission;
   createAt?: number;
   updateAt?: number;
 };
@@ -3029,6 +3003,20 @@ export type IPipelineExecution = {
   finishedAt?: number;
   createAt?: number;
   updateAt?: number;
+};
+
+// one time a schedule ran, all its steps together
+export type IScheduleRun = {
+  scheduleId: number;
+  status: AgentScheduleStatus;
+  startedAt: number;
+  finishedAt?: number;
+  errorMessage?: string; // or why it was skipped
+};
+
+export type IScheduleRunHistory = {
+  startTime: number;
+  listRun: IScheduleRun[];
 };
 
 // the next workflow or pipeline a schedule will start
@@ -3333,18 +3321,12 @@ export type ITelegramSetting = {
   botTokenTelegram?: string;
 };
 
-export type IWhatsAppSetting = {
-  isWhatsAppOn?: boolean;
-  whatsappAuthState?: string;
-};
-
 export type IMasterPasswordSetting = {
   masterPasswordVerifier?: string;
 };
 
 export type IMcpTokenSetting = {
   tokenHash: string;
-  permission: McpTokenPermission;
 };
 
 export type ISetting = {
@@ -3362,7 +3344,6 @@ export type ISetting = {
   llmSetting?: ILlmSetting;
   dexSetting?: IDexSetting;
   telegramSetting?: ITelegramSetting;
-  whatsappSetting?: IWhatsAppSetting;
   masterPasswordSetting?: IMasterPasswordSetting;
   mcpTokenSetting?: IMcpTokenSetting;
 };
@@ -3374,7 +3355,6 @@ export enum SETTING_TYPE {
   LLM_SETTING = "LLM_SETTING",
   DEX_SETTING = "DEX_SETTING",
   TELEGRAM_SETTING = "TELEGRAM_SETTING",
-  WHATSAPP_SETTING = "WHATSAPP_SETTING",
   MASTER_PASSWORD_SETTING = "MASTER_PASSWORD_SETTING",
   MCP_TOKEN = "MCP_TOKEN",
 }
@@ -3406,8 +3386,6 @@ export enum AgentTaskPriority {
 export enum AgentTaskCreatorType {
   USER = "USER",
   AGENT = "AGENT",
-  TELEGRAM = "TELEGRAM",
-  WHATSAPP = "WHATSAPP",
   MCP = "MCP",
 }
 
@@ -3418,7 +3396,6 @@ export enum AgentTaskSource {
 
 export enum AgentRunType {
   AGENT_CHAT = "AGENT_CHAT",
-  PLATFORM_CHAT = "PLATFORM_CHAT",
   WORKFLOW_AGENT = "WORKFLOW_AGENT",
   AGENT_TASK = "AGENT_TASK",
   SCHEDULED_AGENT = "SCHEDULED_AGENT",
@@ -3541,6 +3518,34 @@ export enum ToolCallStateStatus {
   ERROR = "error",
 }
 
+export enum WALLET_PROGRESS_STATUS {
+  WAITING = "waiting",
+  RUNNING = "running",
+  DONE = "done",
+  FAILED = "failed",
+  SKIPPED = "skipped", // example: not enough money
+}
+
+export enum TOOL_STOP_STATE {
+  STOPPING = "stopping", // no new wallet starts, the current ones finish
+  STOPPED = "stopped",
+}
+
+export type IWalletProgress = {
+  walletAddress: string;
+  status: WALLET_PROGRESS_STATUS;
+  note?: string; // the result or the error
+  txHash?: string;
+};
+
+// a tool that works on many wallets
+export type IToolProgress = {
+  chain?: string;
+  startedAt?: number; // when the first wallet started, used for the time left
+  stopState?: TOOL_STOP_STATE;
+  listWallet: IWalletProgress[];
+};
+
 export type ToolCallState = {
   runId: string;
   toolName: string;
@@ -3551,6 +3556,7 @@ export type ToolCallState = {
   endedAt?: number;
   // what the agent wrote just before calling this tool (Workflow Agent)
   preamble?: string;
+  progress?: IToolProgress;
 };
 
 // what the Workflow Agent does in the recording browser
@@ -3572,3 +3578,38 @@ export type BrowserEvent =
       message?: string;
       skipped?: boolean;
     };
+
+export type ITokenInfo = {
+  id?: number;
+  chainId: string;
+  address: string;
+  isToken: boolean;
+  symbol?: string;
+  name?: string;
+  decimals?: number;
+  tokenProgram?: string; // Solana only: the classic Token Program or Token-2022
+  logo?: string;
+  lastUsedAt?: number;
+  createAt?: number;
+  updateAt?: number;
+};
+
+export type ITokenBalance = {
+  id: string;
+  chainKey: string;
+  tokenAddress: string; // empty when it can't be chosen in the chat, like ETH
+  symbol: string;
+  amount: string;
+  usdValue: number | null; // null: no price
+};
+
+export type IWalletBalance = {
+  status: WALLET_BALANCE_STATUS;
+  walletCount: number; // all chosen wallets
+  shownWalletCount: number; // the first wallets, or all of them
+  loadedWalletCount: number;
+  isLoading: boolean;
+  totalUsdValue: number | null; // null: nothing was read yet
+  listToken: ITokenBalance[]; // the tokens with the biggest value
+  otherToken: { count: number; usdValue: number | null }; // all tokens that are not in the list
+};

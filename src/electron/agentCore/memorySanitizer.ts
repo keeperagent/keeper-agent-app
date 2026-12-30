@@ -2,7 +2,6 @@
 const DANGEROUS_TOOL_NAMES = [
   "execute_javascript",
   "run_workflow",
-  "broadcast_transaction",
   "swap_on_jupiter",
   "swap_on_kyberswap",
   "transfer_solana_token",

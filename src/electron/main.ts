@@ -2,10 +2,11 @@ import { app, BrowserWindow, net, protocol, nativeImage } from "electron";
 import path from "path";
 import fs from "fs";
 import { pathToFileURL } from "node:url";
-import { FILE_PROTOCOL_NAME } from "./constant";
+import { FILE_PROTOCOL_NAME, TOKEN_LOGO_URL } from "./constant";
 import { runMainProcess } from "./mainProcess";
 import { dbReady, db } from "./database";
 import { createFolderIfNotExist } from "./service/init";
+import { getTokenLogo } from "./service/tokenLogo";
 import {
   registerDeeplink,
   handleDeeplinkMacOS,
@@ -94,6 +95,22 @@ app.on("ready", async () => {
   // Register protocol to support file.
   protocol.handle(FILE_PROTOCOL_NAME, async (request) => {
     try {
+      if (request.url.startsWith(TOKEN_LOGO_URL)) {
+        const [chainKey = "", tokenAddress = ""] = request.url
+          .slice(TOKEN_LOGO_URL.length)
+          .split("/");
+        const logo = await getTokenLogo(chainKey, tokenAddress);
+        if (!logo) {
+          return new Response(null, { status: 404 });
+        }
+        return new Response(new Uint8Array(logo.data), {
+          headers: {
+            "Content-Type": logo.contentType,
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+
       const rawPath = request.url.slice(`${FILE_PROTOCOL_NAME}://`.length);
       const filePath = path.normalize(
         process.platform === "win32"

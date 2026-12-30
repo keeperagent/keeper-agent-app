@@ -5,7 +5,10 @@ import { decryptWallet } from "@/electron/service/wallet";
 import { isEncryptedText } from "@/electron/service/encrypt";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
+import { ToolContext } from "@/electron/agentCore/toolContext";
 import { AmountStrategy } from "../utils";
+
+const setWaitingContext = new WeakSet<ToolContext>();
 
 export type FundingOption = {
   balance: number; // raw total held in wallet
@@ -191,6 +194,27 @@ export const computePlannedAmounts = ({
   throw new Error(`Unknown amount strategy: ${resolvedAmountStrategy}`);
 };
 
+const LIST_NO_COIN = ["", "USD", "AUTO"];
+
+/**
+ * Stops a buy with a coin that the tool does not know. Without this, "buy with 50 JUP"
+ * looks like a buy without a coin name, and it spends $50 of SOL.
+ */
+export const checkPayCoin = (
+  symbol: string | null | undefined,
+  address: string | null | undefined,
+  listSupported: string[],
+) => {
+  const coinName = (symbol || "").trim();
+  if (address?.trim() || LIST_NO_COIN.includes(coinName.toUpperCase())) {
+    return;
+  }
+  throw new Error(
+    `"${coinName}" is not supported as the coin to pay with. Supported: ${listSupported.join(", ")}. Nothing was sent. ` +
+      "Tell the user, do not try again with another coin.",
+  );
+};
+
 export const resolveSellPercentage = (
   sellPercentage: "all" | "half" | number,
 ): number => {
@@ -304,6 +328,42 @@ export const decryptWalletOfProfiles = (
   encryptKey?: string,
 ): IWallet[] => decryptListWallet(getListWallet(listProfile), encryptKey);
 
+const NO_ACTIVE_WALLET_ERROR =
+  "The chosen wallets are not active. Turn them on in the campaign first.";
+
+// the chosen profiles, without the ones that are turned off in the campaign
+export const getActiveProfiles = async ({
+  campaignId,
+  isAllWallet,
+  listProfileIds,
+}: {
+  campaignId: number;
+  isAllWallet: boolean;
+  listProfileIds: number[];
+}): Promise<ICampaignProfile[]> => {
+  if (!isAllWallet && !listProfileIds.length) {
+    throw new Error(
+      "listCampaignProfileId is required when isAllWallet is false",
+    );
+  }
+
+  const [listProfile, err] = await campaignProfileDB.getAllProfileOfCampaign(
+    campaignId,
+    true,
+  );
+  if (err) {
+    throw err;
+  }
+
+  const listActiveProfile = (listProfile || []).filter(
+    (profile) => isAllWallet || listProfileIds.includes(profile.id!),
+  );
+  if (!listActiveProfile.length) {
+    throw new Error(NO_ACTIVE_WALLET_ERROR);
+  }
+  return listActiveProfile;
+};
+
 export const resolveWalletsFromCampaign = async ({
   campaignId,
   isAllWallet,
@@ -321,34 +381,31 @@ export const resolveWalletsFromCampaign = async ({
     );
   }
 
-  let profiles: ICampaignProfile[] = [];
-  if (isAllWallet) {
-    const [allProfiles, errAll] =
-      await campaignProfileDB.getAllProfileOfCampaign(campaignId, true);
-    if (errAll) {
-      throw errAll;
-    }
-    profiles = allProfiles || [];
-  } else {
-    if (!listProfileIds.length) {
-      throw new Error(
-        "listCampaignProfileId is required when isAllWallet is false",
-      );
-    }
+  const listProfile = await getActiveProfiles({
+    campaignId,
+    isAllWallet,
+    listProfileIds,
+  });
 
-    const [resProfiles, errListProfiles] =
-      await campaignProfileDB.getListCampaignProfile({
-        page: 1,
-        pageSize: listProfileIds.length,
-        campaignId,
-        listId: listProfileIds,
-      });
+  return decryptWalletOfProfiles(listProfile, encryptKey);
+};
 
-    if (errListProfiles) {
-      throw errListProfiles;
-    }
-    profiles = resProfiles?.data || [];
+export const askApproval = async (
+  toolContext: ToolContext,
+  text: string,
+  signal?: AbortSignal,
+): Promise<boolean> => {
+  if (!toolContext.requestPlanApproval) {
+    return false;
   }
-
-  return decryptWalletOfProfiles(profiles, encryptKey);
+  if (setWaitingContext.has(toolContext)) {
+    throw new Error(
+      "Another transaction is waiting for the user's approval. Nothing was sent.",
+    );
+  }
+  setWaitingContext.add(toolContext);
+  const isApproved = await toolContext
+    .requestPlanApproval(text)
+    .finally(() => setWaitingContext.delete(toolContext));
+  return isApproved && !signal?.aborted;
 };

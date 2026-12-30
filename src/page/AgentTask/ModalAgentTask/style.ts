@@ -5,9 +5,7 @@ export const TaskExecutionWrapper = styled.div`
   border-left: 1px solid ${({ theme }: { theme: ITheme }) => theme.colorBorder};
   padding-left: 2.4rem;
   padding-right: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.2rem;
+  height: 100%;
 `;
 
 export const AgentSelectWrapper = styled.div`

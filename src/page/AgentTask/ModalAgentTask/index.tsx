@@ -158,9 +158,14 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
       confirmLoading={createLoading || updateLoading}
       destroyOnHidden
       width={showRightPanel ? 1200 : 520}
-      style={{ top: "5rem" }}
+      style={{ top: "7rem" }}
     >
-      <Row gutter={24} align="top" wrap={false} style={{ marginTop: "2rem" }}>
+      <Row
+        gutter={24}
+        align="stretch"
+        wrap={false}
+        style={{ marginTop: "2rem" }}
+      >
         <Col flex="auto" style={{ minWidth: 0 }}>
           <Form form={form} layout="vertical">
             <Form.Item

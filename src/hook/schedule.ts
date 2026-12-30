@@ -8,8 +8,15 @@ import {
   actSaveGetListSchedule,
   actSetActiveAgentRuns,
 } from "@/redux/schedule";
-import type { IpcGetListSchedulePayload } from "@/electron/ipcTypes";
-import { ISchedule, IScheduleStats } from "@/electron/type";
+import type {
+  IpcGetListSchedulePayload,
+  IpcGetListScheduleRunPayload,
+} from "@/electron/ipcTypes";
+import {
+  ISchedule,
+  IScheduleRunHistory,
+  IScheduleStats,
+} from "@/electron/type";
 import { useIpcAction } from "./useIpcAction";
 import { useTranslation } from "./useTranslation";
 
@@ -77,6 +84,20 @@ const useGetListSchedule = () => {
   return { getListSchedule, loading, isSuccess };
 };
 
+const useGetListScheduleRun = () => {
+  const [data, setData] = useState<IScheduleRunHistory | null>(null);
+  const { execute: getListScheduleRun, loading } =
+    useIpcAction<IpcGetListScheduleRunPayload>(
+      MESSAGE.GET_LIST_SCHEDULE_RUN,
+      MESSAGE.GET_LIST_SCHEDULE_RUN_RES,
+      {
+        onSuccess: (payload: any) => setData(payload?.data || null),
+      },
+    );
+
+  return { data, loading, getListScheduleRun };
+};
+
 const useDeleteSchedule = () => {
   const { execute, loading, isSuccess } = useIpcAction(
     MESSAGE.DELETE_SCHEDULE,
@@ -141,6 +162,7 @@ export {
   useDeleteSchedule,
   useGetScheduleStats,
   useGetListSchedule,
+  useGetListScheduleRun,
   useRunScheduleNow,
   useGetRunningAgentSchedule,
 };

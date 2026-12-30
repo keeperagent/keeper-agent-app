@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Empty, Form, Popconfirm, Spin, Button } from "antd";
 import { OutlineButton } from "@/component/Button";
-import { IMcpToken, McpTokenPermission } from "@/electron/type";
+import { IMcpToken } from "@/electron/type";
 import { useTranslation } from "@/hook";
 import {
   useGetListMcpToken,
@@ -69,7 +69,6 @@ export const ListAuthToken = () => {
 
       createMcpToken({
         name: values.name,
-        permission: values.permission,
         plainToken,
       });
     } catch {}
@@ -106,9 +105,7 @@ export const ListAuthToken = () => {
                   <div className="token-info">
                     <div className="token-name">{token.name}</div>
                     <div className="token-permission">
-                      {token.permission === McpTokenPermission.READ_WRITE
-                        ? translate("mcp.permissionReadWrite")
-                        : translate("mcp.permissionRead")}
+                      {translate("mcp.permissionRead")}
                     </div>
                   </div>
 

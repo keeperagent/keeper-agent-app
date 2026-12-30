@@ -19,6 +19,7 @@ class EVMContractSnipperManager {
       input.toBlock,
       input.blockStep,
       input.confirmationBlock,
+      input.maxEventAge,
       input.listVariable,
       input.profileMode,
     ].join("_");

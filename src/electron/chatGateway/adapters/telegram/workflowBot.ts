@@ -2,7 +2,7 @@
   TelegramBotService — Remote campaign runner via Telegram bot.
 
   Commands:
-    /connect  — Link the bot to a chat by saving the chat ID.
+    /connect_bot — Show the chat ID. The user pastes it in Settings to link the bot.
     /campaign — List all campaigns (paginated, 15 per page, with search).
     /run      — Start the guided workflow-run flow (see steps below).
     /stop     — Stop the last run that was started from Telegram.
@@ -46,7 +46,8 @@
     - Expired sessions are cleaned up every 5 minutes.
     - Last-run configs are kept in lastRunConfigMap for the "Re-run" shortcut.
 
-  Regular chat messages (not a command or workflow input) are forwarded to the KeeperAgent via AgentChatBridge.
+  Other text is ignored: the bot only runs workflows, it never talks to the agent. So a stolen
+  Telegram account can't ask the agent to spend money or run code.
 */
 
 import { Telegraf } from "telegraf";
@@ -57,12 +58,9 @@ import { workflowDB } from "@/electron/database/workflow";
 import { TELEGRAM_BOT } from "@/electron/constant";
 import { IWorkflowVariable } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
-import { agentChatBridge } from "@/electron/chatGateway/bridge";
 import { runCoordinator } from "@/electron/execution/runCoordinator";
 import { runManager } from "@/electron/simulator/workflow/runManager";
 import { checkLicense } from "@/electron/simulator/workflow/prepareRun";
-import { ChatPlatform, IPlatformMessage } from "@/electron/chatGateway/types";
-import { createTelegramChatAdapter } from "./chatAdapter";
 import {
   IMarkUpInline,
   ITelegramRunSession,
@@ -98,16 +96,6 @@ class TelegramBotService {
   private cleanupIntervalId: ReturnType<typeof setInterval> | null = null;
   private statusMonitorId: ReturnType<typeof setInterval> | null = null;
   private monitoredRun: ITelegramRun | null = null;
-  // Handler for agent chat — set externally via setFreeTextHandler.
-  private freeTextHandler:
-    | ((message: IPlatformMessage) => Promise<void>)
-    | null = null;
-
-  setFreeTextHandler = (
-    handler: (message: IPlatformMessage) => Promise<void>,
-  ) => {
-    this.freeTextHandler = handler;
-  };
 
   constructor() {
     this.mapTelegramBot = new Map();
@@ -829,37 +817,43 @@ class TelegramBotService {
 
       logEveryWhere({ message: "Starting Telegram bot" });
 
-      // Authorization middleware — only the registered chat can interact with the bot.
-      // If no chat is registered yet, only /connect is allowed through (first-time setup).
+      // in a group every member could run the workflows
       telegramBot.use(async (ctx, next) => {
-        const [pref] = await preferenceService.getOnePreference();
-        const authorizedChatId = pref?.chatIdTelegram;
-        const incomingChatId = ctx.chat?.id;
-
-        if (!authorizedChatId) {
-          // No chat registered yet — only allow /connect so the owner can set up
-          const text =
-            ctx.message && "text" in ctx.message ? ctx.message.text : "";
-          if (text?.startsWith(`/${TELEGRAM_BOT.COMMAND_CONNECT_BOT}`)) {
-            return next();
-          }
-          return;
+        if (ctx.chat?.type === "private") {
+          await next();
         }
+      });
 
-        if (incomingChatId !== authorizedChatId) {
+      // Anyone can send this command, so it only shows the ID and never saves it. Else a
+      // stranger who sends it first becomes the owner of the bot
+      telegramBot.command(TELEGRAM_BOT.COMMAND_CONNECT_BOT, (ctx) => {
+        this.replyHTML(
+          ctx,
+          `Your chat ID: <code>${ctx.chat.id}</code>\nPaste it in Keeper Agent → Settings → Telegram → Chat ID, then save.`,
+        );
+      });
+
+      // Only the chat of Settings can use everything below
+      telegramBot.use(async (ctx, next) => {
+        const [currentPreference] = await preferenceService.getOnePreference();
+        // the ID is a text when the user pasted it: "123" and 123 are the same chat
+        const ownerChatId = String(
+          currentPreference?.chatIdTelegram || "",
+        ).trim();
+        if (!ownerChatId || String(ctx.chat?.id) !== ownerChatId) {
           logEveryWhere({
-            message: `[TelegramBot] Rejected unauthorized chat: ${incomingChatId}`,
+            message: `[TelegramBot] Rejected unauthorized chat: ${ctx.chat?.id}`,
           });
           return;
         }
 
-        return next();
+        await next();
       });
 
       telegramBot.telegram.setMyCommands([
         {
           command: TELEGRAM_BOT.COMMAND_CONNECT_BOT,
-          description: "Connect bot",
+          description: "Show your chat ID",
         },
         {
           command: TELEGRAM_BOT.COMMAND_GET_ALL_CAMPAIGN,
@@ -874,17 +868,6 @@ class TelegramBotService {
           description: "Stop running a campaign",
         },
       ]);
-
-      telegramBot.command(TELEGRAM_BOT.COMMAND_CONNECT_BOT, async (ctx) => {
-        const chatIdTelegram = ctx.chat.id;
-        ctx.reply(`Chat ID: ${chatIdTelegram}`);
-        const [pref] = await preferenceService.getOnePreference();
-        await preferenceService.updatePreference({
-          chatIdTelegram,
-          id: pref?.id,
-        });
-        logEveryWhere({ message: `Chat ID saved, chat id: ${chatIdTelegram}` });
-      });
 
       telegramBot.command(
         TELEGRAM_BOT.COMMAND_GET_ALL_CAMPAIGN,
@@ -1265,22 +1248,6 @@ class TelegramBotService {
 
         const session = this.getSession(chatId);
         if (!session?.awaitingInput) {
-          // No active workflow session — hand off to free-text handler (agent chat)
-          if (this.freeTextHandler) {
-            try {
-              await this.freeTextHandler({
-                platformId: ChatPlatform.TELEGRAM,
-                chatId: String(chatId),
-                userId: String(ctx.from?.id || chatId),
-                text: inputText,
-                messageId: String(ctx.message.message_id),
-              });
-            } catch (err: any) {
-              logEveryWhere({
-                message: `[TelegramBot] Free-text handler error: ${err?.message}`,
-              });
-            }
-          }
           return;
         }
         try {
@@ -1349,11 +1316,6 @@ class TelegramBotService {
         this.cleanExpiredSessions,
         5 * 60 * 1000,
       );
-
-      // Create and register the chat adapter before launch so it's ready when messages arrive
-      const chatAdapter = createTelegramChatAdapter(telegramBot);
-      agentChatBridge.registerAdapter(chatAdapter);
-      this.setFreeTextHandler((message) => chatAdapter.receive(message));
 
       telegramBot
         .launch()

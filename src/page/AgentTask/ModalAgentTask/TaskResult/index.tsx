@@ -1,28 +1,11 @@
 import type { ReactNode } from "react";
-import { Fragment } from "react";
-import { Collapse } from "antd";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { useState } from "react";
 import { IAgentTask, AgentTaskStatus } from "@/electron/type";
-import { useTranslation, sendOpenExternalLink } from "@/hook";
+import { useTranslation } from "@/hook";
+import MarkdownContent from "@/component/MarkdownContent";
 import TokenUsageBadge from "@/component/AgentChatView/TokenUsageBadge";
-import { Wrapper } from "./style";
-
-const markdownComponents = {
-  a: ({ href, children }: { href?: string; children?: ReactNode }) => (
-    <a
-      href={href}
-      onClick={(event) => {
-        event.preventDefault();
-        if (href) {
-          sendOpenExternalLink(href);
-        }
-      }}
-    >
-      {children}
-    </a>
-  ),
-};
+import SectionCard from "@/component/SectionCard";
+import { ResultBody } from "./style";
 
 const renderResultContent = (result: any): ReactNode => {
   if (
@@ -30,14 +13,7 @@ const renderResultContent = (result: any): ReactNode => {
     typeof result === "object" &&
     typeof result.value === "string"
   ) {
-    return (
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={markdownComponents}
-      >
-        {result.value}
-      </ReactMarkdown>
-    );
+    return <MarkdownContent content={result.value} />;
   }
   return <pre>{JSON.stringify(result, null, 2)}</pre>;
 };
@@ -48,6 +24,7 @@ interface TaskResultProps {
 
 export const TaskResult = ({ task }: TaskResultProps) => {
   const { translate } = useTranslation();
+  const [isOpen, setIsOpen] = useState(true);
 
   const isDone = task.status === AgentTaskStatus.DONE;
   const isFailed = task.status === AgentTaskStatus.FAILED;
@@ -58,64 +35,29 @@ export const TaskResult = ({ task }: TaskResultProps) => {
     return null;
   }
 
-  return (
-    <Fragment>
-      {hasResult && (
-        <Wrapper>
-          <Collapse
-            defaultActiveKey={["result"]}
-            size="small"
-            expandIconPosition="end"
-            items={[
-              {
-                key: "result",
-                label: (
-                  <div className="result-header">
-                    <span className="result-label">
-                      {translate("agentTaskResultLabel")}
-                    </span>
-                    {task.result?.tokenUsage && (
-                      <TokenUsageBadge turnUsage={task.result.tokenUsage} />
-                    )}
-                  </div>
-                ),
-                children: (
-                  <div className="result-body">
-                    {renderResultContent(task.result)}
-                  </div>
-                ),
-              },
-            ]}
-          />
-        </Wrapper>
-      )}
+  const title = hasResult
+    ? translate("agentTaskResultLabel")
+    : translate("agentTaskErrorMessageLabel");
 
-      {hasError && (
-        <Wrapper>
-          <Collapse
-            defaultActiveKey={["error"]}
-            size="small"
-            expandIconPosition="end"
-            items={[
-              {
-                key: "error",
-                label: (
-                  <div className="result-header">
-                    <span className="result-label">
-                      {translate("agentTaskErrorMessageLabel")}
-                    </span>
-                  </div>
-                ),
-                children: (
-                  <div className="result-body">
-                    <pre>{task.errorMessage}</pre>
-                  </div>
-                ),
-              },
-            ]}
-          />
-        </Wrapper>
-      )}
-    </Fragment>
+  return (
+    <SectionCard
+      title={title}
+      extra={
+        hasResult &&
+        task.result?.tokenUsage && (
+          <TokenUsageBadge turnUsage={task.result.tokenUsage} />
+        )
+      }
+      isOpen={isOpen}
+      setOpen={setIsOpen}
+    >
+      <ResultBody>
+        {hasResult ? (
+          renderResultContent(task.result)
+        ) : (
+          <pre>{task.errorMessage}</pre>
+        )}
+      </ResultBody>
+    </SectionCard>
   );
 };

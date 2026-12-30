@@ -1,7 +1,5 @@
 import { Fragment } from "react";
 import { Tag, Tooltip } from "antd";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { AgentTaskExecutionStatus, IAgentTaskExecution } from "@/electron/type";
 import { useTranslation } from "@/hook/useTranslation";
 import { formatTimeToDate, formatDurationBetween } from "@/service/util";
@@ -10,6 +8,7 @@ import {
   normalizeAgentMessageContent,
 } from "@/service/agentMessageContent";
 import { EMPTY_STRING } from "@/config/constant";
+import MarkdownContent from "@/component/MarkdownContent";
 import StoredToolCalls from "@/component/StoredToolCalls";
 import { HistoryItemWrapper } from "./style";
 
@@ -87,11 +86,9 @@ const HistoryItem = (props: Props) => {
               <StoredToolCalls toolCalls={execution.toolCalls} />
 
               {execution.result && (
-                <div className="markdown-result">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {normalizeAgentMessageContent(execution.result)}
-                  </ReactMarkdown>
-                </div>
+                <MarkdownContent
+                  content={normalizeAgentMessageContent(execution.result)}
+                />
               )}
 
               {!execution.result && execution.errorMessage && (

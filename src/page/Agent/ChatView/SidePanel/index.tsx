@@ -13,7 +13,7 @@ type IProps = {
 
 const SidePanel = (props: IProps) => {
   const { data, isInPopover = false } = props;
-  const { walletKey, listTrade, balance } = data;
+  const { walletKey, listTrade, balance, balanceKey } = data;
   const { translate } = useTranslation();
   const navigate = useNavigate();
 
@@ -23,8 +23,14 @@ const SidePanel = (props: IProps) => {
 
   return (
     <Wrapper $isInPopover={isInPopover}>
-      {balance && <BalanceSection balance={balance} />}
-
+      {balance && (
+        <BalanceSection
+          key={balanceKey}
+          balance={balance}
+          onReload={data.onReloadBalance}
+          onLoadAll={data.onLoadAllBalance}
+        />
+      )}
       {listTrade.length > 0 && (
         <div className="section trade">
           <div className="title">

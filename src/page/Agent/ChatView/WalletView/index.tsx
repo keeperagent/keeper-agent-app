@@ -102,7 +102,13 @@ const WalletView = (props: any) => {
 
   useEffect(() => {
     if (campaignId) {
-      getListCampaignProfile({ page: 1, pageSize: 50, campaignId, encryptKey });
+      getListCampaignProfile({
+        page: 1,
+        pageSize: 50,
+        campaignId,
+        encryptKey,
+        isActive: true,
+      });
     } else {
       props?.actSaveListProfileId([]);
     }
@@ -197,6 +203,7 @@ const WalletView = (props: any) => {
         searchText: text,
         encryptKey,
         campaignId,
+        isActive: true,
       });
     }, 200);
   };

@@ -1,6 +1,12 @@
-import styled, { css } from "styled-components";
+import styled, { css, keyframes } from "styled-components";
 import { calmScrollbar } from "@/style/scrollbar";
 import { ITheme } from "@/style/theme";
+
+const spin = keyframes`
+  to {
+    transform: rotate(360deg);
+  }
+`;
 
 const popoverStyle = css`
   width: 27rem;
@@ -68,6 +74,7 @@ const Wrapper = styled.div<{ $isInPopover: boolean }>`
   }
 
   .view-all {
+    flex-shrink: 0;
     padding: 0;
     border: none;
     background: transparent;
@@ -91,6 +98,50 @@ const Wrapper = styled.div<{ $isInPopover: boolean }>`
     font-size: 2.2rem;
     font-weight: 600;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+  }
+
+  .total:has(+ .wallet-count) {
+    margin-bottom: 0.2rem;
+  }
+
+  .wallet-count {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    font-size: 1.1rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    font-variant-numeric: tabular-nums;
+  }
+
+  .failed-count::before {
+    content: "·";
+    margin-right: 0.5rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
+
+  .failed-count {
+    margin-left: 0.5rem;
+    color: var(--color-error);
+  }
+
+  .reload {
+    display: flex;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: color 0.15s ease;
+
+    &:hover {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+    }
+
+    &.loading {
+      cursor: default;
+      animation: ${spin} 1s linear infinite;
+    }
   }
 
   .row {
@@ -142,6 +193,7 @@ const Wrapper = styled.div<{ $isInPopover: boolean }>`
 
   .row.token {
     margin: 0 -0.8rem;
+    padding: 0.8rem;
   }
 
   .line {

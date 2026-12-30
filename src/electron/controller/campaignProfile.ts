@@ -34,6 +34,7 @@ export const campaignProfileController = () => {
         searchText,
         campaignId,
         isRunning,
+        isActive,
         encryptKey,
         sortField,
       } = payload;
@@ -43,6 +44,7 @@ export const campaignProfileController = () => {
         searchText,
         campaignId,
         isRunning,
+        isActive,
         encryptKey,
         sortField,
       });

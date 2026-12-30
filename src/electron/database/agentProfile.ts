@@ -10,8 +10,7 @@ import {
   formatAgentProfile,
 } from "@/electron/service/formatData";
 import { encryptionService } from "@/electron/service/encrypt";
-import { ChatPlatform } from "@/electron/chatGateway/types";
-import { chatHistoryDB } from "./chatHistory";
+import { AGENT_CHAT_ID, chatHistoryDB } from "./chatHistory";
 import {
   AgentProfileModel,
   AgentTaskModel,
@@ -124,10 +123,7 @@ class AgentProfileDB {
           attributes: ["id", "name", "description", "isMainAgent"],
           raw: true,
         }),
-        chatHistoryDB.getLastMessagePerAgentProfile(
-          ChatPlatform.KEEPER,
-          ChatPlatform.KEEPER,
-        ),
+        chatHistoryDB.getLastMessagePerAgentProfile(AGENT_CHAT_ID),
       ]);
 
       const rows = profileRows as any[];

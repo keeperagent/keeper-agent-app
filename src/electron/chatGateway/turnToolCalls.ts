@@ -1,9 +1,14 @@
 import {
   TodoItemStatus,
+  TOOL_STOP_STATE,
   ToolCallStateStatus,
+  WALLET_PROGRESS_STATUS,
+  type IToolProgress,
   type ToolCallState,
 } from "@/electron/type";
 import { TOOL_KEYS } from "@/electron/constant";
+
+const UNKNOWN_RESULT = "Still in progress when it stopped, check it";
 
 type TodoInfo = { status: TodoItemStatus; type?: string };
 
@@ -56,6 +61,13 @@ export class TurnToolCalls {
     }
   };
 
+  setProgress = (runId: string, progress: IToolProgress): void => {
+    const toolCall = this.mapToolCall.get(runId);
+    if (toolCall) {
+      toolCall.progress = progress;
+    }
+  };
+
   updateTodos = (listTodo: unknown): void => {
     if (!Array.isArray(listTodo)) {
       return;
@@ -74,7 +86,12 @@ export class TurnToolCalls {
   // the run ended: nothing is running any more
   finish = (errorMessage?: string): ToolCallState[] => {
     for (const toolCall of this.mapToolCall.values()) {
-      if (toolCall.state === ToolCallStateStatus.RUNNING) {
+      if (toolCall.state !== ToolCallStateStatus.RUNNING) {
+        continue;
+      }
+      if (toolCall.progress) {
+        this.stopProgress(toolCall, toolCall.progress);
+      } else {
         toolCall.state = ToolCallStateStatus.ERROR;
         toolCall.result = errorMessage || toolCall.result;
       }
@@ -86,6 +103,28 @@ export class TurnToolCalls {
     }
     this.showTodosInLastCard();
     return Array.from(this.mapToolCall.values());
+  };
+
+  // the user stopped a swap or a transfer: the card keeps what was done
+  private stopProgress = (
+    toolCall: ToolCallState,
+    progress: IToolProgress,
+  ): void => {
+    toolCall.state = ToolCallStateStatus.DONE;
+    toolCall.endedAt = Date.now();
+    toolCall.progress = {
+      ...progress,
+      stopState: TOOL_STOP_STATE.STOPPED,
+      listWallet: progress.listWallet.map((wallet) =>
+        wallet.status === WALLET_PROGRESS_STATUS.RUNNING
+          ? {
+              ...wallet,
+              status: WALLET_PROGRESS_STATUS.FAILED,
+              note: UNKNOWN_RESULT,
+            }
+          : wallet,
+      ),
+    };
   };
 
   private showTodosInLastCard = (): void => {

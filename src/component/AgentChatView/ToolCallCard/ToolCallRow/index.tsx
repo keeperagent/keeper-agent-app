@@ -19,6 +19,8 @@ import {
 } from "../util";
 import TodoList from "../TodoList";
 import WebSearchResult from "../WebSearchResult";
+import WalletProgress from "../WalletProgress";
+import { hasProgressBar } from "../WalletProgress/util";
 import AnimatedDuration from "../AnimatedDuration";
 import { useElapsedMs } from "../useElapsedMs";
 import { ToolCallRowWrapper } from "./style";
@@ -78,6 +80,8 @@ const ToolCallRow = ({
 }: ToolCallRowProps) => {
   const isRunning = toolCall.state === ToolCallStateStatus.RUNNING;
   const runningMs = useElapsedMs(toolCall.startedAt, isRunning);
+  const beforeFirstWalletMs =
+    (toolCall.progress?.startedAt || 0) - (toolCall.startedAt || 0);
   const chartData = useMemo(
     () =>
       toolCall.toolName === TOOL_KEYS.RENDER_CHART &&
@@ -280,6 +284,14 @@ const ToolCallRow = ({
       )}
 
       {todos && todos?.length > 0 && <TodoList todos={todos} />}
+
+      {toolCall.progress && hasProgressBar(toolCall.progress) && (
+        <WalletProgress
+          progress={toolCall.progress}
+          isRunning={isRunning}
+          elapsedMs={Math.max(0, runningMs - beforeFirstWalletMs)}
+        />
+      )}
     </ToolCallRowWrapper>
   );
 };

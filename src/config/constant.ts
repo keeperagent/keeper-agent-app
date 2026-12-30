@@ -97,7 +97,6 @@ export const SCRIPT_NAME_EN = {
   [WORKFLOW_TYPE.CALCULATE]: "Calculate",
 
   [WORKFLOW_TYPE.SEND_TELEGRAM]: "Bot message",
-  [WORKFLOW_TYPE.SNIPE_TELEGRAM]: "Snipe telegram",
 
   [WORKFLOW_TYPE.LOGIN_TWITTER]: "Login Twitter",
   [WORKFLOW_TYPE.FOLLOW_TWITTER]: "Follow account",

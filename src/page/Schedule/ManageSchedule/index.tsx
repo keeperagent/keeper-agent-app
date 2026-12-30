@@ -119,6 +119,8 @@ const TABLE_VIEW_MODE = {
   COLLAPSE_ROW: "COLLAPSE_ROW",
   CALENDAR: "CALENDAR",
 };
+const MAX_CALENDAR_SCHEDULE = 1000;
+
 const getRepeatationLabel = (value: string, translate: any) => {
   const mapValue = {
     [SCHEDULE_REPEAT.NO_REPEAT]: translate("schedule.noRepeat"),
@@ -356,49 +358,38 @@ const ManageSchedule = (props: any) => {
   const { search } = location;
   const { scheduleId } = qs.parse(search, { ignoreQueryPrefix: true });
 
+  // a page of 10 would hide the other schedules, so the calendar loads all of them
+  const isCalendar = tableViewMode === TABLE_VIEW_MODE.CALENDAR;
+  const listQuery: IpcGetListSchedulePayload = {
+    page: isCalendar ? 1 : page,
+    pageSize: isCalendar ? MAX_CALENDAR_SCHEDULE : pageSize,
+    searchText,
+    sortBy: sortField,
+    scheduleId: scheduleId ? Number(scheduleId) : undefined,
+    status,
+  };
+  const listQueryRef = useRef(listQuery);
+  listQueryRef.current = listQuery;
+
   useEffect(() => {
     clearTimeout(searchTimeOut);
     searchTimeOut = setTimeout(() => {
-      getListSchedule({
-        page,
-        pageSize,
-        searchText,
-        sortBy: sortField,
-        scheduleId: scheduleId ? Number(scheduleId) : undefined,
-        status,
-      });
+      getListSchedule(listQueryRef.current);
     }, 200);
 
     clearInterval(getDataIntervalRef.current);
     getDataIntervalRef.current = setInterval(() => {
-      getListSchedule({
-        page,
-        pageSize,
-        searchText,
-        sortBy: sortField,
-        scheduleId: scheduleId ? Number(scheduleId) : undefined,
-        status,
-      });
+      getListSchedule(listQueryRef.current);
     }, 10000);
 
     return () => {
       clearTimeout(searchTimeOut);
       clearInterval(getDataIntervalRef.current);
     };
-  }, [page, pageSize, searchText, sortField, scheduleId, status]);
-
-  const listQueryRef = useRef<IpcGetListSchedulePayload | null>(null);
-  listQueryRef.current = {
-    page,
-    pageSize,
-    searchText,
-    sortBy: sortField,
-    scheduleId: scheduleId ? Number(scheduleId) : undefined,
-    status,
-  };
+  }, [page, pageSize, searchText, sortField, scheduleId, status, isCalendar]);
 
   const onExecutionUpdated = useCallback(() => {
-    getListSchedule(listQueryRef.current!);
+    getListSchedule(listQueryRef.current);
   }, []);
   useOnExecutionUpdated(onExecutionUpdated);
 
@@ -429,13 +420,7 @@ const ManageSchedule = (props: any) => {
 
   useEffect(() => {
     if (!isDeleteLoading && isDeleteSuccess) {
-      getListSchedule({
-        page,
-        pageSize,
-        searchText,
-        sortBy: sortField,
-        status,
-      });
+      getListSchedule(listQueryRef.current);
       onSetSelectedRowKeys([]);
     }
   }, [isDeleteLoading, isDeleteSuccess]);
@@ -812,11 +797,15 @@ const ManageSchedule = (props: any) => {
         </Popconfirm>
       </div>
 
-      {tableViewMode === TABLE_VIEW_MODE.CALENDAR ? (
+      {isCalendar ? (
         <CalendarView
           listSchedule={calendarSchedules}
           runningAgentScheduleIds={runningAgentScheduleIds || []}
+          isStopAllSchedule={Boolean(preference?.isStopAllSchedule)}
           onEditSchedule={onEditSchedule}
+          onRunScheduleNow={handleRunScheduleNow}
+          onViewLog={onViewLog}
+          onTogglePause={onToggleActiveStatus}
         />
       ) : (
         <Table

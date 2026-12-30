@@ -196,7 +196,8 @@ const ModalSchedule = (props: IProps) => {
 
       let startTime: number;
       if (repeat === SCHEDULE_REPEAT.NO_REPEAT) {
-        startTime = dayjs(pickerTime).valueOf();
+        // no seconds: at 23:53:00 the app would think 23:53:10 is too early
+        startTime = dayjs(pickerTime).startOf("minute").valueOf();
       } else {
         const date = new Date();
         date.setHours(
@@ -218,6 +219,8 @@ const ModalSchedule = (props: IProps) => {
         repeatPerDay,
         durationBetweenRun,
         note,
+        // a "No repeat" schedule that already ran can run again on a new date
+        ...(startTime > Date.now() && { isCompleted: false }),
       };
 
       if (selectedSchedule) {

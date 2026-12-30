@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
+import { markdownStyles } from "@/style/markdown";
 
 const IconButton = styled.div`
   cursor: pointer;
@@ -48,33 +49,18 @@ const DurationWrapper = styled.div`
       max-height: 30rem;
       overflow-y: auto;
 
-      p,
-      li,
-      ul,
-      ol,
-      h1,
-      h2,
-      h3,
-      h4 {
-        font-size: 1.2rem;
-        line-height: 1.6;
-        white-space: normal;
-      }
+      .markdown-content {
+        width: 100%;
+        ${markdownStyles}
 
-      code {
-        font-size: 1.1rem;
-        background: ${({ theme }: { theme: ITheme }) =>
-          theme?.colorBgTransparent};
-        padding: 0.1rem 0.3rem;
-        border-radius: 0.3rem;
-      }
-
-      pre {
-        background: ${({ theme }: { theme: ITheme }) =>
-          theme?.colorBgTransparent};
-        padding: 0.8rem;
-        border-radius: 0.4rem;
-        overflow-x: auto;
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6 {
+          font-size: 1.3rem;
+        }
       }
     }
   }

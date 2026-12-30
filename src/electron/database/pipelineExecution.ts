@@ -32,6 +32,8 @@ import {
   WorkflowModel,
 } from "./index";
 
+const SHORT_ERROR_LENGTH = 200;
+
 const EXECUTION_INCLUDE = [
   {
     model: PipelineModel,
@@ -543,6 +545,43 @@ class PipelineExecutionDB {
 
   getRecentExecutionsBySchedule = (listScheduleId: number[], limit = 10) =>
     this.getRecentExecutions("scheduleId", listScheduleId, limit);
+
+  // runs of all schedules between two times, one row per step, oldest first
+  getListOfSchedule = async (
+    startTime: number,
+    endTime: number,
+  ): Promise<[IPipelineExecution[], Error | null]> => {
+    try {
+      const listRow: any[] = await PipelineExecutionModel.findAll({
+        where: {
+          scheduleId: { [Op.ne]: null },
+          createAt: { [Op.gte]: startTime, [Op.lt]: endTime },
+        },
+        attributes: [
+          "scheduleId",
+          "scheduleStepId",
+          "status",
+          "startedAt",
+          "finishedAt",
+          "skipReason",
+          // the calendar only needs the start of a long error
+          [
+            literal(`SUBSTR(errorMessage, 1, ${SHORT_ERROR_LENGTH})`),
+            "errorMessage",
+          ],
+        ],
+        order: [
+          ["createAt", "ASC"],
+          ["id", "ASC"],
+        ],
+        raw: true,
+      });
+      return [listRow, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getListOfSchedule() error: ${err?.message}` });
+      return [[], err];
+    }
+  };
 
   getRecentExecutionsByPipeline = (listPipelineId: number[], limit = 10) =>
     this.getRecentExecutions("pipelineId", listPipelineId, limit);

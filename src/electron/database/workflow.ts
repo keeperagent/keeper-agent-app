@@ -2,7 +2,6 @@ import { Op, Model, Sequelize } from "sequelize";
 import _ from "lodash";
 import { IWorkflow, IGetListResponse, ISorter } from "@/electron/type";
 import { WorkflowModel, WorkflowGroupModel, ChatHistoryModel } from "./index";
-import { ChatPlatform } from "@/electron/chatGateway/types";
 import { getWorkflowAgentChatId } from "./chatHistory";
 import { formatWorkflow } from "@/electron/service/formatData";
 import { logEveryWhere } from "@/electron/service/util";
@@ -233,7 +232,6 @@ class WorkflowDB {
       const data = await WorkflowModel.destroy({ where: { id: listID } });
       await ChatHistoryModel.destroy({
         where: {
-          platformId: ChatPlatform.KEEPER,
           platformChatId: listID.map((workflowId) =>
             getWorkflowAgentChatId(workflowId),
           ),

@@ -186,7 +186,6 @@ class AgentTaskExecutor {
         : task.title;
 
       const currentContext: Record<string, unknown> = {
-        platformId: "KEEPER",
         currentDate: new Date().toLocaleString("sv"),
       };
       if (toolContext.chainKey) {

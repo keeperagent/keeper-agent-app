@@ -1,9 +1,9 @@
 import { Fragment, ReactNode, useEffect, useState } from "react";
 import { Popover } from "antd";
-import ReactMarkdown from "react-markdown";
 import { useTranslation } from "@/hook";
 import { AgentScheduleStatus, IRunSummary } from "@/electron/type";
 import { DurationIcon } from "@/component/Icon";
+import MarkdownContent from "@/component/MarkdownContent";
 import { formatTimeToDate, formatDurationBetween } from "@/service/util";
 import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
 import { IconButton, DurationWrapper } from "./style";
@@ -134,7 +134,7 @@ const StepRunInfo = ({ lastLog, children }: IProps) => {
 
       {lastLogText && (
         <div className="item log-markdown">
-          <ReactMarkdown>{lastLogText}</ReactMarkdown>
+          <MarkdownContent content={lastLogText} />
         </div>
       )}
     </DurationWrapper>

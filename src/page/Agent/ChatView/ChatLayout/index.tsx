@@ -6,12 +6,13 @@ import { Wrapper } from "./style";
 const MIN_WIDTH_WITH_SIDE_PANEL = 1130;
 
 type IProps = {
+  encryptKey: string;
   children: ReactNode;
 };
 
 const ChatLayout = (props: IProps) => {
-  const { children } = props;
-  const sidePanelData = useSidePanelData();
+  const { children, encryptKey } = props;
+  const sidePanelData = useSidePanelData(encryptKey);
   const hasContent =
     Boolean(sidePanelData.balance) || sidePanelData.listTrade.length > 0;
   const wrapperRef = useRef<HTMLDivElement>(null);

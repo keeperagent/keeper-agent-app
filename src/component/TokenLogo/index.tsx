@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LetterLogo, LogoImage } from "./style";
+import { LogoImage, LogoWrapper } from "./style";
 
 type IProps = {
   symbol: string;
@@ -7,36 +7,48 @@ type IProps = {
   size?: string;
 };
 
-// the same symbol always gives the same color
+const setLoadedLogo = new Set<string>();
+
 const getHue = (symbol: string): number => {
   const hash = Array.from(symbol).reduce(
     (total, letter) => (total * 31 + letter.charCodeAt(0)) % 360,
     0,
   );
-  // short names give numbers close to each other, this moves their colors apart
   return (hash * 137) % 360;
 };
 
-// the logo of a token, or its first letter when there is no logo or the link is broken
+// the logo of a token. Its first letter while the logo is loading, or when there is no logo
 const TokenLogo = (props: IProps) => {
   const { symbol, logo, size = "1.8rem" } = props;
+  const [currentLogo, setCurrentLogo] = useState("");
   const [brokenLogo, setBrokenLogo] = useState("");
 
-  if (logo && logo !== brokenLogo) {
-    return (
-      <LogoImage
-        $size={size}
-        src={logo}
-        alt=""
-        onError={() => setBrokenLogo(logo)}
-      />
-    );
-  }
+  const isLoaded =
+    Boolean(logo) && (logo === currentLogo || setLoadedLogo.has(logo!));
+  const hasImage = Boolean(logo) && logo !== brokenLogo;
+
+  const onLoadImage = () => {
+    setLoadedLogo.add(logo!);
+    setCurrentLogo(logo!);
+  };
 
   return (
-    <LetterLogo $size={size} $hue={getHue(symbol)}>
-      {symbol.charAt(0).toUpperCase()}
-    </LetterLogo>
+    <LogoWrapper
+      $size={size}
+      $hue={getHue(symbol)}
+      $isLetter={!hasImage || !isLoaded}
+    >
+      {hasImage && (
+        <LogoImage
+          src={logo}
+          alt=""
+          $isShown={isLoaded}
+          onLoad={onLoadImage}
+          onError={() => setBrokenLogo(logo!)}
+        />
+      )}
+      {(!hasImage || !isLoaded) && symbol.charAt(0).toUpperCase()}
+    </LogoWrapper>
   );
 };
 

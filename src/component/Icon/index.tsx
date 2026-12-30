@@ -18,6 +18,7 @@ export { default as EyeOpenIcon } from "./EyeOpen";
 export { default as EyeClosedIcon } from "./EyeClosed";
 export { default as CheckIcon } from "./Check";
 export { default as SettingIcon } from "./Setting";
+export { default as ColumnIcon } from "./Column";
 export { default as MixIcon } from "./Mix";
 export { default as TrashIcon } from "./Trash";
 export { default as DeleteIcon } from "./Delete";

@@ -21,9 +21,7 @@ import {
   ILlmSetting,
   IDexSetting,
   ITelegramSetting,
-  IWhatsAppSetting,
   IMasterPasswordSetting,
-  McpTokenPermission,
 } from "@/electron/type";
 import { encryptionService } from "./encrypt";
 
@@ -446,12 +444,6 @@ const formatSetting = (raw: any): ISetting => {
           : "",
       };
       formatedData.telegramSetting = telegramSetting;
-    } else if (formatedData.type === SETTING_TYPE.WHATSAPP_SETTING) {
-      const whatsappSetting: IWhatsAppSetting = {
-        isWhatsAppOn: parsed.isWhatsAppOn,
-        whatsappAuthState: parsed.whatsappAuthState,
-      };
-      formatedData.whatsappSetting = whatsappSetting;
     } else if (formatedData.type === SETTING_TYPE.MASTER_PASSWORD_SETTING) {
       const masterPasswordSetting: IMasterPasswordSetting = {
         masterPasswordVerifier: parsed.masterPasswordVerifier,
@@ -460,7 +452,6 @@ const formatSetting = (raw: any): ISetting => {
     } else if (formatedData.type === SETTING_TYPE.MCP_TOKEN) {
       formatedData.mcpTokenSetting = {
         tokenHash: parsed.tokenHash || "",
-        permission: parsed.permission || McpTokenPermission.READ,
       };
     }
   } catch {}

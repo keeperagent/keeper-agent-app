@@ -214,7 +214,6 @@ export class ProfilePicker {
     }
 
     await this.executor.contractSniperManager.clearOldestEvent();
-    await this.executor.telegramSniperManager.clearOldestMessage();
     if (sleepSeconds > 0 && !this.stopSignal.aborted) {
       this.monitor.setIsSleeping(true);
       await waitWithSignal(sleepSeconds * 1000, this.stopSignal).catch(

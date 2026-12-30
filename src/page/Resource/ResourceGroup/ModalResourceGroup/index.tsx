@@ -16,7 +16,8 @@ import {
 import { NUMBER_OF_COLUMN } from "@/electron/constant";
 import NameNoteField from "@/component/NameNoteField";
 import PanelFooter from "@/component/PanelFooter";
-import ConfigForm, { type IColumnConfig } from "./ConfigForm";
+import { IColumnConfig } from "@/component/ColumnEditor/util";
+import ConfigForm from "./ConfigForm";
 
 const ModalResourceGroup = (props: any) => {
   const { translate } = useTranslation();

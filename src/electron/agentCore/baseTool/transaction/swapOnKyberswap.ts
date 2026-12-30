@@ -5,25 +5,28 @@ import Big from "big.js";
 import _ from "lodash";
 import { KyberswapManager } from "@/electron/simulator/category/onchain/kyberswap";
 import {
-  TOKEN_TYPE,
   KYBERSWAP_CHAIN_KEY,
   EVM_TRANSACTION_TYPE,
   SwapDirection,
+  MAP_CHAIN_KEY_TO_NATIVE_SYMBOL,
   mapEvmStableCoinAddress,
   EvmStableCoinSymbol,
   PRICE_DATA_SOURCE,
   WALLET_ACTIVITY_ACTION_TYPE,
   WALLET_ACTIVITY_SOURCE,
   WALLET_ACTIVITY_PROTOCOL,
-  MAP_CHAIN_KEY_TO_NATIVE_SYMBOL,
 } from "@/electron/constant";
 import { ISwapKyberswapInput, IWallet } from "@/electron/type";
-import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
-import { logEveryWhere, sleep } from "@/electron/service/util";
+import { logEveryWhere } from "@/electron/service/util";
 import { recordActivity } from "@/electron/service/walletActivity";
+import { NATIVE_TOKEN_ADDRESS as NATIVE_BALANCE } from "@/electron/service/walletBalance/config";
+import {
+  IFreshBalance,
+  readFreshBalance,
+} from "@/electron/service/walletBalance/freshBalance";
 import { ToolContext, PlanState } from "@/electron/agentCore/toolContext";
 import { safeStringify } from "@/electron/agentCore/utils";
-import { Pricing } from "@/electron/simulator/category/pricing";
+import { sharedPricing } from "@/electron/simulator/category/pricing";
 import {
   redistributeToCapacity,
   capitalizeFirstLetter,
@@ -39,6 +42,7 @@ import {
   selectFundingOptionForAmount,
   countByKey,
   computePlannedAmounts,
+  checkPayCoin,
   resolveSellPercentage,
   resolveAmountStrategy,
   resolveNodeProviders,
@@ -46,8 +50,16 @@ import {
   BALANCE_SKIP_REASONS,
   SwapFailureReason,
 } from "./utils";
+import {
+  IWalletResult,
+  MAX_SWAP_AT_ONCE,
+  formatAmount,
+  retryWhenBusy,
+  runWallets,
+} from "./walletRun";
 
-const BALANCE_BATCH_SIZE = 10;
+const NODE_ERROR = "The node endpoint did not answer";
+const SWAP_TIMEOUT = 90000; // ms, one block on Ethereum already takes 12 s
 const NATIVE_TOKEN_ADDRESS = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const EVM_BUY_FUNDING_PRIORITY: EvmStableCoinSymbol[] = [
   EvmStableCoinSymbol.USDC,
@@ -124,8 +136,8 @@ const swapOnKyberswapSchema = z
       .describe("Slippage tolerance % (default: 2)"),
     priceImpact: z
       .number()
-      .min(0)
-      .max(100)
+      .min(0.1) // 0 means "no limit" in the swap code
+      .max(50)
       .describe("Max price impact % (default: 5)"),
   })
   .refine(
@@ -207,20 +219,24 @@ export const swapOnKyberswapTool = (
     description:
       "Swap tokens on EVM chains via Kyberswap. BUY = swap one funding token per wallet into the target ERC20. If the user names a funding token (e.g. 'USDC', 'USDT', 'ETH', 'BNB'), pass the symbol in inputTokenSymbol and the amount in that token's native quantity (e.g. 'buy with 10 USDT' means inputTokenSymbol='USDT', amount=10). If the user does not specify a funding token, leave both inputTokenSymbol and inputTokenAddress empty to auto-resolve by priority (native coin, then USDC, then USDT, then DAI, then USDB) with amount in USD. SELL = swap the target ERC20 back to the native coin. Strategies: EQUAL_PER_WALLET, RANDOM_PER_WALLET, TOTAL_SPLIT_RANDOM. EVM only — use swap_on_jupiter for Solana.",
     schema: swapOnKyberswapSchema,
-    func: async ({
-      swapDirection,
-      inputTokenSymbol,
-      inputTokenAddress,
-      outputTokenAddress,
-      amountStrategy,
-      amount,
-      totalAmount,
-      minAmount,
-      maxAmount,
-      sellPercentage,
-      slippage = 2,
-      priceImpact = 5,
-    }) => {
+    func: async (
+      {
+        swapDirection,
+        inputTokenSymbol,
+        inputTokenAddress,
+        outputTokenAddress,
+        amountStrategy,
+        amount,
+        totalAmount,
+        minAmount,
+        maxAmount,
+        sellPercentage,
+        slippage = 2,
+        priceImpact = 5,
+      },
+      runManager,
+      config,
+    ) => {
       console.log(
         `[swap_on_kyberswap] planState="${toolContext?.planState}" expected="${PlanState.APPROVED}"`,
       );
@@ -238,20 +254,31 @@ export const swapOnKyberswapTool = (
       const chainKey = toolContext?.chainKey as KYBERSWAP_CHAIN_KEY;
       const isBuy = swapDirection === SwapDirection.BUY;
 
+      const listNativeName = _.uniq(
+        [
+          MAP_CHAIN_KEY_TO_NATIVE_SYMBOL[chainKey],
+          mapNativeTokenName[chainKey], // the old name on Polygon: MATIC, now POL
+        ].filter(Boolean),
+      );
+      const mapStablecoin = mapEvmStableCoinAddress[chainKey] || {};
       if (inputTokenSymbol) {
-        const symbolUpper = inputTokenSymbol.toUpperCase();
-        const nativeLabel = (mapNativeTokenName[chainKey] || "").toUpperCase();
-        if (symbolUpper === nativeLabel) {
+        const symbolUpper = inputTokenSymbol.trim().toUpperCase();
+        if (listNativeName.includes(symbolUpper)) {
           inputTokenAddress = NATIVE_TOKEN_ADDRESS;
         } else {
-          const chainStablecoins = mapEvmStableCoinAddress[chainKey] || {};
-          const resolved = chainStablecoins[symbolUpper as EvmStableCoinSymbol];
+          const resolved = mapStablecoin[symbolUpper as EvmStableCoinSymbol];
           if (resolved) {
             inputTokenAddress = resolved;
           }
         }
       }
 
+      if (isBuy) {
+        checkPayCoin(inputTokenSymbol, inputTokenAddress, [
+          ...listNativeName,
+          ...Object.keys(mapStablecoin),
+        ]);
+      }
       if (isBuy && sellPercentage) {
         throw new Error("sellPercentage can only be used for SELL operations");
       }
@@ -363,7 +390,6 @@ export const swapOnKyberswapTool = (
         );
       }
 
-      const evmProvider = new EVMProvider();
       const kyberswapManager = new KyberswapManager();
       const kyberswap = await kyberswapManager.getKyberswap(listNodeProvider);
 
@@ -400,14 +426,12 @@ export const swapOnKyberswapTool = (
           )
         : "AUTO";
 
-      const balanceInfo: WalletBalanceInfo[] = [];
       let nativePrice = 0;
 
       if (shouldAutoResolveBuyInputToken) {
         const nativeCoingeckoId = mapChainKeyToNativeTokenCoingeckoId[chainKey];
         if (nativeCoingeckoId) {
-          const pricing = new Pricing(1000);
-          const [price] = await pricing.getTokenPrice({
+          const [price] = await sharedPricing.getTokenPrice({
             name: "native_price_for_swap",
             sleep: 0,
             dataSource: PRICE_DATA_SOURCE.COINGECKO,
@@ -423,79 +447,59 @@ export const swapOnKyberswapTool = (
       });
       const startTime = new Date().getTime();
 
-      for (const batch of _.chunk(wallets, BALANCE_BATCH_SIZE)) {
-        const batchResults = await Promise.all(
-          batch.map(async (wallet) => {
-            if (shouldAutoResolveBuyInputToken) {
-              return resolveAutoEvmBuyFundingForWallet({
-                walletAddress: wallet?.address || "",
-                listNodeProvider,
-                evmProvider,
-                nativePrice,
-                stablecoinEntries,
-                outputTokenAddress: effectiveOutputTokenAddress || "",
-              });
-            }
-
-            if (isBuy && fundingTokenAddress) {
-              const isNativeFunding =
-                fundingTokenAddress.toLowerCase() === NATIVE_TOKEN_ADDRESS;
-              const [balanceStr, balanceErr] =
-                await evmProvider.getWalletBalance(
-                  listNodeProvider,
-                  isNativeFunding
-                    ? TOKEN_TYPE.NATIVE_TOKEN
-                    : TOKEN_TYPE.EVM_ERC20_TOKEN,
-                  wallet?.address || "",
-                  fundingTokenAddress,
-                  15000,
-                );
-              if (balanceErr) {
-                return makeBalanceError(
-                  extractErrorMessage(balanceErr),
-                  SwapFailureReason.BALANCE_FETCH_FAILED,
-                );
-              }
-              const balanceNum = Number(balanceStr || "0");
-              return {
-                balance: balanceNum,
-                balanceStr,
-                available: balanceNum,
-                availableStr: balanceStr || "0",
-                fundingTokenAddress,
-                fundingTokenLabel: explicitBuyFundingLabel,
-                error: null,
-              } as WalletBalanceInfo;
-            }
-
-            // SELL: fetch ERC20 token balance
-            const [balanceStr, balanceErr] = await evmProvider.getWalletBalance(
-              listNodeProvider,
-              TOKEN_TYPE.EVM_ERC20_TOKEN,
-              wallet?.address || "",
-              tokenAddress,
-              15000,
-            );
-            if (balanceErr) {
-              return makeBalanceError(
-                extractErrorMessage(balanceErr),
-                SwapFailureReason.BALANCE_FETCH_FAILED,
-              );
-            }
-            const balanceNum = Number(balanceStr || "0");
-            return {
-              balance: balanceNum,
-              balanceStr,
-              available: balanceNum,
-              availableStr: balanceStr || "0",
-              fundingTokenAddress: null,
-              fundingTokenLabel: null,
-              error: null,
-            } as WalletBalanceInfo;
-          }),
-        );
-        balanceInfo.push(...batchResults);
+      let listBalanceToken = [tokenAddress];
+      if (shouldAutoResolveBuyInputToken) {
+        listBalanceToken = [
+          NATIVE_BALANCE,
+          ...stablecoinEntries.map((entry) => entry.address),
+        ];
+      } else if (fundingTokenAddress) {
+        listBalanceToken = [getBalanceAddress(fundingTokenAddress)];
       }
+      const freshBalance = await readFreshBalance({
+        chainKey,
+        listEndpoint: listNodeProvider,
+        listWalletAddress: wallets.map((wallet) => wallet.address || ""),
+        listTokenAddress: listBalanceToken,
+        listInfoAddress: [getBalanceAddress(tokenAddress)],
+      });
+      if (!freshBalance.getToken(getBalanceAddress(tokenAddress))) {
+        throw new Error(`${tokenAddress} is not a token on ${chainKey}`);
+      }
+      const balanceInfo = wallets.map((wallet): WalletBalanceInfo => {
+        const walletAddress = wallet.address || "";
+        if (shouldAutoResolveBuyInputToken) {
+          return getAutoFundingInfo({
+            walletAddress,
+            freshBalance,
+            nativePrice,
+            stablecoinEntries,
+            outputTokenAddress: tokenAddress,
+          });
+        }
+
+        const balanceStr = freshBalance.getAmount(
+          walletAddress,
+          listBalanceToken[0],
+        );
+        if (balanceStr === null) {
+          return makeBalanceError(
+            NODE_ERROR,
+            SwapFailureReason.BALANCE_FETCH_FAILED,
+          );
+        }
+        return {
+          balance: Number(balanceStr),
+          balanceStr,
+          available: Number(balanceStr),
+          availableStr: balanceStr,
+          fundingTokenAddress,
+          fundingTokenLabel: fundingTokenAddress
+            ? explicitBuyFundingLabel
+            : null,
+          error: null,
+        };
+      });
 
       const endTime = new Date().getTime();
       logEveryWhere({
@@ -557,33 +561,23 @@ export const swapOnKyberswapTool = (
         );
       }
 
-      const results: Array<{
-        wallet: string;
-        amount: number;
-        fundingToken?: string;
-        txHash: string | null;
-        error: string | null;
-        failureReason?: SwapFailureReason;
-      }> = [];
-
       const actualPerWalletAmounts: number[] = [];
       const usedFundingTokenLabels: string[] = [];
 
-      for (let i = 0; i < wallets.length; i++) {
-        const wallet = wallets[i];
-        const plannedAmount = plannedAdjusted[i];
-        const balance = balanceInfo[i];
+      const swapOneWallet = async (index: number): Promise<IWalletResult> => {
+        const wallet = wallets[index];
+        const plannedAmount = plannedAdjusted[index];
+        const balance = balanceInfo[index];
 
         if (balance.error) {
           actualPerWalletAmounts.push(0);
-          results.push({
+          return {
             wallet: wallet?.address || "",
             amount: plannedAmount,
             txHash: null,
             error: balance.error,
             failureReason: balance.failureReason,
-          });
-          continue;
+          };
         }
 
         let selectedFundingTokenAddress: string;
@@ -599,7 +593,7 @@ export const swapOnKyberswapTool = (
 
           if (!fundingResolution) {
             actualPerWalletAmounts.push(0);
-            results.push({
+            return {
               wallet: wallet?.address || "",
               amount: plannedAmount,
               txHash: null,
@@ -607,8 +601,7 @@ export const swapOnKyberswapTool = (
                 "No single funding token can fully cover the requested BUY amount. Supported auto funding order: native, USDC, USDT, DAI, USDB.",
               failureReason:
                 SwapFailureReason.NO_SINGLE_FUNDING_TOKEN_COVERS_AMOUNT,
-            });
-            continue;
+            };
           }
 
           selectedFundingTokenAddress = fundingResolution.fundingTokenAddress;
@@ -666,15 +659,14 @@ export const swapOnKyberswapTool = (
 
         if (!effectiveAmount || effectiveAmount <= 0) {
           const assetName = isBuy ? selectedFundingTokenLabel : "token";
-          results.push({
+          return {
             wallet: wallet?.address || "",
             amount: plannedAmount,
             fundingToken: isBuy ? selectedFundingTokenLabel : undefined,
             txHash: null,
             error: `Insufficient ${assetName} balance`,
             failureReason: SwapFailureReason.INSUFFICIENT_BALANCE,
-          });
-          continue;
+          };
         }
 
         if (isBuy) {
@@ -683,7 +675,6 @@ export const swapOnKyberswapTool = (
 
         try {
           const isInputNative =
-            !isBuy ||
             selectedFundingTokenAddress.toLowerCase() === NATIVE_TOKEN_ADDRESS;
           const swapInput: ISwapKyberswapInput = {
             chainKey,
@@ -716,31 +707,17 @@ export const swapOnKyberswapTool = (
             workflowId: 0,
           };
 
-          const [txHash, err, swapTxData] = await kyberswap.swapNormal(
-            swapInput,
-            wallet?.privateKey || "",
-            15000,
-            logInfo,
+          const [txHash, err, swapTxData] = await retryWhenBusy(() =>
+            kyberswap.swapNormal(
+              swapInput,
+              wallet?.privateKey || "",
+              SWAP_TIMEOUT,
+              logInfo,
+            ),
           );
 
           if (txHash && !err && wallet?.address) {
             try {
-              const evmProvider = new EVMProvider();
-              const [[inputTokenContract], [outputTokenContract]] =
-                await Promise.all([
-                  swapInput.isInputNativeToken
-                    ? [null, null]
-                    : evmProvider.getTokenContract(
-                        listNodeProvider,
-                        swapInput.inputTokenAddress,
-                      ),
-                  swapInput.isOutputNativeToken
-                    ? [null, null]
-                    : evmProvider.getTokenContract(
-                        listNodeProvider,
-                        swapInput.outputTokenAddress,
-                      ),
-                ]);
               const token1Amount = swapTxData?.amountOut
                 ? new Big(swapTxData.amountOut)
                     .div(new Big(10).pow(swapInput.outputTokenDecimal || 18))
@@ -758,19 +735,15 @@ export const swapOnKyberswapTool = (
                   protocol: WALLET_ACTIVITY_PROTOCOL.KYBERSWAP,
                   source: WALLET_ACTIVITY_SOURCE.AGENT,
                   token0Address: swapInput.inputTokenAddress,
-                  token0Symbol:
-                    inputTokenContract?.symbol ||
-                    (swapInput.isInputNativeToken
-                      ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL[swapInput.chainKey]
-                      : undefined),
+                  token0Symbol: freshBalance.getToken(
+                    getBalanceAddress(swapInput.inputTokenAddress),
+                  )?.symbol,
                   token0Amount: swapInput.amount,
                   token0UsdValue: swapTxData?.amountInUsd || undefined,
                   token1Address: swapInput.outputTokenAddress,
-                  token1Symbol:
-                    outputTokenContract?.symbol ||
-                    (swapInput.isOutputNativeToken
-                      ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL[swapInput.chainKey]
-                      : undefined),
+                  token1Symbol: freshBalance.getToken(
+                    getBalanceAddress(swapInput.outputTokenAddress),
+                  )?.symbol,
                   token1Amount,
                   token1UsdValue: swapTxData?.amountOutUsd || undefined,
                 },
@@ -786,28 +759,42 @@ export const swapOnKyberswapTool = (
             }
           }
 
-          results.push({
+          return {
             wallet: wallet?.address || "",
             amount: effectiveAmount,
             fundingToken: isBuy ? selectedFundingTokenLabel : undefined,
             txHash: txHash || null,
             error: err ? extractErrorMessage(err) : null,
-          });
+            note: getSwapNote(
+              freshBalance,
+              swapInput,
+              effectiveAmount,
+              swapTxData?.amountOut,
+            ),
+          };
         } catch (err: any) {
-          results.push({
+          return {
             wallet: wallet?.address || "",
             amount: effectiveAmount,
             fundingToken: isBuy ? selectedFundingTokenLabel : undefined,
             txHash: null,
             error: extractErrorMessage(err),
             failureReason: SwapFailureReason.SWAP_EXECUTION_FAILED,
-          });
+          };
         }
+      };
 
-        if (i < wallets.length - 1) {
-          await sleep(100);
-        }
-      }
+      const { results, notStartedCount } = await runWallets({
+        toolContext,
+        toolName: TOOL_KEYS.SWAP_ON_KYBERSWAP,
+        runId: runManager?.runId,
+        signal: config?.signal,
+        chain: chainKey,
+        listWalletAddress: wallets.map((wallet) => wallet.address || ""),
+        maxAtOnce: MAX_SWAP_AT_ONCE,
+        isOneAtATimePerWallet: true,
+        runWallet: swapOneWallet,
+      });
 
       const successCount = results.filter(
         (result) => result.txHash && !result.error,
@@ -830,7 +817,9 @@ export const swapOnKyberswapTool = (
         (entry) => entry.failureReason,
       );
 
-      if (successCount > 0) {
+      // Close the approval when anything was sent, also when it is not confirmed yet:
+      // it may still arrive, so a second try needs a new approval
+      if (results.some((result) => result.txHash)) {
         toolContext?.resetPlanState();
       }
 
@@ -859,6 +848,7 @@ export const swapOnKyberswapTool = (
           successCount,
           skippedCount: skippedEntries.length,
           failedCount: failedEntries.length,
+          ...(notStartedCount > 0 && { notStartedCount }),
           totalAmount: totalSwapped,
           ...(isBuy &&
             shouldAutoResolveBuyInputToken &&
@@ -899,17 +889,41 @@ export const swapOnKyberswapTool = (
     },
   });
 
-const resolveAutoEvmBuyFundingForWallet = async ({
+// the swap and the balance reader use different addresses for ETH, BNB...
+const getBalanceAddress = (tokenAddress: string): string =>
+  tokenAddress.toLowerCase() === NATIVE_TOKEN_ADDRESS
+    ? NATIVE_BALANCE
+    : tokenAddress;
+
+// example: "0.1 ETH → ~250.5 USDC"
+const getSwapNote = (
+  freshBalance: IFreshBalance,
+  swapInput: ISwapKyberswapInput,
+  amount: number,
+  amountOutRaw?: string,
+): string => {
+  const getSymbol = (tokenAddress: string) =>
+    freshBalance.getToken(getBalanceAddress(tokenAddress))?.symbol || "token";
+  const amountIn = `${formatAmount(amount)} ${getSymbol(swapInput.inputTokenAddress)}`;
+  const decimals = freshBalance.getToken(
+    getBalanceAddress(swapInput.outputTokenAddress),
+  )?.decimals;
+  if (!amountOutRaw || decimals === undefined) {
+    return amountIn;
+  }
+  const amountOut = Number(amountOutRaw) / Math.pow(10, decimals);
+  return `${amountIn} → ~${formatAmount(amountOut)} ${getSymbol(swapInput.outputTokenAddress)}`;
+};
+
+const getAutoFundingInfo = ({
   walletAddress,
-  listNodeProvider,
-  evmProvider,
+  freshBalance,
   nativePrice,
   stablecoinEntries,
   outputTokenAddress,
 }: {
   walletAddress: string;
-  listNodeProvider: string[];
-  evmProvider: EVMProvider;
+  freshBalance: IFreshBalance;
   nativePrice: number;
   stablecoinEntries: Array<{
     symbol: EvmStableCoinSymbol;
@@ -917,37 +931,18 @@ const resolveAutoEvmBuyFundingForWallet = async ({
     label: string;
   }>;
   outputTokenAddress: string;
-}): Promise<WalletBalanceInfo> => {
-  const [nativeResult, ...stableResults] = await Promise.all([
-    evmProvider.getWalletBalance(
-      listNodeProvider,
-      TOKEN_TYPE.NATIVE_TOKEN,
-      walletAddress,
-      "",
-      15000,
-    ),
-    ...stablecoinEntries.map((entry) =>
-      evmProvider.getWalletBalance(
-        listNodeProvider,
-        TOKEN_TYPE.EVM_ERC20_TOKEN,
-        walletAddress,
-        entry.address,
-        15000,
-      ),
-    ),
-  ]);
-
-  const [nativeBalanceStr, nativeErr] = nativeResult;
-  if (nativeErr) {
-    return makeBalanceError(
-      extractErrorMessage(nativeErr),
-      SwapFailureReason.BALANCE_FETCH_FAILED,
-    );
+}): WalletBalanceInfo => {
+  const nativeBalanceStr = freshBalance.getAmount(
+    walletAddress,
+    NATIVE_BALANCE,
+  );
+  if (nativeBalanceStr === null) {
+    return makeBalanceError(NODE_ERROR, SwapFailureReason.BALANCE_FETCH_FAILED);
   }
 
   const fundingOptions: FundingOptions = {};
 
-  const nativeBalanceBig = new Big(nativeBalanceStr || "0");
+  const nativeBalanceBig = new Big(nativeBalanceStr);
   const nativeAvailableUsd =
     nativePrice > 0
       ? nativeBalanceBig.times(new Big(nativePrice.toString())).toNumber()
@@ -962,13 +957,14 @@ const resolveAutoEvmBuyFundingForWallet = async ({
     };
   }
 
-  let firstStableError: string | null = null;
-  stablecoinEntries.forEach((entry, idx) => {
-    const [stableBalanceStr, stableErr] = stableResults[idx];
-    if (stableErr) {
-      if (!firstStableError) {
-        firstStableError = extractErrorMessage(stableErr);
-      }
+  let hasUnreadStable = false;
+  stablecoinEntries.forEach((entry) => {
+    const stableBalanceStr = freshBalance.getAmount(
+      walletAddress,
+      entry.address,
+    );
+    if (stableBalanceStr === null && freshBalance.getToken(entry.address)) {
+      hasUnreadStable = true;
       fundingOptions[entry.address] = {
         balance: 0,
         balanceStr: "0",
@@ -991,11 +987,8 @@ const resolveAutoEvmBuyFundingForWallet = async ({
 
   const maxAvailableUsdBig = getMaxAvailableFundingAmountUsd(fundingOptions);
 
-  if (firstStableError && maxAvailableUsdBig.eq(0)) {
-    return makeBalanceError(
-      firstStableError,
-      SwapFailureReason.BALANCE_FETCH_FAILED,
-    );
+  if (hasUnreadStable && maxAvailableUsdBig.eq(0)) {
+    return makeBalanceError(NODE_ERROR, SwapFailureReason.BALANCE_FETCH_FAILED);
   }
 
   return {

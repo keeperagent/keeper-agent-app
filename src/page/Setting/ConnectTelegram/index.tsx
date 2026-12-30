@@ -124,7 +124,11 @@ const ConnectTelegram = (props: IProps) => {
             />
           </Form.Item>
 
-          <Form.Item label="Chat ID:" name="chatIdTelegram">
+          <Form.Item
+            label="Chat ID:"
+            name="chatIdTelegram"
+            tooltip={translate("setting.chatIdHelper")}
+          >
             <PasswordInput
               name="chatIdTelegram"
               placeholder={translate("setting.enterChatId")}

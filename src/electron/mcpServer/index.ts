@@ -5,12 +5,11 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import crypto from "crypto";
 import { mcpTokenService } from "@/electron/service/mcpToken";
 import { preferenceService } from "@/electron/service/preference";
-import { McpTokenPermission, IMcpToken } from "@/electron/type";
+import { IMcpToken } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { DEFAULT_MCP_PORT } from "@/electron/constant";
 import { connectionTracker } from "./connectionTracker";
 import { registerReadTools } from "./tools/readTools";
-import { registerWriteTools } from "./tools/writeTools";
 
 const ALLOWED_HOST = "127.0.0.1";
 
@@ -159,9 +158,6 @@ class KeeperMcpServer {
       });
 
       registerReadTools(server);
-      if (mcpToken?.permission === McpTokenPermission.READ_WRITE) {
-        registerWriteTools(server, mcpToken);
-      }
 
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);

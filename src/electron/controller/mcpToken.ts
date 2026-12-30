@@ -7,7 +7,6 @@ import { mcpTokenService } from "@/electron/service/mcpToken";
 import { keeperMcpServer, hashToken } from "@/electron/mcpServer";
 import { connectionTracker } from "@/electron/mcpServer/connectionTracker";
 import { preferenceService } from "@/electron/service/preference";
-import { McpTokenPermission } from "@/electron/type";
 import type {
   IpcCreateMcpTokenPayload,
   IpcDeleteMcpTokenPayload,
@@ -108,7 +107,6 @@ export const mcpTokenController = () => {
         } else {
           const [_token, createErr] = await mcpTokenService.createMcpToken({
             name: tokenName,
-            permission: McpTokenPermission.READ_WRITE,
             tokenHash,
           });
           if (createErr) {

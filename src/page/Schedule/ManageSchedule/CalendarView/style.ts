@@ -14,7 +14,8 @@ export const CalendarWrapper = styled.div`
     width: 100%;
     font-size: 1.2rem;
     font-family: inherit;
-    --fc-border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    --fc-border-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorBorderSubtle};
     --fc-page-bg-color: transparent;
     --fc-neutral-bg-color: transparent;
     --fc-small-font-size: 1.1rem;
@@ -26,11 +27,11 @@ export const CalendarWrapper = styled.div`
 
   .fc-theme-standard td,
   .fc-theme-standard th {
-    border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
   }
 
   .fc-theme-standard .fc-scrollgrid {
-    border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    border-color: ${({ theme }: { theme: ITheme }) => theme?.colorBorderSubtle};
   }
 
   /* Toolbar */
@@ -118,12 +119,21 @@ export const CalendarWrapper = styled.div`
     padding: 0.8rem 0 !important;
   }
 
+  .fc-daygrid-day-top {
+    height: 3rem;
+    align-items: center;
+  }
+
+  .fc-day-other .fc-daygrid-day-events {
+    opacity: 0.4;
+  }
+
   /* Day numbers */
   .fc-daygrid-day-number {
     font-size: 1.2rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
     text-decoration: none !important;
-    padding: 0.6rem 0.8rem !important;
+    padding: 0 0.8rem !important;
     line-height: 1;
   }
 
@@ -135,12 +145,12 @@ export const CalendarWrapper = styled.div`
       background: var(--color-primary);
       color: white !important;
       border-radius: 50%;
-      width: 2.6rem;
-      height: 2.6rem;
+      width: 2.4rem;
+      height: 2.4rem;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 0.4rem;
+      margin: 0 0.4rem;
       padding: 0 !important;
       font-weight: 600;
     }
@@ -162,12 +172,12 @@ export const CalendarWrapper = styled.div`
   }
 
   .fc-daygrid-day-events {
-    padding: 0 1rem;
+    padding: 0 0.6rem;
   }
 
   .fc-daygrid-event-harness {
-    margin-top: 0.5rem !important;
-    margin-bottom: 0.5rem !important;
+    margin-top: 0.2rem !important;
+    margin-bottom: 0.4rem !important;
   }
 
   .fc-daygrid-event-dot {
@@ -240,22 +250,50 @@ export const CalendarWrapper = styled.div`
 
   /* Timegrid event inner padding */
   .fc-timegrid-event .fc-event-main {
-    padding: 0.3rem 0.6rem;
+    padding: 0;
     overflow: hidden;
   }
 
   .fc-timegrid-event {
-    border-radius: 0.5rem !important;
+    box-shadow: none;
+    border-radius: 0.4rem !important;
     border: none !important;
   }
 
-  /* All-day row label */
+  .fc-timegrid-event-harness > .fc-timegrid-event {
+    right: 0.2rem;
+  }
+
+  .fc-timegrid-more-link {
+    background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSecondary};
+    border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+    border-radius: 0.4rem;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+    font-size: 1.1rem;
+
+    &:hover {
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+    }
+  }
+
+  .fc-timegrid-more-link-inner {
+    padding: 0.2rem 0.4rem;
+  }
+
+  .fc-timegrid-divider {
+    display: none;
+  }
+
+  .fc-timegrid .fc-daygrid-body-natural .fc-daygrid-day-events {
+    margin-bottom: 0.4rem;
+  }
+
   .fc-timegrid-axis {
     font-size: 1rem;
   }
 
-  /* Popover ("+N more") */
   .fc-popover {
+    z-index: 900 !important;
     background: ${({ theme }: { theme: ITheme }) =>
       theme?.colorBgPrimary} !important;
     border-color: ${({ theme }: { theme: ITheme }) =>
@@ -296,24 +334,49 @@ export const CalendarWrapper = styled.div`
   }
 `;
 
-export const EventTile = styled.div<{ $isRunning: boolean }>`
+export const EventTile = styled.div<{ $color: string; $isGray: boolean }>`
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.15rem 0.6rem;
+  align-items: flex-start;
+  gap: 0.6rem;
   width: 100%;
+  height: 100%;
+  padding: 0.35rem 0.8rem;
   overflow: hidden;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  border-left: 3px solid ${({ $color }) => $color};
+  border-radius: 0.4rem;
+  background: ${({ theme, $color }) =>
+    `color-mix(in srgb, ${$color} 16%, ${(theme as ITheme)?.colorBgSecondary})`};
+
+  .mark {
+    flex-shrink: 0;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+
+    &.success {
+      color: var(--color-success);
+    }
+
+    &.error {
+      color: var(--color-error);
+    }
+  }
+
+  .time {
+    flex-shrink: 0;
+    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
 
   .title {
-    font-size: 1.1rem;
-    font-weight: 500;
-    color: white;
-    white-space: nowrap;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    flex: 1;
-    min-width: 0;
-    padding: 0.2rem 0.4rem;
+    font-weight: 500;
+    color: ${({ theme, $isGray }) =>
+      $isGray
+        ? (theme as ITheme)?.colorTextSecondary
+        : (theme as ITheme)?.colorTextPrimary};
   }
 
   .running-badge {
@@ -322,6 +385,7 @@ export const EventTile = styled.div<{ $isRunning: boolean }>`
     border-radius: 50%;
     background: var(--color-success);
     flex-shrink: 0;
+    margin-top: 0.55rem;
     animation: runPulse 1.4s ease-in-out infinite;
   }
 
@@ -338,53 +402,97 @@ export const EventTile = styled.div<{ $isRunning: boolean }>`
   }
 `;
 
-export const TooltipContent = styled.div`
-  min-width: 18rem;
-  max-width: 26rem;
+export const HintWrapper = styled.div`
+  font-size: 1.1rem;
 
-  .tooltip-name {
+  .name {
+    font-weight: 600;
+    word-break: break-word;
+  }
+`;
+
+export const DetailWrapper = styled.div`
+  min-width: 20rem;
+  max-width: 32rem;
+  font-size: 1.1rem;
+
+  .name {
     font-size: 1.3rem;
     font-weight: 600;
     margin-bottom: 0.3rem;
-    color: white;
+    word-break: break-word;
   }
 
-  .tooltip-note {
-    font-size: 1.1rem;
-    color: rgba(255, 255, 255, 0.5);
+  .note,
+  .label {
+    opacity: 0.6;
+  }
+
+  .note {
     margin-bottom: 0.8rem;
     line-height: 1.4;
   }
 
-  .tooltip-row {
+  .row {
     display: flex;
     justify-content: space-between;
     gap: 1.2rem;
     margin-top: 0.5rem;
-    font-size: 1.1rem;
-
-    .label {
-      color: rgba(255, 255, 255, 0.5);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .value {
-      color: white;
-      text-align: right;
-      word-break: break-word;
-
-      &.success {
-        color: var(--color-success);
-      }
-
-      &.error {
-        color: var(--color-error);
-      }
-
-      &.running {
-        color: var(--color-success);
-      }
-    }
   }
+
+  .label {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .value {
+    text-align: right;
+    word-break: break-word;
+  }
+
+  .success {
+    color: var(--color-success);
+  }
+
+  .error {
+    color: var(--color-error);
+  }
+
+  .message {
+    margin-top: 0.5rem;
+    line-height: 1.4;
+    max-height: 8rem;
+    overflow-y: auto;
+    word-break: break-word;
+    opacity: 0.8;
+  }
+`;
+
+export const MenuWrapper = styled.div`
+  ${DetailWrapper} {
+    width: 0;
+    min-width: 100%;
+    max-width: none;
+  }
+
+  .action {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 1.2rem;
+  }
+
+  button {
+    flex-grow: 1;
+  }
+
+  svg {
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: currentColor;
+  }
+`;
+
+export const MenuAnchor = styled.span`
+  position: fixed;
+  pointer-events: none;
 `;

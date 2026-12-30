@@ -3,7 +3,7 @@ export type IRpcLimit = {
   requestsPerSecond: number;
 };
 
-class EndpointQueue {
+export class EndpointQueue {
   private listUrgent: (() => void)[] = [];
   private listNormal: (() => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;

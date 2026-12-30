@@ -170,7 +170,7 @@ const toolRenderers: Record<string, ToolRendererConfig> = {
   },
   [TOOL_KEYS.TRANSFER_SOLANA_TOKEN]: {
     icon: "💸",
-    summaryFields: ["to", "amount", "mint"],
+    summaryFields: ["toWallet", "amount", "tokenAddress"],
   },
   [TOOL_KEYS.GET_SOLANA_TOKEN_BALANCE]: {
     icon: "🔷",
@@ -187,14 +187,6 @@ const toolRenderers: Record<string, ToolRendererConfig> = {
   [TOOL_KEYS.LAUNCH_PUMPFUN_TOKEN]: {
     icon: "🚀",
     summaryFields: ["name", "symbol"],
-  },
-  [TOOL_KEYS.BROADCAST_TRANSACTION_EVM]: {
-    icon: "⚡",
-    summaryFields: ["to", "value"],
-  },
-  [TOOL_KEYS.BROADCAST_TRANSACTION_SOLANA]: {
-    icon: "⚡",
-    summaryFields: ["to", "amount"],
   },
 
   [TOOL_KEYS.WRITE_JAVASCRIPT]: { icon: "📜", summaryFields: [] },

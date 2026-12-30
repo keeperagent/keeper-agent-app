@@ -2,7 +2,6 @@ import {
   FOLLOW_TWITTER_ACTION,
   LIKE_TWITTER_ACTION,
   RETEET_TWITTER_ACTION,
-  TELEGRAM_SNIPER_MODE,
   WORKFLOW_TYPE,
 } from "@/electron/constant";
 import {
@@ -15,16 +14,10 @@ import type {
   ILoginTwitterNodeConfig,
   IReplyTweetTwitterNodeConfig,
   IReTweetTwitterNodeConfig,
-  ISnipeTelegramNodeConfig,
 } from "@/electron/type";
-import { isValuePresent } from "../configPath";
-import {
-  checkRequiredFields,
-  defineCatalogEntry,
-  outputVariableField,
-} from "../defineEntry";
+import { defineCatalogEntry } from "../defineEntry";
 import { CatalogCategory, type CatalogEntry, type FieldSpec } from "../types";
-import { DEFAULT_ACTIONS, FIXED_ACTIONS, commonDefaults } from "./common";
+import { DEFAULT_ACTIONS, commonDefaults } from "./common";
 
 const tweetUrlField: FieldSpec = {
   path: "tweetUrl",
@@ -210,81 +203,10 @@ const replyTwitter = defineCatalogEntry<IReplyTweetTwitterNodeConfig>({
   ],
 });
 
-const snipeTelegram = defineCatalogEntry<ISnipeTelegramNodeConfig>({
-  type: WORKFLOW_TYPE.SNIPE_TELEGRAM,
-  title: "Wait for a new Telegram message",
-  category: CatalogCategory.SOCIAL,
-  when: "Pause the profile until a new message arrives in a Telegram chat or channel, then save its text to a variable.",
-  notWhen:
-    "Not to send a message (use SEND_TELEGRAM). It waits without a limit, and the bot from Settings must be in that chat.",
-  needsBrowser: false,
-  movesFunds: false,
-  agentFields: [
-    {
-      path: "chatId",
-      type: "string",
-      description:
-        "Chat id or channel username to listen to, from the user. Leave empty for the chat set in Settings.",
-      allowVariable: false,
-    },
-    {
-      path: "profileMode",
-      type: "enum",
-      enum: Object.values(TELEGRAM_SNIPER_MODE),
-      default: TELEGRAM_SNIPER_MODE.ONE_EVENT_ONE_PROFILE,
-      description:
-        "ONE_EVENT_ONE_PROFILE: each message wakes one profile; ONE_EVENT_ALL_PROFILE: each message wakes every profile.",
-      allowVariable: false,
-    },
-    outputVariableField("TELEGRAM_MESSAGE", "the message text"),
-  ],
-  fixedDefaults: { ...FIXED_ACTIONS },
-  commonDefaults: commonDefaults(DEFAULT_TIMEOUT),
-  version: "v1.1",
-  outputVariable: {
-    field: "variable",
-    type: "string",
-    description: "Text of the message",
-  },
-  required: ["variable"],
-  // the bot token comes from Settings, never from the model
-  adapter: async (fields, context) => {
-    const { telegramSettings } = context;
-    const botToken = telegramSettings?.botToken || "";
-    const chatId = isValuePresent(fields.chatId)
-      ? fields.chatId
-      : telegramSettings?.chatId || "";
-    const needsInput: string[] = [];
-    if (!isValuePresent(botToken)) {
-      needsInput.push("botToken");
-    }
-    if (!isValuePresent(chatId)) {
-      needsInput.push("chatId");
-    }
-    return {
-      config: {
-        botToken,
-        chatId,
-      } as Partial<ISnipeTelegramNodeConfig>,
-      needsInput,
-      keepExisting: ["botToken"],
-    };
-  },
-  isConfigComplete: (config) =>
-    checkRequiredFields(config, ["variable", "botToken", "chatId"]),
-  examples: [
-    {
-      description: "Wait for the next post of a channel",
-      fields: { chatId: "@example_channel", variable: "TELEGRAM_MESSAGE" },
-    },
-  ],
-});
-
 export const SOCIAL_ENTRIES: CatalogEntry[] = [
   loginTwitter,
   followTwitter,
   likeTwitter,
   retweetTwitter,
   replyTwitter,
-  snipeTelegram,
 ];

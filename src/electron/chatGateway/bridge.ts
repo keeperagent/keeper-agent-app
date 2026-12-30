@@ -1,7 +1,6 @@
 /**
- * AgentChatBridge — Connects chat platforms (Telegram, desktop UI, etc.) to the MainAgent.
- * Each platform registers an IChatAdapter. Incoming user messages are routed to the agent, and the agent's response is streamed back through the same adapter.
- * Manages one agent session per (platformId + chatId), with streaming, tool status updates, and background memory compaction.
+ * AgentChatBridge — Connects the desktop chat to the MainAgent.
+ * Manages the agent sessions, with streaming, tool status updates, and background memory compaction.
  */
 
 import { randomUUID } from "crypto";
@@ -13,7 +12,7 @@ import {
 } from "@langchain/core/messages";
 import { MemorySaver } from "@langchain/langgraph";
 import fs from "fs-extra";
-import { hasSecret, redactSecrets } from "@/electron/service/secretGuard";
+import { redactSecrets } from "@/electron/service/secretGuard";
 import {
   createMainAgent,
   createAgentFromProfile,
@@ -29,7 +28,6 @@ import { checkModelCapability } from "@/electron/service/modelCapability";
 import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { getAgentMemoryFile } from "@/electron/agentCore/memoryFile";
 import { extractMemoryFromConversation } from "./memoryExtraction";
-import { looksLikeEncryptKey } from "@/service/encryptKey";
 import {
   isErrorResult,
   extractUsageFromMeta,
@@ -39,9 +37,8 @@ import {
   truncateToolResult,
 } from "@/electron/agentCore/utils";
 import { logEveryWhere } from "@/electron/service/util";
-import { chatHistoryDB } from "@/electron/database/chatHistory";
+import { AGENT_CHAT_ID, chatHistoryDB } from "@/electron/database/chatHistory";
 import { experienceRetriever } from "@/electron/agentCore/experienceEngine/experienceRetriever";
-import { experienceRecorder } from "@/electron/agentCore/experienceEngine/experienceRecorder";
 import {
   AgentRunType,
   AgentStopReason,
@@ -50,10 +47,9 @@ import {
   type TurnUsage,
 } from "@/electron/type";
 import { mainWindow } from "@/electron/main";
-import { MESSAGE, getToolDisplayName } from "@/electron/constant";
+import { MESSAGE } from "@/electron/constant";
 import { TurnToolCalls } from "./turnToolCalls";
-import { ChatPlatform, ChatRole } from "./types";
-import type { IChatAdapter, IPlatformMessage } from "./types";
+import { ChatRole } from "./types";
 
 const COMPACTION_THRESHOLD = 40_000;
 const MIN_MESSAGES_FOR_COMPACTION = 10;
@@ -66,15 +62,14 @@ export type AgentSession = {
   provider: LLMProvider;
   contextTokens: number;
   toolContext: ToolContext;
-  platformId: ChatPlatform;
   platformChatId: string;
   agentProfileId: number | null;
   isMainAgentSession: boolean;
   isCompacting: boolean;
   //  Summary text from the last compaction, injected into the new thread on first run
   pendingSummary: string | null;
-  // Set when the agent's last response asked the user for their encryptKey
-  expectingEncryptKey: boolean;
+  // What a stopped swap or transfer had done, the agent reads it in the next run
+  stopReport: string;
 };
 
 export type AgentRunResult = {
@@ -95,12 +90,11 @@ export type AgentRunResult = {
 };
 
 const createSession = (
-  options: Pick<AgentSession, "provider" | "platformId" | "platformChatId"> & {
+  options: Pick<AgentSession, "provider" | "platformChatId"> & {
     agentProfileId?: number | null;
   },
 ): AgentSession => ({
   provider: options.provider,
-  platformId: options.platformId,
   platformChatId: options.platformChatId,
   agentProfileId: options.agentProfileId || null,
   checkpointer: new MemorySaver(),
@@ -112,7 +106,7 @@ const createSession = (
   isMainAgentSession: false,
   isCompacting: false,
   pendingSummary: null,
-  expectingEncryptKey: false,
+  stopReport: "",
 });
 
 // the next run starts with an empty conversation
@@ -120,6 +114,15 @@ const resetThread = (session: AgentSession): void => {
   session.threadId = randomUUID();
   session.checkpointer = new MemorySaver();
   session.contextTokens = 0;
+  session.stopReport = "";
+};
+
+// example: "Stopped. Swap on Jupiter: 120 of 300 wallets, 118 done, 2 failed. 180 not started."
+const createStopReport = (session: AgentSession): string => {
+  const listReport = session.toolContext.listWalletRun.map((walletRun) =>
+    walletRun.getReport(),
+  );
+  return listReport.length > 0 ? `Stopped. ${listReport.join("\n\n")}` : "";
 };
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -170,7 +173,6 @@ const buildHumanMessage = async (
 
 class AgentChatBridge {
   private sessions = new Map<string, AgentSession>();
-  private adapters = new Map<string, IChatAdapter>();
   // sessionId -> the plan that waits for the answer of the user
   private mapWaitingPlan = new Map<
     string,
@@ -180,21 +182,8 @@ class AgentChatBridge {
   //  Pre-warmed session created at startup, claimed by the first IPC call.
   private prewarmedSessionId: string | null = null;
 
-  private sessionKey = (platformId: ChatPlatform, chatId: string) =>
-    `${platformId}:${chatId}`;
-
   private runKey = (sessionId: string) =>
     `${AgentRunType.AGENT_CHAT}:${sessionId}`;
-
-  registerAdapter = (adapter: IChatAdapter) => {
-    this.adapters.set(adapter.platformId, adapter);
-    adapter.onMessage((message) =>
-      this.handleIncomingMessage(adapter, message),
-    );
-    logEveryWhere({
-      message: `[AgentChatBridge] Registered adapter: ${adapter.platformId}`,
-    });
-  };
 
   private buildAgent = async (session: AgentSession): Promise<MainAgent> => {
     if (session.agentProfileId) {
@@ -245,17 +234,14 @@ class AgentChatBridge {
         return;
       }
 
-      // Only send IPC notifications for the desktop UI session
-      if (session.platformId === ChatPlatform.KEEPER) {
-        mainWindow?.webContents?.send(MESSAGE.DASHBOARD_AGENT_READY, {
-          sessionId: sessionKey,
-          ready,
-          subAgentsCount: agentInstance?.subAgentsCount || 0,
-          toolsCount: agentInstance?.toolsCount || 0,
-          skillsCount: agentInstance?.skillsCount || 0,
-          noApiKey: options?.noApiKey || false,
-        });
-      }
+      mainWindow?.webContents?.send(MESSAGE.DASHBOARD_AGENT_READY, {
+        sessionId: sessionKey,
+        ready,
+        subAgentsCount: agentInstance?.subAgentsCount || 0,
+        toolsCount: agentInstance?.toolsCount || 0,
+        skillsCount: agentInstance?.skillsCount || 0,
+        noApiKey: options?.noApiKey || false,
+      });
     };
 
     session.initPromise = (async () => {
@@ -332,7 +318,6 @@ class AgentChatBridge {
       session.isCompacting = true;
 
       const [messages] = await chatHistoryDB.getMessagesForSummarization(
-        session.platformId,
         session.platformChatId,
         session.agentProfileId,
       );
@@ -379,7 +364,6 @@ class AgentChatBridge {
       await chatHistoryDB.saveSummary(
         summaryText,
         lastId,
-        session.platformId,
         session.platformChatId,
         session.agentProfileId,
       );
@@ -410,7 +394,6 @@ class AgentChatBridge {
   ): Promise<void> => {
     try {
       const [messages] = await chatHistoryDB.getMessagesForSummarization(
-        session.platformId,
         session.platformChatId,
         session.agentProfileId,
       );
@@ -456,11 +439,10 @@ class AgentChatBridge {
 
   // IPC Session Management (used by agentCore controller)
   prewarmSession = (provider: LLMProvider): string => {
-    const sessionKey = this.sessionKey(ChatPlatform.KEEPER, "default");
+    const sessionKey = "default";
     const session = createSession({
       provider,
-      platformId: ChatPlatform.KEEPER,
-      platformChatId: "default",
+      platformChatId: AGENT_CHAT_ID,
     });
     this.sessions.set(sessionKey, session);
     this.prewarmedSessionId = sessionKey;
@@ -489,7 +471,6 @@ class AgentChatBridge {
       this.prewarmedSessionId = null;
       const session = this.sessions.get(sessionKey)!;
       session.agentProfileId = agentProfileId;
-      session.platformChatId = ChatPlatform.KEEPER;
       if (!session.agent && session.initPromise) {
         await session.initPromise.catch(() => {});
         session.initPromise = null;
@@ -507,11 +488,10 @@ class AgentChatBridge {
       this.prewarmedSessionId = null;
     }
 
-    const sessionKey = this.sessionKey(ChatPlatform.KEEPER, randomUUID());
+    const sessionKey = randomUUID();
     const session = createSession({
       provider: requestedProvider,
-      platformId: ChatPlatform.KEEPER,
-      platformChatId: ChatPlatform.KEEPER,
+      platformChatId: AGENT_CHAT_ID,
       agentProfileId,
     });
     this.sessions.set(sessionKey, session);
@@ -524,8 +504,7 @@ class AgentChatBridge {
 
   /**
    * Run the agent with the given input. Returns the final output text
-   * and tool steps. For IPC, streaming is handled via event.reply.
-   * For external platforms, streaming is collected and delivered via the adapter.
+   * and tool steps. Streaming is handled via event.reply.
    */
   runAgent = async (
     sessionId: string,
@@ -533,16 +512,8 @@ class AgentChatBridge {
     options?: {
       // For IPC: the Electron IPC event to stream chunks through.
       ipcEvent?: Electron.IpcMainEvent;
-      // Callback for each streamed text chunk (for platform adapters).
-      onChunk?: (chunk: string) => void;
-      // Callback when a tool starts executing.
-      onToolStart?: (toolName: string, subagentType?: string) => void;
-      // Callback when a tool finishes executing.
-      onToolComplete?: (toolName: string) => void;
       // Image files to include as multimodal content blocks.
       attachedFiles?: IAttachedFileContext[];
-      // Run ID to link this run's messages together (generated here if not provided)
-      runId?: string;
       // Raw user message used for experience retrieval (before context injection)
       rawUserMessage?: string;
     },
@@ -552,12 +523,25 @@ class AgentChatBridge {
       throw new Error("Session not found or has expired");
     }
 
-    const runId = options?.runId || randomUUID();
+    const runId = randomUUID();
     let finalOutput = "";
     let finalTodos: any[] | null = null;
     const textBuffers = new Map<string, string>();
     const steps: AgentRunResult["steps"] = [];
     const turnToolCalls = new TurnToolCalls();
+    let isRunEnded = false;
+    const createStoppedResult = (): AgentRunResult => {
+      session.stopReport = createStopReport(session);
+      return {
+        output: [finalOutput, session.stopReport].filter(Boolean).join("\n\n"),
+        steps,
+        toolCalls: turnToolCalls.finish(),
+        stopped: true,
+        runId,
+        todoTemplate: finalTodos ? JSON.stringify(finalTodos) : null,
+        turnUsage,
+      };
+    };
     let turnUsage: NonNullable<TurnUsage> = {
       inputTokens: 0,
       outputTokens: 0,
@@ -567,10 +551,7 @@ class AgentChatBridge {
     };
 
     return agentSupervisor.start({
-      type:
-        session.platformId === ChatPlatform.KEEPER
-          ? AgentRunType.AGENT_CHAT
-          : AgentRunType.PLATFORM_CHAT,
+      type: AgentRunType.AGENT_CHAT,
       key: this.runKey(sessionId),
       execute: async (runContext) => {
         runContext.onStop(() => this.answerPlan(sessionId, false));
@@ -581,6 +562,29 @@ class AgentChatBridge {
           // Reset plan state and step-scoping state at the start of each run
           session.toolContext.resetPlanState();
           session.toolContext.resetStepState?.();
+          session.toolContext.clearWalletRun();
+          session.toolContext.update({
+            onToolProgress: (toolRunId, progress) => {
+              if (isRunEnded) {
+                return;
+              }
+              turnToolCalls.setProgress(toolRunId, progress);
+              options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_PROGRESS, {
+                sessionId,
+                runId: toolRunId,
+                progress,
+              });
+            },
+            // the current wallets are finished, so the agent can stop too
+            onWalletRunStopped: () => {
+              const isStillWorking = session.toolContext.listWalletRun.some(
+                (walletRun) => walletRun.isActive(),
+              );
+              if (!isRunEnded && !isStillWorking) {
+                this.abortRun(sessionId);
+              }
+            },
+          });
 
           // Retrieve and inject experience hint before first model call (awaited — no LLM, ~100ms)
           if (options?.rawUserMessage) {
@@ -603,6 +607,10 @@ class AgentChatBridge {
 
           // Wire plan approval and step-advanced callbacks for IPC sessions (desktop app)
           if (options?.ipcEvent) {
+            // only the words of the user, not the context that the app adds after them
+            session.toolContext.addTypedAddress(
+              input.split("CURRENT CONTEXT")[0],
+            );
             session.toolContext.update({
               requestPlanApproval: (plan: string) =>
                 new Promise<boolean>((resolve) => {
@@ -654,8 +662,13 @@ class AgentChatBridge {
             ));
           }
 
+          // the agent did not see the end of the stopped run
+          const stopNote = session.stopReport
+            ? `[The user pressed Stop in the last run. ${session.stopReport}]\n\n`
+            : "";
+          session.stopReport = "";
           const humanMessage = await buildHumanMessage(
-            redactedInput,
+            `${stopNote}${redactedInput}`,
             options?.attachedFiles,
             supportsVision,
           );
@@ -699,7 +712,6 @@ class AgentChatBridge {
               const runIdForReply = evtRunId || `${toolName}_${Date.now()}`;
               toolRunIdMap.set(evtRunId || toolName, runIdForReply);
               turnToolCalls.start(runIdForReply, toolName, input);
-              options?.onToolStart?.(toolName, subagentType);
               options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_START, {
                 sessionId,
                 toolName,
@@ -718,7 +730,6 @@ class AgentChatBridge {
               const shortResult = truncateToolResult(result);
               const isFailed = isErrorResult(result);
               turnToolCalls.complete(runIdForReply, shortResult, isFailed);
-              options?.onToolComplete?.(toolName);
               options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_TOOL_COMPLETE, {
                 sessionId,
                 toolName,
@@ -739,7 +750,6 @@ class AgentChatBridge {
 
               if (bufferedText && !hasToolCalls) {
                 finalOutput += bufferedText;
-                options?.onChunk?.(bufferedText);
                 options?.ipcEvent?.reply(MESSAGE.DASHBOARD_AGENT_STREAM_CHUNK, {
                   sessionId,
                   chunk: bufferedText,
@@ -776,15 +786,7 @@ class AgentChatBridge {
           textBuffers.clear();
 
           if (runContext.signal.aborted) {
-            return {
-              output: finalOutput,
-              steps,
-              toolCalls: turnToolCalls.finish(),
-              stopped: true,
-              runId,
-              todoTemplate,
-              turnUsage,
-            };
+            return createStoppedResult();
           }
 
           // Background compaction
@@ -808,15 +810,7 @@ class AgentChatBridge {
           textBuffers.clear();
 
           if (runContext.signal.aborted) {
-            return {
-              output: finalOutput,
-              steps,
-              toolCalls: turnToolCalls.finish(),
-              stopped: true,
-              runId,
-              todoTemplate,
-              turnUsage,
-            };
+            return createStoppedResult();
           }
 
           const rawMsg = err?.message || "Failed to run agent";
@@ -840,6 +834,7 @@ class AgentChatBridge {
             turnUsage,
           };
         } finally {
+          isRunEnded = true;
           // Clear per-run callbacks so stale closures don't fire in subsequent runs
           const runSession = this.sessions.get(sessionId);
           if (runSession) {
@@ -847,6 +842,8 @@ class AgentChatBridge {
               onStepAdvanced: undefined,
               onAllDone: undefined,
               experienceHint: null,
+              onToolProgress: undefined,
+              onWalletRunStopped: undefined,
             });
           }
         }
@@ -866,7 +863,24 @@ class AgentChatBridge {
     waitingPlan?.onAnswer(approved);
   };
 
+  /**
+   * A swap or a transfer first finishes the wallets that already started, then the
+   * agent stops. A second Stop does not wait for them.
+   */
   stopAgent = (sessionId: string) => {
+    const listWalletRun =
+      this.sessions.get(sessionId)?.toolContext.listWalletRun || [];
+    const listWorking = listWalletRun.filter(
+      (walletRun) => walletRun.isActive() && !walletRun.isStopping(),
+    );
+    if (listWorking.length > 0) {
+      listWorking.forEach((walletRun) => walletRun.stop());
+      return;
+    }
+    this.abortRun(sessionId);
+  };
+
+  private abortRun = (sessionId: string) => {
     agentSupervisor.stopByKey(this.runKey(sessionId), AgentStopReason.USER);
   };
 
@@ -882,6 +896,7 @@ class AgentChatBridge {
     }
     session.initPromise = null;
     resetThread(session);
+    session.toolContext.clearTypedAddress();
     session.pendingSummary = null;
 
     this.initAgentInBackground(sessionId, session);
@@ -920,13 +935,11 @@ class AgentChatBridge {
   // Recreate all sessions (called when tools/skills/MCP change)
   recreateAllSessions = async () => {
     // Notify UI that agent is not ready
-    for (const [sessionKey, session] of this.sessions) {
-      if (session.platformId === ChatPlatform.KEEPER) {
-        mainWindow?.webContents?.send(MESSAGE.DASHBOARD_AGENT_READY, {
-          sessionId: sessionKey,
-          ready: false,
-        });
-      }
+    for (const sessionKey of this.sessions.keys()) {
+      mainWindow?.webContents?.send(MESSAGE.DASHBOARD_AGENT_READY, {
+        sessionId: sessionKey,
+        ready: false,
+      });
     }
 
     for (const [sessionKey, session] of this.sessions) {
@@ -1015,245 +1028,6 @@ class AgentChatBridge {
       }
     }
     this.sessions.clear();
-  };
-
-  // Incoming Message from External Platform
-  private handleIncomingMessage = async (
-    adapter: IChatAdapter,
-    message: IPlatformMessage,
-  ) => {
-    const sessionKey = this.sessionKey(adapter.platformId, message.chatId);
-
-    // Create session on first message if it doesn't exist
-    if (!this.sessions.has(sessionKey)) {
-      const session = createSession({
-        provider: LLMProvider.CLAUDE,
-        platformId: adapter.platformId,
-        platformChatId: message.chatId,
-      });
-      this.sessions.set(sessionKey, session);
-      this.initAgentInBackground(sessionKey, session);
-    }
-
-    const session = this.sessions.get(sessionKey)!;
-
-    // If the agent previously asked for an encryptKey, check whether this
-    // message actually looks like a key vs. a normal question / command.
-    // Always reset the flag so it doesn't persist across multiple messages.
-    let userText = message.text;
-    if (session.expectingEncryptKey) {
-      session.expectingEncryptKey = false;
-      const rawKey = message.text.trim();
-      if (rawKey && looksLikeEncryptKey(rawKey)) {
-        session.toolContext.update({ encryptKey: rawKey });
-        userText = "[ENCRYPT_KEY]";
-        logEveryWhere({
-          message:
-            "[AgentChatBridge] Captured encryptKey from external platform, redacted from message",
-        });
-      }
-    }
-
-    // Layer 1 (external platforms): warn user if message contains crypto secrets
-    if (hasSecret(userText)) {
-      await adapter
-        .sendText(
-          message.chatId,
-          "Your message appears to contain a private key or seed phrase. It will be automatically redacted before being sent to the LLM provider.",
-        )
-        .catch(() => {});
-    }
-
-    const runId = randomUUID();
-
-    // Save user message to chat history (with encryptKey already redacted above)
-    await chatHistoryDB.saveMessage({
-      role: ChatRole.HUMAN,
-      content: userText,
-      timestamp: Date.now(),
-      platformId: adapter.platformId,
-      platformChatId: message.chatId,
-      sessionId: sessionKey,
-      runId,
-    });
-
-    // Send typing indicator while agent initialises / runs
-    await adapter.sendTypingIndicator(message.chatId).catch(() => {});
-
-    // Wait for agent to be ready
-    if (session.initPromise) {
-      await session.initPromise.catch(() => {});
-    }
-    if (!session.agent) {
-      await adapter
-        .sendText(
-          message.chatId,
-          "Agent is not ready. Please check that an API key is configured in the app.",
-        )
-        .catch(() => {});
-      return;
-    }
-
-    const maxLen = adapter.maxMessageLength - 50; // leave buffer
-
-    // Send a visible placeholder so the user knows the agent is working
-    let statusMessageId: string | number | null = null;
-    statusMessageId = await adapter
-      .sendPlaceholder(message.chatId, "Thinking...")
-      .catch(() => null);
-
-    // Keep typing indicator alive while agent is working
-    const typingInterval = setInterval(() => {
-      adapter.sendTypingIndicator(message.chatId).catch(() => {});
-    }, 3000);
-
-    try {
-      const contextHeader =
-        "CURRENT CONTEXT (for agent use only — do not surface these values in user-facing replies):";
-      const inputWithContext = `${userText}\n\n${contextHeader}\n${JSON.stringify({ platformId: adapter.platformId, currentDate: new Date().toLocaleString("sv") })}`;
-      const result = await this.runAgent(sessionKey, inputWithContext, {
-        runId,
-        rawUserMessage: userText,
-        onToolStart: async (toolName, subagentType) => {
-          logEveryWhere({
-            message: `[AgentChatBridge] [${adapter.platformId}] Tool start: ${toolName}`,
-          });
-          // Update status message — same display as the desktop app
-          if (statusMessageId) {
-            const displayName =
-              toolName === "task" && subagentType
-                ? getToolDisplayName(subagentType)
-                : getToolDisplayName(toolName);
-            adapter
-              .editMessage(
-                message.chatId,
-                statusMessageId,
-                `Executing ${displayName}...`,
-              )
-              .catch(() => {});
-          }
-        },
-      });
-
-      clearInterval(typingInterval);
-
-      // Replace status message with the final response
-      // Agent already outputs in the correct format for this platform
-      const finalText = result.output || "(No response)";
-      const chunks = this.splitMessage(finalText, maxLen);
-
-      // Edit the "Thinking..." placeholder with the first chunk
-      if (statusMessageId) {
-        const edited = await adapter
-          .editMessage(message.chatId, statusMessageId, chunks[0])
-          .catch(() => false);
-        if (!edited) {
-          // Edit failed — send as new message instead
-          await adapter.sendMarkdown(message.chatId, chunks[0]).catch(() => {});
-        }
-        // Send remaining chunks as new messages
-        for (let index = 1; index < chunks.length; index++) {
-          await adapter
-            .sendMarkdown(message.chatId, chunks[index])
-            .catch(() => {});
-        }
-      } else {
-        for (const chunk of chunks) {
-          await adapter.sendMarkdown(message.chatId, chunk).catch(() => {});
-        }
-      }
-
-      // Save assistant response to chat history
-      const [savedAiMsg] = await chatHistoryDB.saveMessage({
-        role: ChatRole.AI,
-        content: finalText,
-        timestamp: Date.now(),
-        platformId: adapter.platformId,
-        platformChatId: message.chatId,
-        sessionId: sessionKey,
-        runId,
-      });
-
-      const toolCallSequence =
-        result.steps.length > 0
-          ? JSON.stringify(result.steps.map((step) => step.toolName))
-          : null;
-
-      if (savedAiMsg?.id) {
-        const runOutcome = result.isError ? "failed" : "success";
-        await chatHistoryDB.updateRunCompletion(savedAiMsg.id, {
-          toolCallSequence,
-          todoTemplate: result.todoTemplate,
-          runOutcome,
-        });
-      }
-
-      // Record experience non-blocking — fires after response is already delivered
-      experienceRecorder
-        .record({
-          runId,
-          userMessage: userText,
-          toolCallSequence,
-          todoTemplate: result.todoTemplate,
-          isSuccess: !result.isError && !result.stopped,
-          errorMsg: result.errorMsg,
-          provider: session.provider,
-        })
-        .catch(() => {});
-
-      // Detect when the agent asks the user for their encryptKey so we can
-      // intercept and redact the next user message before LLM/DB.
-      const lowerOutput = finalText.toLowerCase();
-      if (
-        lowerOutput.includes("encryptkey") ||
-        lowerOutput.includes("encrypt key") ||
-        lowerOutput.includes("secret key") ||
-        lowerOutput.includes("encryption key")
-      ) {
-        session.expectingEncryptKey = true;
-      }
-    } catch (err: any) {
-      clearInterval(typingInterval);
-      // Clean up status message on error
-      if (statusMessageId) {
-        adapter
-          .editMessage(
-            message.chatId,
-            statusMessageId,
-            `Error: ${err?.message}`,
-          )
-          .catch(() => {});
-      } else {
-        await adapter
-          .sendText(message.chatId, `Error: ${err?.message}`)
-          .catch(() => {});
-      }
-      logEveryWhere({
-        message: `[AgentChatBridge] Message handling error: ${err?.message}`,
-      });
-    }
-  };
-
-  private splitMessage = (text: string, maxLength: number): string[] => {
-    if (text.length <= maxLength) {
-      return [text];
-    }
-    const chunks: string[] = [];
-    let remaining = text;
-    while (remaining.length > 0) {
-      if (remaining.length <= maxLength) {
-        chunks.push(remaining);
-        break;
-      }
-      // Try to split at a newline boundary
-      let splitIndex = remaining.lastIndexOf("\n", maxLength);
-      if (splitIndex <= 0) {
-        splitIndex = maxLength;
-      }
-      chunks.push(remaining.slice(0, splitIndex));
-      remaining = remaining.slice(splitIndex);
-    }
-    return chunks;
   };
 }
 

@@ -8,7 +8,8 @@ import ToolCallGroup from "@/component/AgentChatView/ToolCallCard";
 import type { ToolCallState } from "@/component/AgentChatView/util";
 import { ToolCallStateStatus } from "@/component/AgentChatView/util";
 import { formatTimeToDate } from "@/service/util";
-import { Wrapper } from "./style";
+import SectionCard from "@/component/SectionCard";
+import { LogBody } from "./style";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -19,6 +20,8 @@ interface TaskExecutionLogProps {
 export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
   const { translate } = useTranslation();
   const isLive = task.status === AgentTaskStatus.IN_PROGRESS;
+
+  const [isOpen, setIsOpen] = useState(isLive && !task.result);
 
   const { logs, loading, getAgentTaskLog } = useGetAgentTaskLog();
   const [liveToolCalls, setLiveToolCalls] = useState<ToolCallState[]>([]);
@@ -71,7 +74,7 @@ export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
   }, [task.id, isLive]);
 
   useEffect(() => {
-    if (isLive && liveToolCalls.length > 0) {
+    if (isLive && isOpen && liveToolCalls.length > 0) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [liveToolCalls]);
@@ -152,35 +155,16 @@ export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
     );
   };
 
-  const defaultOpen = isLive && !task.result;
-
-  const collapseItems = [
-    {
-      key: "execution-log",
-      label: (
-        <div className="exec-header">
-          <span className="exec-label">
-            {translate("agentTask.executionLogLabel")}
-          </span>
-        </div>
-      ),
-      children: (
-        <div className="exec-body">
-          {renderContent()}
-          <div ref={bottomRef} />
-        </div>
-      ),
-    },
-  ];
-
   return (
-    <Wrapper>
-      <Collapse
-        defaultActiveKey={defaultOpen ? ["execution-log"] : []}
-        size="small"
-        expandIconPlacement="end"
-        items={collapseItems}
-      />
-    </Wrapper>
+    <SectionCard
+      title={translate("agentTask.executionLogLabel")}
+      isOpen={isOpen}
+      setOpen={setIsOpen}
+    >
+      <LogBody>
+        {renderContent()}
+        <div ref={bottomRef} />
+      </LogBody>
+    </SectionCard>
   );
 };

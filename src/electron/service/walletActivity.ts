@@ -4,6 +4,7 @@ import { IWalletActivity } from "@/electron/type";
 import { getUsdValue } from "@/electron/service/tokenPrice";
 import { MESSAGE, WALLET_ACTIVITY_SOURCE } from "@/electron/constant";
 import { sendToRenderer } from "@/electron/main";
+import { markWalletTraded } from "./walletBalance/store";
 
 export const normalizeAddress = (
   address: string | undefined,
@@ -42,11 +43,17 @@ const recordActivity = async (
         ),
     ]);
 
+    const walletAddress = normalizeAddress(data.walletAddress, data.chain!)!;
+    const token0Address = normalizeAddress(data.token0Address, data.chain!);
+    const token1Address = normalizeAddress(data.token1Address, data.chain!);
+    const receiverAddress = normalizeAddress(data.receiverAddress, data.chain!);
+    markWalletTraded(data.chain!, [walletAddress, receiverAddress]);
+
     const [, err] = await walletActivityDB.createWalletActivity({
       ...data,
-      walletAddress: normalizeAddress(data.walletAddress, data.chain!)!,
-      token0Address: normalizeAddress(data.token0Address, data.chain!),
-      token1Address: normalizeAddress(data.token1Address, data.chain!),
+      walletAddress,
+      token0Address,
+      token1Address,
       token0UsdValue,
       token1UsdValue,
     });

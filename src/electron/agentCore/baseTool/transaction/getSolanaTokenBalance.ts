@@ -1,19 +1,24 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
+import _ from "lodash";
 import { PublicKey } from "@solana/web3.js";
-import { TOKEN_TYPE, CHAIN_TYPE } from "@/electron/constant";
+import { CHAIN_TYPE, SOL_MINT_ADDRESS } from "@/electron/constant";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { nodeEndpointGroupDB } from "@/electron/database/nodeEndpointGroup";
-import { campaignProfileDB } from "@/electron/database/campaignProfile";
-import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
-import { ICampaignProfile, IWallet } from "@/electron/type";
+import {
+  NATIVE_TOKEN_ADDRESS,
+  SOLANA_CHAIN_KEY,
+} from "@/electron/service/walletBalance/config";
+import { readFreshBalance } from "@/electron/service/walletBalance/freshBalance";
+import { IWallet, WALLET_PROGRESS_STATUS } from "@/electron/type";
 import { ToolContext } from "@/electron/agentCore/toolContext";
 import { TOOL_KEYS } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
-import { decryptWalletOfProfiles } from "./utils";
+import { isValidSolanaAddress } from "../utils";
+import { decryptWalletOfProfiles, getActiveProfiles } from "./utils";
+import { createReadProgress, formatAmount } from "./walletRun";
 
-const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_TOP_N = 5;
 const DEFAULT_MAX_WALLETS_IN_RESPONSE = 50;
 
@@ -63,7 +68,9 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
     schema: z.object({
       tokenAddress: z
         .string()
-        .describe("SPL mint address or empty for native SOL"),
+        .describe(
+          "SPL mint address, never a name. Empty = SOL. For the token chosen in the chat, pass its address.",
+        ),
       walletAddresses: z
         .array(z.string())
         .nullish()
@@ -71,7 +78,10 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
           "Solana wallet addresses to query, or null/undefined to use campaign context",
         ),
     }),
-    func: async ({ tokenAddress: tokenAddressParam, walletAddresses }) => {
+    func: async (
+      { tokenAddress: tokenAddressParam, walletAddresses },
+      runManager,
+    ) => {
       const effectiveEncryptKey = toolContext?.encryptKey;
       const effectiveCampaignId = toolContext?.campaignId;
 
@@ -97,35 +107,11 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
           );
         }
 
-        const effectiveIsAllWallet = toolContext?.isAllWallet || false;
-        const effectiveListCampaignProfileId =
-          toolContext?.listCampaignProfileId || [];
-
-        let profiles: ICampaignProfile[] = [];
-        if (effectiveIsAllWallet) {
-          const [allProfiles, errAll] =
-            await campaignProfileDB.getAllProfileOfCampaign(
-              effectiveCampaignId,
-              true,
-            );
-          if (errAll) throw errAll;
-          profiles = allProfiles || [];
-        } else {
-          if (!effectiveListCampaignProfileId.length) {
-            throw new Error(
-              "listCampaignProfileId is required when isAllWallet is false",
-            );
-          }
-          const [resProfiles, errListProfiles] =
-            await campaignProfileDB.getListCampaignProfile({
-              page: 1,
-              pageSize: effectiveListCampaignProfileId.length,
-              campaignId: effectiveCampaignId,
-              listId: effectiveListCampaignProfileId,
-            });
-          if (errListProfiles) throw errListProfiles;
-          profiles = resProfiles?.data || [];
-        }
+        const profiles = await getActiveProfiles({
+          campaignId: effectiveCampaignId,
+          isAllWallet: toolContext?.isAllWallet || false,
+          listProfileIds: toolContext?.listCampaignProfileId || [],
+        });
 
         wallets = decryptWalletOfProfiles(profiles, effectiveEncryptKey);
       }
@@ -159,47 +145,63 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
         );
       }
 
-      const solanaProvider = new SolanaProvider();
-      const tokenAddress = tokenAddressParam || toolContext?.tokenAddress;
-      const normalizedTokenAddress =
-        tokenAddress?.trim().toUpperCase() === "SOL"
-          ? ""
-          : tokenAddress?.trim() || "";
-
-      const tokenType = normalizedTokenAddress
-        ? TOKEN_TYPE.SOLANA_TOKEN
-        : TOKEN_TYPE.NATIVE_TOKEN;
-      const resolvedTokenAddress = normalizedTokenAddress;
-
-      const results: Array<{
-        wallet: string;
-        balance: number;
-        error?: string;
-      }> = [];
-
-      for (const wallet of wallets) {
-        const [balanceStr, errBalance] = await solanaProvider.getWalletBalance(
-          listNodeProvider,
-          tokenType,
-          wallet?.address || "",
-          resolvedTokenAddress,
-          DEFAULT_TIMEOUT_MS,
-        );
-        if (errBalance) {
-          results.push({
-            wallet: wallet?.address || "",
-            balance: 0,
-            error: errBalance.message || String(errBalance),
-          });
-          continue;
-        }
-
-        const balanceNum = Number(balanceStr || 0);
-        results.push({
-          wallet: wallet?.address || "",
-          balance: balanceNum,
-        });
+      // empty is always SOL, not the token chosen in the chat
+      const trimmedTokenAddress = tokenAddressParam?.trim() || "";
+      // a click on SOL in the balance panel gives the address of wrapped SOL
+      const isNative =
+        !trimmedTokenAddress ||
+        trimmedTokenAddress.toUpperCase() === "SOL" ||
+        trimmedTokenAddress === SOL_MINT_ADDRESS;
+      const resolvedTokenAddress = isNative ? "" : trimmedTokenAddress;
+      const balanceAddress = resolvedTokenAddress || NATIVE_TOKEN_ADDRESS;
+      if (resolvedTokenAddress && !isValidSolanaAddress(resolvedTokenAddress)) {
+        throw new Error(`Invalid token mint address: ${resolvedTokenAddress}`);
       }
+
+      const listWalletAddress = wallets.map((wallet) => wallet.address || "");
+      const readProgress = createReadProgress({
+        toolContext,
+        runId: runManager?.runId,
+        chain: SOLANA_CHAIN_KEY,
+        listWalletAddress,
+      });
+      const freshBalance = await readFreshBalance({
+        chainKey: SOLANA_CHAIN_KEY,
+        listEndpoint: listNodeProvider,
+        listWalletAddress,
+        listTokenAddress: [balanceAddress],
+        onRead: readProgress.onRead,
+      }).catch((err: any) => {
+        readProgress.finish();
+        throw err;
+      });
+      const token = freshBalance.getToken(balanceAddress);
+      if (!token) {
+        readProgress.finish();
+        throw new Error(
+          `${balanceAddress} is not a token on ${SOLANA_CHAIN_KEY}`,
+        );
+      }
+
+      const results = listWalletAddress.map((walletAddress) => {
+        const amount = freshBalance.getAmount(walletAddress, balanceAddress);
+        return {
+          wallet: walletAddress,
+          balance: Number(amount || 0),
+          ...(amount === null && { error: "The node endpoint did not answer" }),
+        };
+      });
+      const mapResult = _.keyBy(results, "wallet");
+      readProgress.finish((walletAddress) => {
+        const { balance, error } = mapResult[walletAddress];
+        return {
+          walletAddress,
+          status: error
+            ? WALLET_PROGRESS_STATUS.FAILED
+            : WALLET_PROGRESS_STATUS.DONE,
+          note: error || `${formatAmount(balance)} ${token.symbol || "token"}`,
+        };
+      });
 
       const successful = results.filter((result) => !result.error);
       const totalBalance = successful.reduce(

@@ -6,7 +6,6 @@ import { useTranslation, useGetPreference } from "@/hook";
 import { actSetPageName } from "@/redux/layout";
 import { Wrapper } from "./style";
 import ConnectTelegram from "./ConnectTelegram";
-import ConnectWhatsApp from "./ConnectWhatsApp";
 import ImportDatabase from "./ImportDatabase";
 import ExportDatabase from "./ExportDatabase";
 import Other from "./Other";
@@ -80,8 +79,6 @@ const SettingPage = (props: any) => {
         <Row style={{ width: "100%" }} justify="space-between">
           <Col span={7}>
             <ConnectTelegram />
-            <Divider />
-            <ConnectWhatsApp />
           </Col>
 
           <Col span={7}>

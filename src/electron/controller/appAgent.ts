@@ -6,8 +6,8 @@ import {
   agentChatBridge,
   type AgentRunResult,
 } from "@/electron/chatGateway/bridge";
-import { ChatPlatform, ChatRole } from "@/electron/chatGateway/types";
-import { chatHistoryDB } from "@/electron/database/chatHistory";
+import { ChatRole } from "@/electron/chatGateway/types";
+import { AGENT_CHAT_ID, chatHistoryDB } from "@/electron/database/chatHistory";
 import { workflowAgentBridge } from "@/electron/chatGateway/workflowAgentBridge";
 import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { LLMProvider } from "@/electron/type";
@@ -140,8 +140,7 @@ const saveAgentAnswer = async (
     role: message.role,
     content,
     timestamp: message.timestamp,
-    platformId: ChatPlatform.KEEPER,
-    platformChatId: ChatPlatform.KEEPER,
+    platformChatId: AGENT_CHAT_ID,
     agentProfileId: session.agentProfileId,
     toolCallSequence: message.toolCalls
       ? JSON.stringify(message.toolCalls)

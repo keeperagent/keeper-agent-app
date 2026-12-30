@@ -1,14 +1,11 @@
 import { Op } from "sequelize";
 import { redactSecrets } from "@/electron/service/secretGuard";
 import { logEveryWhere } from "@/electron/service/util";
-import {
-  ChatPlatform,
-  ChatRole,
-  IChatMessage,
-} from "@/electron/chatGateway/types";
+import { ChatRole, IChatMessage } from "@/electron/chatGateway/types";
 import { ChatHistoryModel } from "./index";
 
 const RECENT_MESSAGES_LIMIT = 40;
+export const AGENT_CHAT_ID = "KEEPER";
 
 export const getWorkflowAgentChatId = (workflowId: number): string =>
   `workflow:${workflowId}`;
@@ -38,7 +35,6 @@ class ChatHistoryDB {
 
   async getRecentMessages(
     limit = RECENT_MESSAGES_LIMIT,
-    platformId: ChatPlatform,
     platformChatId: string,
     agentProfileId?: number | null,
     before?: { timestamp: number; id: number } | null,
@@ -46,7 +42,6 @@ class ChatHistoryDB {
     try {
       const where: Record<string, any> = {
         isSummary: false,
-        platformId,
         platformChatId,
       };
       if (agentProfileId != null) {
@@ -77,7 +72,6 @@ class ChatHistoryDB {
   }
 
   async getLastMessagePerAgentProfile(
-    platformId: ChatPlatform,
     platformChatId: string,
   ): Promise<
     [
@@ -89,7 +83,6 @@ class ChatHistoryDB {
       const rows = await ChatHistoryModel.findAll({
         where: {
           isSummary: false,
-          platformId,
           platformChatId,
           agentProfileId: { [Op.ne]: null },
         },
@@ -126,12 +119,11 @@ class ChatHistoryDB {
   }
 
   async getMessagesForSummarization(
-    platformId: ChatPlatform,
     platformChatId: string,
     agentProfileId?: number | null,
   ): Promise<[IChatMessage[], Error | null]> {
     try {
-      const where: Record<string, any> = { platformId, platformChatId };
+      const where: Record<string, any> = { platformChatId };
       if (agentProfileId != null) {
         where.agentProfileId = agentProfileId;
       }
@@ -167,14 +159,12 @@ class ChatHistoryDB {
   async saveSummary(
     content: string,
     summaryUpTo: number,
-    platformId: ChatPlatform,
     platformChatId: string,
     agentProfileId?: number | null,
   ): Promise<[IChatMessage | null, Error | null]> {
     try {
       const where: Record<string, any> = {
         isSummary: true,
-        platformId,
         platformChatId,
       };
       if (agentProfileId != null) {
@@ -187,7 +177,6 @@ class ChatHistoryDB {
         isSummary: true,
         summaryUpTo,
         timestamp: Date.now(),
-        platformId,
         platformChatId,
         agentProfileId: agentProfileId ?? null,
       });
@@ -201,12 +190,11 @@ class ChatHistoryDB {
   }
 
   async clearHistory(
-    platformId: ChatPlatform,
     platformChatId: string,
     agentProfileId?: number | null,
   ): Promise<[number | null, Error | null]> {
     try {
-      const where: Record<string, any> = { platformId, platformChatId };
+      const where: Record<string, any> = { platformChatId };
       if (agentProfileId != null) {
         where.agentProfileId = agentProfileId;
       }

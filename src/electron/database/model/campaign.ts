@@ -338,6 +338,11 @@ export default (db: Sequelize) =>
         allowNull: true,
         defaultValue: "[]",
       },
+      listTokenAddress: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        defaultValue: "",
+      },
       note: {
         type: DataTypes.STRING,
       },

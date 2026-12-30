@@ -1,22 +1,7 @@
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { Button } from "antd";
-import { useTranslation, sendOpenExternalLink } from "@/hook";
+import { useTranslation } from "@/hook";
+import MarkdownContent from "@/component/MarkdownContent";
 import { Wrapper } from "./style";
-
-const markdownComponents = {
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-    <a
-      href={href}
-      onClick={(e) => {
-        e.preventDefault();
-        sendOpenExternalLink(href);
-      }}
-    >
-      {children}
-    </a>
-  ),
-};
 
 type Props = {
   plan: string;
@@ -44,12 +29,7 @@ const PlanReview = ({ plan, onApprove, onReject }: Props) => {
 
       <div className="plan-review-body">
         <div className="plan-review-plan-box">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={markdownComponents}
-          >
-            {plan}
-          </ReactMarkdown>
+          <MarkdownContent content={plan} />
         </div>
       </div>
 
