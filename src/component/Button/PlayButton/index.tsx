@@ -1,45 +1,72 @@
-import { Spin } from "antd";
-import { useMemo } from "react";
+import { useTranslation } from "@/hook";
+import RollingLabel from "../RollingLabel";
 import { PlayButtonWrapper } from "./style";
 
 interface PlayButtonProps {
-  onStart?: () => void;
-  onStop?: () => void;
-  isRunning?: boolean;
-  style?: React.CSSProperties;
-  loading?: boolean;
+  isRunning: boolean;
+  isPending: boolean; // it starts or stops now
+  onStart: () => void;
+  onStop: () => void;
 }
 
+enum PlayStatus {
+  IDLE = "idle",
+  STARTING = "starting",
+  RUNNING = "running",
+  STOPPING = "stopping",
+}
+
+const LABEL_KEYS = {
+  [PlayStatus.IDLE]: "workflow.play",
+  [PlayStatus.STARTING]: "workflow.starting",
+  [PlayStatus.RUNNING]: "workflow.stop",
+  [PlayStatus.STOPPING]: "workflow.stopping",
+};
+
+const LIST_STATUS = Object.values(PlayStatus);
+
+const getStatus = (isRunning: boolean, isPending: boolean): PlayStatus => {
+  if (isRunning) {
+    return isPending ? PlayStatus.STOPPING : PlayStatus.RUNNING;
+  }
+  return isPending ? PlayStatus.STARTING : PlayStatus.IDLE;
+};
+
 const PlayButton = (props: PlayButtonProps) => {
-  const { onStart, onStop, style, isRunning, loading } = props;
+  const { isRunning, isPending, onStart, onStop } = props;
+  const { translate } = useTranslation();
+  const status = getStatus(isRunning, isPending);
 
-  const className = useMemo(() => {
-    return isRunning ? "playing" : "paused";
-  }, [isRunning]);
-
-  const switchModePausePlay = () => {
+  const onClick = () => {
+    if (isPending) {
+      return;
+    }
     if (isRunning) {
-      onStop && onStop();
+      onStop();
     } else {
-      onStart && onStart();
+      onStart();
     }
   };
 
   return (
-    <Spin spinning={Boolean(loading)} size="small">
-      <PlayButtonWrapper style={style}>
-        <button
-          className={`${className} play-pause-button `}
-          onClick={switchModePausePlay}
-        >
-          <i>P</i>
-          <i>l</i>
-          <i>a</i>
-          <i>y</i>
-          <i>Stop</i>
-        </button>
-      </PlayButtonWrapper>
-    </Spin>
+    <PlayButtonWrapper
+      type="button"
+      className={status}
+      aria-label={translate(LABEL_KEYS[status])}
+      onClick={onClick}
+    >
+      <span className="icon">
+        <i />
+        <i />
+      </span>
+
+      <RollingLabel
+        listText={LIST_STATUS.map((labelStatus) =>
+          translate(LABEL_KEYS[labelStatus]),
+        )}
+        activeIndex={LIST_STATUS.indexOf(status)}
+      />
+    </PlayButtonWrapper>
   );
 };
 

@@ -1,264 +1,132 @@
 import styled from "styled-components";
 
-const PlayButtonWrapper = styled.div`
-  .play-pause-button {
-    --play: #7fc8a9;
-    --play-shadow: #{rgba(#1e2235, 0.24)};
-    --pause: #ff6767;
-    --pause-shadow: #{rgba(#1e2235, 0.24)};
-    --color: #fff;
-    --icon: var(--color);
+const PlayButtonWrapper = styled.button`
+  --play: #7fc8a9;
+  --stop: #ff6767;
 
-    margin: 0;
-    line-height: 20px;
-    font-size: 14px;
-    padding: 4px 5px 4px 23px;
-    border-radius: 4px;
-    border: none;
-    outline: none;
-    cursor: pointer;
-    display: flex;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  height: 2.8rem;
+  padding: 0 1.4rem 0 1rem;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+  cursor: pointer;
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 500;
+  // the circle grows from one color to the other
+  background: radial-gradient(
+    circle,
+    var(--stop) 0%,
+    var(--stop) 50%,
+    var(--play) 50.5%,
+    var(--play) 100%
+  );
+  background-size: 400% 400%;
+  background-position: 0 0;
+  transition:
+    background-position 0.8s ease,
+    transform 0.3s;
+
+  &:hover {
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px #fff;
+  }
+
+  &.running,
+  &.stopping {
+    background-position: 50% 50%;
+  }
+
+  // two halves of a play icon
+  .icon {
     position: relative;
-    backface-visibility: hidden;
-    transform: translateY(var(--y, 0)) translateZ(0);
-    color: var(--color);
-    box-shadow: 0 var(--shadow-y, 6px) var(--shadow-b, 16px)
-      var(--shadow, var(--pause-shadow));
-    background: radial-gradient(
-      circle,
-      var(--play) 0%,
-      var(--play) 50%,
-      var(--pause) 50.5%,
-      var(--pause) 100%
-    );
-
-    background-size: 400% 400%;
-    background-position: 0% 0%;
-    transition: background 0.8s, box-shadow 0.3s, transform 0.3s;
-
-    &:hover {
-      --y: -1px;
-      --shadow-y: 8px;
-      --shadow-b: 20px;
-    }
-
-    &:active {
-      --y: 1px;
-      --shadow-y: 4px;
-      --shadow-b: 12px;
-    }
-
-    &:before,
-    &:after {
-      content: "";
-      background: var(--icon);
-      width: var(--width, 12px);
-      height: 12px;
-      position: absolute;
-      left: 7px;
-      top: 8px;
-      backface-visibility: hidden;
-      transform-origin: 50% 100%;
-      transform: translateX(var(--x, 0)) translateZ(0);
-      -webkit-clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-      clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-      transition: clip-path 0.6s ease;
-      margin-left: 0.5rem;
-    }
-
-    &:after {
-      --width: 3px;
-      --x: 6px;
-    }
+    flex: none;
+    width: 12px;
+    height: 12px;
 
     i {
-      display: block;
-      font-style: normal;
-      backface-visibility: hidden;
-      opacity: var(--o, 1);
-      transform: translateX(var(--x, 0));
-      transition: transform 0.6s, opacity 0.6s;
-      font-size: 1.2rem;
-      font-weight: 500;
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      transition: clip-path 0.55s cubic-bezier(0.34, 1.4, 0.64, 1);
 
-      &:nth-child(1) {
-        --o: 0;
-        margin-left: 0.5rem;
+      &:first-child {
+        clip-path: polygon(8% 0, 55% 27%, 55% 73%, 8% 100%);
       }
 
-      &:nth-child(2) {
-        --o: 0;
-        --x: 0;
-      }
-      &:nth-child(3) {
-        --o: 0;
-        --x: -50%;
-      }
-      &:nth-child(4) {
-        --o: 0;
-      }
       &:last-child {
-        --x: -70%;
-      }
-    }
-
-    &.paused {
-      --shadow: var(--play-shadow);
-      animation: var(--name, background-paused) 0.8s ease forwards;
-      i {
-        &:first-child {
-          --o: 1;
-          --x: 40%;
-        }
-        &:nth-child(2) {
-          --o: 1;
-          --x: 50%;
-        }
-        &:nth-child(3) {
-          --o: 1;
-          --x: 50%;
-        }
-        &:nth-child(4) {
-          --o: 1;
-          --x: 50%;
-        }
-        &:last-child {
-          --x: 0;
-          --o: 0;
-        }
-      }
-
-      &:before {
-        -webkit-clip-path: polygon(0 0, 11px 6px, 11px 6px, 0 12px);
-        clip-path: polygon(0 0, 11px 6px, 11px 6px, 0 12px);
-        transition-delay: 0.9s;
-      }
-
-      &:after {
-        animation: to-play 0.9s ease forwards;
-      }
-
-      &.playing {
-        --shadow: var(--pause-shadow);
-        --name: background-playing;
-        &:before {
-          -webkit-clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-          clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-          transition-delay: 0s;
-        }
-
-        &:after {
-          animation: to-pause 1.3s ease forwards;
-        }
-
-        i {
-          &:first-child {
-            --x: 0;
-          }
-          &:nth-child(2) {
-            --o: 0;
-            --x: 0;
-          }
-          &:nth-child(3) {
-            --x: -50%;
-            --o: 1;
-          }
-          &:nth-child(4) {
-            --o: 0;
-            --x: 0;
-          }
-          &:last-child {
-            --x: -50%;
-            --o: 1;
-          }
-        }
+        clip-path: polygon(54% 26.4%, 100% 50%, 100% 50%, 54% 73.6%);
       }
     }
   }
 
-  @keyframes to-play {
-    15% {
-      transform: translateX(6px) scaleY(1.1);
+  // two halves of a square
+  &.running .icon i {
+    &:first-child {
+      clip-path: polygon(6% 6%, 51% 6%, 51% 94%, 6% 94%);
+    }
+
+    &:last-child {
+      clip-path: polygon(50% 6%, 94% 6%, 94% 94%, 50% 94%);
+    }
+  }
+
+  // two bars that jump until the app answers
+  &.starting,
+  &.stopping {
+    cursor: default;
+    animation: play-button-pulse 1.4s ease-out infinite;
+
+    .icon i {
+      animation: play-button-hop 0.7s ease-in-out infinite;
+
+      &:first-child {
+        clip-path: polygon(8% 0, 36% 0, 36% 100%, 8% 100%);
+      }
+
+      &:last-child {
+        clip-path: polygon(64% 0, 92% 0, 92% 100%, 64% 100%);
+        animation-delay: 0.18s;
+      }
+    }
+  }
+
+  &.starting {
+    --pulse: rgba(127, 200, 169, 0.5);
+  }
+
+  &.stopping {
+    --pulse: rgba(255, 103, 103, 0.5);
+  }
+
+  @keyframes play-button-hop {
+    0%,
+    60%,
+    100% {
+      transform: scaleY(1);
     }
     30% {
-      transform: translateX(6px) scaleY(0.9);
-    }
-    45% {
-      transform: translateX(6px) scaleY(1.15);
-      -webkit-clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-      clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-      transform-origin: 50% 100%;
-    }
-    60%,
-    100% {
-      -webkit-clip-path: polygon(0 9px, 3px 9px, 3px 12px, 0 12px);
-      clip-path: polygon(0 9px, 3px 9px, 3px 12px, 0 12px);
-      transform-origin: 50% 10.5px;
-    }
-    60% {
-      transform: translateX(6px);
-    }
-    99% {
-      transform: translateX(0) rotate(-270deg);
-    }
-    100% {
-      transform: translateX(0) rotate(-270deg) scale(0);
+      transform: scaleY(0.45);
     }
   }
 
-  @keyframes to-pause {
-    0%,
-    50% {
-      -webkit-clip-path: polygon(0 9px, 3px 9px, 3px 12px, 0 12px);
-      clip-path: polygon(0 9px, 3px 9px, 3px 12px, 0 12px);
-      transform-origin: 50% 10.5px;
+  @keyframes play-button-pulse {
+    0% {
+      box-shadow: 0 0 0 0 var(--pulse);
     }
-    0%,
-    39% {
-      transform: translateX(0) rotate(-270deg) scale(0);
-    }
-    40% {
-      transform: translateX(0) rotate(-270deg);
-    }
-    50% {
-      transform: translateX(6px) rotate(0deg);
-    }
-    60%,
+    70%,
     100% {
-      transform: translateX(6px);
-      -webkit-clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-      clip-path: polygon(0 0, 3px 0, 3px 12px, 0 12px);
-      transform-origin: 50% 100%;
-    }
-    70% {
-      transform: translateX(6px) scaleY(1.15);
-    }
-    80% {
-      transform: translateX(6px) scaleY(0.9);
-    }
-    90% {
-      transform: translateX(6px) scaleY(1.05);
-    }
-    100% {
-      transform: translateX(6px);
-    }
-  }
-
-  @keyframes background-paused {
-    from {
-      background-position: 0 0;
-    }
-    to {
-      background-position: 50% 50%;
-    }
-  }
-
-  @keyframes background-playing {
-    from {
-      background-position: 50% 50%;
-    }
-    to {
-      background-position: 100% 100%;
+      box-shadow: 0 0 0 8px transparent;
     }
   }
 `;

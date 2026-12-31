@@ -661,14 +661,18 @@ const ManageCampaignProfile = (props: IProps) => {
   const onCloseCampaignProfileInBrowser = (
     campaignProfile?: ICampaignProfile,
   ) => {
+    const campaignId = selectedCampaign?.id || 0;
+    if (!campaignProfile) {
+      closeCampaignProfileInBrowser(campaignId);
+      return;
+    }
+
     const flowProfile: IFlowProfile = {
       profile: campaignProfile,
-      threadID: campaignProfile?.profileFolder || "",
-      campaignConfig: {
-        campaignId: selectedCampaign?.id,
-      },
+      threadID: campaignProfile.profileFolder || "",
+      campaignConfig: { campaignId },
     };
-    closeCampaignProfileInBrowser(campaignProfile ? flowProfile : undefined);
+    closeCampaignProfileInBrowser(campaignId, flowProfile);
   };
 
   // delete wallet

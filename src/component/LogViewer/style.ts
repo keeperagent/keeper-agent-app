@@ -2,6 +2,7 @@ import styled from "styled-components";
 import GlassButton from "@/component/GlassButton";
 import {
   collapsedSidebarWidth,
+  sidebarMotion,
   sidebarWidth,
 } from "@/component/DashboardLayout/style";
 
@@ -17,7 +18,9 @@ const LogPanelWrapper = styled.div<LogPanelProps>`
   left: ${(props) =>
     props.isSidebarOpen ? sidebarWidth : collapsedSidebarWidth};
   height: ${(props) => (props.isFullScreen ? "100vh" : "39rem")};
-  transition: height 0.3s ease;
+  transition:
+    height 0.3s ease,
+    left ${sidebarMotion};
   z-index: 999;
 
   display: flex;
@@ -131,6 +134,18 @@ const LogToggleButtonWrapper = styled(GlassButton)`
   display: flex;
   align-items: center;
   justify-content: center;
+
+  transition:
+    opacity 0.2s 0.3s,
+    visibility 0s 0.3s;
+
+  &.hidden {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.2s,
+      visibility 0s 0.2s;
+  }
 
   .icon {
     display: flex;

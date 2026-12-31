@@ -70,6 +70,7 @@ export type IWorkflowRunnerState = {
   contractSniperResultLastUpdate: number;
   currentRound: number;
   isSleeping: boolean;
+  isPaused: boolean; // the user pressed Pause
   listRunningWorkflow: IRunningWorkflow[];
   isModalAnalyzeVariableOpen: boolean;
   selectedVariable: IWorkflowVariable | null;
@@ -119,6 +120,7 @@ const initialState: IWorkflowRunnerState = {
   isModalMarketcapCheckingOpen: false,
   currentRound: 0,
   isSleeping: false,
+  isPaused: false,
   listRunningWorkflow: [],
   isModalAnalyzeVariableOpen: false,
   selectedVariable: null,
@@ -135,6 +137,9 @@ export const workflowSlice = createSlice({
       action: PayloadAction<boolean>,
     ) => {
       state.isRunning = action.payload;
+      if (!action.payload) {
+        state.isPaused = false;
+      }
     },
     actSetRunId: (
       state: IWorkflowRunnerState,
@@ -421,6 +426,7 @@ export const workflowSlice = createSlice({
       state.isRunning = action.payload?.isRunning;
       state.currentRound = action.payload?.currentRound;
       state.isSleeping = action.payload?.isSleeping;
+      state.isPaused = action.payload?.isPaused;
     },
     actSetCurrentRound: (
       state: IWorkflowRunnerState,
@@ -488,7 +494,6 @@ export const {
 
 type IThreadCount = {
   mapNodeCount: { [nodeID: string]: number };
-  mapNodePausedCount: { [nodeID: string]: number };
   mapEdgeCount: { [edgeID: string]: number };
 };
 
@@ -500,20 +505,40 @@ export const threadCountSelector = createSelector(
   ],
   (mapThread): IThreadCount => {
     const mapNodeCount: IThreadCount["mapNodeCount"] = {};
-    const mapNodePausedCount: IThreadCount["mapNodePausedCount"] = {};
     const mapEdgeCount: IThreadCount["mapEdgeCount"] = {};
-    Object.values(mapThread || {}).forEach(({ nodeID, edgeID, isPaused }) => {
+    Object.values(mapThread || {}).forEach(({ nodeID, edgeID }) => {
       if (nodeID) {
         mapNodeCount[nodeID] = (mapNodeCount[nodeID] || 0) + 1;
-      }
-      if (nodeID && isPaused) {
-        mapNodePausedCount[nodeID] = (mapNodePausedCount[nodeID] || 0) + 1;
       }
       if (edgeID) {
         mapEdgeCount[edgeID] = (mapEdgeCount[edgeID] || 0) + 1;
       }
     });
-    return { mapNodeCount, mapNodePausedCount, mapEdgeCount };
+    return { mapNodeCount, mapEdgeCount };
+  },
+);
+
+/**
+ * After Pause: how many profiles stopped already, 0 -> 100.
+ * A profile still works when it is on a node and nothing holds it there.
+ * One that waits for a free browser counts as stopped: it is held before its node runs.
+ * Example: 3 of 5 profiles wait in a queue, 2 still swap -> 60
+ */
+export const stoppedPercentSelector = createSelector(
+  [
+    (state: { WorkflowRunner: IWorkflowRunnerState }) =>
+      state?.WorkflowRunner?.mapThread,
+  ],
+  (mapThread): number => {
+    const listFlowProfile = Object.values(mapThread || {});
+    if (listFlowProfile.length === 0) {
+      return 100;
+    }
+    const listStopped = listFlowProfile.filter(
+      ({ nodeID, isHeld, isPaused, isWaitingBrowser }) =>
+        !nodeID || isHeld || isPaused || isWaitingBrowser,
+    );
+    return Math.floor((listStopped.length * 100) / listFlowProfile.length);
   },
 );
 

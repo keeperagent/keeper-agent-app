@@ -141,6 +141,7 @@ export {
   useGetSampleContractSniperResult,
   useStartWorkflow,
   useStopWorkflow,
+  usePauseWorkflow,
   useSyncWorkflowData,
   useGetListRunningWorkflow,
   useStopAllWorkflow,

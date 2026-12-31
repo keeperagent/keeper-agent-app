@@ -10,7 +10,6 @@ import {
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
 import {
   sleep,
-  processSkipSetting,
   waitAndClickText,
   getActualValue,
   getSecretValue,
@@ -29,10 +28,6 @@ export class PhantomWallet {
     flowProfile: IFlowProfile,
     browser: BrowserContext | null,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const isAlreadySetUp = await unlockIfAlreadySetUp(
       browser,
       {
@@ -169,10 +164,6 @@ export class PhantomWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await page?.goto(`chrome-extension://${config?.extensionID}/popup.html`, {
       timeout: 5000,
     });
@@ -201,10 +192,6 @@ export class PhantomWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await sleep(1000);
     const isClicked = await waitAndClickText("Connect", page);
     if (!isClicked) {
@@ -220,10 +207,6 @@ export class PhantomWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await sleep(1000);
     const isClicked = await waitAndClickText("Confirm", page);
     if (!isClicked) {

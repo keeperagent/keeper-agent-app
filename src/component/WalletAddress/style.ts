@@ -3,6 +3,7 @@ import { ITheme } from "@/style/theme";
 
 const WalletAddressWrapper = styled.div`
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding-right: 1rem;
   width: 100%;
@@ -51,10 +52,11 @@ const WalletAddressWrapper = styled.div`
       }
 
       svg {
-        height: 1.5rem;
-        width: 1.5rem;
-        min-width: 1.5rem;
-        min-height: 1.5rem;
+        height: 1.2rem;
+        width: 1.2rem;
+        min-width: 1.2rem;
+        min-height: 1.2rem;
+        padding: 0;
       }
     }
   }

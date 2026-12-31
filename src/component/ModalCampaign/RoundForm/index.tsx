@@ -5,12 +5,13 @@ import { FieldRow } from "../style";
 import { getRoundText } from "../util";
 
 type IProps = {
-  isOpen: boolean;
-  setOpen: (payload: boolean) => void;
+  isOpen?: boolean;
+  setOpen?: (payload: boolean) => void;
+  hasSleepField?: boolean;
 };
 
 const RoundForm = (props: IProps) => {
-  const { isOpen, setOpen } = props;
+  const { isOpen, setOpen, hasSleepField = true } = props;
   const { translate } = useTranslation();
   const numberOfThread = Form.useWatch("numberOfThread") || 0;
   const numberOfRound = Form.useWatch("numberOfRound") || 0;
@@ -33,7 +34,7 @@ const RoundForm = (props: IProps) => {
       isOpen={isOpen}
       setOpen={setOpen}
     >
-      <FieldRow $totalColumn={3}>
+      <FieldRow $totalColumn={hasSleepField ? 3 : 2}>
         <Form.Item
           label={`${translate("campaign.threads")}:`}
           name="numberOfThread"
@@ -77,26 +78,28 @@ const RoundForm = (props: IProps) => {
           />
         </Form.Item>
 
-        <Form.Item
-          label={`${translate("campaign.sleep")}:`}
-          name="sleepBetweenRound"
-          extra={translate("campaign.sleepHelp")}
-          required={false}
-          rules={[
-            {
-              required: true,
-              message: translate("form.requiredField"),
-            },
-          ]}
-        >
-          <InputNumber
-            placeholder={translate("workflow.egSleepBetweenRound")}
-            className="custom-input"
-            size="large"
-            style={{ width: "100%" }}
-            min={0}
-          />
-        </Form.Item>
+        {hasSleepField && (
+          <Form.Item
+            label={`${translate("campaign.sleep")}:`}
+            name="sleepBetweenRound"
+            extra={translate("campaign.sleepHelp")}
+            required={false}
+            rules={[
+              {
+                required: true,
+                message: translate("form.requiredField"),
+              },
+            ]}
+          >
+            <InputNumber
+              placeholder={translate("workflow.egSleepBetweenRound")}
+              className="custom-input"
+              size="large"
+              style={{ width: "100%" }}
+              min={0}
+            />
+          </Form.Item>
+        )}
       </FieldRow>
     </SectionCard>
   );

@@ -4,7 +4,7 @@ import {
   IWorkflowVariable,
   IFlowProfile,
 } from "@/electron/type";
-import { getActualValue, processSkipSetting } from "@/electron/simulator/util";
+import { getActualValue } from "@/electron/simulator/util";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
 
 export class Telegram {
@@ -14,10 +14,6 @@ export class Telegram {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const err = await telegramBotService.sendMessage(
       config?.botToken || "",
       getActualValue(config?.message || "", listVariable),

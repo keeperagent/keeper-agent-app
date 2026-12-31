@@ -5,18 +5,10 @@ import {
   AgentTaskStatus,
   AgentTaskCreatorType,
 } from "@/electron/type";
+import { TASK_STATUS_COLOR } from "@/config/agentTask";
 import { useTranslation } from "@/hook/useTranslation";
 import { formatDurationBetween } from "@/service/util";
 import { Wrapper } from "./style";
-
-const STATUS_COLORS: Record<string, string> = {
-  [AgentTaskStatus.INIT]: "#94a3b8",
-  [AgentTaskStatus.IN_PROGRESS]: "#3b82f6",
-  [AgentTaskStatus.DONE]: "#22c55e",
-  [AgentTaskStatus.FAILED]: "#ef4444",
-  [AgentTaskStatus.EXPIRED]: "#f97316",
-  [AgentTaskStatus.CANCELLED]: "#94a3b8",
-};
 
 interface ITaskHistoryEntry {
   status: AgentTaskStatus;
@@ -37,6 +29,10 @@ const getCreatorLabel = (creatorType?: AgentTaskCreatorType): string => {
   }
 };
 
+// not "updateAt" first: it also changes when the user pins a finished card
+const getEndTime = (task: IAgentTask): number | undefined =>
+  task.completedAt || task.cancelledAt || task.updateAt;
+
 const getTaskDuration = (task: IAgentTask): string | null => {
   if (!task.startedAt) {
     return null;
@@ -53,7 +49,7 @@ const getTaskDuration = (task: IAgentTask): string | null => {
     return null;
   }
 
-  const endTime = task.completedAt || task.updateAt;
+  const endTime = getEndTime(task);
 
   if (!endTime) {
     return null;
@@ -94,21 +90,21 @@ const buildTaskHistory = (task: IAgentTask): ITaskHistoryEntry[] => {
       label: "Failed",
       actor: task.assignedAgent?.name || "Agent",
       message: task.errorMessage,
-      time: task.updateAt!,
+      time: getEndTime(task)!,
     });
   } else if (task.status === AgentTaskStatus.EXPIRED) {
     entries.push({
       status: AgentTaskStatus.EXPIRED,
       label: "Expired",
       actor: "System",
-      time: task.updateAt!,
+      time: getEndTime(task)!,
     });
   } else if (task.status === AgentTaskStatus.CANCELLED) {
     entries.push({
       status: AgentTaskStatus.CANCELLED,
       label: "Cancelled",
       actor: "You",
-      time: task.updateAt!,
+      time: getEndTime(task)!,
     });
   }
 
@@ -141,7 +137,9 @@ export const TaskHistory = ({ task }: TaskHistoryProps) => {
             <span
               className="history-dot"
               style={
-                { "--dot-color": STATUS_COLORS[entry.status] } as CSSProperties
+                {
+                  "--dot-color": TASK_STATUS_COLOR[entry.status],
+                } as CSSProperties
               }
             />
 

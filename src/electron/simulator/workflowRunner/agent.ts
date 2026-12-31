@@ -1,11 +1,8 @@
-import { Page } from "playwright-core";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import {
   IRunAgentNodeConfig,
-  IFlowProfile,
   IGenerateImageNodeConfig,
   IDebateNodeConfig,
-  IWorkflowVariable,
   LLMProvider,
   OPENAI_IMAGE_QUALITY,
   OPENAI_IMAGE_SIZE,
@@ -26,11 +23,7 @@ import { ILlmSetting } from "@/electron/type";
 import { getLlmSetting } from "@/electron/agentCore/utils";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { normalizeAgentMessageContent } from "@/service/agentMessageContent";
-import {
-  getActualValue,
-  processSkipSetting,
-  updateVariable,
-} from "@/electron/simulator/util";
+import { getActualValue } from "@/electron/simulator/util";
 import {
   getNodeContext,
   NODE_TIMEOUT_MESSAGE,
@@ -38,6 +31,7 @@ import {
   throwIfNodeStopped,
 } from "@/electron/simulator/nodeContext";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
+import { saveVariable } from "./nodeHelper";
 import { ThreadManager } from "./threadManager";
 
 // counts one run of an agent, for its charts and its history
@@ -71,19 +65,12 @@ export class AgentWorkflow {
     this.threadManager = threadManager;
   }
 
-  generateImage = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        _page: Page,
-        config: IGenerateImageNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  generateImage: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGenerateImageNodeConfig>({
+      flowProfile,
+      taskName: "generateImage",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const provider = config?.provider || LLMProvider.OPENAI;
         const providerConfig = LLM_PROVIDERS.find(
           (item) => item.key === provider,
@@ -116,41 +103,16 @@ export class AgentWorkflow {
         if (err) {
           throw err;
         }
-        const newListVariable = updateVariable(listVariable, {
-          variable: config?.variable!,
-          value: response,
-        });
+        return saveVariable(flowProfile, config?.variable, response);
+      },
+    });
 
-        return { ...flowProfile, listVariable: newListVariable };
-      };
-
-      return this.threadManager.runNormalTask<IGenerateImageNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as IGenerateImageNodeConfig)?.timeout || 0) *
-          1000,
-        taskName: "generateImage",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      return [flowProfile, err];
-    }
-  };
-
-  runAgent = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        _page: Page,
-        config: IRunAgentNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  runAgent: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IRunAgentNodeConfig>({
+      flowProfile,
+      taskName: "runAgent",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const agentProfileId = config?.agentProfileId;
         if (!agentProfileId) {
           throw new Error("No agent profile selected");
@@ -219,40 +181,16 @@ export class AgentWorkflow {
           cleanup?.().catch(() => {});
         }
 
-        const newListVariable = updateVariable(listVariable, {
-          variable: config?.variable || "",
-          value: resultValue,
-        });
+        return saveVariable(flowProfile, config?.variable, resultValue);
+      },
+    });
 
-        return { ...flowProfile, listVariable: newListVariable };
-      };
-
-      return this.threadManager.runNormalTask<IRunAgentNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as IRunAgentNodeConfig)?.timeout || 0) * 1000,
-        taskName: "runAgent",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      return [flowProfile, err];
-    }
-  };
-
-  runDebate = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        _page: Page,
-        config: IDebateNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  runDebate: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IDebateNodeConfig>({
+      flowProfile,
+      taskName: "runDebate",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const topic = getActualValue(config?.topic || "", listVariable);
         const personaA = getActualValue(
           config?.agentAPersona || "",
@@ -334,26 +272,9 @@ export class AgentWorkflow {
           output = verdict;
         }
 
-        const newListVariable = updateVariable(listVariable, {
-          variable: config?.variable || "",
-          value: output,
-        });
-
-        return { ...flowProfile, listVariable: newListVariable };
-      };
-
-      return this.threadManager.runNormalTask<IDebateNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as IDebateNodeConfig)?.timeout || 0) * 1000,
-        taskName: "runDebate",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      return [flowProfile, err];
-    }
-  };
+        return saveVariable(flowProfile, config?.variable, output);
+      },
+    });
 }
 
 export const registerAgentHandlers = (

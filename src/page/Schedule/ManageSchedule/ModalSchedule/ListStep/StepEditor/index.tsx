@@ -194,7 +194,10 @@ const StepEditor = (props: IProps) => {
 
         {canRemove && (
           <Tooltip title={translate("remove")}>
-            <div className="delete" onClick={() => onRemoveStep(index)}>
+            <div
+              className="delete icon-motion"
+              onClick={() => onRemoveStep(index)}
+            >
               <TrashBoldIcon />
             </div>
           </Tooltip>

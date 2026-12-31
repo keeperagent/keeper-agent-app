@@ -63,7 +63,7 @@ export const agentTaskSlice = createSlice({
       action: PayloadAction<{ id: number; task: IAgentTask | null }>,
     ) => {
       const { id, task } = action.payload;
-      if (!state.selectedTask || state.selectedTask.id !== id) {
+      if (!task || state.selectedTask?.id !== id) {
         return;
       }
       if (!_.isEqual(current(state.selectedTask), task)) {

@@ -155,8 +155,12 @@ export const campaignProfileController = () => {
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER,
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES,
     async (event, payload) => {
-      const { flowProfile } = payload;
-      await getOpenedProfiles().close(flowProfile);
+      const { campaignId, flowProfile } = payload;
+      if (flowProfile) {
+        await getOpenedProfiles().close(flowProfile);
+      } else {
+        await getOpenedProfiles().closeAll(campaignId);
+      }
       event.reply(MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES, {
         code: RESPONSE_CODE.SUCCESS,
       });

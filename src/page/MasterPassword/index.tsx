@@ -23,11 +23,6 @@ import ResetForm from "./ResetForm";
 import CreateForm from "./CreateForm";
 import { MasterPasswordPageWrapper, MasterPasswordFormWrapper } from "./style";
 
-// TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
-// Mirrors the flag in route/RequireAuth.tsx — lets this page stay reachable
-// (to set/unlock the master password, which encrypted settings need) even
-// though the bypass means there's no real `token` in Redux.
-const TEMP_SKIP_AUTH_FOR_TESTING = true;
 const MASCOT_SIZE = 170;
 
 enum UnlockView {
@@ -37,24 +32,19 @@ enum UnlockView {
 
 const MasterPasswordPage = (props: any) => {
   const { token, user, isMasterKeyUnlocked, isAuthPending } = props;
-  // TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
-  // Bypass means there's no real logged-in `user`, so fall back to a fixed
-  // email for the master-password salt.
-  const email =
-    user?.email ||
-    (TEMP_SKIP_AUTH_FOR_TESTING ? "trancongtr1071997@gmail.com" : undefined);
+  const email = user?.email;
   const [createForm] = Form.useForm();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [unlockView, setUnlockView] = useState<UnlockView>(UnlockView.Unlock);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const unlockTimerRef = useRef(0);
-  const [mascotShakeKey, setMascotShakeKey] = useState(0);
+  const [shakeKey, setShakeKey] = useState(0);
 
   const { translate } = useTranslation();
   const navigate = useNavigate();
 
   const flinchMascot = () => {
-    setMascotShakeKey((count) => count + 1);
+    setShakeKey((count) => count + 1);
   };
 
   const { isChecking, isSetupMode } = useCheckMasterPasswordExists();
@@ -94,10 +84,6 @@ const MasterPasswordPage = (props: any) => {
   };
 
   useEffect(() => {
-    if (TEMP_SKIP_AUTH_FOR_TESTING) {
-      return;
-    }
-
     if (isAuthPending) {
       return;
     }
@@ -175,6 +161,10 @@ const MasterPasswordPage = (props: any) => {
 
       if (!password) {
         flinchMascot();
+        if (!isSetupMode) {
+          setErrorMessage(translate("masterPassword.required"));
+          return;
+        }
         createForm.setFields([
           {
             name: "masterPassword",
@@ -250,7 +240,7 @@ const MasterPasswordPage = (props: any) => {
               <div className="form-mascot">
                 <Mascot
                   size={MASCOT_SIZE}
-                  shakeKey={mascotShakeKey}
+                  shakeKey={shakeKey}
                   isDissolving={isUnlocking}
                 />
               </div>
@@ -260,8 +250,13 @@ const MasterPasswordPage = (props: any) => {
                   form={createForm}
                   onSubmit={onSubmitCreateForm}
                   loading={isBtnLoading || isUnlocking}
+                  isSuccess={isUnlocking}
+                  shakeKey={shakeKey}
                   errorMessage={errorMessage}
-                  onResetClick={() => setUnlockView(UnlockView.Change)}
+                  onResetClick={() => {
+                    setErrorMessage(null);
+                    setUnlockView(UnlockView.Change);
+                  }}
                   onPasswordChange={clearErrorMessage}
                   onSignOutClick={onSignOut}
                 />
@@ -287,6 +282,8 @@ const MasterPasswordPage = (props: any) => {
                             form={createForm}
                             onSubmit={onSubmitCreateForm}
                             loading={isBtnLoading || isUnlocking}
+                            isSuccess={isUnlocking}
+                            shakeKey={shakeKey}
                             errorMessage={errorMessage}
                             onSignOutClick={onSignOut}
                             onPasswordChange={clearErrorMessage}
@@ -297,6 +294,9 @@ const MasterPasswordPage = (props: any) => {
                           <ResetForm
                             onSubmit={onSubmitChangeForm}
                             loading={isBtnLoading || isUnlocking}
+                            isSuccess={isUnlocking}
+                            shakeKey={shakeKey}
+                            onInvalid={flinchMascot}
                             errorMessage={errorMessage}
                             onBack={() => {
                               setErrorMessage(null);

@@ -9,11 +9,7 @@ import {
   IWorkflowVariable,
 } from "@/electron/type";
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
-import {
-  sleep,
-  processSkipSetting,
-  getActualValue,
-} from "@/electron/simulator/util";
+import { sleep, getActualValue } from "@/electron/simulator/util";
 import {
   FOLLOW_TWITTER_ACTION,
   LIKE_TWITTER_ACTION,
@@ -27,10 +23,6 @@ export class Twitter {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await page?.goto("https://twitter.com/i/flow/login", {
       timeout: config?.timeout! * 1000 || DEFAULT_TIMEOUT,
     });
@@ -79,9 +71,6 @@ export class Twitter {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
     const accountUrl = getActualValue(config?.accountUrl || "", listVariable);
 
     await page?.goto(accountUrl, {
@@ -129,9 +118,6 @@ export class Twitter {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
     const tweetUrl = getActualValue(config?.tweetUrl || "", listVariable);
 
     await page?.goto(tweetUrl, {
@@ -175,9 +161,6 @@ export class Twitter {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
     const tweetUrl = getActualValue(config?.tweetUrl || "", listVariable);
 
     await page?.goto(tweetUrl, {
@@ -233,10 +216,6 @@ export class Twitter {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const tweetUrl = getActualValue(config?.tweetUrl || "", listVariable);
     const comment = getActualValue(config?.comment || "", listVariable);
     await page?.goto(tweetUrl, {

@@ -1,5 +1,4 @@
 import {
-  IFlowProfile,
   IImportMartianWalletNodeConfig,
   IApproveMetamaskNodeConfig,
   IUnlockMartianWalletNodeConfig,
@@ -19,59 +18,37 @@ export class MartianWalletWorkflow {
     this.martianWallet = new MartianWallet();
   }
 
-  importMartianWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IImportMartianWalletNodeConfig>({
+  importMartianWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IImportMartianWalletNodeConfig>({
       flowProfile,
-      taskFn: this.martianWallet.importWallet,
-      timeout:
-        ((flowProfile?.config as IImportMartianWalletNodeConfig)?.timeout ||
-          0) * 1000,
       taskName: "importMartianWallet",
-    });
-  };
 
-  unlockMartianWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IUnlockMartianWalletNodeConfig>({
+      taskFn: this.martianWallet.importWallet,
+    });
+
+  unlockMartianWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IUnlockMartianWalletNodeConfig>({
       flowProfile,
-      taskFn: this.martianWallet.unlockWallet,
-      timeout:
-        ((flowProfile?.config as IUnlockMartianWalletNodeConfig)?.timeout ||
-          0) * 1000,
       taskName: "unlockMartianWallet",
-    });
-  };
 
-  approveMartianWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IApproveMetamaskNodeConfig>({
+      taskFn: this.martianWallet.unlockWallet,
+    });
+
+  approveMartianWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IApproveMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.martianWallet.approve,
-      timeout:
-        ((flowProfile?.config as IApproveMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "approveMartianWallet",
       withExtensionPopup: true,
+      taskFn: this.martianWallet.approve,
     });
-  };
 
-  switchMartianWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ISwitchMartianWalletNodeConfig>({
+  switchMartianWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISwitchMartianWalletNodeConfig>({
       flowProfile,
-      taskFn: this.martianWallet.switch,
-      timeout:
-        ((flowProfile?.config as ISwitchMartianWalletNodeConfig)?.timeout ||
-          0) * 1000,
       taskName: "switchMartianWallet",
       withExtensionPopup: true,
+      taskFn: this.martianWallet.switch,
     });
-  };
 }
 
 export const registerMartianHandlers = (

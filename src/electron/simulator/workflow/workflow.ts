@@ -18,6 +18,7 @@ import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { browserSlotPool } from "@/electron/simulator/browserSlotPool";
 import {
   createChildController,
+  INodeContext,
   runInNode,
   waitWithSignal,
 } from "@/electron/simulator/nodeContext";
@@ -65,7 +66,8 @@ import {
   buildTestFlowProfile,
 } from "./newFlowProfile";
 import { Monitor } from "./monitor";
-import { NodeSlots } from "./nodeSlots";
+import { NodeSlots, WaitWithoutNodeSlot } from "./nodeSlots";
+import { PauseGate } from "./pauseGate";
 import { ProfilePicker } from "./profilePicker";
 import { Executor } from "./executor";
 
@@ -92,6 +94,10 @@ type IProfileWork = {
   controller: AbortController; // aborted by Stop and "Delete thread"
   listTransaction: ITransactionResult[]; // what this profile sent, over all nodes and reruns
   mapSecret: Map<string, string>; // wallet keys, they are never in a FlowProfile
+  // a rerun starts again with these two
+  initialFlowProfile: IFlowProfile;
+  initialSecrets: Map<string, string>;
+  rerunCount: number;
 };
 
 const getProfileName = (flowProfile: IFlowProfile): string => {
@@ -105,7 +111,8 @@ const getProfileName = (flowProfile: IFlowProfile): string => {
  *     executeThread         takes one profile after another   -> profilePicker.ts, newFlowProfile.ts
  *       runProfile          one profile, from the first node to its end
  *         runStep           one node
- *           executeNode     runs it                           -> nodeSlots.ts, executor.ts
+ *           executeNode     waits for a free place            -> nodeSlots.ts
+ *             runInSlot     runs it                           -> executor.ts
  *           toNodeResult    how did it go?                    -> nodeResult.ts
  *           getNextStep     where does the profile go now?    -> nextStep.ts
  *         finishProfile     saves the round, closes the browser
@@ -131,6 +138,7 @@ export class Workflow {
   private resources = new RunResources();
   // aborted by Stop. Every profile has its own signal below it
   private stopController = new AbortController();
+  private pauseGate = new PauseGate();
   private mapWork: Map<string, IProfileWork> = new Map(); // by threadID
   private graph: IGraph = {
     mapExtensionID: {},
@@ -153,7 +161,7 @@ export class Workflow {
   // done when the run is stopped and everything it opened is closed
   private stopped: Promise<void>;
   private resolveStopped: () => void = () => {};
-  // the run got its names, or it ended
+  // the run got its names, was paused or continued, or it ended
   private onChanged: (run: Workflow) => void;
 
   constructor(input: IRunInput, onChanged: (run: Workflow) => void) {
@@ -199,6 +207,7 @@ export class Workflow {
       pipelineStepId: this.input.pipelineStepId,
       scheduleId: this.input.scheduleId,
       isWaiting: !this.workingSince,
+      isPaused: this.pauseGate.isClosed,
       waitingBrowserCount: browserSlotPool.countWaiting(this.runId),
     };
   };
@@ -321,6 +330,28 @@ export class Workflow {
     await this.closeRun();
   };
 
+  // the processors that work now still finish, then their profiles wait. Nothing new starts
+  pause = () => {
+    // a run that waits for its turn has nothing to pause
+    if (!this.isActive || !this.workingSince || this.pauseGate.isClosed) {
+      return;
+    }
+    this.log(LOG_TYPE.INFO, "workflow paused");
+    this.pauseGate.close();
+    this.monitor.setIsPaused(true);
+    this.onChanged(this);
+  };
+
+  resume = () => {
+    if (!this.isActive || !this.pauseGate.isClosed) {
+      return;
+    }
+    this.log(LOG_TYPE.INFO, "workflow continues");
+    this.pauseGate.open();
+    this.monitor.setIsPaused(false);
+    this.onChanged(this);
+  };
+
   // ends the run and closes everything it opened
   private closeRun = async (): Promise<void> => {
     if (!this.isActive) {
@@ -379,6 +410,11 @@ export class Workflow {
     this.log(LOG_TYPE.INFO, `thread ${threadID} started`, threadID);
 
     while (this.isActive) {
+      await this.pauseGate.wait(this.stopSignal);
+      if (!this.isActive) {
+        break;
+      }
+
       const flowProfile = await this.getNewFlowProfile(threadID);
       if (!flowProfile) {
         break;
@@ -403,15 +439,16 @@ export class Workflow {
     );
     let flowProfile = initialFlowProfile;
     let step = getFirstStep(nodes, edges);
-    let rerunCount = 0;
     const { controller, removeListener } = createChildController(
       this.stopController.signal,
     );
-    const listTransaction: ITransactionResult[] = [];
     const work: IProfileWork = {
       controller,
-      listTransaction,
+      listTransaction: [],
       mapSecret: new Map(initialSecrets),
+      initialFlowProfile,
+      initialSecrets,
+      rerunCount: 0,
     };
     this.mapWork.set(threadID, work);
 
@@ -424,23 +461,7 @@ export class Workflow {
         if (step.type === StepType.PAUSE) {
           await this.waitForUser(flowProfile);
         } else if (step.type === StepType.RERUN_PROFILE) {
-          const blocker = this.getRerunBlocker(listTransaction, rerunCount);
-          if (blocker) {
-            this.log(
-              LOG_TYPE.WARNING,
-              `profile ${getProfileName(flowProfile)} ${blocker}`,
-              threadID,
-            );
-            step = createEndStep(ProfileOutcome.FAILED);
-          } else {
-            flowProfile = await this.prepareRerun(
-              initialFlowProfile,
-              rerunCount,
-            );
-            rerunCount += 1;
-            work.mapSecret = new Map(initialSecrets);
-            step = getFirstStep(nodes, edges);
-          }
+          [flowProfile, step] = await this.rerunProfile(flowProfile, work);
         } else {
           [flowProfile, step] = await this.runStep(flowProfile, step);
         }
@@ -454,6 +475,29 @@ export class Workflow {
       this.mapWork.delete(threadID);
       await this.finishProfile(flowProfile, outcome, work.mapSecret);
     }
+  };
+
+  // starts again from the first node, or ends as failed when it must not run again
+  private rerunProfile = async (
+    flowProfile: IFlowProfile,
+    work: IProfileWork,
+  ): Promise<[IFlowProfile, NextStep]> => {
+    const { nodes, edges } = this.graph;
+    const { initialFlowProfile, initialSecrets, rerunCount } = work;
+    const blocker = this.getRerunBlocker(work.listTransaction, rerunCount);
+    if (blocker) {
+      this.log(
+        LOG_TYPE.WARNING,
+        `profile ${getProfileName(flowProfile)} ${blocker}`,
+        flowProfile.threadID,
+      );
+      return [flowProfile, createEndStep(ProfileOutcome.FAILED)];
+    }
+
+    await this.waitBeforeRerun(initialFlowProfile, rerunCount);
+    work.rerunCount += 1;
+    work.mapSecret = new Map(initialSecrets);
+    return [initialFlowProfile, getFirstStep(nodes, edges)];
   };
 
   // why the profile must not run again, or null when it can
@@ -505,6 +549,24 @@ export class Workflow {
     await waitWithSignal(durationMs, signal).catch(() => {});
   };
 
+  // The user paused the run: the profile waits for Continue
+  private holdWhilePaused = async (flowProfile: IFlowProfile) => {
+    const { threadID } = flowProfile;
+    const signal = this.mapWork.get(threadID)?.controller.signal;
+    if (!signal || !this.pauseGate.isClosed || !this.isThreadActive(threadID)) {
+      return;
+    }
+
+    this.monitor.addFlowProfileToThread({
+      threadID,
+      flowProfile: { ...flowProfile, isHeld: true },
+    });
+    await this.pauseGate.wait(signal);
+    if (this.isThreadActive(threadID)) {
+      this.monitor.addFlowProfileToThread({ threadID, flowProfile });
+    }
+  };
+
   // a paused profile keeps its thread and its browser until the user stops the run or deletes the thread
   private waitForUser = async (flowProfile: IFlowProfile) => {
     const { threadID, config } = flowProfile;
@@ -523,11 +585,11 @@ export class Workflow {
     }
   };
 
-  // starts again with the variables the profile had at the start
-  private prepareRerun = async (
+  // closes the browser of the failed try, then waits: 5, 10 or 15 seconds
+  private waitBeforeRerun = async (
     initialFlowProfile: IFlowProfile,
     rerunCount: number,
-  ): Promise<IFlowProfile> => {
+  ): Promise<void> => {
     const { threadID } = initialFlowProfile;
     const delayMs = RERUN_DELAYS_MS[rerunCount];
     this.log(
@@ -550,7 +612,6 @@ export class Workflow {
       });
     }
     await this.waitWhileActive(delayMs, threadID);
-    return initialFlowProfile;
   };
 
   // runs the node of @step, then says what comes next
@@ -634,43 +695,20 @@ export class Workflow {
   private executeNode = async (
     flowProfile: IFlowProfile,
   ): Promise<[IFlowProfile, Error | null]> => {
-    const { numberOfThread } = this.graph;
     const { threadID, config, nodeID } = flowProfile;
     const work = this.mapWork.get(threadID);
     if (!this.isThreadActive(threadID) || !work) {
       return [flowProfile, null];
     }
 
-    const rawConcurrency = (config as any)?.maxConcurrency || numberOfThread;
-    const maxConcurrency = Math.max(
-      1,
-      Math.min(rawConcurrency, numberOfThread),
-    );
     const { signal } = work.controller;
     try {
       const [updatedFlowProfile, error] = await this.nodeSlots.run(
         nodeID || "",
-        maxConcurrency,
+        this.getMaxConcurrency(config),
         signal,
-        (waitOutsideNodeSlot) =>
-          runInNode(
-            {
-              signal,
-              listTransaction: work.listTransaction,
-              mapSecret: work.mapSecret,
-              waitOutsideNodeSlot,
-              pipelineExecutionId: this.input.pipelineExecutionId,
-              logInfo: {
-                campaignId: this.campaignId,
-                workflowId: this.workflowId,
-                campaignName: this.campaign?.name,
-                workflowName: this.workflow?.name,
-                threadId: threadID,
-              },
-            },
-            () =>
-              this.executor.runNode(config?.workflowType || "", flowProfile),
-          ),
+        (waitWithoutNodeSlot) =>
+          this.runInSlot(flowProfile, work, waitWithoutNodeSlot),
       );
       return [
         {
@@ -687,6 +725,85 @@ export class Workflow {
       }
       throw err;
     }
+  };
+
+  // the profile has its place on the node now
+  private runInSlot = async (
+    flowProfile: IFlowProfile,
+    work: IProfileWork,
+    waitWithoutNodeSlot: WaitWithoutNodeSlot,
+  ): Promise<[IFlowProfile | null, Error | null]> => {
+    const startedFlowProfile = await this.holdBeforeNode(
+      flowProfile,
+      waitWithoutNodeSlot,
+    );
+    work.controller.signal.throwIfAborted(); // stopped while it was held: the node must not run
+
+    const workflowType = flowProfile.config?.workflowType || "";
+    const context = this.createNodeContext(
+      startedFlowProfile,
+      work,
+      waitWithoutNodeSlot,
+    );
+    return runInNode(context, () =>
+      this.executor.runNode(workflowType, startedFlowProfile),
+    );
+  };
+
+  // It can wait for its place since before the user pressed Pause. It gives the place
+  // away while it is held, so the profiles behind it come here and are held too
+  private holdBeforeNode = async (
+    flowProfile: IFlowProfile,
+    waitWithoutNodeSlot: WaitWithoutNodeSlot,
+  ): Promise<IFlowProfile> => {
+    let startedFlowProfile = flowProfile;
+    while (
+      this.pauseGate.isClosed &&
+      this.isThreadActive(flowProfile.threadID)
+    ) {
+      await waitWithoutNodeSlot(() => this.holdWhilePaused(flowProfile));
+      startedFlowProfile = { ...flowProfile, startTimestamp: Date.now() };
+    }
+    return startedFlowProfile;
+  };
+
+  // what the running node can read with getNodeContext()
+  private createNodeContext = (
+    startedFlowProfile: IFlowProfile,
+    { controller, listTransaction, mapSecret }: IProfileWork,
+    waitWithoutNodeSlot: WaitWithoutNodeSlot,
+  ): INodeContext => ({
+    signal: controller.signal,
+    holdWhilePaused: (flowProfile) =>
+      this.holdBeforeNode(flowProfile, waitWithoutNodeSlot),
+    setIsWaitingBrowser: (isWaitingBrowser) => {
+      const { threadID } = startedFlowProfile;
+      if (!this.isThreadActive(threadID)) {
+        return;
+      }
+      this.monitor.addFlowProfileToThread({
+        threadID,
+        flowProfile: { ...startedFlowProfile, isWaitingBrowser },
+      });
+    },
+    listTransaction,
+    mapSecret,
+    waitWithoutNodeSlot,
+    pipelineExecutionId: this.input.pipelineExecutionId,
+    logInfo: {
+      campaignId: this.campaignId,
+      workflowId: this.workflowId,
+      campaignName: this.campaign?.name,
+      workflowName: this.workflow?.name,
+      threadId: startedFlowProfile.threadID,
+    },
+  });
+
+  // "Max concurrency" of the node, from 1 to the number of threads of the run
+  private getMaxConcurrency = (config: IFlowProfile["config"]): number => {
+    const { numberOfThread } = this.graph;
+    const maxConcurrency = (config as any)?.maxConcurrency || numberOfThread;
+    return Math.max(1, Math.min(maxConcurrency, numberOfThread));
   };
 
   // "wait" setting of the node. A paused profile and a rerun have their own waiting
@@ -711,6 +828,12 @@ export class Workflow {
       flowProfile: waitingFlowProfile,
     });
     await this.waitWhileActive(sleepMs, threadID);
+    // no line after the last node, so no queue to show it in: it stays on the node
+    await this.holdWhilePaused(
+      nextStep.edgeId
+        ? waitingFlowProfile
+        : { ...waitingFlowProfile, nodeID: flowProfile.nodeID },
+    );
     return waitingFlowProfile;
   };
 

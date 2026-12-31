@@ -19,13 +19,11 @@ import { RunResources } from "./simulator/workflow/runResources";
 const getNewThreadManager = (
   runId: string,
   resources: RunResources,
-  evmContractSnipperManager = new EVMContractSnipperManager(resources),
   isOpenedByUser = false,
 ): ThreadManager => {
   return new ThreadManager({
     runId,
     resources,
-    evmContractSnipperManager,
     isOpenedByUser,
   });
 };
@@ -79,11 +77,7 @@ const getNewExecutor = (runId: string, resources: RunResources): Executor => {
   const jupiterManager = new SwapOnJupiterManager();
   const cetusManager = new SwapOnCetusManager();
   const evmContractSnipperManager = new EVMContractSnipperManager(resources);
-  const threadManager = getNewThreadManager(
-    runId,
-    resources,
-    evmContractSnipperManager,
-  );
+  const threadManager = getNewThreadManager(runId, resources);
   const pumpfun = new Pumpfun();
 
   const executor = new Executor({

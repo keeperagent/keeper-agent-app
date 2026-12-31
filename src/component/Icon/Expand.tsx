@@ -16,7 +16,7 @@ const ExpandIcon = (props: IIconProps) => {
       viewBox="0 0 24 24"
       width={width}
       height={height}
-      className={className}
+      className={`icon-expand ${className}`}
       fill={color}
     >
       <path d="M22.5,15.5A1.5,1.5,0,0,0,21,17v1.5A2.5,2.5,0,0,1,18.5,21H17a1.5,1.5,0,0,0,0,3h1.5A5.506,5.506,0,0,0,24,18.5V17A1.5,1.5,0,0,0,22.5,15.5Z" />

@@ -4,6 +4,7 @@ import {
   IAgentTask,
   IAgentTaskAnalytics,
   IAgentTaskBoard,
+  IAgentTaskChange,
   IAgentTaskColumn,
   IAgentTaskColumnRequest,
   IAgentTaskFilter,
@@ -13,6 +14,7 @@ import {
 } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { formatAgentTask } from "@/electron/service/formatData";
+import { MONEY_SENT_MESSAGE } from "@/electron/service/agentTask/rule";
 import { AgentTaskModel, AgentProfileModel } from "./index";
 
 const PRIORITY_ORDER = literal(
@@ -122,47 +124,6 @@ class AgentTaskDB {
     );
   }
 
-  async deleteAllAgentTask(
-    listStatus: AgentTaskStatus[],
-    filter: IAgentTaskFilter,
-  ): Promise<[number | null, Error | null]> {
-    try {
-      const count = await AgentTaskModel.destroy({
-        where: { ...buildFilter(filter), status: listStatus },
-      });
-      return [count, null];
-    } catch (err: any) {
-      logEveryWhere({ message: `deleteAllAgentTask() error: ${err?.message}` });
-      return [null, err];
-    }
-  }
-
-  // without @id it retries every failed task
-  async retryFailedTask(id?: number): Promise<[number | null, Error | null]> {
-    try {
-      const where: any = { status: AgentTaskStatus.FAILED };
-      if (id) {
-        where.id = id;
-      }
-      const [count] = await AgentTaskModel.update(
-        {
-          status: AgentTaskStatus.INIT,
-          claimedAt: null,
-          startedAt: null,
-          completedAt: null,
-          errorMessage: null,
-          retryCount: 0,
-          updateAt: Date.now(),
-        } as any,
-        { where },
-      );
-      return [count, null];
-    } catch (err: any) {
-      logEveryWhere({ message: `retryFailedTask() error: ${err?.message}` });
-      return [null, err];
-    }
-  }
-
   async getListAgentTask(filter?: {
     taskIds?: number[];
     agentIds?: number[];
@@ -252,7 +213,7 @@ class AgentTaskDB {
   }
 
   async createAgentTask(
-    data: Partial<IAgentTask>,
+    data: IAgentTaskChange,
   ): Promise<[IAgentTask | null, Error | null]> {
     try {
       const task = await AgentTaskModel.create(
@@ -272,227 +233,89 @@ class AgentTaskDB {
     }
   }
 
-  async expireOverdueTasks(now: number): Promise<[number, Error | null]> {
-    try {
-      const [count] = await AgentTaskModel.update(
-        { status: AgentTaskStatus.EXPIRED, updateAt: now } as any,
-        {
-          where: {
-            status: [AgentTaskStatus.INIT, AgentTaskStatus.IN_PROGRESS],
-            [Op.or]: [
-              { dueAt: { [Op.lt]: now } },
-              literal(
-                `(ttlSeconds IS NOT NULL AND createAt + ttlSeconds * 1000 < ${now})`,
-              ),
-            ],
-          },
-        },
-      );
-      return [count, null];
-    } catch (err: any) {
-      logEveryWhere({
-        message: `expireOverdueTasks() error: ${err?.message}`,
-      });
-      return [0, err];
-    }
-  }
-
-  async requeueAllInProgressTasks(): Promise<[number, Error | null]> {
-    try {
-      const now = Date.now();
-      const [count] = await AgentTaskModel.update(
-        {
-          status: AgentTaskStatus.INIT,
-          assignedAgentId: null,
-          claimedAt: null,
-          startedAt: null,
-          retryCount: literal("retryCount + 1"),
-          updateAt: now,
-        } as any,
-        { where: { status: AgentTaskStatus.IN_PROGRESS } },
-      );
-      return [count, null];
-    } catch (err: any) {
-      logEveryWhere({
-        message: `requeueAllInProgressTasks() error: ${err?.message}`,
-      });
-      return [0, err];
-    }
-  }
-
-  async requeueStaleTasks(now: number): Promise<[number, Error | null]> {
-    try {
-      const [count] = await AgentTaskModel.update(
-        {
-          status: AgentTaskStatus.INIT,
-          assignedAgentId: null,
-          claimedAt: null,
-          startedAt: null,
-          retryCount: literal("retryCount + 1"),
-          updateAt: now,
-        } as any,
-        {
-          where: {
-            status: AgentTaskStatus.IN_PROGRESS,
-            [Op.and]: [
-              literal("timeout IS NOT NULL"),
-              literal(`updateAt < (${now} - timeout * 60000)`),
-            ],
-          },
-        },
-      );
-      return [count, null];
-    } catch (err: any) {
-      logEveryWhere({ message: `requeueStaleTasks() error: ${err?.message}` });
-      return [0, err];
-    }
-  }
-
-  async countInProgressByAgent(
-    agentId: number,
+  /**
+   * The only function that changes a task, call it from agentTaskService.
+   * It saves only the tasks that still have the values of @match.
+   * Example: changeAgentTask(5, { status: PAUSED }, { status: INIT })
+   */
+  async changeAgentTask(
+    id: number | number[],
+    match: IAgentTaskChange,
+    data: IAgentTaskChange,
   ): Promise<[number, Error | null]> {
     try {
-      const count = await AgentTaskModel.count({
+      const change: Record<string, any> = { ...data, updateAt: Date.now() };
+      ["metadata", "result"].forEach((field) => {
+        if (change[field] !== undefined) {
+          change[field] = JSON.stringify(change[field]);
+        }
+      });
+      const [count] = await AgentTaskModel.update(change, {
+        where: { ...match, id } as any,
+      });
+      return [count, null];
+    } catch (err: any) {
+      logEveryWhere({ message: `changeAgentTask() error: ${err?.message}` });
+      return [0, err];
+    }
+  }
+
+  async getListTaskId(
+    listStatus: AgentTaskStatus[],
+    filter: IAgentTaskFilter = {},
+  ): Promise<[number[], Error | null]> {
+    try {
+      const listTask: any[] = await AgentTaskModel.findAll({
+        where: { ...buildFilter(filter), status: listStatus },
+        attributes: ["id"],
+        raw: true,
+      });
+      return [_.map(listTask, "id"), null];
+    } catch (err: any) {
+      logEveryWhere({ message: `getListTaskId() error: ${err?.message}` });
+      return [[], err];
+    }
+  }
+
+  // failed tasks that sent no money, see MONEY_SENT_MESSAGE
+  async getListSafeRetryTaskId(
+    filter: IAgentTaskFilter,
+  ): Promise<[number[], Error | null]> {
+    try {
+      const listTask: any[] = await AgentTaskModel.findAll({
+        where: { ...buildFilter(filter), status: AgentTaskStatus.FAILED },
+        attributes: ["id", "errorMessage"],
+        raw: true,
+      });
+      const listSafeTask = listTask.filter(
+        ({ errorMessage }) => !errorMessage?.startsWith(MONEY_SENT_MESSAGE),
+      );
+      return [_.map(listSafeTask, "id"), null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `getListSafeRetryTaskId() error: ${err?.message}`,
+      });
+      return [[], err];
+    }
+  }
+
+  // waiting or running tasks with a passed due date
+  async getListOverdueTaskId(now: number): Promise<[number[], Error | null]> {
+    try {
+      const listTask: any[] = await AgentTaskModel.findAll({
         where: {
-          assignedAgentId: agentId,
-          status: AgentTaskStatus.IN_PROGRESS,
+          status: [AgentTaskStatus.INIT, AgentTaskStatus.IN_PROGRESS],
+          dueAt: { [Op.lt]: now },
         },
+        attributes: ["id"],
+        raw: true,
       });
-      return [count, null];
+      return [_.map(listTask, "id"), null];
     } catch (err: any) {
       logEveryWhere({
-        message: `countInProgressByAgent() error: ${err?.message}`,
+        message: `getListOverdueTaskId() error: ${err?.message}`,
       });
-      return [0, err];
-    }
-  }
-
-  async expireAgentTask(id: number): Promise<[boolean, Error | null]> {
-    try {
-      const [count] = await AgentTaskModel.update(
-        {
-          status: AgentTaskStatus.EXPIRED,
-          updateAt: new Date().getTime(),
-        } as any,
-        {
-          where: {
-            id,
-            status: [AgentTaskStatus.INIT, AgentTaskStatus.IN_PROGRESS],
-          },
-        },
-      );
-      return [count > 0, null];
-    } catch (err: any) {
-      logEveryWhere({ message: `expireAgentTask() error: ${err?.message}` });
-      return [false, err];
-    }
-  }
-
-  async updateAgentTask(
-    id: number,
-    data: Partial<IAgentTask>,
-  ): Promise<[IAgentTask | null, Error | null]> {
-    try {
-      const where: any = { id };
-      if (data.status !== undefined) {
-        where.status = {
-          [Op.notIn]: [
-            AgentTaskStatus.DONE,
-            AgentTaskStatus.FAILED,
-            AgentTaskStatus.EXPIRED,
-          ],
-        };
-      }
-      const resetFields =
-        data.status === AgentTaskStatus.INIT
-          ? { claimedAt: null, startedAt: null }
-          : {};
-      await AgentTaskModel.update(
-        _.omit(
-          {
-            ...data,
-            ...resetFields,
-            metadata:
-              data.metadata !== undefined
-                ? JSON.stringify(data.metadata)
-                : undefined,
-            result:
-              data.result !== undefined
-                ? JSON.stringify(data.result)
-                : undefined,
-            updateAt: new Date().getTime(),
-          },
-          ["id"],
-        ) as any,
-        { where },
-      );
-      return await this.getOneAgentTask(id);
-    } catch (err: any) {
-      logEveryWhere({ message: `updateAgentTask() error: ${err?.message}` });
-      return [null, err];
-    }
-  }
-
-  async claimAgentTask(
-    taskId: number,
-    agentId: number,
-    maxConcurrent: number,
-  ): Promise<[IAgentTask | null, Error | null]> {
-    try {
-      const [runningCount] = await this.countInProgressByAgent(agentId);
-      if (runningCount >= maxConcurrent) {
-        return [null, new Error("capacity_exceeded")];
-      }
-
-      const now = new Date().getTime();
-      const [count] = await AgentTaskModel.update(
-        {
-          status: AgentTaskStatus.IN_PROGRESS,
-          assignedAgentId: agentId,
-          claimedAt: now,
-          startedAt: now,
-          updateAt: now,
-        } as any,
-        { where: { id: taskId, status: AgentTaskStatus.INIT } },
-      );
-
-      if (count === 0) {
-        return [null, new Error("already_claimed")];
-      }
-
-      return await this.getOneAgentTask(taskId);
-    } catch (err: any) {
-      logEveryWhere({ message: `claimAgentTask() error: ${err?.message}` });
-      return [null, err];
-    }
-  }
-
-  async unassignTasksByAgentIds(
-    agentIds: number[],
-  ): Promise<[number, Error | null]> {
-    try {
-      const now = Date.now();
-      const [count] = await AgentTaskModel.update(
-        {
-          assignedAgentId: null,
-          status: AgentTaskStatus.INIT,
-          claimedAt: null,
-          startedAt: null,
-          updateAt: now,
-        } as any,
-        {
-          where: {
-            assignedAgentId: { [Op.in]: agentIds },
-            status: [AgentTaskStatus.INIT, AgentTaskStatus.IN_PROGRESS],
-          },
-        },
-      );
-      return [count, null];
-    } catch (err: any) {
-      logEveryWhere({
-        message: `unassignTasksByAgentIds() error: ${err?.message}`,
-      });
-      return [0, err];
+      return [[], err];
     }
   }
 

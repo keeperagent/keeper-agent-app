@@ -37,16 +37,16 @@ const WalletInstruction = (props: IProps) => {
       </div>
 
       <div className="item">
-        KeeperAgent use the library{" "}
+        KeeperAgent uses the{" "}
         <HoverLink
           prefixString=""
           postString=""
           textLink="ethers"
           link="https://github.com/ethers-io/ethers.js"
           isOpenNewTab={true}
-        />
-        , a very popular opensource library for interacting with blockchain. You
-        can see the wallet creation logic{" "}
+        />{" "}
+        library, a very popular open-source library for working with
+        blockchains. You can see the wallet creation logic{" "}
         <HoverLink
           prefixString=""
           postString=""
@@ -58,9 +58,9 @@ const WalletInstruction = (props: IProps) => {
       </div>
 
       <div className="item" style={{ marginTop: "1rem" }}>
-        Feature <span className="highlight-text bold">From Phrase</span> helps
-        you get wallet information or create new wallets from an existing seed
-        phrase. Just like in Metamask (a type of{" "}
+        The <span className="highlight-text bold">From Phrase</span> feature
+        helps you get wallet information or create new wallets from an existing
+        seed phrase. Just like in MetaMask (a type of{" "}
         <HoverLink
           prefixString=""
           postString=""
@@ -76,20 +76,20 @@ const WalletInstruction = (props: IProps) => {
       </div>
 
       <div className="item" style={{ marginTop: "1rem" }}>
-        All data, wallet creation operations are run and saved locally on your
-        computer. KeeperAgent does not save any information about the wallets
-        you import, nor does it know anything about the wallets you create. The
-        mass wallet creation function only supports blockchains of the EVM type
-        (Ethereum, Arbitrum, BNB chain, ...)
+        Wallets are created and saved only on your computer. KeeperAgent does
+        not save any information about the wallets you import, nor does it know
+        anything about the wallets you create. The mass wallet creation function
+        only supports blockchains of the EVM type (Ethereum, Arbitrum, BNB
+        chain, ...)
       </div>
 
       <div className="item" style={{ marginTop: "1rem" }}>
         When saving your wallet, you should use an{" "}
-        <span className="bold">Encrypt key</span>. When an encrypt key is set,
-        the data will go through an encryption step before being saved to your
-        computer. So if someone sees or gets information from your computer,
-        they only get the encrypted data, and they can't see the original data,
-        so your wallet information will be safe.
+        <span className="bold">Encryption key</span>. When an encryption key is
+        set, the data will go through an encryption step before being saved to
+        your computer. So if someone sees or gets information from your
+        computer, they only get the encrypted data, and they can't see the
+        original data, so your wallet information will be safe.
       </div>
 
       <div className="item" style={{ marginTop: "1rem" }}>

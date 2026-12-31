@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState, useEffect } from "react";
 import { connect } from "react-redux";
 import { Tooltip } from "antd";
 import { RootState } from "@/redux/store";
@@ -8,7 +8,6 @@ import { IPreference } from "@/electron/type";
 import { useUpdatePreference, useTranslation } from "@/hook";
 import { INode } from "../common";
 import { NodeWrapper } from "./style";
-import { useEffect } from "react";
 
 type INodeProps = {
   node: INode;
@@ -38,6 +37,7 @@ const Node = (props: INodeProps) => {
   const { icon: Icon, version } = node;
   const { updatePreference } = useUpdatePreference();
   const elementRef = useRef<HTMLDivElement>(null);
+  const [isHeld, setIsHeld] = useState(false);
 
   useEffect(() => {
     if (isSelected !== previouSelected) {
@@ -79,9 +79,11 @@ const Node = (props: INodeProps) => {
             config: node?.config,
             version: version,
           });
+        setTimeout(() => setIsHeld(true), 0);
       }}
+      onDragEnd={() => setIsHeld(false)}
       draggable={draggable}
-      className={isSelected ? "selected" : ""}
+      className={`${isSelected ? "selected" : ""} ${isHeld ? "held" : ""}`}
       style={{ cursor: draggable ? "grab" : "" }}
       ref={elementRef}
     >

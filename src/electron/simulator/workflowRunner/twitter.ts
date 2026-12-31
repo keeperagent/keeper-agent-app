@@ -1,5 +1,4 @@
 import {
-  IFlowProfile,
   IFollowTwitterNodeConfig,
   ILikeTwitterNodeConfig,
   ILoginTwitterNodeConfig,
@@ -20,68 +19,45 @@ export class TwitterWorkflow {
     this.twitter = new Twitter();
   }
 
-  loginTwitter = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ILoginTwitterNodeConfig>({
+  loginTwitter: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ILoginTwitterNodeConfig>({
       flowProfile,
-      taskFn: this.twitter.loginTwitter,
-      timeout:
-        ((flowProfile?.config as ILoginTwitterNodeConfig)?.timeout || 0) * 1000,
       taskName: "loginTwitter",
-    });
-  };
 
-  followTwitter = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IFollowTwitterNodeConfig>({
+      taskFn: this.twitter.loginTwitter,
+    });
+
+  followTwitter: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IFollowTwitterNodeConfig>({
       flowProfile,
-      taskFn: this.twitter.followAccount,
-      timeout:
-        ((flowProfile?.config as IFollowTwitterNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "followTwitter",
-    });
-  };
 
-  likeTweet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ILikeTwitterNodeConfig>({
+      taskFn: this.twitter.followAccount,
+    });
+
+  likeTweet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ILikeTwitterNodeConfig>({
       flowProfile,
-      taskFn: this.twitter.likeTweet,
-      timeout:
-        ((flowProfile?.config as ILikeTwitterNodeConfig)?.timeout || 0) * 1000,
       taskName: "likeTweet",
-    });
-  };
 
-  reTweet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IReTweetTwitterNodeConfig>({
+      taskFn: this.twitter.likeTweet,
+    });
+
+  reTweet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IReTweetTwitterNodeConfig>({
       flowProfile,
-      taskFn: this.twitter.reTweet,
-      timeout:
-        ((flowProfile?.config as IReTweetTwitterNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "reTweet",
-    });
-  };
 
-  replyTweet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IReplyTweetTwitterNodeConfig>({
-      flowProfile,
-      taskFn: this.twitter.replyTweet,
-      timeout:
-        ((flowProfile?.config as IReplyTweetTwitterNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "replyTweet",
+      taskFn: this.twitter.reTweet,
     });
-  };
+
+  replyTweet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IReplyTweetTwitterNodeConfig>({
+      flowProfile,
+      taskName: "replyTweet",
+
+      taskFn: this.twitter.replyTweet,
+    });
 }
 
 export const registerTwitterHandlers = (

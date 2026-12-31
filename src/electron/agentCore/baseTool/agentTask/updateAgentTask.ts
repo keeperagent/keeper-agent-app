@@ -1,9 +1,17 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
-import { AgentTaskStatus, AgentTaskPriority } from "@/electron/type";
+import {
+  AgentTaskStatus,
+  AgentTaskPriority,
+  type IAgentTask,
+  type IAgentTaskChange,
+} from "@/electron/type";
 import { agentTaskDB } from "@/electron/database/agentTask";
-import { sendToRenderer } from "@/electron/main";
-import { MESSAGE } from "@/electron/constant";
+import {
+  agentTaskService,
+  getRefusedMessage,
+} from "@/electron/service/agentTask/service";
+import { getDropAction } from "@/electron/service/agentTask/rule";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { TOOL_KEYS } from "@/electron/constant";
 
@@ -33,7 +41,7 @@ const schema = z.object({
     .enum(["init", "done", "failed", "cancelled"])
     .optional()
     .describe(
-      "New status. Use init to re-queue, done/failed/cancelled to close the task.",
+      "New status. Use init to run the task again (a running task is paused), done/failed/cancelled to close it. A running task can only be paused or cancelled.",
     ),
   assignedAgentId: z
     .number()
@@ -46,6 +54,18 @@ const schema = z.object({
     .describe("Task result as a JSON string or plain text"),
   errorMessage: z.string().optional().describe("Error details if task failed"),
 });
+
+const changeStatus = async (
+  task: IAgentTask,
+  newStatus: AgentTaskStatus,
+  data: IAgentTaskChange,
+): Promise<[IAgentTask | null, Error | null]> => {
+  const action = getDropAction(task.status!, newStatus);
+  if (!action) {
+    return [null, new Error(getRefusedMessage(task, newStatus))];
+  }
+  return agentTaskService.send(task.id!, action, { data });
+};
 
 export const updateAgentTaskTool = () =>
   new DynamicStructuredTool({
@@ -75,8 +95,7 @@ export const updateAgentTaskTool = () =>
       result?: string;
       errorMessage?: string;
     }) => {
-      const now = Date.now();
-      const updateData: Record<string, any> = {};
+      const updateData: IAgentTaskChange = {};
 
       if (title !== undefined) {
         updateData.title = title;
@@ -106,24 +125,19 @@ export const updateAgentTaskTool = () =>
       if (errorMessage !== undefined) {
         updateData.errorMessage = errorMessage;
       }
-      if (status !== undefined) {
-        const mappedStatus = STATUS_MAP[status];
-        if (mappedStatus !== undefined) {
-          updateData.status = mappedStatus;
-          if (status === "done" || status === "failed") {
-            updateData.completedAt = now;
-          } else if (status === "cancelled") {
-            updateData.cancelledAt = now;
-          }
-        }
-      }
 
-      const [updated, err] = await agentTaskDB.updateAgentTask(id, updateData);
+      const [task, taskErr] = await agentTaskDB.getOneAgentTask(id);
+      if (taskErr || !task?.status) {
+        throw new Error(`Task #${id} not found`);
+      }
+      const newStatus = STATUS_MAP[status || ""] || task.status;
+      const [updated, err] =
+        newStatus === task.status
+          ? await agentTaskService.edit(id, updateData)
+          : await changeStatus(task, newStatus, updateData);
       if (err) {
         throw new Error(`Failed to update agent task: ${err.message}`);
       }
-
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
 
       return safeStringify({ success: true, task: updated });
     },

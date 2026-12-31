@@ -14,7 +14,7 @@ const PlayOutlineIcon = (props: IIconProps) => {
       viewBox="0 0 24 24"
       width={width}
       height={height}
-      className={className}
+      className={`icon-play ${className}`}
       fill={color}
     >
       <path

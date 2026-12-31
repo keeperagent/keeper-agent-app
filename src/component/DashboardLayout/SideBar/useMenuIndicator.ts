@@ -155,6 +155,21 @@ const addStretch = (
     );
 };
 
+/**
+ * Not with gsap: the CSS of a closed sidebar makes the labels small, and gsap
+ * would save that size on the label. It stays small when the sidebar opens again
+ */
+const nudgeLabel = (label: Element) => {
+  label.animate(
+    [
+      { transform: "none" },
+      { transform: `translateX(${LABEL_NUDGE_X}px)` },
+      { transform: "none" },
+    ],
+    { duration: POP_DURATION * 2 * 1000, easing: "ease-in-out" },
+  );
+};
+
 const addLandingPop = (
   timeline: gsap.core.Timeline,
   item: HTMLElement,
@@ -177,18 +192,7 @@ const addLandingPop = (
     );
   }
   if (label) {
-    timeline.to(
-      label,
-      {
-        x: LABEL_NUDGE_X,
-        duration: POP_DURATION,
-        ease: "sine.out",
-        yoyo: true,
-        repeat: 1,
-        clearProps: "transform",
-      },
-      popAt,
-    );
+    timeline.call(() => nudgeLabel(label), [], popAt);
   }
 };
 
@@ -332,7 +336,7 @@ export const useMenuIndicator = (
     indicator.style.width = `${box.width}px`;
     // a click during the last move: drop any half-done pop
     timelineRef.current?.kill();
-    gsap.set(menu.querySelectorAll(".menu-item__icon, .menu-item__label"), {
+    gsap.set(menu.querySelectorAll(".menu-item__icon"), {
       clearProps: "transform",
     });
     const edges = { ...from, isMovingDown: target.top > from.top };

@@ -57,6 +57,9 @@ const renderColumns = (
       if (record?.isPaused) {
         return <Tag color="warning">{translate("workflow.waitingForYou")}</Tag>;
       }
+      if (record?.isHeld) {
+        return <Tag color="default">{translate("workflow.paused")}</Tag>;
+      }
 
       return (
         <span>
@@ -70,28 +73,15 @@ const renderColumns = (
     },
   },
   {
-    title: "Profile",
-    dataIndex: "profile",
-    width: "10%",
-    align: "center",
+    title: "",
+    dataIndex: "action",
+    width: "9%",
     render: (value: any, record: IFlowProfile) => {
       return (
-        <div className="list-icon">
+        <IconButtonGroup style={{ justifyContent: "flex-end" }}>
           <FlowProfileDetail>
             <ThreadVariable runId={runId} threadID={String(record?.threadID)} />
           </FlowProfileDetail>
-        </div>
-      );
-    },
-  },
-  {
-    title: "",
-    dataIndex: "action",
-    width: "5%",
-    align: "center",
-    render: (value: any, record: IFlowProfile) => {
-      return (
-        <IconButtonGroup>
           <IconButton
             title={translate("workflow.deleteThread")}
             icon={<TrashBoldIcon />}

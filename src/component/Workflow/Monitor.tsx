@@ -158,6 +158,7 @@ const Monitor = (props: IProps) => {
         isRunning,
         currentRound,
         isSleeping,
+        isPaused,
       } = payload;
       props?.actSyncWorkflowData({
         runId: payload.runId,
@@ -168,6 +169,7 @@ const Monitor = (props: IProps) => {
         isRunning,
         currentRound,
         isSleeping,
+        isPaused,
       });
     };
     const unsubscribe = window?.electron?.on(

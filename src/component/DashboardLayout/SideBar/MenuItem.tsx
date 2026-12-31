@@ -34,27 +34,20 @@ const MenuItem = (props: MenuItemProps) => {
     <MenuItemWrapper
       className={active ? "menu-item-wrapper active" : "menu-item-wrapper"}
       isLightMode={isLightMode}
-      isSidebarOpen={isSidebarOpen}
     >
       <div className="menu-item single">
         <span className="menu-item__icon">{Icon}</span>
 
-        {isSidebarOpen ? (
-          <span className="menu-item__label">{label}</span>
-        ) : null}
+        <span className="menu-item__label">{label}</span>
       </div>
     </MenuItemWrapper>
   );
 
   return (
     <BeforeRouteChangeBlocker onClick={onClick}>
-      {isSidebarOpen ? (
-        menuItemContent
-      ) : (
-        <Tooltip title={label} placement="right">
-          {menuItemContent}
-        </Tooltip>
-      )}
+      <Tooltip title={isSidebarOpen ? "" : label} placement="right">
+        {menuItemContent}
+      </Tooltip>
     </BeforeRouteChangeBlocker>
   );
 };

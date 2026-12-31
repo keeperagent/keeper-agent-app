@@ -1,17 +1,7 @@
-import { Page } from "playwright-core";
-import {
-  IFlowProfile,
-  ILaunchTokenPumpfunNodeConfig,
-  IWorkflowVariable,
-} from "@/electron/type";
-import {
-  updateVariable,
-  processSkipSetting,
-  getActualValue,
-  getSecretValue,
-} from "@/electron/simulator/util";
+import { ILaunchTokenPumpfunNodeConfig } from "@/electron/type";
+import { getActualValue, getSecretValue } from "@/electron/simulator/util";
+import { getNodeEndpoints, getTimeout, saveVariables } from "./nodeHelper";
 import { ThreadManager } from "./threadManager";
-import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { WORKFLOW_TYPE } from "@/electron/constant";
 import { Pumpfun } from "@/electron/simulator/category/onchain/pumpfun";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
@@ -25,101 +15,79 @@ export class LaunchTokenWorkflow {
     this.pumpfun = pumpfun;
   }
 
-  launchTokenPumpfun = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ILaunchTokenPumpfunNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const { nodeEndpointGroupId } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-
-      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
-      const buyAmountSol = getActualValue(
-        config?.buyAmountSol || "0",
-        listVariable,
-      );
-      const unitLimit = getActualValue(config?.unitLimit || "0", listVariable);
-      const unitPrice = getActualValue(config?.unitPrice || "0", listVariable);
-      const tokenName = getActualValue(config?.tokenName || "", listVariable);
-      const symbol = getActualValue(config?.symbol || "", listVariable);
-      const description = getActualValue(
-        config?.description || "",
-        listVariable,
-      );
-      const imageUrl = getActualValue(config?.imageUrl || "", listVariable);
-      const twitter = getActualValue(config?.twitter || "", listVariable);
-      const telegram = getActualValue(config?.telegram || "", listVariable);
-      const website = getActualValue(config?.website || "", listVariable);
-      const vanityAddressPrivateKey = getSecretValue(
-        config?.vanityAddressPrivateKey || "",
-        listVariable,
-      );
-
-      config = {
-        ...config,
-        privateKey,
-        buyAmountSol,
-        unitLimit,
-        unitPrice,
-        tokenName,
-        symbol,
-        description,
-        imageUrl,
-        twitter,
-        telegram,
-        website,
-        vanityAddressPrivateKey,
-      };
-
-      const [txHash, tokenAddress, err] = await this.pumpfun.createToken(
-        privateKey,
-        listNodeProvider,
-        config,
-        (config?.timeout || 0) * 1000,
-      );
-      if (err) {
-        throw err;
-      }
-
-      let newListVariable = updateVariable(listVariable, {
-        variable: config?.variableTxHash || "",
-        value: txHash,
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: config?.variableTokenAddress || "",
-        value: tokenAddress,
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ILaunchTokenPumpfunNodeConfig>({
+  launchTokenPumpfun: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ILaunchTokenPumpfunNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as ILaunchTokenPumpfunNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "launchTokenPumpfun",
       withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const privateKey = getSecretValue(
+          config?.privateKey || "",
+          listVariable,
+        );
+        const buyAmountSol = getActualValue(
+          config?.buyAmountSol || "0",
+          listVariable,
+        );
+        const unitLimit = getActualValue(
+          config?.unitLimit || "0",
+          listVariable,
+        );
+        const unitPrice = getActualValue(
+          config?.unitPrice || "0",
+          listVariable,
+        );
+        const tokenName = getActualValue(config?.tokenName || "", listVariable);
+        const symbol = getActualValue(config?.symbol || "", listVariable);
+        const description = getActualValue(
+          config?.description || "",
+          listVariable,
+        );
+        const imageUrl = getActualValue(config?.imageUrl || "", listVariable);
+        const twitter = getActualValue(config?.twitter || "", listVariable);
+        const telegram = getActualValue(config?.telegram || "", listVariable);
+        const website = getActualValue(config?.website || "", listVariable);
+        const vanityAddressPrivateKey = getSecretValue(
+          config?.vanityAddressPrivateKey || "",
+          listVariable,
+        );
+
+        config = {
+          ...config,
+          privateKey,
+          buyAmountSol,
+          unitLimit,
+          unitPrice,
+          tokenName,
+          symbol,
+          description,
+          imageUrl,
+          twitter,
+          telegram,
+          website,
+          vanityAddressPrivateKey,
+        };
+
+        const [txHash, tokenAddress, err] = await this.pumpfun.createToken(
+          privateKey,
+          listNodeProvider,
+          config,
+          getTimeout(config),
+        );
+        if (err) {
+          throw err;
+        }
+
+        return saveVariables(flowProfile, {
+          [config?.variableTxHash || ""]: txHash,
+          [config?.variableTokenAddress || ""]: tokenAddress,
+        });
+      },
     });
-  };
 }
 
 export const registerLaunchTokenHandlers = (

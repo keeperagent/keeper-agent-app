@@ -14,7 +14,7 @@ const PauseIcon = (props: IIconProps) => {
       viewBox="0 0 24 24"
       width={width}
       height={height}
-      className={className}
+      className={`icon-pause ${className}`}
       fill={color}
     >
       <rect x="4" y="2" width="5.5" height="20" rx="1.5" />

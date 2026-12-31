@@ -13,11 +13,11 @@ export const ColumnWrapper = styled.div<{
   ${cardBaseStyle}
   overflow: hidden;
   border-color: ${(props) =>
-    props.isDragOver
-      ? props.theme.colorPrimary
-      : props.theme.colorBorderSubtle};
+    props.isDragOver ? "var(--status-color)" : props.theme.colorBorderSubtle};
   box-shadow: ${(props) =>
-    props.isDragOver ? `0 0 0 3px ${props.theme.colorPrimary}25` : "none"};
+    props.isDragOver
+      ? "0 0 0 3px color-mix(in srgb, var(--status-color) 22%, transparent)"
+      : "none"};
   opacity: ${(props) => (props.isInvalidTarget ? 0.4 : 1)};
   transition:
     border-color 0.15s ease,
@@ -28,7 +28,8 @@ export const ColumnWrapper = styled.div<{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.9rem 1.2rem 0.9rem 1.9rem;
+    height: 4.2rem;
+    padding: 0 1.2rem 0 1.9rem;
     flex-shrink: 0;
     border-bottom: 1px solid
       ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};

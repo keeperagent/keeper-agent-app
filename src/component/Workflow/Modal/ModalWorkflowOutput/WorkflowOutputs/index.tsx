@@ -51,7 +51,10 @@ const WorkflowOutputs = (props: IProps) => {
             <Tag>{modeLabel[output.mode]}</Tag>
 
             <Tooltip title={translate("copy")}>
-              <div className="copy-icon" onClick={() => onCopy(output.value)}>
+              <div
+                className="copy-icon icon-motion"
+                onClick={() => onCopy(output.value)}
+              >
                 <CopyIcon />
               </div>
             </Tooltip>

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { connect } from "react-redux";
 import {
@@ -6,7 +6,6 @@ import {
   ObjectGroupIcon,
   ScriptIcon,
   LinkIcon,
-  DoubleRightArrowIcon,
   DoubleLeftArrowIcon,
   WalletIcon,
   MixIcon,
@@ -20,31 +19,32 @@ import {
 import { RootState } from "@/redux/store";
 import Mascot from "@/component/Mascot";
 import { actSetSidebarOpen } from "@/redux/layout";
-import { useTranslation } from "@/hook";
+import { useGetListRunningWorkflow, useTranslation } from "@/hook";
 import { SidebarWrapper } from "./style";
 import MenuItem from "./MenuItem";
 import MenuSection from "./MenuSection";
 import UserInfo from "./UserInfo";
 import { useMenuIndicator } from "./useMenuIndicator";
+import { useSidebarMotion } from "./useSidebarMotion";
 
 const LOGO_SIZE = 55;
-const LOGO_SIZE_COLLAPSED = 40;
 
 interface IProps {
   isSidebarOpen: boolean;
   isAgentBusy: boolean;
+  isWorkflowRunning: boolean;
   actSetSidebarOpen: (payload: boolean) => void;
 }
 
 interface SidebarContentProps {
   isSidebarOpen: boolean;
-  isAgentBusy: boolean;
+  isBusy: boolean; // an agent or a workflow works now
   translate: (key: string) => string;
 }
 
 const SidebarContent = ({
   isSidebarOpen,
-  isAgentBusy,
+  isBusy,
   translate,
 }: SidebarContentProps) => {
   const { pathname } = useLocation();
@@ -68,11 +68,11 @@ const SidebarContent = ({
         >
           <Mascot
             className="logo"
-            size={isSidebarOpen ? LOGO_SIZE : LOGO_SIZE_COLLAPSED}
+            size={LOGO_SIZE}
             isCompact
             hasOpening={false}
             isInteractive={false}
-            isFlapping={isLogoHovered || isAgentBusy}
+            isFlapping={isLogoHovered || isBusy}
           />
 
           <div className="text">
@@ -115,10 +115,7 @@ const SidebarContent = ({
           url="/dashboard/agent-task"
         />
 
-        <MenuSection
-          title={translate("sidebar.section.automate")}
-          isSidebarOpen={isSidebarOpen}
-        />
+        <MenuSection title={translate("sidebar.section.automate")} />
 
         <MenuItem
           label={translate("sidebar.workflow")}
@@ -144,10 +141,7 @@ const SidebarContent = ({
           url="/dashboard/schedule"
         />
 
-        <MenuSection
-          title={translate("sidebar.section.assets")}
-          isSidebarOpen={isSidebarOpen}
-        />
+        <MenuSection title={translate("sidebar.section.assets")} />
 
         <MenuItem
           label={translate("sidebar.wallet")}
@@ -163,10 +157,7 @@ const SidebarContent = ({
           url="/dashboard/resource"
         />
 
-        <MenuSection
-          title={translate("sidebar.section.system")}
-          isSidebarOpen={isSidebarOpen}
-        />
+        <MenuSection title={translate("sidebar.section.system")} />
 
         <MenuItem
           label={translate("sidebar.connections")}
@@ -185,18 +176,27 @@ const SidebarContent = ({
 };
 
 const Sidebar = (props: IProps) => {
-  const { isSidebarOpen, isAgentBusy } = props;
+  const { isSidebarOpen, isAgentBusy, isWorkflowRunning } = props;
   const { translate } = useTranslation();
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const edgeRef = useRef<SVGSVGElement>(null);
+  const { getListRunningWorkflow } = useGetListRunningWorkflow();
+  useSidebarMotion({ sidebarRef, edgeRef }, isSidebarOpen);
+
+  // later changes come by themselves: a run starts, ends, is paused or continues
+  useEffect(() => {
+    getListRunningWorkflow();
+  }, []);
 
   const onToggleSideBar = () => {
     props?.actSetSidebarOpen(!isSidebarOpen);
   };
 
   return (
-    <SidebarWrapper className={!isSidebarOpen ? "close" : ""}>
+    <SidebarWrapper ref={sidebarRef} className={!isSidebarOpen ? "close" : ""}>
       <SidebarContent
         isSidebarOpen={isSidebarOpen}
-        isAgentBusy={isAgentBusy}
+        isBusy={isAgentBusy || isWorkflowRunning}
         translate={translate}
       />
 
@@ -204,9 +204,15 @@ const Sidebar = (props: IProps) => {
         <UserInfo />
 
         <div className="toggle" onClick={onToggleSideBar}>
-          {isSidebarOpen ? <DoubleLeftArrowIcon /> : <DoubleRightArrowIcon />}
+          <DoubleLeftArrowIcon />
         </div>
       </div>
+
+      {/* the bending edge, only visible while the sidebar moves */}
+      <svg className="edge" ref={edgeRef} aria-hidden="true">
+        <path className="edge-fill" />
+        <path className="edge-line" />
+      </svg>
     </SidebarWrapper>
   );
 };
@@ -215,6 +221,10 @@ export default connect(
   (state: RootState) => ({
     isSidebarOpen: state.Layout?.isSidebarOpen,
     isAgentBusy: state.AgentSupervisor?.isAgentBusy,
+    // a run that waits in the queue or is paused does not count
+    isWorkflowRunning: state.WorkflowRunner?.listRunningWorkflow.some(
+      (running) => !running.isWaiting && !running.isPaused,
+    ),
   }),
   {
     actSetSidebarOpen,

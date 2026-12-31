@@ -7,6 +7,8 @@ type CreateFormProps = {
   form: ReturnType<typeof Form.useForm>[0];
   onSubmit: () => void;
   loading: boolean;
+  isSuccess: boolean;
+  shakeKey: number;
   errorMessage: string | null;
   onSignOutClick: () => void;
   onPasswordChange?: () => void;
@@ -16,6 +18,8 @@ const CreateForm = ({
   form,
   onSubmit,
   loading,
+  isSuccess,
+  shakeKey,
   errorMessage,
   onSignOutClick,
   onPasswordChange,
@@ -97,8 +101,11 @@ const CreateForm = ({
         <Col span={24}>
           <PrimaryButton
             text={translate("masterPassword.createButton")}
+            successText={translate("masterPassword.created")}
+            isPending={loading}
+            isSuccess={isSuccess}
+            shakeKey={shakeKey}
             onClick={onSubmit}
-            loading={loading}
           />
         </Col>
       </Row>

@@ -2,6 +2,10 @@ import styled from "styled-components";
 import { Panel } from "@xyflow/react";
 import { ITheme } from "@/style/theme";
 import { glassSurface } from "@/component/GlassButton/style";
+import {
+  PANEL_SLIDE_EASING,
+  PANEL_SLIDE_MS,
+} from "./WorkflowAgentPanel/useAgentPanelMotion";
 
 const PageWrapper = styled.div`
   width: 100%;
@@ -53,14 +57,88 @@ const PageWrapper = styled.div`
     .canvas-panel {
       display: flex;
       overflow: hidden;
+      padding-right: 0;
     }
 
     .agent-panel {
+      position: relative;
+      min-width: 0;
       overflow: hidden;
     }
 
-    &.agent-closed > .ant-splitter-bar {
+    .agent-panel > .edge {
       display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .edge-fill {
+      fill: ${({ theme }: { theme: ITheme }) => theme?.colorBgPrimary};
+    }
+
+    .canvas-tint {
+      display: none;
+      fill: ${({ theme }: { theme: ITheme }) => theme?.colorBgWorkflow};
+    }
+
+    /* the edge bends into the panel: the color of the canvas shows there */
+    .edge.inward .canvas-tint {
+      display: block;
+    }
+
+    /* no line between the canvas and the panel, only on hover or drag */
+    & > .ant-splitter-bar > .ant-splitter-bar-dragger {
+      &::before {
+        background: transparent;
+        transition: background 0.2s;
+      }
+
+      /* same color as the border of the sidebar. The class is here twice to win over antd */
+      &.ant-splitter-bar-dragger:hover::before,
+      &.ant-splitter-bar-dragger-active::before {
+        background: ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
+      }
+    }
+
+    &.agent-closed > .ant-splitter-bar,
+    &.agent-closed:not(.bending) > .agent-panel > * {
+      display: none;
+    }
+
+    &.sliding {
+      & > .ant-splitter-panel {
+        transition: flex-basis ${PANEL_SLIDE_MS}ms ${PANEL_SLIDE_EASING};
+      }
+
+      & > .ant-splitter-bar {
+        pointer-events: none;
+      }
+    }
+
+    &.bending {
+      overflow: hidden;
+
+      & > .ant-splitter-bar {
+        z-index: 1;
+        opacity: 0;
+      }
+
+      .agent-panel {
+        overflow: visible;
+      }
+
+      .agent-panel > div {
+        width: calc(var(--agent-panel-width) - 2px);
+      }
+
+      .agent-panel > .edge {
+        display: block;
+      }
     }
   }
 
@@ -154,6 +232,20 @@ const CornerPanel = styled(Panel)`
     display: flex;
     align-items: center;
     gap: 0.8rem;
+    transition:
+      opacity 0.2s 0.3s,
+      visibility 0s 0.3s,
+      margin-bottom ${PANEL_SLIDE_MS}ms ${PANEL_SLIDE_EASING};
+
+    &.hidden {
+      margin-bottom: -4.4rem;
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        opacity 0.2s,
+        visibility 0s 0.2s,
+        margin-bottom ${PANEL_SLIDE_MS}ms ${PANEL_SLIDE_EASING};
+    }
   }
 
   .log-button-room {

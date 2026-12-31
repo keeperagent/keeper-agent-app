@@ -13,12 +13,10 @@ const Wrapper = styled.div`
   }
 
   .tool {
-    position: absolute;
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    left: 21.5rem;
-
+    margin-left: 4rem;
     gap: 0.8rem;
 
     .info {

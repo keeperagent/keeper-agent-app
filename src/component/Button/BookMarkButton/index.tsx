@@ -1,22 +1,25 @@
+import { useTranslation } from "@/hook";
 import { useBookMarkAnimation } from "@/component/Icon/BookMark/useBookMarkAnimation";
+import RollingLabel from "../RollingLabel";
 import { BookMarkButtonWrapper } from "./style";
 
 interface BookmarkButtonProps {
-  text: string;
-  isMarked: boolean; // green icon
+  isSaved: boolean; // false: purple, there is something to save
   onClick?: () => void;
-  style?: React.CSSProperties;
 }
 
 const BookMarkButton = (props: BookmarkButtonProps) => {
-  const { text, isMarked, onClick, style } = props;
+  const { isSaved, onClick } = props;
+  const { translate } = useTranslation();
   const { elementRef, firstIconStyle } =
-    useBookMarkAnimation<HTMLButtonElement>(isMarked);
+    useBookMarkAnimation<HTMLButtonElement>(isSaved);
 
   return (
     <BookMarkButtonWrapper
       ref={elementRef}
-      style={{ ...style, ...firstIconStyle }}
+      type="button"
+      className={isSaved ? "saved" : ""}
+      style={firstIconStyle}
       onClick={onClick}
     >
       <div className="icon">
@@ -35,7 +38,11 @@ const BookMarkButton = (props: BookmarkButtonProps) => {
           />
         </svg>
       </div>
-      <span className="text">{text}</span>
+
+      <RollingLabel
+        listText={[translate("workflow.save"), translate("workflow.saved")]}
+        activeIndex={isSaved ? 1 : 0}
+      />
     </BookMarkButtonWrapper>
   );
 };

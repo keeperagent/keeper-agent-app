@@ -325,7 +325,11 @@ const NodeEndpoint = (props: any) => {
         </Select>
 
         {lastUpdate !== null && (
-          <DataUpdateAt timestamp={lastUpdate} onRefresh={onRefresh} />
+          <DataUpdateAt
+            timestamp={lastUpdate}
+            loading={getDataLoading}
+            onRefresh={onRefresh}
+          />
         )}
 
         <Button

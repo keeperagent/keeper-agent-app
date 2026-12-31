@@ -4,54 +4,53 @@ const BookMarkButtonWrapper = styled.button`
   --default-position: 32px;
   --default-y: 0px;
   --icon-background-height: 19px;
-  --background-default: #1e2235;
-  --background-hover: #171827;
-  --text-color: #f9faff;
-  --icon-color-default: #8a91b4;
+  --icon-color-default: #e4e4ff;
   --icon-color-active: var(--color-success);
-  --shadow: #{rgba(#001384, 0.16)};
+  --unsaved: #4f46e5;
+  --saved: #1e2235;
+  --background: var(--unsaved);
 
   outline: none;
   border: none;
-  background: #1e2235;
+  // same trick as the Play button: the circle grows from one color to the other
+  background: radial-gradient(
+    circle,
+    var(--saved) 0%,
+    var(--saved) 50%,
+    var(--unsaved) 50.5%,
+    var(--unsaved) 100%
+  );
+  background-size: 400% 400%;
+  background-position: 0 0;
+  transition:
+    background-position 0.8s ease,
+    transform 0.3s;
   font-size: 1.1rem;
   font-weight: 500;
-  color: var(--text-color);
-  padding: 0 0.5rem;
+  color: #f9faff;
+  height: 2.9rem;
+  padding: 0 1.4rem 0 0.5rem;
   display: flex;
   align-items: center;
+  gap: 0.4rem;
   cursor: pointer;
-  position: relative;
   border-radius: 5px;
 
-  &:before {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    backface-visibility: hidden;
-    box-shadow: 0 var(--shadow-y, 2px) var(--shadow-blur, 3px) var(--shadow);
-    transform: scale(var(--scale-x, 1), var(--scale-y, 1)) translateZ(0);
-    transition:
-      box-shadow 0.2s,
-      transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275),
-      background 0.2s;
-  }
-
-  &:active {
-    --shadow-y: 1px;
-    --shadow-blur: 2px;
-    --scale-x: 0.975;
-    --scale-y: 0.94;
+  &.saved {
+    --background: var(--saved);
+    background-position: 50% 50%;
   }
 
   &:hover {
-    --background: var(--background-hover);
+    transform: translateY(-1px);
   }
 
-  .text {
-    margin-left: 1rem;
+  &:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px #fff;
   }
 
   .icon {
@@ -90,16 +89,13 @@ const BookMarkButtonWrapper = styled.button`
       clip-path: inset(5px 0 0 0);
 
       path {
-        fill: var(--fill, var(--background, var(--background-default)));
+        fill: var(--fill, var(--background));
         transition:
           fill var(--duration, 0.5s) ease 0.01s,
           stroke var(--duration, 0.5s) ease 0.01s;
 
         &.default {
-          --fill: var(
-            --default-fill,
-            var(--background, var(--background-default))
-          );
+          --fill: var(--background);
           clip-path: circle(var(--default-position) at 50% 100%);
         }
 
@@ -113,12 +109,6 @@ const BookMarkButtonWrapper = styled.button`
         }
       }
     }
-  }
-
-  span {
-    position: relative;
-    z-index: 1;
-    left: -9px;
   }
 `;
 

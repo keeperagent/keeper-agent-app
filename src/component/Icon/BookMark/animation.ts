@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import gsap from "gsap";
 
 // gsap changes the numbers of one shape into the numbers of the next one,
@@ -22,8 +23,9 @@ const UNMARKED_STYLE = {
   "--default-position": "32px",
 };
 
+// React style types do not know CSS variables like "--icon-color"
 export const getIconStyle = (isMarked: boolean) =>
-  isMarked ? MARKED_STYLE : UNMARKED_STYLE;
+  (isMarked ? MARKED_STYLE : UNMARKED_STYLE) as CSSProperties;
 
 const getBookmark = (button: HTMLElement) =>
   button.querySelectorAll(".default, .filled");
@@ -96,7 +98,7 @@ export const playMark = (button: HTMLElement) => {
         onComplete: () => {
           gsap.set(corner, {
             "--duration": "0s",
-            fill: "#8a91b4",
+            fill: "var(--icon-color-default)",
             delay: 0.05,
           });
         },

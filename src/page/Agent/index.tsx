@@ -27,6 +27,7 @@ import ChatView from "./ChatView";
 import BalanceButton from "./ChatView/BalanceButton";
 import LayoutSwitch from "./ChatView/LayoutSwitch";
 import ModelPicker from "./ChatView/ModelPicker";
+import AnalyticSkeleton from "@/component/AgentAnalytic/AnalyticSkeleton";
 import ProfileSkeleton from "./AgentProfileManager/ProfileSkeleton";
 import ListSkeleton from "./ListSkeleton";
 import ToolsSkeleton from "./ToolsManager/ToolsSkeleton";
@@ -36,12 +37,6 @@ const AgentProfileManager = lazy(() => import("./AgentProfileManager"));
 const McpServerManager = lazy(() => import("./McpServerManager"));
 const SkillsManager = lazy(() => import("./SkillsManager"));
 const ToolsManager = lazy(() => import("./ToolsManager"));
-
-const TabFallback = (
-  <div style={{ display: "flex", justifyContent: "center", padding: "2rem" }}>
-    <Spin />
-  </div>
-);
 
 const TAB = {
   AGENT: "AGENT",
@@ -57,6 +52,7 @@ const TAB_SKELETON: Record<string, ReactNode> = {
   [TAB.MCP_SERVER]: <ListSkeleton isMcp />,
   [TAB.SKILLS]: <ListSkeleton />,
   [TAB.TOOLS]: <ToolsSkeleton />,
+  [TAB.ANALYTIC]: <AnalyticSkeleton />,
 };
 
 const AgentPage = (props: any) => {
@@ -244,7 +240,7 @@ const AgentPage = (props: any) => {
           )}
 
           {activeTab === TAB.ANALYTIC && (
-            <Suspense fallback={TabFallback}>
+            <Suspense fallback={TAB_SKELETON[TAB.ANALYTIC]}>
               <AgentAnalytic showToolbar showStatStrip defaultPeriod={7} />
             </Suspense>
           )}

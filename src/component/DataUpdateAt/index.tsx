@@ -7,13 +7,15 @@ import { Wrapper } from "./style";
 
 type IProps = {
   timestamp: number;
+  loading: boolean;
   onRefresh?: () => void;
 };
 
 const DataUpdateAt = (props: IProps) => {
   const { translate, locale } = useTranslation();
-  const { timestamp, onRefresh } = props;
+  const { timestamp, loading, onRefresh } = props;
   const [timeAgo, setTimeAgo] = useState("");
+  const [isTurning, setIsTurning] = useState(false);
   const intervalRef = useRef<any>(null);
 
   useEffect(() => {
@@ -29,10 +31,26 @@ const DataUpdateAt = (props: IProps) => {
     };
   }, [timestamp]);
 
+  useEffect(() => {
+    if (loading) {
+      setIsTurning(true);
+    }
+  }, [loading]);
+
+  const onTurnEnd = () => {
+    if (!loading) {
+      setIsTurning(false);
+    }
+  };
+
   return (
-    <Wrapper>
+    <Wrapper className={isTurning ? "turning" : ""}>
       <Tooltip title="Refresh">
-        <div className="icon" onClick={onRefresh}>
+        <div
+          className="icon"
+          onClick={isTurning ? undefined : onRefresh}
+          onAnimationIteration={onTurnEnd}
+        >
           <ReloadIcon />
         </div>
       </Tooltip>

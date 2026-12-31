@@ -141,7 +141,10 @@ const ExtensionItem = (props: IExtensionItemProps) => {
               title={translate("extension.openFolder")}
               placement="bottom"
             >
-              <div className="btn-open__folder" onClick={onOpenFolder}>
+              <div
+                className="btn-open__folder icon-motion"
+                onClick={onOpenFolder}
+              >
                 <OpenFolderIcon className="open-folder" />
               </div>
             </Tooltip>
@@ -153,7 +156,7 @@ const ExtensionItem = (props: IExtensionItemProps) => {
               onConfirm={onDelete}
             >
               <Tooltip title={translate("button.delete")} placement="bottom">
-                <div className="btn-delete">
+                <div className="btn-delete icon-motion">
                   <TrashIcon className="trash" />
                 </div>
               </Tooltip>

@@ -60,6 +60,8 @@ import {
   readSavedPanelWidth,
   savePanelWidth,
 } from "./WorkflowAgentPanel/panelWidth";
+import { useAgentPanelMotion } from "./WorkflowAgentPanel/useAgentPanelMotion";
+import { useCanvasView } from "./WorkflowAgentPanel/useCanvasView";
 import AlignmentGuides from "./AlignmentGuides";
 import AgentBubble from "./AgentBubble";
 import { PageWrapper, StatusWrapper, CornerPanel } from "./style";
@@ -109,7 +111,6 @@ const NEW_PROCESSOR_SIZE = { width: 150, height: 66 };
 const NEW_COMMENT_SIZE = { width: 157, height: 42 };
 
 let draggingNodeId: string | null = null;
-let fitViewTimeout: any = null;
 
 const nodeTypes: any = {
   [NODE_TYPE.CUSTOM_NODE]: CustomNode,
@@ -165,6 +166,9 @@ const Workflow = (props: IProps) => {
   const [agentPanelWidth, setAgentPanelWidth] =
     useState<number>(readSavedPanelWidth);
 
+  const agentPanelEdgeRef = useRef<SVGSVGElement>(null);
+  useAgentPanelMotion(agentPanelEdgeRef, isAgentPanelOpen);
+
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [anchorPoint, setAnchorPoint] = useState({ x: 0, y: 0 });
   const [menuProps, toggleMenu] = useMenuState();
@@ -189,13 +193,13 @@ const Workflow = (props: IProps) => {
     [nodes],
   );
 
-  // fits the whole workflow in view, after the canvas has updated
-  const refitCanvas = () => {
-    clearTimeout(fitViewTimeout);
-    fitViewTimeout = setTimeout(() => {
-      reactFlowInstance?.fitView({ maxZoom: 0.95 });
-    }, 50);
-  };
+  const { refitCanvas } = useCanvasView({
+    canvasRef: reactFlowWrapper,
+    reactFlowInstance,
+    nodes,
+    isPanelOpen: isAgentPanelOpen,
+    panelWidth: agentPanelWidth,
+  });
 
   const onLayout = useCallback(
     (direction: LayoutDirection) => {
@@ -297,12 +301,6 @@ const Workflow = (props: IProps) => {
     }
     refitCanvas();
   }, [nodes, appliedProposal]);
-
-  useEffect(() => {
-    if (reactFlowInstance) {
-      refitCanvas();
-    }
-  }, [isAgentPanelOpen]);
 
   const onAgentPanelResize = (sizes: number[]) => {
     if (sizes[1]) {
@@ -754,6 +752,11 @@ const Workflow = (props: IProps) => {
         className={
           isAgentPanelOpen ? "editor-splitter" : "editor-splitter agent-closed"
         }
+        style={
+          {
+            "--agent-panel-width": `${agentPanelWidth}px`,
+          } as React.CSSProperties
+        }
         onResize={onAgentPanelResize}
         onResizeEnd={onAgentPanelResizeEnd}
         onDraggerDoubleClick={onResetAgentPanelWidth}
@@ -824,12 +827,16 @@ const Workflow = (props: IProps) => {
                   />
                 )}
 
-                {!isAgentPanelOpen && (
-                  <div className="corner-buttons">
-                    <AgentBubble />
-                    <div className="log-button-room" aria-hidden="true" />
-                  </div>
-                )}
+                <div
+                  className={
+                    isAgentPanelOpen
+                      ? "corner-buttons hidden"
+                      : "corner-buttons"
+                  }
+                >
+                  <AgentBubble />
+                  <div className="log-button-room" aria-hidden="true" />
+                </div>
               </CornerPanel>
               <Controls />
               <Background variant={BackgroundVariant.Dots} gap={25} />
@@ -852,6 +859,12 @@ const Workflow = (props: IProps) => {
           resizable={isAgentPanelOpen}
         >
           <WorkflowAgentPanel onProposalApplied={setAppliedProposal} />
+
+          {/* the bending edge, only visible while the panel slides */}
+          <svg className="edge" ref={agentPanelEdgeRef} aria-hidden="true">
+            <path className="edge-fill" />
+            <path className="edge-fill canvas-tint" />
+          </svg>
         </PanelSplitter.Panel>
       </PanelSplitter>
       <ModalNodeConfig />

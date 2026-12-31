@@ -4,6 +4,7 @@ import { preferenceService } from "@/electron/service/preference";
 import { masterPasswordManager } from "@/electron/service/masterPassword";
 import { telegramBotService } from "@/electron/chatGateway/adapters/telegram";
 import { scheduleTrigger } from "@/electron/schedule/scheduleTrigger";
+import { agentTaskDispatcher } from "@/electron/service/agentTask/dispatcher";
 import {
   IpcSetupMasterPasswordPayload,
   IpcVerifyMasterPasswordPayload,
@@ -14,6 +15,7 @@ import { onIpc } from "./helpers";
 const onMasterPasswordUnlock = () => {
   telegramBotService.start();
   scheduleTrigger.onUnlock();
+  agentTaskDispatcher.dispatch();
 };
 
 export const masterPasswordController = () => {

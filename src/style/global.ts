@@ -1,6 +1,7 @@
 import { createGlobalStyle } from "styled-components";
 import { ITheme } from "@/style/theme";
 import { LOCALE } from "@/language";
+import { iconMotionStyle } from "./iconMotion";
 
 type IProps = {
   locale: string;
@@ -269,6 +270,8 @@ const GlobalStyle = createGlobalStyle`
       transform: translateY(0%);
     }
   }
+
+  ${iconMotionStyle}
 `;
 
 export { GlobalStyle };

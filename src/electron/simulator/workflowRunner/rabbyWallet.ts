@@ -1,5 +1,4 @@
 import {
-  IFlowProfile,
   IUnlockRabbyWalletNodeConfig,
   IRabbyAddNetworkNodeConfig,
   IImportRabbyWalletNodeConfig,
@@ -21,86 +20,53 @@ export class RabbyWalletWorkflow {
     this.rabbyWallet = new RabbyWallet();
   }
 
-  importRabbyWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IImportRabbyWalletNodeConfig>({
+  importRabbyWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IImportRabbyWalletNodeConfig>({
       flowProfile,
-      taskFn: this.rabbyWallet.imporWallet,
-      timeout:
-        ((flowProfile?.config as IImportRabbyWalletNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "importRabbyWallet",
-    });
-  };
 
-  connectRabbyWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IConnectRabbyWalletNodeConfig>({
+      taskFn: this.rabbyWallet.imporWallet,
+    });
+
+  connectRabbyWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IConnectRabbyWalletNodeConfig>({
       flowProfile,
-      taskFn: this.rabbyWallet.connectWallet,
-      timeout:
-        ((flowProfile?.config as IConnectRabbyWalletNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "connectRabbyWallet",
       withExtensionPopup: true,
+      taskFn: this.rabbyWallet.connectWallet,
     });
-  };
 
-  signRabbyWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ISignRabbyWalletNodeConfig>({
+  signRabbyWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISignRabbyWalletNodeConfig>({
       flowProfile,
-      taskFn: this.rabbyWallet.sign,
-      timeout:
-        ((flowProfile?.config as ISignRabbyWalletNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "signRabbyWallet",
       withExtensionPopup: true,
+      taskFn: this.rabbyWallet.sign,
     });
-  };
 
-  cancelRabbyWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ICancelRabbyWalletNodeConfig>({
+  cancelRabbyWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICancelRabbyWalletNodeConfig>({
       flowProfile,
-      taskFn: this.rabbyWallet.cancel,
-      timeout:
-        ((flowProfile?.config as ICancelRabbyWalletNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "cancelRabbyWallet",
       withExtensionPopup: true,
+      taskFn: this.rabbyWallet.cancel,
     });
-  };
 
-  unlockRabbyWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IUnlockRabbyWalletNodeConfig>({
+  unlockRabbyWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IUnlockRabbyWalletNodeConfig>({
       flowProfile,
-      taskFn: this.rabbyWallet.unlockWallet,
-      timeout:
-        ((flowProfile?.config as IUnlockRabbyWalletNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "unlockRabbyWallet",
-    });
-  };
 
-  addNetworkRabby = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IRabbyAddNetworkNodeConfig>({
-      flowProfile,
-      taskFn: this.rabbyWallet.addNetwork,
-      timeout:
-        ((flowProfile?.config as IRabbyAddNetworkNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "addNetworkRabby",
+      taskFn: this.rabbyWallet.unlockWallet,
     });
-  };
+
+  addNetworkRabby: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IRabbyAddNetworkNodeConfig>({
+      flowProfile,
+      taskName: "addNetworkRabby",
+
+      taskFn: this.rabbyWallet.addNetwork,
+    });
 }
 
 export const registerRabbyHandlers = (

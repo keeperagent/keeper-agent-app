@@ -5,33 +5,17 @@ import type { MenuProps } from "antd";
 import { useDroppable } from "@dnd-kit/core";
 import {
   AgentTaskStatus,
-  IAgentTask,
   IAgentTaskColumn,
   IAgentTaskFilter,
 } from "@/electron/type";
 import { AnimatedNumber } from "@/component";
+import { TASK_STATUS_COLOR } from "@/config/agentTask";
 import { useTranslation } from "@/hook/useTranslation";
+import type { ITaskActions } from "../useTaskActions";
 import { TaskCard } from "../TaskCard";
 import { ColumnWrapper } from "./style";
 
 const LOAD_MORE_DISTANCE_PX = 400;
-
-const getStatusColor = (status: AgentTaskStatus): string => {
-  switch (status) {
-    case AgentTaskStatus.INIT:
-      return "#94a3b8";
-    case AgentTaskStatus.IN_PROGRESS:
-      return "#3b82f6";
-    case AgentTaskStatus.DONE:
-      return "#22c55e";
-    case AgentTaskStatus.FAILED:
-      return "#ef4444";
-    case AgentTaskStatus.CANCELLED:
-      return "#94a3b8";
-    default:
-      return "#94a3b8";
-  }
-};
 
 export interface DroppableColumnProps {
   dropStatus: AgentTaskStatus;
@@ -42,13 +26,7 @@ export interface DroppableColumnProps {
   onLoadMore: () => void;
   activeDragId: string | null;
   isInvalidTarget: boolean;
-  onEdit: (task: IAgentTask) => void;
-  onDelete: (id: number) => void;
-  onPin: (id: number, isPinned: boolean) => void;
-  onRetry: (id: number) => void;
-  onRerun: (id: number) => void;
-  onPause?: (task: IAgentTask) => void;
-  onResume?: (id: number) => void;
+  actions: ITaskActions;
   onBulkDelete?: () => void;
   onBulkRetryAll?: () => void;
 }
@@ -62,13 +40,7 @@ const DroppableColumn = ({
   onLoadMore,
   activeDragId,
   isInvalidTarget,
-  onEdit,
-  onDelete,
-  onPin,
-  onRetry,
-  onRerun,
-  onPause,
-  onResume,
+  actions,
   onBulkDelete,
   onBulkRetryAll,
 }: DroppableColumnProps) => {
@@ -169,7 +141,10 @@ const DroppableColumn = ({
     <ColumnWrapper
       isDragOver={isOver && !isInvalidTarget}
       isInvalidTarget={isInvalidTarget}
-      style={{ "--status-color": getStatusColor(dropStatus) } as CSSProperties}
+      data-column-key={dropStatus}
+      style={
+        { "--status-color": TASK_STATUS_COLOR[dropStatus] } as CSSProperties
+      }
     >
       <div className="column-header">
         <div className="column-title-group">
@@ -227,13 +202,7 @@ const DroppableColumn = ({
           <TaskCard
             key={task.id}
             task={task}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onPin={onPin}
-            onRetry={onRetry}
-            onRerun={onRerun}
-            onPause={onPause}
-            onResume={onResume}
+            actions={actions}
             isDragging={activeDragId === String(task.id)}
           />
         ))}

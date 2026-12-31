@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import { Input, Tooltip } from "antd";
 import { useTranslation } from "@/hook/useTranslation";
-import { ArrowUpIcon, PaperClipIcon, ReloadIcon } from "@/component/Icon";
-import { StopButton } from "@/component/Button";
+import { PaperClipIcon, ReloadIcon } from "@/component/Icon";
+import { SendButton } from "@/component/Button";
 import AttachedFiles, { type AttachedFile } from "../AttachedFiles";
 import { ChatComposerWrapper } from "./style";
 
@@ -172,7 +172,7 @@ const ChatComposer = ({
               <Tooltip title={translate("agent.reset")}>
                 <button
                   type="button"
-                  className="round-button reset"
+                  className="round-button reset icon-motion"
                   onClick={onReset}
                   disabled={disabled || loading}
                   aria-label={translate("agent.reset")}
@@ -182,19 +182,14 @@ const ChatComposer = ({
               </Tooltip>
             )}
 
-            {loading ? (
-              <StopButton label={translate("agent.stop")} onClick={onStop} />
-            ) : (
-              <button
-                type="button"
-                className="round-button send"
-                onClick={onSend}
-                disabled={isSendDisabled}
-                aria-label={translate("agent.send")}
-              >
-                <ArrowUpIcon width={16} height={16} color="currentColor" />
-              </button>
-            )}
+            <SendButton
+              isWorking={loading}
+              disabled={isSendDisabled}
+              sendLabel={translate("agent.send")}
+              stopLabel={translate("agent.stop")}
+              onSend={onSend}
+              onStop={onStop}
+            />
           </div>
         </div>
       </div>

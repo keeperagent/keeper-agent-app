@@ -217,7 +217,7 @@ const KeeperMcp = ({ preference, isLightMode }: IProps) => {
                     <CheckIcon />
                   </div>
                 ) : (
-                  <div className="icon" onClick={onCopyConfig}>
+                  <div className="icon icon-motion" onClick={onCopyConfig}>
                     <CopyIcon />
                   </div>
                 )}

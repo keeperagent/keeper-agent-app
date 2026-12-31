@@ -1,4 +1,4 @@
-import { IFlowProfile, ISendTelegramNodeConfig } from "@/electron/type";
+import { ISendTelegramNodeConfig } from "@/electron/type";
 import { Telegram } from "@/electron/simulator/category/social/telegram";
 import { ThreadManager } from "./threadManager";
 import { WORKFLOW_TYPE } from "@/electron/constant";
@@ -13,18 +13,13 @@ export class TelegramWorkflow {
     this.telegram = new Telegram();
   }
 
-  sendTelegram = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ISendTelegramNodeConfig>({
+  sendTelegram: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISendTelegramNodeConfig>({
       flowProfile,
-      taskFn: this.telegram.sendMessage,
-      timeout:
-        ((flowProfile?.config as ISendTelegramNodeConfig)?.timeout || 0) * 1000,
       taskName: "sendTelegram",
       withoutBrowser: true,
+      taskFn: this.telegram.sendMessage,
     });
-  };
 }
 
 export const registerTelegramHandlers = (

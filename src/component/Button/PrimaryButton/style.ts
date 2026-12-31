@@ -1,76 +1,123 @@
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 
-interface BtnProps {
-  isLoading?: boolean;
-  disabled?: boolean;
-  theme?: any;
-}
+const shake = keyframes`
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+`;
 
-const PrimaryButtonWrapper = styled.button<BtnProps>`
-  width: 100%;
-  background-color: var(--color-primary);
-  border: none;
-  padding: 1rem 1.3rem 1rem 1rem;
+const flash = keyframes`
+  20% {
+    opacity: 0.85;
+  }
+`;
+
+const run = keyframes`
+  to {
+    left: 115%;
+  }
+`;
+
+const PrimaryButtonWrapper = styled.button`
+  --success: #5fae8e;
+  --error: #ff6767;
+
+  position: relative;
   display: flex;
-  justify-content: center;
   align-items: center;
-  color: white;
-  font-weight: 500;
-  outline: none;
+  justify-content: center;
+  width: 100%;
+  height: 4.2rem;
+  padding: 0;
+  border: none;
   border-radius: var(--border-radius);
-  opacity: ${(props) => (props.isLoading || props.disabled ? 0.7 : 1)};
-  cursor: ${(props) =>
-    props.isLoading || props.disabled ? "not-allowed" : "pointer"};
-  white-space: nowrap;
+  outline: none;
+  overflow: hidden;
+  cursor: pointer;
+  color: white;
+  font-size: 1.4rem;
+  font-weight: 500;
+  // the circle grows from one color to the other
+  background: radial-gradient(
+    circle,
+    var(--color-primary) 0%,
+    var(--color-primary) 50%,
+    var(--success) 50.5%,
+    var(--success) 100%
+  );
+  background-size: 400% 400%;
+  background-position: 50% 50%;
+  transition:
+    background-position 0.8s ease,
+    transform 0.3s,
+    box-shadow 0.3s;
 
-  .icon-wrapper {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-right: 0.6rem;
-    width: 1rem;
-    height: 1rem;
-
-    svg {
-      width: 1rem;
-      height: 1rem;
-      fill: white;
-    }
+  &:hover:not(.busy) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 22px rgba(79, 70, 229, 0.45);
   }
 
-  .text {
-    font-size: 1.4rem;
+  &:active:not(.busy) {
+    transform: translateY(1px) scale(0.985);
   }
 
-  .loading {
-    margin-left: 1rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-    .loading-icon {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      animation: spinning 0.8s linear infinite;
-
-      svg {
-        width: 1.3rem;
-        height: 1.3rem;
-        min-width: 1.3rem;
-        min-height: 1.3rem;
-        fill: white;
-      }
-    }
+  &:focus-visible {
+    box-shadow: 0 0 0 2px white;
   }
 
-  @keyframes spinning {
-    from {
-      transform: rotate(0);
-    }
+  &.busy {
+    cursor: default;
+  }
 
-    to {
-      transform: rotate(360deg);
+  &.success {
+    background-position: 0 0;
+  }
+
+  .light {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -40%;
+    width: 30%;
+    background: linear-gradient(
+      100deg,
+      transparent,
+      rgba(255, 255, 255, 0.28),
+      transparent
+    );
+    transform: skewX(-18deg);
+  }
+
+  // once on hover, again and again while it waits for the answer
+  &:hover:not(.busy) .light {
+    animation: ${run} 0.7s ease;
+  }
+
+  &.waiting .light {
+    animation: ${run} 1.2s ease-in-out infinite;
+  }
+
+  .flash {
+    position: absolute;
+    inset: 0;
+    background: var(--error);
+    opacity: 0;
+  }
+
+  &.shaking {
+    animation: ${shake} 0.45s;
+
+    .flash {
+      animation: ${flash} 0.7s;
     }
   }
 `;

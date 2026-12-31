@@ -151,7 +151,7 @@ const ColumnEditor = (props: IProps) => {
           <span className="hint">{translate("campaign.columnOrderHint")}</span>
           <Tooltip title={translate("campaign.resetColumnOrder")}>
             <span
-              className="reset-btn"
+              className="reset-btn icon-motion"
               onClick={() => setColumnOrder(DEFAULT_COLUMN_ORDER)}
             >
               <ReloadIcon width={13} height={13} />

@@ -7,6 +7,8 @@ import type {
   IAgentSkill,
   AgentTaskStatus,
   IAgentTask,
+  IAgentTaskChange,
+  AgentTaskAction,
   IAgentTaskColumnRequest,
   IAgentTaskFilter,
   ICampaign,
@@ -211,7 +213,8 @@ export type IpcOpenCampaignProfilePayload = {
   flowProfile: IFlowProfile;
 };
 export type IpcCloseCampaignProfilePayload = {
-  flowProfile: IFlowProfile;
+  campaignId: number;
+  flowProfile?: IFlowProfile; // without it: every opened browser of the campaign
 };
 
 export type IpcGetCampaignProfileStatusPayload = {
@@ -528,6 +531,11 @@ export type IpcStopWorkflowPayload = {
   campaignId?: number;
 };
 
+export type IpcPauseWorkflowPayload = {
+  runId: string;
+  isPaused: boolean; // false: Continue
+};
+
 // a run ended by itself, so not by Stop
 export type IRunEndedPayload = {
   runId: string;
@@ -631,13 +639,11 @@ export type IpcGetAgentTaskBoardPayload = {
   filter: IAgentTaskFilter;
 };
 export type IpcGetOneAgentTaskPayload = { id: number };
-export type IpcRetryFailedAgentTaskPayload = {
-  id?: number; // empty: retry every failed task
-};
 export type IpcDeleteAllAgentTaskPayload = {
   listStatus: AgentTaskStatus[];
   filter: IAgentTaskFilter;
 };
+export type IpcRetryFailedAgentTaskPayload = { filter: IAgentTaskFilter };
 export type IpcGetAgentTaskLogPayload = { taskId: number };
 export type IpcGetLiveToolCallsPayload = { taskId: number };
 export type IpcCreateAgentTaskPayload = {
@@ -645,10 +651,11 @@ export type IpcCreateAgentTaskPayload = {
 };
 export type IpcUpdateAgentTaskPayload = {
   id: number;
-  data: Partial<IAgentTask>;
+  data: Omit<IAgentTaskChange, "status">; // send an action to change the status
 };
-export type IpcPauseAgentTaskPayload = {
+export type IpcSendAgentTaskActionPayload = {
   id: number;
+  action: AgentTaskAction;
 };
 export type IpcRerunAgentTaskPayload = {
   id: number;

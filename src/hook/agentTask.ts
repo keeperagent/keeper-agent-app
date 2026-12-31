@@ -3,6 +3,7 @@ import { message } from "antd";
 import _ from "lodash";
 import { MESSAGE } from "@/electron/constant";
 import {
+  AgentTaskAction,
   AgentTaskStatus,
   IAgentAnalytics,
   IAgentTask,
@@ -23,7 +24,7 @@ import type {
   IpcCreateAgentTaskPayload,
   IpcUpdateAgentTaskPayload,
   IpcDeletePayload,
-  IpcPauseAgentTaskPayload,
+  IpcSendAgentTaskActionPayload,
   IpcRerunAgentTaskPayload,
   IpcGetAgentAnalyticsPayload,
   IpcGetAgentTaskLogPayload,
@@ -117,8 +118,10 @@ const useUpdateAgentTask = () => {
       },
     );
 
-  const updateAgentTask = (id: number, data: Partial<IAgentTask>) =>
-    execute({ id, data });
+  const updateAgentTask = (
+    id: number,
+    data: IpcUpdateAgentTaskPayload["data"],
+  ) => execute({ id, data });
 
   return { loading, isSuccess, updateAgentTask };
 };
@@ -152,29 +155,38 @@ const useDeleteAllAgentTask = () => {
   return { deleteAllAgentTask };
 };
 
-const useRetryFailedAgentTask = () => {
+const useRetryAllFailedAgentTask = () => {
   const { execute } = useIpcAction<IpcRetryFailedAgentTaskPayload>(
     MESSAGE.RETRY_FAILED_AGENT_TASK,
     MESSAGE.RETRY_FAILED_AGENT_TASK_RES,
     { onError: (error) => message.error(error) },
   );
 
-  const retryFailedAgentTask = (id: number) => execute({ id });
-  const retryAllFailedAgentTask = () => execute({});
+  const retryAllFailedAgentTask = (filter: IAgentTaskFilter) =>
+    execute({ filter });
 
-  return { retryFailedAgentTask, retryAllFailedAgentTask };
+  return { retryAllFailedAgentTask };
 };
 
-const usePauseAgentTask = () => {
-  const { execute, loading, isSuccess } =
-    useIpcAction<IpcPauseAgentTaskPayload>(
-      MESSAGE.PAUSE_AGENT_TASK,
-      MESSAGE.PAUSE_AGENT_TASK_RES,
-      { onError: (error) => message.error(error) },
-    );
+// changes the status of a task: play, pause, retry, cancel...
+const useSendAgentTaskAction = () => {
+  const { execute } = useIpcAction<IpcSendAgentTaskActionPayload>(
+    MESSAGE.SEND_AGENT_TASK_ACTION,
+    MESSAGE.SEND_AGENT_TASK_ACTION_RES,
+    {
+      onSuccess: (payload: any, dispatch) => {
+        if (payload?.data) {
+          dispatch(actSaveUpdateAgentTask(payload.data));
+        }
+      },
+      onError: (error) => message.error(error),
+    },
+  );
 
-  const pauseAgentTask = (id: number) => execute({ id });
-  return { loading, isSuccess, pauseAgentTask };
+  const sendAgentTaskAction = (id: number, action: AgentTaskAction) =>
+    execute({ id, action });
+
+  return { sendAgentTaskAction };
 };
 
 const useRerunAgentTask = () => {
@@ -205,6 +217,7 @@ const useAgentTaskRealtime = (onChanged: () => void) => {
 
 const useGetAgentAnalytics = () => {
   const [analytics, setAnalytics] = useState<IAgentAnalytics | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
 
   const { execute, loading } = useIpcAction<IpcGetAgentAnalyticsPayload>(
     MESSAGE.GET_AGENT_ANALYTICS,
@@ -212,14 +225,16 @@ const useGetAgentAnalytics = () => {
     {
       onSuccess: (payload: any) => {
         setAnalytics(payload?.data || null);
+        setIsLoaded(true);
       },
+      onError: () => setIsLoaded(true),
     },
   );
 
   const getAgentAnalytics = (totalDay: number, withUsage: boolean) =>
     execute({ totalDay, withUsage });
 
-  return { loading, analytics, getAgentAnalytics };
+  return { loading, isLoaded, analytics, getAgentAnalytics };
 };
 
 const useGetAgentTaskLog = () => {
@@ -257,8 +272,8 @@ export {
   useUpdateAgentTask,
   useDeleteAgentTask,
   useDeleteAllAgentTask,
-  useRetryFailedAgentTask,
-  usePauseAgentTask,
+  useRetryAllFailedAgentTask,
+  useSendAgentTaskAction,
   useRerunAgentTask,
   useAgentTaskRealtime,
   useGetAgentAnalytics,

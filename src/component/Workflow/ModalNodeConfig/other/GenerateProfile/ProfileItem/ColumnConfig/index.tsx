@@ -126,7 +126,7 @@ const ColumnConfig = (props: IColumnConfigProps) => {
 
           <Tooltip title={translate("workflow.duplicate")}>
             <div
-              className="icon"
+              className="icon icon-motion"
               onClick={() => onDuplicateAttribute(index, attribute)}
             >
               <CopyBoldIcon />
@@ -136,7 +136,7 @@ const ColumnConfig = (props: IColumnConfigProps) => {
           {allowDelete && (
             <Tooltip title={translate("workflow.deleteAttr")}>
               <div
-                className="icon delete"
+                className="icon delete icon-motion"
                 onClick={() => onRemoveAttribute(index)}
               >
                 <TrashBoldIcon />

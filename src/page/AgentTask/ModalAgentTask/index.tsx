@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { connect } from "react-redux";
+import _ from "lodash";
 import dayjs from "dayjs";
 import {
   Form,
@@ -21,6 +22,10 @@ import {
 import { useCreateAgentTask, useUpdateAgentTask } from "@/hook/agentTask";
 import { useGetListAgentProfile } from "@/hook/agentProfile";
 import { useTranslation } from "@/hook/useTranslation";
+import {
+  DEFAULT_TASK_TIMEOUT_MINUTES,
+  TASK_PRIORITY_OPTIONS,
+} from "@/config/agentTask";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { RootState } from "@/redux/store";
 import SectionCard from "@/component/SectionCard";
@@ -28,29 +33,29 @@ import { FieldRow } from "@/component/ModalCampaign/style";
 import { TaskResult } from "./TaskResult";
 import { TaskExecutionLog } from "./TaskExecutionLog";
 import { TaskHistory } from "./TaskHistory";
+import { useTaskLog } from "./useTaskLog";
 import {
   TaskExecutionWrapper,
   OptionWrapper,
   AgentSelectWrapper,
 } from "./style";
 
-const PRIORITY_OPTIONS = [
-  { label: "Low", value: AgentTaskPriority.LOW },
-  { label: "Medium", value: AgentTaskPriority.MEDIUM },
-  { label: "High", value: AgentTaskPriority.HIGH },
-  { label: "Urgent", value: AgentTaskPriority.URGENT },
-];
-const DEFAULT_TASK_TIMEOUT_MINUTES = 30;
-
 interface ModalAgentTaskProps {
   open: boolean;
   editingTask: IAgentTask | null;
+  taskUpdate: ReturnType<typeof useUpdateAgentTask>;
   onClose: () => void;
   listAgentProfile?: IAgentProfile[];
 }
 
 const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
-  const { open, editingTask, onClose, listAgentProfile = [] } = props;
+  const {
+    open,
+    editingTask,
+    taskUpdate,
+    onClose,
+    listAgentProfile = [],
+  } = props;
   const { translate } = useTranslation();
   const { getListAgentProfile } = useGetListAgentProfile();
 
@@ -64,7 +69,8 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
     updateAgentTask,
     loading: updateLoading,
     isSuccess: updateSuccess,
-  } = useUpdateAgentTask();
+  } = taskUpdate;
+  const { logs, isLogLoading } = useTaskLog(open, editingTask);
 
   useEffect(() => {
     if (open) {
@@ -90,6 +96,12 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
     }));
   }, [listAgentProfile, editingTask]);
 
+  const changedFieldRef = useRef(new Set<string>());
+  const isRunning = editingTask?.status === AgentTaskStatus.IN_PROGRESS;
+  const isChangedByUser = (field: string): boolean =>
+    changedFieldRef.current.has(field) &&
+    !(isRunning && field === "assignedAgentId");
+
   const canEditDueDate =
     !editingTask ||
     editingTask.status === AgentTaskStatus.INIT ||
@@ -99,23 +111,30 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
     Boolean(editingTask) &&
     ((editingTask?.status === AgentTaskStatus.DONE &&
       editingTask?.result != null) ||
-      (editingTask?.status === AgentTaskStatus.FAILED &&
+      (editingTask?.status !== AgentTaskStatus.DONE &&
         Boolean(editingTask?.errorMessage)));
 
   const showRightPanel =
-    Boolean(editingTask) && (hasOutput || Boolean(editingTask?.startedAt));
+    Boolean(editingTask) &&
+    (hasOutput || Boolean(editingTask?.startedAt) || logs.length > 0);
 
   useEffect(() => {
-    form.setFieldsValue({
+    changedFieldRef.current.clear();
+  }, [open, editingTask?.id]);
+
+  useEffect(() => {
+    const defaultDueAt = editingTask ? undefined : dayjs().add(1, "day");
+    const newValues = {
       title: editingTask?.title,
       description: editingTask?.description || "",
       priority: editingTask?.priority || AgentTaskPriority.MEDIUM,
       assignedAgentId: editingTask?.assignedAgentId || undefined,
-      dueAt: editingTask?.dueAt
-        ? dayjs(editingTask?.dueAt)
-        : dayjs().add(1, "day"),
+      dueAt: editingTask?.dueAt ? dayjs(editingTask?.dueAt) : defaultDueAt,
       timeout: editingTask?.timeout || DEFAULT_TASK_TIMEOUT_MINUTES,
-    });
+    };
+    form.setFieldsValue(
+      _.omitBy(newValues, (_value, field) => isChangedByUser(field)),
+    );
   }, [open, editingTask]);
 
   useEffect(() => {
@@ -133,7 +152,15 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
         dueAt: values.dueAt ? values.dueAt.valueOf() : undefined,
       };
       if (editingTask) {
-        updateAgentTask(editingTask.id!, payload);
+        const data = {
+          ...payload,
+          assignedAgentId: payload.assignedAgentId || null,
+          dueAt: payload.dueAt || null,
+        };
+        updateAgentTask(
+          editingTask.id!,
+          _.pickBy(data, (_value, field) => isChangedByUser(field)),
+        );
       } else {
         createAgentTask(payload);
       }
@@ -167,14 +194,22 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
         style={{ marginTop: "2rem" }}
       >
         <Col flex="auto" style={{ minWidth: 0 }}>
-          <Form form={form} layout="vertical">
+          <Form
+            form={form}
+            layout="vertical"
+            onValuesChange={(values) => {
+              _.keys(values).forEach((field) =>
+                changedFieldRef.current.add(field),
+              );
+            }}
+          >
             <Form.Item
               name="title"
               label={`${translate("agentTaskTitleLabel")}:`}
               rules={[
                 {
                   required: true,
-                  validator: (_, value) => {
+                  validator: (_rule, value) => {
                     if (!value || !value.trim()) {
                       return Promise.reject(translate("form.requiredField"));
                     }
@@ -215,6 +250,7 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
                     <Select
                       options={agentOptions}
                       allowClear
+                      disabled={isRunning}
                       placeholder={translate(
                         "agentTaskAssignedAgentPlaceholder",
                       )}
@@ -277,7 +313,7 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
                   label={`${translate("agentTaskPriorityLabel")}:`}
                 >
                   <Select
-                    options={PRIORITY_OPTIONS}
+                    options={TASK_PRIORITY_OPTIONS}
                     className="custom-select"
                     size="large"
                   />
@@ -323,7 +359,11 @@ const ModalAgentTaskBase = (props: ModalAgentTaskProps) => {
           <Col span={13}>
             <TaskExecutionWrapper>
               <TaskResult task={editingTask} />
-              <TaskExecutionLog task={editingTask} />
+              <TaskExecutionLog
+                task={editingTask}
+                logs={logs}
+                loading={isLogLoading}
+              />
               <TaskHistory task={editingTask} />
             </TaskExecutionWrapper>
           </Col>

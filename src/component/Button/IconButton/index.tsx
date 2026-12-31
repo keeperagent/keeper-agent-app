@@ -9,11 +9,16 @@ type IProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const IconButton = (props: IProps) => {
-  const { title, icon, tooltipStyles, ...buttonProps } = props;
+  const { title, icon, tooltipStyles, className = "", ...buttonProps } = props;
 
   return (
     <Tooltip title={title} styles={tooltipStyles}>
-      <IconButtonWrapper type="button" aria-label={title} {...buttonProps}>
+      <IconButtonWrapper
+        type="button"
+        aria-label={title}
+        className={`icon-motion ${className}`}
+        {...buttonProps}
+      >
         {icon}
       </IconButtonWrapper>
     </Tooltip>

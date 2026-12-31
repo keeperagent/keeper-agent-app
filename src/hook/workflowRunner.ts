@@ -290,6 +290,15 @@ const useStopWorkflow = () => {
   return { loading, stopWorkflow };
 };
 
+// the new state comes back with WORKFLOW_BATCH_UPDATE
+const usePauseWorkflow = () => {
+  const setWorkflowPaused = (runId: string, isPaused: boolean) => {
+    window?.electron?.send(MESSAGE.PAUSE_WORKFLOW, { runId, isPaused });
+  };
+
+  return { setWorkflowPaused };
+};
+
 const useSyncWorkflowData = () => {
   const dispatch = useDispatch();
   const lastRequestRef = useRef<{
@@ -320,6 +329,7 @@ const useSyncWorkflowData = () => {
             isRunning: Boolean(data?.isRunning),
             mapThread: data?.mapThread || {},
             isSleeping: Boolean(data?.isSleeping),
+            isPaused: Boolean(data?.isPaused),
             currentRound: data?.currentRound || 0,
             mapMinMaxDuration: data?.mapMinMaxDuration || {},
             mapNodeSlots: data?.mapNodeSlots || {},
@@ -479,6 +489,7 @@ export {
   useGetSampleContractSniperResult,
   useStartWorkflow,
   useStopWorkflow,
+  usePauseWorkflow,
   useSyncWorkflowData,
   useGetListRunningWorkflow,
   useStopAllWorkflow,

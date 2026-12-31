@@ -15,13 +15,14 @@ const FlowProfileDetail = ({ children }: IProps) => {
   return (
     <Popover
       content={<PopupContentWrapper>{children}</PopupContentWrapper>}
-      placement="right"
+      placement="top"
       title={translate("profile.profileInfo")}
       zIndex={3}
       destroyOnHidden={true}
     >
       <IconButtonWrapper
         type="button"
+        className="icon-motion"
         aria-label={translate("profile.profileInfo")}
       >
         <EyeOpenIcon color="currentColor" />

@@ -14,7 +14,7 @@ import { UserInfoWrapper } from "./style";
 const APP_VERSION = "1.0.0";
 
 const UserInfo = (props: any) => {
-  const { user, isSidebarOpen } = props;
+  const { user } = props;
   const navigate = useNavigate();
   const location = useLocation();
   const { locale } = useTranslation();
@@ -61,14 +61,12 @@ const UserInfo = (props: any) => {
       >
         <div className="user" data-tut="reactour-step-4">
           <div className="user-avatar">{initial}</div>
-          {isSidebarOpen && (
-            <div className="user-detail">
-              <div className="user-name">{displayName}</div>
-              <div className="user-note">
-                {tierName ? `${tierName} · v${APP_VERSION}` : `v${APP_VERSION}`}
-              </div>
+          <div className="user-detail">
+            <div className="user-name">{displayName}</div>
+            <div className="user-note">
+              {tierName ? `${tierName} · v${APP_VERSION}` : `v${APP_VERSION}`}
             </div>
-          )}
+          </div>
         </div>
       </Dropdown>
     </UserInfoWrapper>
@@ -78,7 +76,6 @@ const UserInfo = (props: any) => {
 export default connect(
   (state: RootState) => ({
     user: state?.Auth?.user,
-    isSidebarOpen: state?.Layout?.isSidebarOpen,
   }),
   { actSetMasterKeyUnlocked },
 )(UserInfo);

@@ -10,6 +10,7 @@ const UserInfoWrapper = styled.div`
     align-items: center;
     gap: 1.2rem;
     padding: 0.6rem 0.4rem 0.6rem 1rem;
+    overflow: hidden;
     border-radius: 1rem;
     cursor: pointer;
     transition: background 0.15s ease;
@@ -17,10 +18,6 @@ const UserInfoWrapper = styled.div`
     &:hover,
     &.ant-dropdown-open {
       background: ${({ theme }: { theme: ITheme }) => theme.colorBorderSubtle};
-    }
-
-    &:not(:has(.user-detail)) {
-      padding: 0.6rem;
     }
   }
 

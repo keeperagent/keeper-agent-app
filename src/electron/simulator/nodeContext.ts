@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "async_hooks";
 import { logEveryWhere } from "@/electron/service/util";
 import type { ITransactionResult } from "@/electron/simulator/category/onchain/transaction/service";
-import type { IStructuredLogPayload } from "@/electron/type";
+import type { IFlowProfile, IStructuredLogPayload } from "@/electron/type";
 
 // Data of the node that is running now. Any function the node calls can read it with
 // getNodeContext(), so we do not pass it as a parameter
@@ -10,8 +10,11 @@ export type INodeContext = {
   listTransaction: ITransactionResult[]; // every transaction this try wanted to send
   logInfo: IStructuredLogPayload;
   mapSecret: Map<string, string>; // variable name -> key
-  waitOutsideNodeSlot?: <T>(task: () => Promise<T>) => Promise<T>;
+  waitWithoutNodeSlot?: <T>(task: () => Promise<T>) => Promise<T>;
   pipelineExecutionId?: number; // the entry of this run in the run history
+  // waits for Continue if the user pressed Pause, call it just before the node works
+  holdWhilePaused?: (flowProfile: IFlowProfile) => Promise<IFlowProfile>;
+  setIsWaitingBrowser?: (isWaitingBrowser: boolean) => void;
 };
 
 // why the signal of a node is aborted when its time is over

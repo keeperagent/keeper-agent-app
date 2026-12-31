@@ -125,9 +125,10 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guid
 
 ## License
 
-This project is licensed under the [Business Source License 1.1](LICENSE).
+Keeper Agent is source-available under the [PolyForm Shield License 1.0.0](LICENSE).
 
-- You **can**: view, fork, modify, and contribute to the code
-- You **can**: use it for personal and educational purposes
-- You **cannot**: use it for commercial purposes without a separate license
-- On **2029-02-28**, the code converts to [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+- You **can**: read, build, modify, and contribute to the code
+- You **can**: use it with your own wallets, including to make money
+- You **cannot**: use the code to provide a competing product, paid or free. For example, you can't sell a copy, or publish a rebranded or unlocked version
+
+This is a summary, the [LICENSE](LICENSE) file is what applies. Versions published before this change stay under the Business Source License 1.1.

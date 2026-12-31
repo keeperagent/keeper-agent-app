@@ -521,7 +521,7 @@ const WalletView = (props: any) => {
                                         e.stopPropagation();
                                         onCopyAddress(note);
                                       }}
-                                      className="copy-icon"
+                                      className="copy-icon icon-motion"
                                     >
                                       <CopyIcon />
                                     </div>

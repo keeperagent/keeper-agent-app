@@ -15,6 +15,7 @@ import RealtimeIndicator from "@/component/RealtimeIndicator";
 import { formatTime } from "@/service/util";
 import { Wrapper, StatStrip, ChartGrid, ChartBox, HeatLegend } from "./style";
 import AgentDonut from "./AgentDonut";
+import AnalyticSkeleton from "./AnalyticSkeleton";
 import ToolFlow from "./ToolFlow";
 import { buildTheme, getHeatHoverColor, getListAgentSlice } from "./util";
 
@@ -66,7 +67,7 @@ const AgentAnalytic = ({
   const activePeriod = (showToolbar && savedAnalyticPeriod) || defaultPeriod;
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [, setTick] = useState(0);
-  const { analytics, getAgentAnalytics } = useGetAgentAnalytics();
+  const { analytics, isLoaded, getAgentAnalytics } = useGetAgentAnalytics();
 
   useEffect(() => {
     getAgentAnalytics(activePeriod, showToolbar);
@@ -305,6 +306,10 @@ const AgentAnalytic = ({
   );
 
   const periodText = ` · ${activePeriod} ${translate("agentAnalytic.days")}`;
+
+  if (showToolbar && !isLoaded) {
+    return <AnalyticSkeleton />;
+  }
 
   return (
     <Wrapper>

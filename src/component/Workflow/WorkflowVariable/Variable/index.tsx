@@ -52,7 +52,7 @@ const Variable = (props: IProps) => {
         <span className="variable-name">{variable?.variable}</span>
 
         <Tooltip title={translate("copy")} placement="top">
-          <div className="icon" onClick={onCopy}>
+          <div className="icon icon-motion" onClick={onCopy}>
             <CopyIcon />
           </div>
         </Tooltip>

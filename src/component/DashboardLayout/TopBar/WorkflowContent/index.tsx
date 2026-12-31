@@ -11,10 +11,12 @@ import {
 } from "@/component/Icon";
 import {
   PlayButton,
+  PauseButton,
   BookMarkButton,
   IconButton,
   IconButtonGroup,
 } from "@/component/Button";
+import { usePlayState } from "@/component/Button/PlayButton/usePlayState";
 import { ICampaign, IWorkflow } from "@/electron/type";
 import { IWorkflowData, IUser } from "@/types/interface";
 import { PasswordInput } from "@/component/Input";
@@ -27,6 +29,7 @@ import {
   useTranslation,
   useStartWorkflow,
   useStopWorkflow,
+  usePauseWorkflow,
   useGetCacheEncryptKey,
   useSetCacheEncryptKey,
   useGetListRunningWorkflow,
@@ -41,6 +44,7 @@ import {
   actClearWhenStop,
   actSetCurrentRound,
   actSetMapError,
+  stoppedPercentSelector,
 } from "@/redux/workflowRunner";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import ModalResetCampaignProfile from "@/component/ModalResetCampaignProfile";
@@ -57,9 +61,6 @@ const ISSUE_TRANSLATION_KEY = {
   [WorkflowIssueType.SUCCESS_NOT_CONNECTED]: "workflow.successNotConnected",
   [WorkflowIssueType.ERROR_NOT_CONNECTED]: "workflow.errorNotConnected",
 };
-
-// TEMP_TIER_BYPASS — set to false (or delete) to restore real tier checks.
-const TEMP_SKIP_TIER_FOR_TESTING = true;
 
 // Smaller than the default tooltip, to suit the small buttons
 const SMALL_TOOLTIP_STYLES = {
@@ -124,6 +125,8 @@ type IProps = {
   runId: string | null;
   isRunning: boolean;
   isWaitingInQueue: boolean;
+  isPaused: boolean;
+  stoppedPercent: number;
   isSaved: boolean;
   flowData: IUndoRedo | null;
   actClearWhenStop: () => void;
@@ -144,6 +147,7 @@ const WorkflowContent = (props: IProps) => {
   const { translate } = useTranslation();
   const { selectedCampaign, selectedWorkflow, user } = props;
   const { runId, isRunning, isWaitingInQueue, isSaved, flowData } = props;
+  const { isPaused, stoppedPercent } = props;
   const {
     redoable = false,
     undoable = false,
@@ -156,6 +160,11 @@ const WorkflowContent = (props: IProps) => {
   const { updateWorkflow } = useUpdateWorkflow();
   const { startWorkflow, loading: isStartWorkflowLoading } = useStartWorkflow();
   const { stopWorkflow, loading: isStopWorkflowLoading } = useStopWorkflow();
+  const { isPending, isShownRunning } = usePlayState(
+    isRunning,
+    isStartWorkflowLoading || isStopWorkflowLoading,
+  );
+  const { setWorkflowPaused } = usePauseWorkflow();
   const { getListRunningWorkflow } = useGetListRunningWorkflow();
   const [isModalResetOpen, setModalResetOpen] = useState(false);
   const [encryptKey, setEncryptKey] = useState("");
@@ -297,8 +306,7 @@ const WorkflowContent = (props: IProps) => {
       !user?.tierStatus ||
       !user?.tierStatus?.pricingTier ||
       user?.tierStatus?.pricingTier?.price === 0;
-    // TEMP_TIER_BYPASS — local testing only, revert before committing/shipping.
-    if (isFreeTier && !TEMP_SKIP_TIER_FOR_TESTING) {
+    if (isFreeTier) {
       notification.warning({
         title: translate("cantRunWorkflowWithFreeTier"),
         duration: 15,
@@ -309,7 +317,7 @@ const WorkflowContent = (props: IProps) => {
     const expiredAt = user?.tierStatus?.expiredAt || 0;
     const isExpired =
       expiredAt > 0 && dayjs().isAfter(dayjs(Number(expiredAt)));
-    if (isExpired && !TEMP_SKIP_TIER_FOR_TESTING) {
+    if (isExpired) {
       notification.warning({
         title: translate("cantRunWorkflowWithExpiredPlan"),
         duration: 15,
@@ -356,16 +364,19 @@ const WorkflowContent = (props: IProps) => {
       <PlayButton
         onStop={onStopWorkflow}
         onStart={onStartWorkflow}
-        isRunning={isRunning}
-        loading={isStopWorkflowLoading || isStartWorkflowLoading}
+        isRunning={isShownRunning}
+        isPending={isPending}
       />
 
-      <BookMarkButton
-        style={{ height: "2.9rem" }}
-        onClick={onSaveFlow}
-        text="Save"
-        isMarked={!hasUnsavedChange}
+      <PauseButton
+        isVisible={isRunning && !isWaitingInQueue && !isPending}
+        isPaused={isPaused}
+        stoppedPercent={stoppedPercent}
+        onPause={() => setWorkflowPaused(runId!, true)}
+        onContinue={() => setWorkflowPaused(runId!, false)}
       />
+
+      <BookMarkButton onClick={onSaveFlow} isSaved={!hasUnsavedChange} />
 
       <div className="tool">
         {isRunning && isWaitingInQueue && (
@@ -488,6 +499,8 @@ export default connect(
   (state: RootState) => ({
     runId: state?.WorkflowRunner?.runId,
     isRunning: state?.WorkflowRunner?.isRunning,
+    isPaused: state?.WorkflowRunner?.isPaused,
+    stoppedPercent: stoppedPercentSelector(state),
     isWaitingInQueue: (state?.WorkflowRunner?.listRunningWorkflow || []).some(
       (running) =>
         running.runId === state?.WorkflowRunner?.runId &&

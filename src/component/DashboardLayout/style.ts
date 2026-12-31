@@ -3,6 +3,7 @@ import { ITheme } from "@/style/theme";
 
 export const sidebarWidth = "21rem";
 export const collapsedSidebarWidth = "7rem";
+export const sidebarMotion = "0.3s cubic-bezier(0.3, 0, 0.1, 1)";
 
 const LayoutWrapper = styled.div`
   background-color: ${({ theme }) => theme.colorBgSecondary};
@@ -24,7 +25,7 @@ const MainSectionWrapper = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  transition: all 0.2s ease-in-out;
+  transition: margin-left ${sidebarMotion};
   background: ${({ theme }: { theme: ITheme }) => theme?.colorBgSecondary};
 
   &.fullscreen {

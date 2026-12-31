@@ -1,6 +1,5 @@
 import type React from "react";
 import type { CSSProperties } from "react";
-import { Popconfirm, Tooltip } from "antd";
 import { useDraggable } from "@dnd-kit/core";
 import { useNavigate } from "react-router-dom";
 import {
@@ -10,19 +9,14 @@ import {
   AgentTaskStatus,
   LLMProvider,
 } from "@/electron/type";
-import {
-  AgentIcon,
-  DeleteIcon,
-  PinIcon,
-  PlayIcon,
-  UndoIcon,
-  ReloadIcon,
-  StopCircle,
-} from "@/component/Icon";
+import { AgentIcon } from "@/component/Icon";
+import { canDragTask } from "@/config/agentTask";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { formatTime, formatDuration, trimText } from "@/service/util";
 import { useTranslation } from "@/hook/useTranslation";
 import { EMPTY_STRING } from "@/config/constant";
+import type { ITaskActions } from "../useTaskActions";
+import TaskActions from "./TaskActions";
 import { Wrapper } from "./style";
 
 const getDueColor = (dueAt: number): string | undefined => {
@@ -99,30 +93,17 @@ const getPriorityColor = (priority: AgentTaskPriority): string => {
   }
 };
 
-export interface TaskCardProps {
+type TaskCardProps = {
   task: IAgentTask;
-  onEdit: (task: IAgentTask) => void;
-  onDelete: (id: number) => void;
-  onPin: (id: number, isPinned: boolean) => void;
-  onRetry: (id: number) => void;
-  onRerun?: (id: number) => void;
-  onPause?: (task: IAgentTask) => void;
-  onResume?: (id: number) => void;
+  actions: ITaskActions;
   isDragging?: boolean;
-}
+};
 
 type TaskCardInnerProps = {
   task: IAgentTask;
   isDragging?: boolean;
   isFinished?: boolean;
-  hideActions?: boolean;
-  onEdit?: (task: IAgentTask) => void;
-  onDelete?: (id: number) => void;
-  onPin?: (id: number, isPinned: boolean) => void;
-  onRetry?: (id: number) => void;
-  onRerun?: (id: number) => void;
-  onPause?: (task: IAgentTask) => void;
-  onResume?: (id: number) => void;
+  actions?: ITaskActions; // the copy under the mouse has none
   wrapperRef?: (node: HTMLElement | null) => void;
   style?: CSSProperties;
   // Drag handle props from useDraggable; omit for drag overlay / static preview
@@ -134,14 +115,7 @@ const TaskCardInner = ({
   task,
   isDragging,
   isFinished,
-  hideActions,
-  onEdit,
-  onDelete,
-  onPin,
-  onRetry,
-  onRerun,
-  onPause,
-  onResume,
+  actions,
   wrapperRef,
   style,
   dragListeners,
@@ -202,11 +176,12 @@ const TaskCardInner = ({
       style={style}
       isDragging={isDragging}
       isFinished={isFinished}
+      data-task-id={task.id}
       className={isRunning ? "is-running" : undefined}
       {...dragAttributes}
       {...dragListeners}
       onClick={() => {
-        onEdit && onEdit(task);
+        actions?.onEdit(task);
       }}
     >
       <div className="task-title">
@@ -280,140 +255,21 @@ const TaskCardInner = ({
         </div>
       </div>
 
-      {!hideActions && (onDelete || onPin || onRetry) && (
-        <div className="task-actions">
-          {onDelete && (
-            <Popconfirm
-              title={translate("confirmDelete")}
-              onConfirm={(event) => {
-                event?.stopPropagation();
-                onDelete(task.id!);
-              }}
-              onCancel={(event) => {
-                event?.stopPropagation();
-              }}
-              okText={translate("yes")}
-              cancelText={translate("no")}
-            >
-              <span
-                className="task-action-btn"
-                onClick={(event) => event?.stopPropagation()}
-              >
-                <DeleteIcon color="var(--color-error)" />
-              </span>
-            </Popconfirm>
-          )}
-
-          {onPause && task.status === AgentTaskStatus.IN_PROGRESS && (
-            <Tooltip title={translate("agentTask.pauseTooltip")}>
-              <span
-                className="task-action-btn"
-                onClick={(event) => {
-                  event?.stopPropagation();
-                  onPause(task);
-                }}
-              >
-                <StopCircle color="currentColor" />
-              </span>
-            </Tooltip>
-          )}
-
-          {onResume && task.status === AgentTaskStatus.PAUSED && (
-            <Tooltip title={translate("agentTask.resumeTooltip")}>
-              <span
-                className="task-action-btn"
-                onClick={(event) => {
-                  event?.stopPropagation();
-                  onResume(task.id!);
-                }}
-              >
-                <PlayIcon color="currentColor" />
-              </span>
-            </Tooltip>
-          )}
-
-          {onRetry && task.status === AgentTaskStatus.FAILED && (
-            <Tooltip title={translate("agentTask.retryTooltip")}>
-              <span
-                className="task-action-btn"
-                onClick={(event) => {
-                  event?.stopPropagation();
-                  onRetry(task.id!);
-                }}
-              >
-                <ReloadIcon color="currentColor" />
-              </span>
-            </Tooltip>
-          )}
-
-          {onRerun &&
-            (task.status === AgentTaskStatus.DONE ||
-              task.status === AgentTaskStatus.FAILED ||
-              task.status === AgentTaskStatus.CANCELLED) && (
-              <Tooltip title={translate("agentTask.rerunTooltip")}>
-                <span
-                  className="task-action-btn"
-                  onClick={(event) => {
-                    event?.stopPropagation();
-                    onRerun(task.id!);
-                  }}
-                >
-                  <UndoIcon color="currentColor" />
-                </span>
-              </Tooltip>
-            )}
-
-          {onPin && (
-            <Tooltip
-              title={translate(
-                task.isPinned
-                  ? "agentTask.unpinTooltip"
-                  : "agentTask.pinTooltip",
-              )}
-            >
-              <span
-                className={`task-action-btn ${task.isPinned ? "task-pin--active" : ""}`}
-                onClick={(event) => {
-                  event?.stopPropagation();
-                  onPin(task.id!, !task.isPinned);
-                }}
-              >
-                <PinIcon
-                  color={
-                    task.isPinned ? "var(--color-primary)" : "currentColor"
-                  }
-                />
-              </span>
-            </Tooltip>
-          )}
-        </div>
-      )}
+      {actions && <TaskActions task={task} actions={actions} />}
     </Wrapper>
   );
 };
 
 export const TaskCardDragOverlay = ({ task }: { task: IAgentTask }) => (
-  <TaskCardInner task={task} hideActions isDragging={false} />
+  <TaskCardInner
+    task={task}
+    isDragging={false}
+    style={{ pointerEvents: "none" }}
+  />
 );
 
-const FINISHED_STATUSES = [
-  AgentTaskStatus.DONE,
-  AgentTaskStatus.FAILED,
-  AgentTaskStatus.EXPIRED,
-];
-
-export const TaskCard = ({
-  task,
-  onEdit,
-  onDelete,
-  onPin,
-  onRetry,
-  onRerun,
-  onPause,
-  onResume,
-  isDragging,
-}: TaskCardProps) => {
-  const isFinished = FINISHED_STATUSES.includes(task.status!);
+export const TaskCard = ({ task, actions, isDragging }: TaskCardProps) => {
+  const isFinished = !canDragTask(task.status!);
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: String(task.id),
     disabled: isFinished,
@@ -431,14 +287,7 @@ export const TaskCard = ({
       task={task}
       isDragging={isDragging}
       isFinished={isFinished}
-      hideActions={false}
-      onEdit={onEdit}
-      onDelete={onDelete}
-      onPin={onPin}
-      onRetry={onRetry}
-      onRerun={onRerun}
-      onResume={onResume}
-      onPause={onPause}
+      actions={actions}
       wrapperRef={setNodeRef}
       style={dragStyle}
       dragListeners={isFinished ? undefined : listeners}
