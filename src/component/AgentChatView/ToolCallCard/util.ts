@@ -286,7 +286,7 @@ const truncateValue = (value: unknown, maxLength = 300): string => {
  * LangChain sometimes wraps structured tool inputs as { input: '{"field":"value"}' }.
  * Unwrap this one level so field lookups work correctly.
  */
-const unwrapInput = (
+export const unwrapInput = (
   input: Record<string, unknown>,
 ): Record<string, unknown> => {
   const keys = Object.keys(input);

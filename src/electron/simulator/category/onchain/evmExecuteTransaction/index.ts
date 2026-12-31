@@ -1,5 +1,6 @@
 import { ethers } from "ethers";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
+import { getEvmWallet } from "@/electron/simulator/category/onchain/util";
 import {
   IExecuteTransactionNodeConfig,
   IStructuredLogPayload,
@@ -31,7 +32,7 @@ export class EvmTransactionExecutor {
       return [null, Error("can not get provider " + errProvider?.message)];
     }
 
-    const wallet = new ethers.Wallet(privateKey, provider);
+    const wallet = getEvmWallet(privateKey, provider);
     return this.executeTransaction(input, provider, wallet, timeout, logInfo);
   }
 

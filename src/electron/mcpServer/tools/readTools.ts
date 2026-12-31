@@ -100,7 +100,9 @@ const registerReadTools = (server: McpServer) => {
         tokenAddress: z
           .string()
           .optional()
-          .describe("SPL mint address, 'SOL', or omit for native SOL balance"),
+          .describe(
+            "SPL mint address, 'SOL' or omit for native SOL balance, 'WSOL' for wrapped SOL",
+          ),
         campaignId: z
           .number()
           .optional()

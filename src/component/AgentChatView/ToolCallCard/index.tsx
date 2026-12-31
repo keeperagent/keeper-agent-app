@@ -13,6 +13,8 @@ import {
 } from "./util";
 import { Wrapper } from "./style";
 import ToolCallRow from "./ToolCallRow";
+import FileSteps from "./FileSteps";
+import { groupFileSteps, isFileTool } from "./FileSteps/util";
 import { hasProgressBar } from "./WalletProgress/util";
 
 type ToolCallGroupProps = {
@@ -139,6 +141,12 @@ const ToolCallGroup = ({
     visibleToolCalls.map((toolCall) => toolCall.runId),
   );
 
+  const listBlock = groupFileSteps(
+    toolCalls.filter(
+      (toolCall) => visibleRunIds.has(toolCall.runId) || toolCall.preamble,
+    ),
+  );
+
   const handleToggle = () => {
     if (alwaysExpanded) {
       return;
@@ -171,18 +179,23 @@ const ToolCallGroup = ({
       <div className="group-content">
         <div className="group-content-inner">
           <div className="group-body">
-            {toolCalls.map((toolCall) => {
+            {listBlock.map((block, index) => {
+              const [toolCall] = block;
               const isVisible = visibleRunIds.has(toolCall.runId);
-              if (!isVisible && !toolCall.preamble) {
-                return null;
-              }
+              const isFileBlock = isFileTool(toolCall.toolName);
 
               return (
                 <Fragment key={toolCall.runId}>
                   {toolCall.preamble && (
                     <div className="tool-preamble">{toolCall.preamble}</div>
                   )}
-                  {isVisible && (
+                  {isFileBlock && (
+                    <FileSteps
+                      listToolCall={block}
+                      isLive={isCounting && index === listBlock.length - 1}
+                    />
+                  )}
+                  {isVisible && !isFileBlock && (
                     <ToolCallRow
                       toolCall={toolCall}
                       extractWebStateMap={extractWebStateMap}

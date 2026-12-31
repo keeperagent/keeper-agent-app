@@ -10,10 +10,12 @@ import { Account } from "@aptos-labs/ts-sdk";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Keypair } from "@solana/web3.js";
 import { HDKey } from "micro-key-producer/slip10.js";
+import bs58 from "bs58";
 import { CHAIN_TYPE } from "@/electron/constant";
 import { walletDB } from "@/electron/database/wallet";
 import { IWallet } from "@/electron/type";
 import { exportDataToExcel, logEveryWhere } from "./util";
+import { normalizeSeedPhrase } from "./secretGuard";
 import {
   encryptionService,
   checkDecryptResult,
@@ -30,6 +32,21 @@ export const WALLET_SHEET_HEADER = {
 };
 
 const LIST_SECRET_FIELD = ["address", "phrase", "privateKey"];
+
+const normalizeWallet = (wallet: IWallet): IWallet => {
+  const result: any = { ...wallet };
+  LIST_SECRET_FIELD.forEach((field) => {
+    if (typeof result[field] === "string") {
+      result[field] = result[field].trim();
+    }
+  });
+
+  const phrase = normalizeSeedPhrase(result.phrase || "");
+  if (validateMnemonic(phrase, wordlist)) {
+    result.phrase = phrase;
+  }
+  return result;
+};
 
 const convertWalletDataToExcelData = (
   listWalletData: IWallet[],
@@ -112,9 +129,11 @@ const importWalletFromFile = async (
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
     const listData = xlsx.utils.sheet_to_json(sheet);
     listData.forEach((data: any) => {
-      const phrase = data[WALLET_SHEET_HEADER.PHRASE];
-      const address = data[WALLET_SHEET_HEADER.ADDRESS];
-      const privateKey = data[WALLET_SHEET_HEADER.PRIVATE_KEY];
+      const { phrase, address, privateKey } = normalizeWallet({
+        phrase: data[WALLET_SHEET_HEADER.PHRASE],
+        address: data[WALLET_SHEET_HEADER.ADDRESS],
+        privateKey: data[WALLET_SHEET_HEADER.PRIVATE_KEY],
+      });
       // check the text itself, the "Is_Encrypted" column can be changed in Excel
       const listValue = [phrase, address, privateKey].filter(Boolean);
       const listEncrypted = listValue.filter(isEncryptedText);
@@ -239,7 +258,7 @@ const createRandomWallet = async ({
   groupId: number;
   encryptKey?: string;
   chainType?: string;
-}): Promise<boolean> => {
+}): Promise<Error | null> => {
   const listWallet: IWallet[] = [];
 
   while (true) {
@@ -270,12 +289,11 @@ const createRandomWallet = async ({
     }
   }
 
-  const err = await walletDB.createBulkWallet(listWallet);
-  return !err;
+  return walletDB.createBulkWallet(listWallet);
 };
 
 const createWalletFromPhrase = async ({
-  phrase,
+  phrase: inputPhrase,
   batchSize,
   groupId,
   startIndex,
@@ -292,6 +310,7 @@ const createWalletFromPhrase = async ({
   [{ totalWallet: number; duration: number } | null, Error | null]
 > => {
   try {
+    const phrase = normalizeSeedPhrase(inputPhrase);
     if (!validateMnemonic(phrase, wordlist)) {
       return [null, Error("Invalid phrase")];
     }
@@ -325,7 +344,10 @@ const createWalletFromPhrase = async ({
     }
 
     const endTime = new Date().getTime();
-    await walletDB.createBulkWallet(listWallet);
+    const saveError = await walletDB.createBulkWallet(listWallet);
+    if (saveError) {
+      return [null, saveError];
+    }
 
     return [
       {
@@ -405,7 +427,7 @@ const createAptosWalletFromPhrase = (
   phrase: string,
   index: number,
 ): IWallet => {
-  const path = `m/44'/637'/0'/0'/${index}'`;
+  const path = `m/44'/637'/${index}'/0'/0'`;
 
   const newAccount = Account.fromDerivationPath({
     path,
@@ -448,7 +470,7 @@ const createSuiWallet = (): IWallet => {
 };
 
 const createSuiWalletFromPhrase = (phrase: string, index: number): IWallet => {
-  const path = `m/44'/784'/0'/0'/${index}'`;
+  const path = `m/44'/784'/${index}'/0'/0'`;
 
   const newAccount = Ed25519Keypair.deriveKeypair(phrase, path);
   return {
@@ -475,7 +497,7 @@ const createSolanaWalletFromPhrase = async (
   return {
     phrase,
     address: keypair.publicKey.toBase58(),
-    privateKey: Buffer.from(keypair.secretKey).toString("hex"),
+    privateKey: bs58.encode(keypair.secretKey),
   };
 };
 
@@ -521,6 +543,7 @@ export {
   exportWallet,
   createRandomWallet,
   createWalletFromPhrase,
+  normalizeWallet,
   decryptWallet,
   encryptWallet,
   unlockWallet,

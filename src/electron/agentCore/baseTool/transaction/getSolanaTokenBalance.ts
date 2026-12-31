@@ -69,7 +69,7 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
       tokenAddress: z
         .string()
         .describe(
-          "SPL mint address, never a name. Empty = SOL. For the token chosen in the chat, pass its address.",
+          'SPL mint address, never a name. Empty = SOL. "WSOL" = wrapped SOL, only when the user asks for WSOL. For the token chosen in the chat, pass its address.',
         ),
       walletAddresses: z
         .array(z.string())
@@ -147,12 +147,19 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
 
       // empty is always SOL, not the token chosen in the chat
       const trimmedTokenAddress = tokenAddressParam?.trim() || "";
-      // a click on SOL in the balance panel gives the address of wrapped SOL
+      const isWrappedSol = trimmedTokenAddress.toUpperCase() === "WSOL";
+      // a click on SOL in the balance panel gives the address of wrapped SOL,
+      // so only the name "WSOL" reads the wrapped one
       const isNative =
         !trimmedTokenAddress ||
         trimmedTokenAddress.toUpperCase() === "SOL" ||
         trimmedTokenAddress === SOL_MINT_ADDRESS;
-      const resolvedTokenAddress = isNative ? "" : trimmedTokenAddress;
+      let resolvedTokenAddress = trimmedTokenAddress;
+      if (isNative) {
+        resolvedTokenAddress = "";
+      } else if (isWrappedSol) {
+        resolvedTokenAddress = SOL_MINT_ADDRESS;
+      }
       const balanceAddress = resolvedTokenAddress || NATIVE_TOKEN_ADDRESS;
       if (resolvedTokenAddress && !isValidSolanaAddress(resolvedTokenAddress)) {
         throw new Error(`Invalid token mint address: ${resolvedTokenAddress}`);
@@ -229,7 +236,7 @@ export const getSolanaTokenBalanceTool = (toolContext?: ToolContext) =>
 
       const toolResult = safeStringify({
         chain: "Solana",
-        token: resolvedTokenAddress || "SOL",
+        token: isWrappedSol ? "WSOL" : resolvedTokenAddress || "SOL",
         tokenType: resolvedTokenAddress ? "SPL" : "SOL",
         walletCount: wallets.length,
         totalBalance,

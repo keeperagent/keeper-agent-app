@@ -7,22 +7,16 @@ import {
   Token,
   TradeType,
 } from "@uniswap/sdk-core";
-import Big from "big.js";
 import {
   SwapOptions,
-  UniswapTrade,
   SwapRouter,
   UNIVERSAL_ROUTER_ADDRESS,
   UniversalRouterVersion,
   Permit2Permit,
 } from "@uniswap/universal-router-sdk";
-import {
-  Pool as V4Pool,
-  Trade as V4Trade,
-  Route as V4Route,
-} from "@uniswap/v4-sdk";
-import { Pool, Trade as V3Trade, Route as V3Route } from "@uniswap/v3-sdk";
-import { Trade as V2Trade, Route as V2Route, Pair } from "@uniswap/v2-sdk";
+import { Trade as V4Trade, Route as V4Route } from "@uniswap/v4-sdk";
+import { Trade as V3Trade, Route as V3Route } from "@uniswap/v3-sdk";
+import { Trade as V2Trade, Route as V2Route } from "@uniswap/v2-sdk";
 import { Trade as RouterTrade } from "@uniswap/router-sdk";
 import {
   permit2Address,
@@ -31,7 +25,12 @@ import {
   AllowanceTransfer,
 } from "@uniswap/permit2-sdk";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
-import { POOL_TYPE } from "@/electron/constant";
+import { getEvmWallet } from "@/electron/simulator/category/onchain/util";
+import {
+  PLATFORM_EVM_WALLET,
+  PLATFORM_SWAP_FEE_BPS,
+  POOL_TYPE,
+} from "@/electron/constant";
 import { ERC20_ABI } from "@/electron/simulator/category/onchain/abi/erc20";
 import { ISwapEVMInput } from "@/electron/type";
 import {
@@ -47,11 +46,25 @@ import {
   checkSwapAmount,
   toTokenUnits,
 } from "@/electron/simulator/category/onchain/transaction/evmSwap";
+import {
+  addInputTokenFee,
+  getInputTokenFee,
+  isFeeFromInputToken,
+} from "@/electron/simulator/category/onchain/transaction/evmSwapFee";
 import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
-import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import {
+  checkPriceImpact,
+  getPriceImpact,
+} from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import {
+  IGetAmountOut,
+  quotePoolKey,
+  quoteV3Pool,
+  UNISWAP_V4_POOL_KEY,
+} from "@/electron/simulator/category/onchain/transaction/evmQuote";
 import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
-import { PoolProvider } from "./poolProvider";
+import { getUniswapAddress, PoolProvider } from "./poolProvider";
 
 const nullAddress = "0x0000000000000000000000000000000000000000";
 export const MAX_PERMIT_AMOUNT = ethers.BigNumber.from(2).pow(160).sub(1); // uint160 in Permit2
@@ -60,6 +73,9 @@ export const PERMIT_LIFETIME_SECOND = 30 * 60;
 
 const ROBINHOOD_CHAIN_ID = 4663;
 
+const PLATFORM_FEE = new Percent(PLATFORM_SWAP_FEE_BPS, 10_000);
+const PERCENT_AFTER_FEE = new Percent(10_000 - PLATFORM_SWAP_FEE_BPS, 10_000);
+
 /* The Universal Router version actually deployed varies per chain — V2_0 is
 the default this codebase was built around, but Robinhood Chain only has
 V2_1_1/V2_1_2 deployed (no V2_0 at all) */
@@ -67,6 +83,13 @@ const getUniversalRouterVersion = (chainId: number): UniversalRouterVersion =>
   chainId === ROBINHOOD_CHAIN_ID
     ? UniversalRouterVersion.V2_1_1
     : UniversalRouterVersion.V2_0;
+
+type IRouterTrade = RouterTrade<Currency, Currency, TradeType>;
+
+type IPoolSwap = {
+  getAmountOut: IGetAmountOut;
+  buildTrade: (amountIn: BigNumber, amountOut: BigNumber) => IRouterTrade;
+};
 
 export class SwapOnUniswap {
   private chainId: number;
@@ -96,7 +119,7 @@ export class SwapOnUniswap {
     if (!provider) {
       return [[], Error("can not get provider " + errProvider?.message)];
     }
-    const wallet = new ethers.Wallet(privateKey, provider);
+    const wallet = getEvmWallet(privateKey, provider);
 
     if (input.inputTokenAddress === nullAddress) {
       input.isInputNativeToken = true;
@@ -110,6 +133,7 @@ export class SwapOnUniswap {
       wallet,
       provider,
       timeout,
+      numberOfTransaction,
     );
 
     // the first swap also saves the permission for all of them, so the others wait for it
@@ -170,12 +194,13 @@ export class SwapOnUniswap {
       input.isOutputNativeToken = true;
     }
 
-    const wallet = new ethers.Wallet(privateKey, provider);
+    const wallet = getEvmWallet(privateKey, provider);
     await this.checkApprovalForPermit2Contract(
       input,
       wallet,
       provider,
       timeout,
+      1,
     );
     return this.swap(input, wallet, provider, timeout, 1, logInfo);
   }
@@ -348,6 +373,7 @@ export class SwapOnUniswap {
     wallet: ethers.Wallet,
     provider: ethers.providers.JsonRpcProvider,
     timeout: number,
+    numberOfSwap: number,
   ): Promise<[string | null, Error | null]> {
     // do not need approval if input is native token
     if (input.isInputNativeToken) {
@@ -359,9 +385,16 @@ export class SwapOnUniswap {
       ERC20_ABI,
       wallet,
     );
-    const approvalAmount = await inputTokenContract?.allowance(
+    const approvedAmount: BigNumber = await inputTokenContract?.allowance(
       wallet?.address,
       permit2Address(this.chainId),
+    );
+    const tokenDecimal = await this.evmProvider.getTokenDecimal(
+      [provider.connection.url],
+      input.inputTokenAddress,
+    );
+    const neededAmount = toTokenUnits(input.amount, tokenDecimal).mul(
+      numberOfSwap,
     );
     let approvalTxHash: string | null = null;
     let gasPrice = input?.gasPrice || ethers.BigNumber.from(0);
@@ -370,11 +403,7 @@ export class SwapOnUniswap {
       gasPrice = suggestedGasFee.gasPrice || ethers.BigNumber.from(0);
     }
 
-    if (
-      !ethers.constants.MaxUint256.eq(
-        ethers.BigNumber.from(approvalAmount?.toString()),
-      )
-    ) {
+    if (approvedAmount.lt(neededAmount)) {
       // approve unlimit amount for Permit2 contract
       approvalTxHash = await approveEvmToken({
         wallet,
@@ -424,145 +453,56 @@ export class SwapOnUniswap {
       ? nativeToken
       : outputToken;
 
+    const isInputFee = isFeeFromInputToken(
+      input,
+      this.chainId,
+      nativeToken.wrapped.address,
+    );
+    const inputFee = isInputFee ? getInputTokenFee(amountIn) : zero;
+    const swapAmount = amountIn.sub(inputFee);
+
+    const slippage = this.createPercentFromString(input.slippage?.toString());
     const options: SwapOptions = {
-      slippageTolerance: this.createPercentFromString(
-        input.slippage?.toString(),
-      ),
+      slippageTolerance: slippage,
       deadlineOrPreviousBlockhash: this.toDeadline(input.dealineInSecond),
       recipient: wallet?.address,
       inputTokenPermit,
       urVersion: getUniversalRouterVersion(this.chainId),
     };
 
+    if (!isInputFee) {
+      options.fee = { fee: PLATFORM_FEE, recipient: PLATFORM_EVM_WALLET };
+      options.slippageTolerance = this.addFeeToSlippage(slippage);
+    }
+
     // the same endpoint from the quote to the result
     const provider = wallet.provider as ethers.providers.JsonRpcProvider;
 
-    let tradeCommand: UniswapTrade | null = null;
-    let isZeroToOne = true; // is swap from token0 to token1
-    let priceBeforeSwap = 0;
-    if (input.poolType === POOL_TYPE.UNISWAP_V3_POOL) {
-      const [pool, v3PoolErr] = await this.poolProvider.getUniV3Pool(
-        inputToken,
-        outputToken,
-        input.poolAddress,
-        provider,
-      );
-      if (v3PoolErr || !pool) {
-        return [null, v3PoolErr, null];
-      }
-
-      if (inputToken.address === pool.token1.address) {
-        isZeroToOne = false; // swap from token1 to token0
-      }
-
-      tradeCommand = await this.getUniV3TradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        pool,
-        amountIn,
-        options,
-      );
-    } else if (input.poolType === POOL_TYPE.UNISWAP_V4_POOL) {
-      const [pool, v4PoolErr] = await this.poolProvider.getUniV4Pool(
-        inputToken.address === nullAddress ? nativeToken : inputToken,
-        outputToken.address === nullAddress ? nativeToken : outputToken,
-        input.poolAddress,
-        provider,
-      );
-      if (v4PoolErr || !pool) {
-        return [null, v4PoolErr, null];
-      }
-
-      const deltaDecimal = pool.token0.decimals - pool.token1.decimals;
-      priceBeforeSwap = this.sqrtPriceX96ToPrice(
-        Big(pool.sqrtRatioX96.toString()),
-        deltaDecimal,
-      );
-      if (priceBeforeSwap === 0) {
-        return [
-          null,
-          Error(
-            `can not get price before swap, sqrtRatioX96: ${pool.sqrtRatioX96.toString()}, deltaDecimal: ${deltaDecimal}`,
-          ),
-          null,
-        ];
-      }
-
-      if (pool.token1.isNative && outputToken.address === nullAddress) {
-        isZeroToOne = false; // swap from token1 to token0
-      } else if (inputToken.address === (pool.token1 as Token).address) {
-        isZeroToOne = false; // swap from token1 to token0
-      }
-
-      tradeCommand = await this.getUniV4TradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        pool,
-        amountIn,
-        options,
-      );
-    } else if (input.poolType === POOL_TYPE.UNISWAP_V2_POOL) {
-      const [pool, v2PoolErr] = await this.poolProvider.getUniV2Pool(
-        inputToken,
-        outputToken,
-        input.poolAddress,
-        provider,
-      );
-      if (v2PoolErr || !pool) {
-        return [null, v2PoolErr, null];
-      }
-
-      if (inputToken.address === pool.token1.address) {
-        isZeroToOne = false; // swap from token1 to token0
-      }
-
-      tradeCommand = this.getUniV2TradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        pool,
-        amountIn,
-        options,
-      );
-    }
-    if (tradeCommand === null) {
-      return [null, Error("can not build trade"), null];
-    }
-
-    let priceImpact = Math.abs(
-      Number(tradeCommand.trade.priceImpact?.toSignificant(2)),
+    const [poolSwap, poolErr] = await this.getPoolSwap(
+      input,
+      tokenUsedAsInput,
+      tokenUsedAsOutput,
+      provider,
     );
-
-    // Uniswap V4 may return weird price impact, so we calculate it manually
-    if (input.poolType === POOL_TYPE.UNISWAP_V4_POOL) {
-      let priceAfterSwap = Number(
-        tradeCommand.trade
-          .worstExecutionPrice(options.slippageTolerance)
-          .toSignificant(2),
-      );
-      if (priceAfterSwap === 0) {
-        return [
-          null,
-          Error(
-            `can not get price after swap, poolAddress: ${input.poolAddress}`,
-          ),
-          null,
-        ];
-      }
-
-      if (!isZeroToOne) {
-        priceAfterSwap = 1 / priceAfterSwap;
-      }
-
-      const deltaPrice = priceAfterSwap - priceBeforeSwap;
-      priceImpact = Math.abs((deltaPrice / priceBeforeSwap) * 100);
+    if (poolErr || !poolSwap) {
+      return [null, poolErr || Error("can not build trade"), null];
     }
+    const amountOut = await poolSwap.getAmountOut(swapAmount);
+    if (!amountOut || amountOut.isZero()) {
+      return [null, Error("the pool can not swap this amount"), null];
+    }
+    const trade = poolSwap.buildTrade(swapAmount, amountOut);
 
+    const priceImpact = input.priceImpact
+      ? await getPriceImpact(swapAmount, amountOut, poolSwap.getAmountOut)
+      : null; // no limit, no need for one more request
+    const priceImpactText =
+      priceImpact === null ? "not checked" : `${priceImpact.toFixed(2)}%`;
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,
-      message: `Executing Uniswap trade with price impact: ${priceImpact}%, slippage: ${input.slippage}%`,
+      message: `Executing Uniswap trade with price impact: ${priceImpactText}, slippage: ${input.slippage}%`,
     });
-
     const priceImpactErr = checkPriceImpact(
       "Uniswap",
       priceImpact,
@@ -574,14 +514,17 @@ export class SwapOnUniswap {
 
     const urVersion = getUniversalRouterVersion(this.chainId);
     // options holds the signed permit: without it the router cannot take the token
-    const params = SwapRouter.swapCallParameters(tradeCommand.trade, options);
+    const params = SwapRouter.swapCallParameters(trade, options);
+    const calldata = isInputFee
+      ? addInputTokenFee(params.calldata, input, inputFee)
+      : params.calldata;
 
     const toAddress = UNIVERSAL_ROUTER_ADDRESS(urVersion, this.chainId);
     let gasLimit = input.gasLimit;
     const transactionValue = input.isInputNativeToken ? amountIn : zero;
     const [estimatedGasLimit, errGasLimit] = await estimateEvmGas(provider, {
       to: toAddress,
-      data: params?.calldata,
+      data: calldata,
       from: wallet?.address,
       value: transactionValue.toString(),
     });
@@ -589,12 +532,12 @@ export class SwapOnUniswap {
       return [null, errGasLimit, null];
     }
     if (!input.isUseCustomGasLimit && estimatedGasLimit !== null) {
-      gasLimit = estimatedGasLimit;
+      gasLimit = estimatedGasLimit.mul(3).div(2);
     }
 
     const gasFee = await getEvmGasFee(provider, input);
     const txRequest: ethers.providers.TransactionRequest = {
-      data: params.calldata,
+      data: calldata,
       to: toAddress,
       value: transactionValue,
       from: wallet?.address,
@@ -602,7 +545,11 @@ export class SwapOnUniswap {
       gasLimit,
     };
 
-    const outputAmount = tradeCommand.trade.outputAmount.toExact();
+    const outputAmount = (
+      isInputFee
+        ? trade.outputAmount
+        : trade.outputAmount.multiply(PERCENT_AFTER_FEE)
+    ).toExact();
 
     const { hash, error } = await sendEvmTransaction({
       wallet,
@@ -614,61 +561,123 @@ export class SwapOnUniswap {
     return [hash, error, outputAmount];
   }
 
-  private getUniV2TradeCommand(
+  private async getPoolSwap(
+    input: ISwapEVMInput,
     inputToken: Token | Ether,
     outputToken: Token | Ether,
-    pair: Pair,
-    amountIn: ethers.BigNumber,
-    options: SwapOptions,
-  ): UniswapTrade {
-    const swapRoute = new V2Route([pair], inputToken, outputToken);
-    const trade = new V2Trade(
-      swapRoute,
-      CurrencyAmount.fromRawAmount(inputToken, amountIn.toString()),
-      TradeType.EXACT_INPUT,
-    );
+    provider: ethers.providers.JsonRpcProvider,
+  ): Promise<[IPoolSwap | null, Error | null]> {
+    const toInputAmount = (amount: BigNumber) =>
+      CurrencyAmount.fromRawAmount(inputToken, amount.toString());
+    const toOutputAmount = (amount: BigNumber) =>
+      CurrencyAmount.fromRawAmount(outputToken, amount.toString());
 
-    const buildedTrade = this.buildTrade([trade]);
-    const uniswapTrade = new UniswapTrade(buildedTrade, options);
-    return uniswapTrade;
-  }
+    if (input.poolType === POOL_TYPE.UNISWAP_V3_POOL) {
+      const [pool, err] = await this.poolProvider.getUniV3Pool(
+        inputToken.wrapped,
+        outputToken.wrapped,
+        input.poolAddress,
+        provider,
+      );
+      if (err || !pool) {
+        return [null, err];
+      }
+      const route = new V3Route([pool], inputToken, outputToken);
+      return [
+        {
+          getAmountOut: (amountIn) =>
+            quoteV3Pool({
+              provider,
+              quoterAddress: getUniswapAddress(this.chainId).quoterAddress,
+              amountIn,
+              tokenIn: inputToken.wrapped.address,
+              tokenOut: outputToken.wrapped.address,
+              fee: pool.fee,
+            }),
+          buildTrade: (amountIn, amountOut) =>
+            this.buildTrade([
+              V3Trade.createUncheckedTrade({
+                route,
+                inputAmount: toInputAmount(amountIn),
+                outputAmount: toOutputAmount(amountOut),
+                tradeType: TradeType.EXACT_INPUT,
+              }),
+            ]),
+        },
+        null,
+      ];
+    }
 
-  private async getUniV3TradeCommand(
-    inputToken: Token | Ether,
-    outputToken: Token | Ether,
-    pool: Pool,
-    amountIn: ethers.BigNumber,
-    options: SwapOptions,
-  ): Promise<UniswapTrade> {
-    const swapRoute = new V3Route([pool], inputToken, outputToken);
-    const trade = await V3Trade.fromRoute(
-      swapRoute,
-      CurrencyAmount.fromRawAmount(inputToken, amountIn.toString()),
-      TradeType.EXACT_INPUT,
-    );
+    if (input.poolType === POOL_TYPE.UNISWAP_V4_POOL) {
+      const quoterAddress = getUniswapAddress(this.chainId).v4QuoterAddress;
+      if (!quoterAddress) {
+        return [null, Error("Uniswap V4 is not supported on this chain")];
+      }
+      const [pool, err] = await this.poolProvider.getUniV4Pool(
+        inputToken.wrapped,
+        outputToken.wrapped,
+        input.poolAddress,
+        provider,
+      );
+      if (err || !pool) {
+        return [null, err];
+      }
+      const route = new V4Route([pool], inputToken, outputToken);
+      return [
+        {
+          getAmountOut: (amountIn) =>
+            quotePoolKey({
+              provider,
+              quoterAddress,
+              amountIn,
+              poolKeyFields: UNISWAP_V4_POOL_KEY,
+              poolKey: pool.poolKey,
+              isZeroForOne: route.pathInput.equals(pool.currency0),
+            }),
+          buildTrade: (amountIn, amountOut) =>
+            this.buildTrade([
+              V4Trade.createUncheckedTrade({
+                route,
+                inputAmount: toInputAmount(amountIn),
+                outputAmount: toOutputAmount(amountOut),
+                tradeType: TradeType.EXACT_INPUT,
+              }),
+            ]),
+        },
+        null,
+      ];
+    }
 
-    const buildedTrade = this.buildTrade([trade]);
-    const uniswapTrade = new UniswapTrade(buildedTrade, options);
-    return uniswapTrade;
-  }
+    if (input.poolType === POOL_TYPE.UNISWAP_V2_POOL) {
+      const [pair, err] = await this.poolProvider.getUniV2Pool(
+        inputToken.wrapped,
+        outputToken.wrapped,
+        input.poolAddress,
+        provider,
+      );
+      if (err || !pair) {
+        return [null, err];
+      }
+      const route = new V2Route([pair], inputToken, outputToken);
+      const getTrade = (amountIn: BigNumber) =>
+        new V2Trade(route, toInputAmount(amountIn), TradeType.EXACT_INPUT);
+      return [
+        {
+          getAmountOut: async (amountIn) => {
+            try {
+              const { outputAmount } = getTrade(amountIn);
+              return BigNumber.from(outputAmount.quotient.toString());
+            } catch {
+              return null; // the amount is too small for this pool
+            }
+          },
+          buildTrade: (amountIn) => this.buildTrade([getTrade(amountIn)]),
+        },
+        null,
+      ];
+    }
 
-  private async getUniV4TradeCommand(
-    inputToken: Token | Ether,
-    outputToken: Token | Ether,
-    pool: V4Pool,
-    amountIn: ethers.BigNumber,
-    options: SwapOptions,
-  ): Promise<UniswapTrade> {
-    const swapRoute = new V4Route([pool], inputToken, outputToken);
-    const trade = await V4Trade.fromRoute(
-      swapRoute,
-      CurrencyAmount.fromRawAmount(inputToken, amountIn.toString()),
-      TradeType.EXACT_INPUT,
-    );
-
-    const buildedTrade = this.buildTrade([trade]);
-    const uniswapTrade = new UniswapTrade(buildedTrade, options);
-    return uniswapTrade;
+    return [null, Error("can not build trade")];
   }
 
   private buildTrade(
@@ -711,6 +720,18 @@ export class SwapOnUniswap {
     return Math.floor((Date.now() + expirationInSecond * 1000) / 1000);
   }
 
+  /**
+   * The router takes our fee first, then checks the minimum amount of the user.
+   * Without this, a slippage of 0.3% has no room left after a fee of 0.3%.
+   * Example: slippage 1%, fee 0.3% => 1.304%, the user is still protected at 1%.
+   */
+  private addFeeToSlippage(slippage: Percent): Percent {
+    const { numerator, denominator } = slippage
+      .add(PLATFORM_FEE)
+      .divide(PERCENT_AFTER_FEE);
+    return new Percent(numerator, denominator);
+  }
+
   private createPercentFromString(percentString: string): Percent {
     const [, decimalPart] = percentString.split(".");
     const decimalPlaces = decimalPart ? decimalPart.length : 0;
@@ -719,15 +740,4 @@ export class SwapOnUniswap {
 
     return new Percent(numerator.toString(), denominator.toString());
   }
-
-  private sqrtPriceX96ToPrice = (
-    sqrtPriceX96: Big,
-    deltaDecimal: number,
-  ): number => {
-    const Q96 = Big(2).pow(96);
-    const price = Big(sqrtPriceX96).div(Q96);
-    const squared = price.times(price);
-    const result = squared.times(Big(10).pow(deltaDecimal));
-    return Number(result.toString());
-  };
 }

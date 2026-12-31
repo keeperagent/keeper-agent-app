@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { MESSAGE } from "@/electron/constant";
-import { actSaveAgentStats, agentSelector, LLMProvider } from "@/redux/agent";
+import {
+  actSaveAgentStats,
+  actSaveTopicOfNewChat,
+  agentSelector,
+  LLMProvider,
+  type IOpenChat,
+} from "@/redux/agent";
 import { ChatRole } from "@/electron/chatGateway/types";
 import { type TurnUsage } from "@/electron/type";
 import { looksLikeEncryptKey } from "@/service/encryptKey";
@@ -119,38 +125,24 @@ const normalizeSteps = (steps: any[]): AgentToolStep[] => {
   }));
 };
 
-// Persist sessions per profile so switching back reuses the same session (no MCP reconnect, no cache loss).
-type PersistedAgentStats = {
-  subAgentsCount: number;
-  toolsCount: number;
-  skillsCount: number;
-};
-
-const persistedSessions = new Map<
-  string,
-  { sessionId: string; agentReady: boolean; agentStats?: PersistedAgentStats }
->();
-
-const getSessionKey = (profileId: number | null): string => String(profileId);
-
-const useDashboardAgent = (profileId: number | null = null) => {
-  const sessionKey = getSessionKey(profileId);
-  const persistedSession = persistedSessions.get(sessionKey);
-
+/**
+ * One open chat of an agent. The page mounts it again for another chat, so the
+ * chat key never changes here. The topic id does: a new chat gets its topic
+ * with the first message.
+ */
+const useDashboardAgent = (profileId: number | null, openChat: IOpenChat) => {
   const dispatch = useDispatch();
   const agentState = useSelector(agentSelector);
   const llmProvider =
     (agentState?.selectedAgentProfile?.llmProvider as LLMProvider) ||
     LLMProvider.CLAUDE;
 
-  const [sessionId, setSessionId] = useState<string | null>(
-    persistedSession?.sessionId ?? null,
-  );
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<AgentMessage[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   // true once the first history page has arrived
-  const [hasLoadedHistory, setHasLoadedHistory] = useState(false);
+  const [hasLoadedHistory, setHasLoadedHistory] = useState(!openChat.topicId);
   const historyCursorRef = useRef<HistoryCursor | null>(null);
   const historyRequestsRef = useRef<Map<string, "newest" | "older">>(new Map());
   const [steps, setSteps] = useState<AgentToolStep[]>([]);
@@ -158,9 +150,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
   const [loading, setLoading] = useState(false);
   const [creatingSession, setCreatingSession] = useState(false);
   /** True once MCP is connected and tools are loaded for the current session. */
-  const [agentReady, setAgentReady] = useState(
-    persistedSession?.agentReady ?? false,
-  );
+  const [agentReady, setAgentReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [streamingContent, setStreamingContent] = useState<string>("");
   const [executingTool, setExecutingTool] = useState<string | null>(null);
@@ -173,10 +163,8 @@ const useDashboardAgent = (profileId: number | null = null) => {
   } | null>(null);
 
   const sessionIdRef = useRef<string | null>(sessionId);
-  const profileIdRef = useRef<number | null>(profileId);
-  const agentStatsRef = useRef<PersistedAgentStats | null>(
-    persistedSession?.agentStats || null,
-  );
+  const sessionRequestIdRef = useRef("");
+  const topicIdRef = useRef<number | null>(openChat.topicId);
   const streamingContentRef = useRef<string>("");
   // Tracks full todo list across write_todos calls — agent sometimes drops earlier items
   const mergedTodosRef = useRef<
@@ -199,22 +187,9 @@ const useDashboardAgent = (profileId: number | null = null) => {
   } | null>(null);
 
   sessionIdRef.current = sessionId;
-  persistedSessions.set(sessionKey, {
-    sessionId: sessionId || "",
-    agentReady,
-    agentStats: agentStatsRef.current ?? undefined,
-  });
   dispatchRef.current = dispatch;
   conversationRef.current = conversation;
-  profileIdRef.current = profileId;
-
-  // Restore agentStats from the persisted session when switching back to a profile
-  // whose session is already ready (CREATE_SESSION_RES won't fire again).
-  useEffect(() => {
-    if (persistedSession?.agentReady && persistedSession?.agentStats) {
-      dispatch(actSaveAgentStats(persistedSession.agentStats));
-    }
-  }, []);
+  topicIdRef.current = openChat.topicId;
 
   useEffect(() => {
     const handleLoad = (_event: any, payload: any) => {
@@ -254,13 +229,15 @@ const useDashboardAgent = (profileId: number | null = null) => {
       handleLoad,
     );
 
-    const requestId = crypto.randomUUID();
-    historyRequestsRef.current.set(requestId, "newest");
-    window?.electron?.send(MESSAGE.CHAT_HISTORY_LOAD, {
-      agentProfileId: profileIdRef.current,
-      limit: HISTORY_PAGE_SIZE,
-      requestId,
-    });
+    if (topicIdRef.current) {
+      const requestId = crypto.randomUUID();
+      historyRequestsRef.current.set(requestId, "newest");
+      window?.electron?.send(MESSAGE.CHAT_HISTORY_LOAD, {
+        topicId: topicIdRef.current,
+        limit: HISTORY_PAGE_SIZE,
+        requestId,
+      });
+    }
 
     return () => {
       unsubscribe?.();
@@ -281,25 +258,18 @@ const useDashboardAgent = (profileId: number | null = null) => {
     const requestId = crypto.randomUUID();
     historyRequestsRef.current.set(requestId, "older");
     window?.electron?.send(MESSAGE.CHAT_HISTORY_LOAD, {
-      agentProfileId: profileIdRef.current,
+      topicId: topicIdRef.current,
       limit: HISTORY_PAGE_SIZE,
       before: historyCursorRef.current,
       requestId,
     });
   }, [isLoadingOlder, hasOlderMessages]);
 
-  const resetHistoryPaging = () => {
-    historyRequestsRef.current.clear();
-    historyCursorRef.current = null;
-    setHasOlderMessages(false);
-    setIsLoadingOlder(false);
-  };
-
   useEffect(() => {
     const handleCreateSession = (_event: any, payload: any) => {
-      const { data, error: errMessage } = payload || {};
-      // the session of another agent, asked for just before the user switched
-      if (data && data.agentProfileId !== profileIdRef.current) {
+      const { data, error: errMessage, requestId } = payload || {};
+      // the session of another chat, asked for just before the user switched
+      if (requestId !== sessionRequestIdRef.current) {
         return;
       }
       setCreatingSession(false);
@@ -329,7 +299,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
           toolsCount: pending.toolsCount,
           skillsCount: pending.skillsCount,
         };
-        agentStatsRef.current = pendingStats;
         dispatchRef.current(actSaveAgentStats(pendingStats));
       } else {
         setAgentReady(Boolean(data?.agentReady));
@@ -339,7 +308,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
             toolsCount: data.toolsCount,
             skillsCount: data.skillsCount,
           };
-          agentStatsRef.current = sessionStats;
           dispatchRef.current(actSaveAgentStats(sessionStats));
         }
       }
@@ -354,8 +322,18 @@ const useDashboardAgent = (profileId: number | null = null) => {
 
     // the backend has already saved the answer
     const handleRun = (_event: any, payload: any) => {
-      const { data: result, sessionId: payloadSessionId } = payload || {};
+      const {
+        data: result,
+        sessionId: payloadSessionId,
+        error: errMessage,
+      } = payload || {};
       if (payloadSessionId !== sessionIdRef.current) {
+        return;
+      }
+      // the agent did not start, example: it is working in another topic
+      if (errMessage) {
+        setError(errMessage);
+        setLoading(false);
         return;
       }
 
@@ -390,21 +368,14 @@ const useDashboardAgent = (profileId: number | null = null) => {
       toolCallMapRef.current.clear();
     };
 
-    const handleReset = (_event: any, payload: any) => {
-      const { data, error: errMessage } = payload || {};
-      if (isOtherSession(data?.sessionId)) {
-        return;
+    // the first message of a new chat was saved
+    const handleTopicCreated = (_event: any, payload: any) => {
+      const { sessionId: payloadSessionId, topic } = payload || {};
+      if (payloadSessionId === sessionIdRef.current && topic) {
+        dispatchRef.current(
+          actSaveTopicOfNewChat({ chatKey: openChat.key, topic }),
+        );
       }
-      if (errMessage) {
-        setError(errMessage);
-        return;
-      }
-      setAgentReady(false);
-      setConversation([]);
-      resetHistoryPaging();
-      setSteps([]);
-      setOutput("");
-      setError(null);
     };
 
     const handleStreamChunk = (_event: any, payload: any) => {
@@ -552,7 +523,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
         setAgentReady(payloadReady);
         if (payloadReady) {
           const readyStats = { subAgentsCount, toolsCount, skillsCount };
-          agentStatsRef.current = readyStats;
           dispatchRef.current(actSaveAgentStats(readyStats));
         }
         pendingReadyRef.current = null;
@@ -664,8 +634,8 @@ const useDashboardAgent = (profileId: number | null = null) => {
         handleToolComplete,
       ),
       window?.electron?.on(
-        MESSAGE.DASHBOARD_AGENT_RESET_SESSION_RES,
-        handleReset,
+        MESSAGE.DASHBOARD_AGENT_TOPIC_CREATED,
+        handleTopicCreated,
       ),
       window?.electron?.on(MESSAGE.DASHBOARD_AGENT_READY, handleAgentReady),
       window?.electron?.on(
@@ -691,7 +661,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
 
   // On mount: if we already have a sessionId but agentReady is false, query the main
   // process for the current agent status. This handles the case where DASHBOARD_AGENT_READY
-  // fired while this component was unmounted (e.g., during a reset or provider change).
+  // fired while this component was unmounted (e.g., during a provider change).
   useEffect(() => {
     if (!sessionId || agentReady) {
       return;
@@ -711,7 +681,6 @@ const useDashboardAgent = (profileId: number | null = null) => {
         toolsCount: data.toolsCount,
         skillsCount: data.skillsCount,
       };
-      agentStatsRef.current = statusStats;
       dispatchRef.current(actSaveAgentStats(statusStats));
     };
 
@@ -726,7 +695,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
     };
   }, [sessionId, agentReady]);
 
-  // On mount: the user came back to this chat, and its run can still be going
+  // The user came back to this chat, and its run can still be going
   useEffect(() => {
     if (!sessionId) {
       return;
@@ -751,7 +720,7 @@ const useDashboardAgent = (profileId: number | null = null) => {
     return () => {
       unsubscribe?.();
     };
-  }, []);
+  }, [sessionId]);
 
   // Watch for provider changes from Redux and send IPC to reinit agent.
   // Keep conversation history visible (do not clear); only reset ready state and in-flight UI.
@@ -777,24 +746,33 @@ const useDashboardAgent = (profileId: number | null = null) => {
   const createSession = useCallback(() => {
     setCreatingSession(true);
     setError(null);
+    sessionRequestIdRef.current = crypto.randomUUID();
     window?.electron?.send(MESSAGE.DASHBOARD_AGENT_CREATE_SESSION, {
       provider: llmProvider,
-      agentProfileId: profileIdRef.current,
+      agentProfileId: profileId,
+      topicId: topicIdRef.current,
+      requestId: sessionRequestIdRef.current,
     });
-  }, [llmProvider]);
+  }, [llmProvider, profileId]);
 
+  useEffect(() => {
+    createSession();
+  }, []);
+
+  // returns false when nothing was sent, so the input box keeps the message
   const sendMessage = useCallback(
     (
       input: string,
       options?: { encryptKey?: string; displayText?: string },
-    ) => {
+    ): boolean => {
       if (!sessionIdRef.current) {
+        createSession();
         setError("Agent session is not ready. Please try again in a moment.");
-        return;
+        return false;
       }
       if (!input || input.trim().length === 0) {
         setError("Message must not be empty");
-        return;
+        return false;
       }
 
       // If the agent previously asked for an encryptKey, treat this message as
@@ -813,24 +791,12 @@ const useDashboardAgent = (profileId: number | null = null) => {
         }
       }
 
-      // displayText is the clean user-visible text (no context block).
-      // input is the full message sent to the agent (includes context JSON).
-      const contentForDisplay = displayText;
-
       const userMessage: AgentMessage = {
         role: ChatRole.HUMAN,
-        content: contentForDisplay,
+        content: displayText,
         timestamp: Date.now(),
       };
       setConversation((prev) => [...prev, userMessage]);
-
-      // Persist only the clean user text — never the appended context block.
-      window?.electron?.send(MESSAGE.CHAT_HISTORY_SAVE_MESSAGE, {
-        role: userMessage.role,
-        content: userMessage.content,
-        timestamp: userMessage.timestamp,
-        agentProfileId: profileIdRef.current,
-      });
 
       setLoading(true);
       setError(null);
@@ -845,36 +811,13 @@ const useDashboardAgent = (profileId: number | null = null) => {
       window?.electron?.send(MESSAGE.DASHBOARD_AGENT_RUN, {
         sessionId: sessionIdRef.current,
         input: agentInput,
+        displayText,
         encryptKey: resolvedEncryptKey,
       });
+      return true;
     },
-    [],
+    [createSession],
   );
-
-  const resetSession = useCallback(() => {
-    if (!sessionIdRef.current) {
-      return;
-    }
-    setConversation([]);
-    resetHistoryPaging();
-    setSteps([]);
-    setOutput("");
-    setError(null);
-    setStreamingContent("");
-    streamingContentRef.current = "";
-    setExecutingTool(null);
-    setPlanReview(null);
-    toolDepthRef.current = 0;
-    setToolCallStates([]);
-    toolCallMapRef.current.clear();
-    expectingEncryptKeyRef.current = false;
-    window?.electron?.send(MESSAGE.CHAT_HISTORY_CLEAR, {
-      agentProfileId: profileIdRef.current,
-    });
-    window?.electron?.send(MESSAGE.DASHBOARD_AGENT_RESET_SESSION, {
-      sessionId: sessionIdRef.current,
-    });
-  }, []);
 
   const stopAgent = useCallback(() => {
     if (!sessionIdRef.current) return;
@@ -918,10 +861,8 @@ const useDashboardAgent = (profileId: number | null = null) => {
     planReview,
     turnUsage,
     llmProvider,
-    createSession,
     sendMessage,
     stopAgent,
-    resetSession,
     approvePlan,
     setError,
   };
@@ -954,13 +895,4 @@ const useAgentReadyStats = (active: boolean) => {
   }, [dispatch, active]);
 };
 
-const invalidatePersistedSession = (profileId: number) => {
-  persistedSessions.delete(getSessionKey(profileId));
-};
-
-export {
-  useDashboardAgent,
-  useAgentReadyStats,
-  invalidatePersistedSession,
-  parseToolCallSequence,
-};
+export { useDashboardAgent, useAgentReadyStats, parseToolCallSequence };

@@ -106,6 +106,9 @@ const AutoGenerate = (props: IAutoGenerateProps) => {
       );
 
       setShouldRefetch(true);
+    } else if (!loading && isRunning) {
+      setRunning(false);
+      setShouldRefetch(true);
     }
   }, [loading, isSuccess]);
 

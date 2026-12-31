@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Input, Tooltip } from "antd";
 import { useTranslation } from "@/hook/useTranslation";
-import { PaperClipIcon, ReloadIcon } from "@/component/Icon";
+import { PaperClipIcon } from "@/component/Icon";
 import { SendButton } from "@/component/Button";
 import AttachedFiles, { type AttachedFile } from "../AttachedFiles";
 import { ChatComposerWrapper } from "./style";
@@ -13,10 +13,8 @@ type Props = {
   onChange: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
-  onReset?: () => void;
   loading: boolean;
   disabled?: boolean;
-  canReset?: boolean;
   attachedFiles?: AttachedFile[];
   onAddFiles?: () => void;
   onRemoveFile?: (fileId: string) => void;
@@ -33,10 +31,8 @@ const ChatComposer = ({
   onChange,
   onSend,
   onStop,
-  onReset,
   loading,
   disabled,
-  canReset,
   attachedFiles = [],
   onAddFiles,
   onRemoveFile,
@@ -168,20 +164,6 @@ const ChatComposer = ({
           </div>
 
           <div className="toolbar-end">
-            {onReset && canReset && (
-              <Tooltip title={translate("agent.reset")}>
-                <button
-                  type="button"
-                  className="round-button reset icon-motion"
-                  onClick={onReset}
-                  disabled={disabled || loading}
-                  aria-label={translate("agent.reset")}
-                >
-                  <ReloadIcon width={14} height={14} color="currentColor" />
-                </button>
-              </Tooltip>
-            )}
-
             <SendButton
               isWorking={loading}
               disabled={isSendDisabled}

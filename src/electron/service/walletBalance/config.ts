@@ -61,6 +61,7 @@ export const getListMainToken = (chainKey: string): string[] => {
       : [
           mapStableCoin[EvmStableCoinSymbol.USDC],
           mapStableCoin[EvmStableCoinSymbol.USDT],
+          mapStableCoin[EvmStableCoinSymbol.USDG],
         ];
 
   return [getWrappedCoinAddress(chainKey), ...listStableCoin]

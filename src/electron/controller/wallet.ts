@@ -3,6 +3,7 @@ import {
   importWalletFromFile,
   createRandomWallet,
   createWalletFromPhrase,
+  normalizeWallet,
   encryptWallet,
   unlockWallet,
   encryptEditedWallet,
@@ -92,7 +93,7 @@ export const runWalletController = () => {
       let encryptedData: IWallet = { id: data?.id, color: data?.color };
       if (!isOnlyColor) {
         const [editedWallet, encryptErr] = encryptEditedWallet(
-          data,
+          normalizeWallet(data),
           encryptKey,
         );
         if (encryptErr || !editedWallet) {
@@ -128,7 +129,7 @@ export const runWalletController = () => {
     async (event, payload) => {
       const { encryptKey, data } = payload;
 
-      let encryptedData: IWallet = data;
+      let encryptedData: IWallet = normalizeWallet(data);
       if (encryptKey) {
         encryptedData = encryptWallet(encryptedData, encryptKey);
       }
@@ -165,6 +166,7 @@ export const runWalletController = () => {
       const totalChunk = Math.ceil(total / size);
       const lastChunkSize = total % size;
       let count = 0;
+      let err: Error | null = null;
 
       for (let i = 0; i < totalChunk; i++) {
         let chunkSize = size;
@@ -172,25 +174,30 @@ export const runWalletController = () => {
           chunkSize = lastChunkSize;
         }
 
-        const res = await createRandomWallet({
+        const error = await createRandomWallet({
           batchSize: chunkSize,
           groupId,
           encryptKey,
           chainType,
         });
+        if (error) {
+          err = error;
+          break;
+        }
+
         count += chunkSize;
         event.reply(MESSAGE.GENERATE_RANDOM_WALLET_RES, {
           data: {
             count,
             left: total - count,
-            isSuccess: res,
+            isSuccess: true,
             isDone: false,
           },
         });
       }
 
       event.reply(MESSAGE.GENERATE_RANDOM_WALLET_RES, {
-        data: { isDone: true },
+        data: { isDone: true, error: err },
       });
     },
   );
@@ -216,7 +223,7 @@ export const runWalletController = () => {
           batchSize: chunkSize,
           groupId,
           phrase,
-          startIndex: i * chunkSize,
+          startIndex: i * size,
           encryptKey,
           chainType,
         });

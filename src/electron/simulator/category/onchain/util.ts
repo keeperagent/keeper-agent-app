@@ -92,6 +92,18 @@ const convertSingleArgToAbiType = (
   return [null, Error(`Unsupported type ${type} with parameter ${arg}`)];
 };
 
+// ethers might show the private key in its error, so that error must not leave this function
+export const getEvmWallet = (
+  privateKey: string,
+  provider: ethers.providers.Provider,
+): ethers.Wallet => {
+  try {
+    return new ethers.Wallet((privateKey || "").trim(), provider);
+  } catch {
+    throw new Error("Invalid EVM private key");
+  }
+};
+
 export const getKeypairFromPrivateKey = (
   privateKey: string,
 ): [Keypair | null, Error | null] => {
@@ -135,7 +147,8 @@ export const getKeypairFromPrivateKey = (
     } catch {}
 
     return [null, Error("Invalid Solana private key format")];
-  } catch (err: any) {
-    return [null, Error(err?.message || "Invalid Solana private key format")];
+  } catch {
+    // the original message can contain a part of the key
+    return [null, Error("Invalid Solana private key format")];
   }
 };

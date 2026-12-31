@@ -239,21 +239,24 @@ const CloseButtonWrapper = styled.div`
   position: relative;
 `;
 
-const CloseIconWrapper = styled.span`
+const CloseAllButton = styled.button`
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  padding: 0.4rem 0.8rem;
+  border: none;
+  border-radius: 0.6rem;
+  background: rgba(255, 77, 79, 0.1);
+  color: #ff4d4f; /* same as the "Close" button of a row */
+  font: inherit;
+  line-height: 1.4;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background 0.15s ease;
 
-  svg {
-    width: 2rem;
-    height: 2rem;
-    min-width: 2rem;
-    min-height: 2rem;
+  &:hover {
+    background: rgba(255, 77, 79, 0.2);
   }
 `;
 
@@ -353,7 +356,7 @@ export {
   PortfolioAppWrapper,
   IconWrapper,
   CloseButtonWrapper,
-  CloseIconWrapper,
+  CloseAllButton,
   StatisticWrapper,
   TableSectionWrapper,
 };

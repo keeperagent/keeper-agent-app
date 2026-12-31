@@ -41,6 +41,11 @@ export default (db: Sequelize) =>
         allowNull: false,
         defaultValue: "",
       },
+      topicId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+      },
       sessionId: {
         type: DataTypes.STRING,
         allowNull: true,

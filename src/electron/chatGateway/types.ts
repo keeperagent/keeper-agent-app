@@ -14,6 +14,7 @@ export type IChatMessage = {
   summaryUpTo?: number | null;
   timestamp: number;
   platformChatId?: string;
+  topicId?: number | null;
   sessionId?: string | null;
   runId?: string | null;
   toolCallSequence?: string | null;

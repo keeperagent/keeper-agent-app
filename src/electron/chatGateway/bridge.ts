@@ -5,7 +5,6 @@
 
 import { randomUUID } from "crypto";
 import {
-  AIMessage,
   HumanMessage,
   SystemMessage,
   type ContentBlock,
@@ -38,6 +37,7 @@ import {
 } from "@/electron/agentCore/utils";
 import { logEveryWhere } from "@/electron/service/util";
 import { AGENT_CHAT_ID, chatHistoryDB } from "@/electron/database/chatHistory";
+import { chatTopicDB } from "@/electron/database/chatTopic";
 import { experienceRetriever } from "@/electron/agentCore/experienceEngine/experienceRetriever";
 import {
   AgentRunType,
@@ -49,10 +49,20 @@ import {
 import { mainWindow } from "@/electron/main";
 import { MESSAGE } from "@/electron/constant";
 import { TurnToolCalls } from "./turnToolCalls";
+import { loadTopicThread, type TopicThread } from "./topicThread";
 import { ChatRole } from "./types";
+
+export const OTHER_TOPIC_RUNNING_ERROR =
+  "This agent is working in another topic. Wait until it finishes, or stop it first.";
 
 const COMPACTION_THRESHOLD = 40_000;
 const MIN_MESSAGES_FOR_COMPACTION = 10;
+// the newest messages are not summarized, the agent keeps them word for word
+const COMPACTION_KEEP_COUNT = 20;
+// fewer new messages are not worth an AI call to update the memory file
+const MIN_MESSAGES_TO_LEARN = 6;
+// each session keeps its own MCP connections open, so only a few stay
+const MAX_OPEN_SESSIONS = 3;
 
 export type AgentSession = {
   checkpointer: MemorySaver;
@@ -64,10 +74,16 @@ export type AgentSession = {
   toolContext: ToolContext;
   platformChatId: string;
   agentProfileId: number | null;
+  // null: a new chat, its topic is created with the first message
+  topicId: number | null;
+  // from the message of the user to the saved answer
+  isHandlingMessage: boolean;
+  // The agent that holds the conversation. When it is not the current agent,
+  // the next run loads the topic from the database first
+  loadedAgent: MainAgent | null;
+  lastUsedAt: number;
   isMainAgentSession: boolean;
   isCompacting: boolean;
-  //  Summary text from the last compaction, injected into the new thread on first run
-  pendingSummary: string | null;
   // What a stopped swap or transfer had done, the agent reads it in the next run
   stopReport: string;
 };
@@ -92,11 +108,16 @@ export type AgentRunResult = {
 const createSession = (
   options: Pick<AgentSession, "provider" | "platformChatId"> & {
     agentProfileId?: number | null;
+    topicId?: number | null;
   },
 ): AgentSession => ({
   provider: options.provider,
   platformChatId: options.platformChatId,
   agentProfileId: options.agentProfileId || null,
+  topicId: options.topicId || null,
+  isHandlingMessage: false,
+  loadedAgent: null,
+  lastUsedAt: Date.now(),
   checkpointer: new MemorySaver(),
   threadId: randomUUID(),
   agent: null,
@@ -105,14 +126,13 @@ const createSession = (
   toolContext: new ToolContext(),
   isMainAgentSession: false,
   isCompacting: false,
-  pendingSummary: null,
   stopReport: "",
 });
 
-// the next run starts with an empty conversation
+// the next run loads the conversation from the database again
 const resetThread = (session: AgentSession): void => {
   session.threadId = randomUUID();
-  session.checkpointer = new MemorySaver();
+  session.loadedAgent = null;
   session.contextTokens = 0;
   session.stopReport = "";
 };
@@ -179,13 +199,18 @@ class AgentChatBridge {
     { plan: string; onAnswer: (approved: boolean) => void }
   >();
 
-  //  Pre-warmed session created at startup, claimed by the first IPC call.
+  // topics that are updating the memory file now
+  private setLearningTopicId = new Set<number>();
+
+  //  Pre-warmed session created at startup, claimed by the first chat of the main agent.
   private prewarmedSessionId: string | null = null;
 
   private runKey = (sessionId: string) =>
     `${AgentRunType.AGENT_CHAT}:${sessionId}`;
 
   private buildAgent = async (session: AgentSession): Promise<MainAgent> => {
+    // the threads of the old agent are not needed any more
+    session.checkpointer = new MemorySaver();
     if (session.agentProfileId) {
       const [profile] = await agentProfileDB.getOneAgentProfile(
         session.agentProfileId,
@@ -302,32 +327,36 @@ class AgentChatBridge {
   };
 
   /**
-   * Fires after each agent run. When context tokens exceed 40K, summarizes old
-   * messages into a compact block, extracts memory, then resets the thread so
-   * the next run starts fresh with the summary injected as context.
-   * Returns the summary text if compaction ran.
+   * Fires after each agent run. When context tokens exceed 40K, the older
+   * messages go into the summary of the topic. The newest ones stay as they are.
+   * Returns true if a new summary was saved.
    */
   private compactSessionIfNeeded = async (
     session: AgentSession,
-  ): Promise<string | null> => {
-    if (session.isCompacting) return null;
+  ): Promise<boolean> => {
+    const { topicId } = session;
+    if (
+      session.isCompacting ||
+      !topicId ||
+      session.contextTokens <= COMPACTION_THRESHOLD
+    ) {
+      return false;
+    }
+
     try {
-      if (session.contextTokens <= COMPACTION_THRESHOLD) {
-        return null;
-      }
       session.isCompacting = true;
-
-      const [messages] = await chatHistoryDB.getMessagesForSummarization(
-        session.platformChatId,
-        session.agentProfileId,
+      const [oldSummary, summaryErr] = await chatHistoryDB.getSummary(topicId);
+      const [newMessages, messagesErr] = await chatHistoryDB.getTopicMessages(
+        topicId,
+        { afterId: oldSummary?.summaryUpTo || 0 },
       );
-      if (messages.length < MIN_MESSAGES_FOR_COMPACTION) {
-        return null;
+      if (summaryErr || messagesErr) {
+        return false;
       }
-
+      const messages = newMessages.slice(0, -COMPACTION_KEEP_COUNT);
       const lastId = messages[messages.length - 1]?.id;
-      if (!lastId) {
-        return null;
+      if (messages.length < MIN_MESSAGES_FOR_COMPACTION || !lastId) {
+        return false;
       }
 
       const conversationText = messages
@@ -336,16 +365,21 @@ class AgentChatBridge {
             `${msg.role === ChatRole.HUMAN ? "User" : "Assistant"}: ${msg.content}`,
         )
         .join("\n\n");
+      const oldSummaryText = oldSummary?.content
+        ? `Summary of the part before these messages:\n${oldSummary.content}\n\nNew messages:\n`
+        : "";
 
       const llm = await createBackgroundLLM(session.provider);
       const response = await llm.invoke([
         new SystemMessage(
           "Summarize the following conversation in 300-400 words. " +
+            "If it starts with a summary of an earlier part, keep its important facts in your summary. " +
             "Capture key topics discussed, decisions made, user preferences, " +
-            "and important context. Be factual and concise. " +
+            "finished transactions, and important context. " +
+            "Copy token names, addresses and amounts exactly. Be factual and concise. " +
             "Never include secrets, passwords, private keys, seed phrases, or credentials of any kind in the summary.",
         ),
-        new HumanMessage(conversationText),
+        new HumanMessage(`${oldSummaryText}${conversationText}`),
       ]);
 
       const rawSummary =
@@ -355,27 +389,28 @@ class AgentChatBridge {
 
       // Remove any crypto secrets the LLM may have included despite prompt instructions
       const { text: summaryText } = redactSecrets(rawSummary);
+      if (!summaryText.trim()) {
+        return false;
+      }
 
-      await extractMemoryFromConversation(
-        session.provider,
-        messages,
-        this.getSessionMemoryFile(session),
-      );
-      await chatHistoryDB.saveSummary(
+      const saveErr = await chatHistoryDB.saveSummary(
+        topicId,
         summaryText,
         lastId,
-        session.platformChatId,
         session.agentProfileId,
       );
+      if (saveErr) {
+        return false;
+      }
       logEveryWhere({
         message: "[AgentChatBridge] Background summarisation completed",
       });
-      return summaryText;
+      return true;
     } catch (err: any) {
       logEveryWhere({
         message: `[AgentChatBridge] Summarisation error: ${err?.message}`,
       });
-      return null;
+      return false;
     } finally {
       session.isCompacting = false;
     }
@@ -387,54 +422,57 @@ class AgentChatBridge {
       isMainAgent: session.isMainAgentSession,
     });
 
-  // Extract memory from messages not yet processed since the last compaction
-  // Skip if there are no new messages to process
-  private runMemoryExtractionForSession = async (
-    session: AgentSession,
-  ): Promise<void> => {
+  // updates the memory file of the agent with the messages it has not read yet
+  private learnFromTopic = async (session: AgentSession): Promise<void> => {
+    const { topicId } = session;
+    if (!topicId || this.setLearningTopicId.has(topicId)) {
+      return;
+    }
+
+    this.setLearningTopicId.add(topicId);
     try {
-      const [messages] = await chatHistoryDB.getMessagesForSummarization(
-        session.platformChatId,
-        session.agentProfileId,
-      );
-      if (messages.length === 0) {
+      const [topic] = await chatTopicDB.getOneTopic(topicId);
+      if (!topic) {
         return;
       }
-      await extractMemoryFromConversation(
+      const [messages] = await chatHistoryDB.getTopicMessages(topicId, {
+        afterId: topic.learnedUpTo,
+      });
+      const lastId = messages[messages.length - 1]?.id;
+      if (messages.length < MIN_MESSAGES_TO_LEARN || !lastId) {
+        return;
+      }
+      const isLearned = await extractMemoryFromConversation(
         session.provider,
         messages,
         this.getSessionMemoryFile(session),
       );
-    } catch (err: any) {
-      logEveryWhere({
-        message: `[AgentChatBridge] Memory extraction error: ${err?.message}`,
-      });
+      if (isLearned) {
+        await chatTopicDB.updateLearnedUpTo(topicId, lastId);
+      }
+    } finally {
+      this.setLearningTopicId.delete(topicId);
     }
   };
 
-  // recreate agent after summary
-  private postRunCompaction = (sessionKey: string, session: AgentSession) => {
-    this.compactSessionIfNeeded(session)
-      .then((summaryText) => {
-        if (!summaryText) {
-          return;
-        }
-        const currentSession = this.sessions.get(sessionKey);
-        if (!currentSession || currentSession !== session) {
-          return;
-        }
-        if (currentSession.agent)
-          currentSession.agent.cleanup().catch(() => {});
-        currentSession.agent = null;
-        currentSession.initPromise = null;
-        resetThread(currentSession);
-        currentSession.pendingSummary = summaryText;
-        this.initAgentInBackground(sessionKey, currentSession);
-        logEveryWhere({
-          message: "[AgentChatBridge] Agent recreated after compaction",
-        });
-      })
-      .catch(() => {});
+  // the summary is in the database, so the next run loads the topic again
+  private postRunCompaction = async (
+    sessionKey: string,
+    session: AgentSession,
+  ): Promise<void> => {
+    const isCompacted = await this.compactSessionIfNeeded(session);
+    if (!isCompacted) {
+      return;
+    }
+    const oldThreadId = session.threadId;
+    const { stopReport } = session;
+    resetThread(session);
+    session.stopReport = stopReport;
+    // a run that started in the meantime still uses the old thread
+    if (!this.isRunning(sessionKey)) {
+      await session.checkpointer.deleteThread(oldThreadId);
+    }
+    await this.learnFromTopic(session);
   };
 
   // IPC Session Management (used by agentCore controller)
@@ -453,50 +491,146 @@ class AgentChatBridge {
     return sessionKey;
   };
 
+  /**
+   * Opens a chat. An open session of this topic is used again, and a session
+   * that was never used can take any topic of the same agent.
+   *
+   * @topicId: null for a new chat
+   */
   createIpcSession = async (
     provider: LLMProvider,
     agentProfileId: number | null = null,
+    topicId: number | null = null,
   ): Promise<{
     sessionId: string;
     session: AgentSession;
   }> => {
     const requestedProvider = provider || LLMProvider.CLAUDE;
+    if (topicId) {
+      const [topic] = await chatTopicDB.getOneTopic(topicId);
+      if (topic?.agentProfileId !== agentProfileId) {
+        throw new Error("This topic does not exist any more");
+      }
+    }
+    const mainProfile = await agentProfileDB.getMainAgentProfile();
+    const isMainAgent = mainProfile?.id === agentProfileId;
 
-    if (
-      this.prewarmedSessionId &&
-      this.sessions.has(this.prewarmedSessionId) &&
-      this.sessions.get(this.prewarmedSessionId)!.provider === requestedProvider
-    ) {
-      const sessionKey = this.prewarmedSessionId;
-      this.prewarmedSessionId = null;
-      const session = this.sessions.get(sessionKey)!;
+    // no await from here to "sessions.set": two calls must not make two sessions
+    this.claimPrewarmedSession(requestedProvider, agentProfileId, isMainAgent);
+    let sessionId = this.findSessionId(agentProfileId, topicId);
+    if (!sessionId) {
+      sessionId = randomUUID();
+      const newSession = createSession({
+        provider: requestedProvider,
+        platformChatId: AGENT_CHAT_ID,
+        agentProfileId,
+        topicId,
+      });
+      this.sessions.set(sessionId, newSession);
+      this.initAgentInBackground(sessionId, newSession);
+    }
+
+    const session = this.sessions.get(sessionId)!;
+    session.topicId = session.topicId || topicId;
+    session.isMainAgentSession = isMainAgent;
+    session.lastUsedAt = Date.now();
+    this.leaveOtherSessions(sessionId);
+    if (session.provider !== requestedProvider && !this.isRunning(sessionId)) {
+      await this.changeProvider(sessionId, requestedProvider);
+    }
+    return { sessionId, session };
+  };
+
+  private claimPrewarmedSession = (
+    provider: LLMProvider,
+    agentProfileId: number | null,
+    isMainAgent: boolean,
+  ): void => {
+    const sessionId = this.prewarmedSessionId;
+    const session = sessionId ? this.sessions.get(sessionId) : null;
+    this.prewarmedSessionId = null;
+    if (!sessionId || !session) {
+      return;
+    }
+    // it was built as the main agent, another agent can't use it
+    if (isMainAgent && session.provider === provider) {
       session.agentProfileId = agentProfileId;
-      if (!session.agent && session.initPromise) {
-        await session.initPromise.catch(() => {});
-        session.initPromise = null;
-      }
-      return { sessionId: sessionKey, session };
+      return;
     }
+    this.closeSession(sessionId);
+  };
 
-    // Discard pre-warmed if provider differs
-    if (this.prewarmedSessionId && this.sessions.has(this.prewarmedSessionId)) {
-      const old = this.sessions.get(this.prewarmedSessionId)!;
-      if (old.agent) {
-        old.agent.cleanup().catch(() => {});
+  private findSessionId = (
+    agentProfileId: number | null,
+    topicId: number | null,
+  ): string | undefined => {
+    const listSession = Array.from(this.sessions.entries()).filter(
+      ([, session]) => session.agentProfileId === agentProfileId,
+    );
+    const sameTopic = listSession.find(
+      ([, session]) => topicId && session.topicId === topicId,
+    );
+    const unused = listSession.find(
+      ([, session]) => !session.topicId && !session.isHandlingMessage,
+    );
+    return (sameTopic || unused)?.[0];
+  };
+
+  // the user opened another chat: learn from the old ones, and close the oldest
+  private leaveOtherSessions = (openSessionId: string): void => {
+    const listSession = Array.from(this.sessions.entries())
+      .filter(([sessionId]) => sessionId !== openSessionId)
+      .filter(([sessionId]) => !this.isRunning(sessionId))
+      .sort(
+        ([, sessionA], [, sessionB]) =>
+          sessionB.lastUsedAt - sessionA.lastUsedAt,
+      );
+    listSession.forEach(([sessionId, session], index) => {
+      this.learnFromTopic(session).catch(() => {});
+      if (index >= MAX_OPEN_SESSIONS - 1 && !session.isHandlingMessage) {
+        this.closeSession(sessionId);
       }
-      this.sessions.delete(this.prewarmedSessionId);
-      this.prewarmedSessionId = null;
-    }
-
-    const sessionKey = randomUUID();
-    const session = createSession({
-      provider: requestedProvider,
-      platformChatId: AGENT_CHAT_ID,
-      agentProfileId,
     });
-    this.sessions.set(sessionKey, session);
-    this.initAgentInBackground(sessionKey, session);
-    return { sessionId: sessionKey, session };
+  };
+
+  // an agent that is still being built closes itself when its session is gone
+  private closeSession = (sessionId: string): void => {
+    const session = this.sessions.get(sessionId);
+    this.sessions.delete(sessionId);
+    session?.agent?.cleanup().catch(() => {});
+  };
+
+  // call it before the topic is deleted
+  closeTopic = (topicId: number): void => {
+    for (const [sessionId, session] of this.sessions) {
+      if (session.topicId === topicId) {
+        this.closeSession(sessionId);
+      }
+    }
+  };
+
+  // the topic where this agent is working now
+  getRunningTopicId = (agentProfileId: number): number | null => {
+    for (const [sessionId, session] of this.sessions) {
+      if (
+        session.agentProfileId === agentProfileId &&
+        this.isRunning(sessionId)
+      ) {
+        return session.topicId;
+      }
+    }
+    return null;
+  };
+
+  // two topics of one agent can spend from the same wallets, so only one can work
+  isWorkingInOtherTopic = (sessionId: string): boolean => {
+    const agentProfileId = this.sessions.get(sessionId)?.agentProfileId;
+    return Array.from(this.sessions.entries()).some(
+      ([otherSessionId, session]) =>
+        otherSessionId !== sessionId &&
+        session.agentProfileId === agentProfileId &&
+        this.isRunning(otherSessionId),
+    );
   };
 
   getSession = (sessionId: string): AgentSession | undefined =>
@@ -514,6 +648,8 @@ class AgentChatBridge {
       ipcEvent?: Electron.IpcMainEvent;
       // Image files to include as multimodal content blocks.
       attachedFiles?: IAttachedFileContext[];
+      // The saved message of the user, a loaded topic ends before it
+      messageId?: number;
       // Raw user message used for experience retrieval (before context injection)
       rawUserMessage?: string;
     },
@@ -522,6 +658,10 @@ class AgentChatBridge {
     if (!session) {
       throw new Error("Session not found or has expired");
     }
+    if (this.isWorkingInOtherTopic(sessionId)) {
+      throw new Error(OTHER_TOPIC_RUNNING_ERROR);
+    }
+    session.lastUsedAt = Date.now();
 
     const runId = randomUUID();
     let finalOutput = "";
@@ -557,7 +697,8 @@ class AgentChatBridge {
         runContext.onStop(() => this.answerPlan(sessionId, false));
 
         try {
-          const { agent } = await this.getOrCreateAgent(session);
+          const mainAgent = await this.getOrCreateAgent(session);
+          const { agent } = mainAgent;
 
           // Reset plan state and step-scoping state at the start of each run
           session.toolContext.resetPlanState();
@@ -662,37 +803,30 @@ class AgentChatBridge {
             ));
           }
 
+          const { messages: loadedMessages, note: loadedNote } =
+            await this.loadThreadIfNeeded(
+              session,
+              mainAgent,
+              options?.messageId,
+            );
+          // a summary can change the thread at any time, this run keeps its own
+          const { threadId } = session;
+
           // the agent did not see the end of the stopped run
           const stopNote = session.stopReport
             ? `[The user pressed Stop in the last run. ${session.stopReport}]\n\n`
             : "";
           session.stopReport = "";
           const humanMessage = await buildHumanMessage(
-            `${stopNote}${redactedInput}`,
+            `${loadedNote}${stopNote}${redactedInput}`,
             options?.attachedFiles,
             supportsVision,
           );
 
-          // Inject the compaction summary as the first exchange in the new thread so the agent has session context even after the checkpointer was reset
-          const initialMessages: (HumanMessage | AIMessage)[] = [];
-          if (session.pendingSummary) {
-            initialMessages.push(
-              new HumanMessage(
-                `This conversation continues from a previous session that was compacted. ` +
-                  `Summary of the prior context:\n\n${session.pendingSummary}`,
-              ),
-              new AIMessage(
-                "Understood. I have the context from the previous conversation and will continue from where we left off.",
-              ),
-            );
-            session.pendingSummary = null;
-          }
-          initialMessages.push(humanMessage);
-
           const eventStream = agent?.streamEvents(
-            { messages: initialMessages },
+            { messages: [...loadedMessages, humanMessage] },
             {
-              configurable: { thread_id: session.threadId },
+              configurable: { thread_id: threadId },
               version: "v2",
               recursionLimit: 100,
               signal: runContext.signal,
@@ -790,7 +924,7 @@ class AgentChatBridge {
           }
 
           // Background compaction
-          this.postRunCompaction(sessionId, session);
+          this.postRunCompaction(sessionId, session).catch(() => {});
           return {
             output: finalOutput,
             steps,
@@ -851,6 +985,22 @@ class AgentChatBridge {
     });
   };
 
+  // after a restart, a settings change or a summary the agent holds nothing
+  private loadThreadIfNeeded = async (
+    session: AgentSession,
+    mainAgent: MainAgent,
+    messageId?: number,
+  ): Promise<TopicThread> => {
+    if (session.loadedAgent === mainAgent || !session.topicId) {
+      return { messages: [], note: "" };
+    }
+    const thread = await loadTopicThread(session.topicId, messageId);
+    const [listUserText] = await chatHistoryDB.getListUserText(session.topicId);
+    listUserText.forEach((text) => session.toolContext.addTypedAddress(text));
+    session.loadedAgent = mainAgent;
+    return thread;
+  };
+
   isRunning = (sessionId: string): boolean =>
     agentSupervisor.isKeyReserved(this.runKey(sessionId));
 
@@ -884,34 +1034,19 @@ class AgentChatBridge {
     agentSupervisor.stopByKey(this.runKey(sessionId), AgentStopReason.USER);
   };
 
-  resetSession = async (sessionId: string) => {
-    const session = this.sessions.get(sessionId);
-    if (!session) throw new Error("Session not found or has expired");
-
-    this.answerPlan(sessionId, false);
-
-    if (session.agent) {
-      await session.agent.cleanup();
-      session.agent = null;
-    }
-    session.initPromise = null;
-    resetThread(session);
-    session.toolContext.clearTypedAddress();
-    session.pendingSummary = null;
-
-    this.initAgentInBackground(sessionId, session);
-  };
-
   changeProvider = async (sessionId: string, provider: LLMProvider) => {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error("Session not found or has expired");
 
+    session.provider = provider;
+    if (session.initPromise) {
+      await session.initPromise.catch(() => {});
+      session.initPromise = null;
+    }
     if (session.agent) {
       await session.agent.cleanup();
       session.agent = null;
     }
-    session.initPromise = null;
-    session.provider = provider;
     resetThread(session);
 
     this.initAgentInBackground(sessionId, session);
@@ -1016,7 +1151,7 @@ class AgentChatBridge {
   cleanupAll = async () => {
     for (const [id, session] of this.sessions) {
       // Extract memory before closing app
-      await this.runMemoryExtractionForSession(session).catch(() => {});
+      await this.learnFromTopic(session).catch(() => {});
       if (session.agent) {
         try {
           await session.agent.cleanup();

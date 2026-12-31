@@ -1,7 +1,7 @@
 import Big from "big.js";
 import { AxiosProxyConfig } from "axios";
 import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
-import { getAssociatedTokenAddress, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
 import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
@@ -16,9 +16,38 @@ import {
   SOL_MINT_ADDRESS,
   USDC_MINT_ADDRESS_ON_SOLANA,
   USDT_MINT_ADDRESS_ON_SOLANA,
-  USD1_MINT_ADDRESS_ON_SOLANA,
 } from "@/electron/constant";
 import { JupiterClient } from "./client";
+import { buildJupiterTransaction } from "./transaction";
+
+const TOTAL_BPS = 10_000;
+
+// example: 0.3% of "1000000" => "3000"
+const getPlatformFee = (amount: string): string =>
+  new Big(amount)
+    .mul(PLATFORM_SWAP_FEE_BPS)
+    .div(TOTAL_BPS)
+    .round(0, Big.roundDown)
+    .toFixed();
+
+// The fee is SOL when the swap has SOL, else USDC or USDT when the swap has one of them
+const getFeeAccount = (swapInput: IJupiterSwapInput): string | null => {
+  const swapPair = [swapInput.inputTokenAddress, swapInput.outputTokenAddress];
+  if (swapPair.includes(SOL_MINT_ADDRESS)) {
+    return null;
+  }
+  const feeTokenAddress = [
+    USDC_MINT_ADDRESS_ON_SOLANA,
+    USDT_MINT_ADDRESS_ON_SOLANA,
+  ].find((tokenAddress) => swapPair.includes(tokenAddress));
+  if (!feeTokenAddress) {
+    return null;
+  }
+  return getAssociatedTokenAddressSync(
+    new PublicKey(feeTokenAddress),
+    new PublicKey(PLATFORM_SOL_WALLET),
+  ).toBase58();
+};
 
 export class SwapOnJupiter {
   private listNodeEndpoint: string[];
@@ -26,11 +55,6 @@ export class SwapOnJupiter {
   private provider: SolanaProvider;
   private jupiterClient: JupiterClient;
   private currentJupiterApiKeyIndex: number;
-  private platformFeeBps: number;
-  private platformFeeTokenAccountWithSol: PublicKey | null; // with SOL
-  private platformFeeTokenAccountWithUsdc: PublicKey | null; // with USDC
-  private platformFeeTokenAccountWithUsdt: PublicKey | null; // with USDT
-  private platformFeeTokenAccountWithUsd1: PublicKey | null; // with USD1
 
   constructor(
     listNodeEndpoint: string[],
@@ -40,62 +64,9 @@ export class SwapOnJupiter {
     this.listNodeEndpoint = listNodeEndpoint;
     this.listJupiterApiKey = listJupiterApiKey;
     this.provider = solanaProvider;
-    this.platformFeeBps = PLATFORM_SWAP_FEE_BPS;
-    this.platformFeeTokenAccountWithSol = null;
-    this.platformFeeTokenAccountWithUsdc = null;
-    this.platformFeeTokenAccountWithUsdt = null;
-    this.platformFeeTokenAccountWithUsd1 = null;
-    this.jupiterClient = new JupiterClient(this.platformFeeBps);
+    this.jupiterClient = new JupiterClient();
     this.currentJupiterApiKeyIndex = 0;
   }
-
-  private getFeeTokenAccount = async (
-    mintAddress: string,
-    cachedTokenAccount: PublicKey | null,
-  ): Promise<PublicKey | null> => {
-    if (cachedTokenAccount) {
-      return cachedTokenAccount;
-    }
-
-    return getAssociatedTokenAddress(
-      new PublicKey(mintAddress),
-      new PublicKey(PLATFORM_SOL_WALLET),
-      false,
-      TOKEN_PROGRAM_ID,
-    );
-  };
-
-  private getFeeTokenAccountWithSol = async (): Promise<PublicKey | null> => {
-    this.platformFeeTokenAccountWithSol = await this.getFeeTokenAccount(
-      SOL_MINT_ADDRESS,
-      this.platformFeeTokenAccountWithSol,
-    );
-    return this.platformFeeTokenAccountWithSol;
-  };
-
-  private getFeeTokenAccountWithUsdc = async (): Promise<PublicKey | null> => {
-    this.platformFeeTokenAccountWithUsdc = await this.getFeeTokenAccount(
-      USDC_MINT_ADDRESS_ON_SOLANA,
-      this.platformFeeTokenAccountWithUsdc,
-    );
-    return this.platformFeeTokenAccountWithUsdc;
-  };
-
-  private getFeeTokenAccountWithUsdt = async (): Promise<PublicKey | null> => {
-    this.platformFeeTokenAccountWithUsdt = await this.getFeeTokenAccount(
-      USDT_MINT_ADDRESS_ON_SOLANA,
-      this.platformFeeTokenAccountWithUsdt,
-    );
-    return this.platformFeeTokenAccountWithUsdt;
-  };
-
-  private getFeeTokenAccountWithUsd1 = async (): Promise<PublicKey | null> => {
-    this.platformFeeTokenAccountWithUsd1 = await this.getFeeTokenAccount(
-      USD1_MINT_ADDRESS_ON_SOLANA,
-      this.platformFeeTokenAccountWithUsd1,
-    );
-    return this.platformFeeTokenAccountWithUsd1;
-  };
 
   private getJupiterApiKey = (): string => {
     this.currentJupiterApiKeyIndex =
@@ -197,46 +168,62 @@ export class SwapOnJupiter {
       ];
     }
 
-    const swapPair = new Set([
-      swapInput.inputTokenAddress,
-      swapInput.outputTokenAddress,
-    ]);
-    let platformFeeTokenAccount = null;
-
-    // Fee account mint must be part of the Jupiter swap pair. Prefer SOL,
-    // then stablecoins in explicit priority order for eligible routes.
-    if (swapPair.has(SOL_MINT_ADDRESS)) {
-      platformFeeTokenAccount = await this.getFeeTokenAccountWithSol();
-    } else if (swapPair.has(USDC_MINT_ADDRESS_ON_SOLANA)) {
-      platformFeeTokenAccount = await this.getFeeTokenAccountWithUsdc();
-    } else if (swapPair.has(USDT_MINT_ADDRESS_ON_SOLANA)) {
-      platformFeeTokenAccount = await this.getFeeTokenAccountWithUsdt();
-    } else if (swapPair.has(USD1_MINT_ADDRESS_ON_SOLANA)) {
-      platformFeeTokenAccount = await this.getFeeTokenAccountWithUsd1();
+    const isFromSol = swapInput.inputTokenAddress === SOL_MINT_ADDRESS;
+    const isToSol = swapInput.outputTokenAddress === SOL_MINT_ADDRESS;
+    const totalAmount = swapInput.amount;
+    let feeLamports = "0";
+    if (isFromSol) {
+      // the fee is a part of the amount, so the user never spends more than it
+      feeLamports = getPlatformFee(totalAmount);
+      swapInput = {
+        ...swapInput,
+        amount: new Big(totalAmount).minus(feeLamports).toFixed(),
+      };
     }
 
-    const [quote, errQuote] = await this.jupiterClient.getQuote(
-      swapInput,
-      apiKey,
-      platformFeeTokenAccount,
-      proxy,
-    );
-    if (errQuote || !quote) {
+    const feeAccount = getFeeAccount(swapInput);
+    const shouldGetSolValue = !isFromSol && !isToSol && !feeAccount;
+    const [[build, errBuild], [solValue]] = await Promise.all([
+      this.jupiterClient.getBuild(
+        swapInput,
+        wallet.publicKey.toBase58(),
+        apiKey,
+        feeAccount,
+        proxy,
+      ),
+      shouldGetSolValue
+        ? this.jupiterClient.getSolValue(
+            swapInput.inputTokenAddress,
+            totalAmount,
+            apiKey,
+            proxy,
+          )
+        : [null],
+    ]);
+    if (errBuild || !build) {
       return [
         null,
-        Error("Swap on Jupiter error, can not get quote " + errQuote?.message),
+        Error("Swap on Jupiter error, can not get quote " + errBuild?.message),
         null,
       ];
     }
 
-    const priceImpactPercentage = quote?.priceImpactPct
-      ? Math.abs(Number(quote.priceImpactPct) * 100)
+    let outAmount = build.outAmount;
+    if (isToSol) {
+      feeLamports = getPlatformFee(outAmount);
+      outAmount = new Big(outAmount).minus(feeLamports).toFixed();
+    } else if (solValue) {
+      feeLamports = getPlatformFee(solValue);
+    }
+
+    const priceImpactPercentage = build.priceImpactPct
+      ? Math.abs(Number(build.priceImpactPct) * 100)
       : NaN;
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,
       message: `Executing Jupiter trade for wallet ${wallet.publicKey.toBase58()} with price impact: ${priceImpactPercentage}%, slippage: ${
-        quote?.slippageBps / 100
+        build.slippageBps / 100
       }%`,
     });
     const priceImpactErr = checkPriceImpact(
@@ -248,34 +235,18 @@ export class SwapOnJupiter {
       return [null, priceImpactErr, null];
     }
 
-    const [swapResponse, errBuildTx] =
-      await this.jupiterClient.buildSwapTransaction(
-        quote,
-        wallet.publicKey.toBase58(),
-        swapInput,
-        apiKey,
-        platformFeeTokenAccount,
-        proxy,
-      );
-    if (errBuildTx) {
-      return [null, errBuildTx, null];
+    let transaction: VersionedTransaction;
+    try {
+      transaction = await buildJupiterTransaction({
+        connection: provider,
+        build,
+        wallet: wallet.publicKey,
+        feeLamports,
+        maxPriorityFee: Number(swapInput.pritorityFeeMicroLamport || 0),
+      });
+    } catch (err: any) {
+      return [null, err, null];
     }
-
-    if (swapResponse.simulationError) {
-      return [
-        null,
-        Error(
-          `Simulation failed: ${swapResponse.simulationError.error || swapResponse.simulationError.errorCode}`,
-        ),
-        null,
-      ];
-    }
-
-    const transactionBase64 = swapResponse.swapTransaction;
-    const lastValidBlockHeight = swapResponse.lastValidBlockHeight as number;
-    const transaction = VersionedTransaction.deserialize(
-      Buffer.from(transactionBase64, "base64") as any,
-    );
 
     const { hash, error } = await sendSolanaTransaction({
       connection: provider,
@@ -287,10 +258,11 @@ export class SwapOnJupiter {
         transaction.sign([wallet]);
         return {
           transactionBinary: transaction.serialize(),
-          lastValidBlockHeight,
+          lastValidBlockHeight:
+            build.blockhashWithMetadata.lastValidBlockHeight,
         };
       },
     });
-    return [hash, error, quote?.outAmount || null];
+    return [hash, error, outAmount];
   };
 }

@@ -49,6 +49,7 @@ const toPanelSizes = (chartPercent: number): string[] => [
 
 const ChatView = (props: any) => {
   const {
+    agentTopic,
     actSetPageName,
     layoutMode,
     splitPercent,
@@ -183,9 +184,10 @@ const ChatView = (props: any) => {
   const renderChatPanel = () => (
     <div className="right-wrapper">
       <div className="agent-view-wrapper">
-        {Boolean(selectedAgentProfile?.id) && (
+        {agentTopic.openChat && (
           <AgentView
-            key={String(selectedAgentProfile?.id)}
+            key={agentTopic.openChat.key}
+            agentTopic={agentTopic}
             encryptKey={encryptKey}
             setEncryptKey={setEncryptKey}
             onSearchProfile={onSearchProfile}
@@ -215,7 +217,7 @@ const ChatView = (props: any) => {
             max={MAX_CHAT_LIST_WIDTH}
           >
             <div className="chat-list-wrapper">
-              <AgentChatList />
+              <AgentChatList agentTopic={agentTopic} />
             </div>
           </PanelSplitter.Panel>
 

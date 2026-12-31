@@ -19,6 +19,9 @@ const MEMORY_FILE = MAIN_AGENT_MEMORY_FILE;
 const MEMORY_COMPACTION_LINE_THRESHOLD = 200;
 const MAX_MEMORY_BACKUP_COUNT = 3;
 
+// memory file -> its newest update, the next one waits for it
+const mapLastUpdate = new Map<string, Promise<boolean>>();
+
 const MEMORY_COMPACTION_SYSTEM_PROMPT =
   "You are compacting a persistent memory file for an AI assistant.\n\n" +
   "The file has grown too large. Your task is to:\n" +
@@ -49,19 +52,35 @@ const MEMORY_EXTRACTION_SYSTEM_PROMPT =
 
 /**
  * Extracts durable facts from a conversation and persists them to the agent
- * memory file. Triggered at compaction, session reset, and app quit.
+ * memory file. Triggered at compaction, when the user leaves a topic, and app quit.
  *
  * Uses the user-configured background model (cheaper than main agent model).
  * For Claude, adds cache_control markers on stable parts (system prompt +
  * current memory file) to reduce token cost on repeated calls.
  * Runs a last-resort redaction pass before writing to strip any crypto secrets
  * the LLM may have included despite prompt instructions.
+ *
+ * All topics of an agent share one file, so updates of a file run one by one.
+ * Returns false when the update failed.
  */
 export const extractMemoryFromConversation = async (
   provider: LLMProvider,
   messages: Array<{ role: ChatRole; content: string }>,
   memoryFile: string = MEMORY_FILE,
-): Promise<void> => {
+): Promise<boolean> => {
+  const previousUpdate = mapLastUpdate.get(memoryFile) || Promise.resolve(true);
+  const update = previousUpdate.then(() =>
+    updateMemoryFile(provider, messages, memoryFile),
+  );
+  mapLastUpdate.set(memoryFile, update);
+  return update;
+};
+
+const updateMemoryFile = async (
+  provider: LLMProvider,
+  messages: Array<{ role: ChatRole; content: string }>,
+  memoryFile: string,
+): Promise<boolean> => {
   try {
     const memoryDir = getMemoryDir();
     const memoryPath = path.join(memoryDir, memoryFile);
@@ -155,10 +174,12 @@ export const extractMemoryFromConversation = async (
         });
       }
     }
+    return true;
   } catch (err: any) {
     logEveryWhere({
       message: `[MemoryExtraction] Error for ${memoryFile}: ${err?.message}`,
     });
+    return false;
   }
 };
 

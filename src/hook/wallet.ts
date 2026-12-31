@@ -147,8 +147,11 @@ const useGenerateRandomWallet = () => {
     const handler = (_event: any, payload: any) => {
       const { data = {} } = payload;
       if (data?.isDone) {
-        setIsSuccess(true);
+        setIsSuccess(!data?.error);
         setLoading(false);
+        if (data?.error) {
+          message.error(data?.error?.message);
+        }
       } else {
         setCount(data?.count);
         setLeft(data?.left);
@@ -197,7 +200,7 @@ const useGenerateWalletFromPhrase = () => {
     const handler = (_event: any, payload: any) => {
       const { data = {} } = payload;
       if (data?.isDone) {
-        setIsSuccess(true);
+        setIsSuccess(!data?.error);
         setLoading(false);
         if (data?.error) {
           message.error(data?.error?.message);

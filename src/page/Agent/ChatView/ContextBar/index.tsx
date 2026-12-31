@@ -31,7 +31,7 @@ import {
   actSaveCampaignId,
   actSaveListProfileId,
   actSaveIsAllWallet,
-  defaultAgentContext,
+  getAgentContext,
   IAgentContext,
 } from "@/redux/agent";
 import { useGetCacheEncryptKey } from "@/hook/encryptKeyCache";
@@ -78,7 +78,7 @@ const useChipTooltip = () => {
 
 const ContextBar = (props: any) => {
   const {
-    agentContextMap,
+    agentContext,
     selectedAgentProfileId,
     listNodeEndpointGroup,
     listCampaign,
@@ -94,9 +94,7 @@ const ContextBar = (props: any) => {
     campaignId,
     isAllWallet,
     listProfileId,
-  } =
-    (selectedAgentProfileId ? agentContextMap[selectedAgentProfileId] : null) ||
-    (defaultAgentContext as IAgentContext);
+  } = agentContext as IAgentContext;
 
   const { translate, locale } = useTranslation();
   const { getListNodeEndpointGroup } = useGetListNodeEndpointGroup();
@@ -623,7 +621,7 @@ const ContextBar = (props: any) => {
 
 export default connect(
   (state: RootState) => ({
-    agentContextMap: state?.Agent?.agentContextMap || {},
+    agentContext: getAgentContext(state?.Agent),
     selectedAgentProfileId: state?.Agent?.selectedAgentProfile?.id || null,
     listNodeEndpointGroup: state?.NodeEndpointGroup?.listNodeEndpointGroup,
     listCampaign: state?.Campaign?.listCampaign,

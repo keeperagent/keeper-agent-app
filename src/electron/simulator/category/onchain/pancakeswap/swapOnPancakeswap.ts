@@ -4,22 +4,20 @@ import {
   CurrencyAmount,
   ERC20Token,
   Native,
-  Pair,
   Percent,
   TradeType,
-  Route as V2Route,
-  Trade as V2Trade,
 } from "@pancakeswap/sdk";
-import { Pool, Trade as V3Trade, Route as V3Route } from "@pancakeswap/v3-sdk";
 import {
   PoolType,
   RouteType,
   SmartRouterTrade,
-  V2Pool,
-  V3Pool,
-  SmartRouter,
+  Pool,
+  V3_QUOTER_ADDRESSES,
 } from "@pancakeswap/smart-router";
-import { getBinPoolTokenPrice } from "@pancakeswap/infinity-sdk";
+import {
+  INFI_BIN_QUOTER_ADDRESSES,
+  INFI_CL_QUOTER_ADDRESSES,
+} from "@pancakeswap/infinity-sdk";
 import {
   PermitSingle,
   AllowanceTransfer,
@@ -33,10 +31,13 @@ import {
   PancakeSwapUniversalRouter,
 } from "@pancakeswap/universal-router-sdk";
 import { PoolProvider } from "./poolProvider";
-import type { InfinityClPoolData } from "./poolProvider";
-import type { InfinityBinPool as SmartRouterInfinityBinPool } from "@pancakeswap/smart-router";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
-import { POOL_TYPE } from "@/electron/constant";
+import { getEvmWallet } from "@/electron/simulator/category/onchain/util";
+import {
+  PLATFORM_EVM_WALLET,
+  PLATFORM_SWAP_FEE_BPS,
+  POOL_TYPE,
+} from "@/electron/constant";
 import { ERC20_ABI } from "@/electron/simulator/category/onchain/abi/erc20";
 import { ISwapEVMInput } from "@/electron/type";
 import {
@@ -52,8 +53,22 @@ import {
   checkSwapAmount,
   toTokenUnits,
 } from "@/electron/simulator/category/onchain/transaction/evmSwap";
+import {
+  addInputTokenFee,
+  getInputTokenFee,
+  isFeeFromInputToken,
+} from "@/electron/simulator/category/onchain/transaction/evmSwapFee";
 import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
-import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import {
+  checkPriceImpact,
+  getPriceImpact,
+} from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import {
+  IGetAmountOut,
+  quotePoolKey,
+  quoteV3Pool,
+  PANCAKESWAP_INFINITY_POOL_KEY,
+} from "@/electron/simulator/category/onchain/transaction/evmQuote";
 import {
   MAX_PERMIT_AMOUNT,
   PERMIT_LIFETIME_SECOND,
@@ -62,6 +77,17 @@ import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
 
 type AddressType = `0x${string}`;
+
+const PLATFORM_FEE = new Percent(PLATFORM_SWAP_FEE_BPS, 10_000);
+const PERCENT_AFTER_FEE = new Percent(10_000 - PLATFORM_SWAP_FEE_BPS, 10_000);
+
+type IRouterTrade = SmartRouterTrade<TradeType>;
+
+// what the swap needs from a pool, the same for V2, V3 and Infinity
+type IPoolSwap = {
+  getAmountOut: IGetAmountOut;
+  buildTrade: (amountIn: BigNumber, amountOut: BigNumber) => IRouterTrade;
+};
 
 export class SwapOnPancakeswap {
   private chainId: ChainId;
@@ -91,12 +117,21 @@ export class SwapOnPancakeswap {
     if (!provider) {
       return [[], Error("can not get provider " + errProvider?.message)];
     }
-    const wallet = new ethers.Wallet(privateKey, provider);
+    // the zero address is BNB
+    if (input.inputTokenAddress === ethers.constants.AddressZero) {
+      input.isInputNativeToken = true;
+    }
+    if (input.outputTokenAddress === ethers.constants.AddressZero) {
+      input.isOutputNativeToken = true;
+    }
+
+    const wallet = getEvmWallet(privateKey, provider);
     await this.checkApprovalForPermit2Contract(
       input,
       wallet,
       provider,
       timeout,
+      numberOfTransaction,
     );
 
     // the first swap also saves the permission for all of them, so the others wait for it
@@ -150,12 +185,21 @@ export class SwapOnPancakeswap {
       ];
     }
 
-    const wallet = new ethers.Wallet(privateKey, provider);
+    // the zero address is BNB
+    if (input.inputTokenAddress === ethers.constants.AddressZero) {
+      input.isInputNativeToken = true;
+    }
+    if (input.outputTokenAddress === ethers.constants.AddressZero) {
+      input.isOutputNativeToken = true;
+    }
+
+    const wallet = getEvmWallet(privateKey, provider);
     await this.checkApprovalForPermit2Contract(
       input,
       wallet,
       provider,
       timeout,
+      1,
     );
     return this.swap(input, wallet, provider, timeout, 1, logInfo);
   }
@@ -305,6 +349,7 @@ export class SwapOnPancakeswap {
     wallet: ethers.Wallet,
     provider: ethers.providers.JsonRpcProvider,
     timeout: number,
+    numberOfSwap: number,
   ): Promise<[string | null, Error | null]> {
     // do not need approval if input is native token
     if (input.isInputNativeToken) {
@@ -321,9 +366,16 @@ export class SwapOnPancakeswap {
       ERC20_ABI,
       wallet,
     );
-    const approvalAmount = await inputTokenContract?.allowance(
+    const approvedAmount: BigNumber = await inputTokenContract?.allowance(
       wallet?.address,
       permit2Address,
+    );
+    const tokenDecimal = await this.evmProvider.getTokenDecimal(
+      [provider.connection.url],
+      input.inputTokenAddress,
+    );
+    const neededAmount = toTokenUnits(input.amount, tokenDecimal).mul(
+      numberOfSwap,
     );
     let approvalTxHash: string | null = null;
     let gasPrice = input?.gasPrice || ethers.BigNumber.from(0);
@@ -332,11 +384,7 @@ export class SwapOnPancakeswap {
       gasPrice = suggestedGasFee.gasPrice || ethers.BigNumber.from(0);
     }
 
-    if (
-      !ethers.constants.MaxUint256.eq(
-        ethers.BigNumber.from(approvalAmount?.toString()),
-      )
-    ) {
+    if (approvedAmount.lt(neededAmount)) {
       // approve unlimit amount for Permit2 contract
       approvalTxHash = await approveEvmToken({
         wallet,
@@ -388,97 +436,54 @@ export class SwapOnPancakeswap {
       ? nativeToken
       : outputToken;
 
+    const isInputFee = isFeeFromInputToken(
+      input,
+      this.chainId,
+      nativeToken.wrapped.address,
+    );
+    const inputFee = isInputFee ? getInputTokenFee(amountIn) : zero;
+    const swapAmount = amountIn.sub(inputFee);
+
+    const slippage = this.createPercentFromString(input.slippage?.toString());
     const options: PancakeSwapOptions = {
-      slippageTolerance: this.createPercentFromString(
-        input.slippage?.toString(),
-      ),
+      slippageTolerance: slippage,
       deadlineOrPreviousBlockhash: this.toDeadline(input.dealineInSecond),
       recipient: wallet?.address as AddressType,
       inputTokenPermit,
     };
 
+    if (!isInputFee) {
+      options.fee = { fee: PLATFORM_FEE, recipient: PLATFORM_EVM_WALLET };
+      options.slippageTolerance = this.addFeeToSlippage(slippage);
+    }
+
     // the same endpoint from the quote to the result
     const provider = wallet.provider as ethers.providers.JsonRpcProvider;
 
-    let tradeCommand: SmartRouterTrade<TradeType> | null = null;
-    if (input.poolType === POOL_TYPE.PANCAKESWAP_V3_POOL) {
-      const [pool, v3PoolErr] = await this.poolProvider.getPancakeV3Pool(
-        inputToken,
-        outputToken,
-        input.poolAddress,
-        provider,
-      );
-      if (v3PoolErr || !pool) {
-        return [null, v3PoolErr, null];
-      }
-
-      tradeCommand = await this.getPancakeV3TradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        pool,
-        amountIn,
-      );
-    } else if (input.poolType === POOL_TYPE.PANCAKESWAP_V2_POOL) {
-      const [pool, v2PoolErr] = await this.poolProvider.getPancakeV2Pool(
-        inputToken,
-        outputToken,
-        input.poolAddress,
-        provider,
-      );
-      if (v2PoolErr || !pool) {
-        return [null, v2PoolErr, null];
-      }
-
-      tradeCommand = this.getPancakeV2TradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        pool,
-        amountIn,
-      );
-    } else if (input.poolType === POOL_TYPE.PANCAKESWAP_INFINITY_CL_POOL) {
-      const [clPool, clPoolErr] = await this.poolProvider.getInfinityClPool(
-        input.poolAddress,
-        inputToken,
-        outputToken,
-        provider,
-      );
-      if (clPoolErr || !clPool) {
-        return [null, clPoolErr, null];
-      }
-      tradeCommand = await this.getInfinityClTradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        clPool,
-        amountIn,
-      );
-    } else if (input.poolType === POOL_TYPE.PANCAKESWAP_INFINITY_BIN_POOL) {
-      const [binPool, binPoolErr] = await this.poolProvider.getInfinityBinPool(
-        input.poolAddress,
-        inputToken,
-        outputToken,
-        provider,
-      );
-      if (binPoolErr || !binPool) {
-        return [null, binPoolErr, null];
-      }
-      tradeCommand = this.getInfinityBinTradeCommand(
-        tokenUsedAsInput,
-        tokenUsedAsOutput,
-        binPool,
-        amountIn,
-      );
-    }
-    if (tradeCommand === null) {
-      return [null, Error("can not build trade"), null];
-    }
-
-    const priceImpact = Math.abs(
-      Number(SmartRouter.getPriceImpact(tradeCommand)?.toSignificant(2)),
+    const [poolSwap, poolErr] = await this.getPoolSwap(
+      input,
+      tokenUsedAsInput,
+      tokenUsedAsOutput,
+      provider,
     );
+    if (poolErr || !poolSwap) {
+      return [null, poolErr || Error("can not build trade"), null];
+    }
+    const amountOut = await poolSwap.getAmountOut(swapAmount);
+    if (!amountOut || amountOut.isZero()) {
+      return [null, Error("the pool can not swap this amount"), null];
+    }
+    const trade = poolSwap.buildTrade(swapAmount, amountOut);
+
+    const priceImpact = input.priceImpact
+      ? await getPriceImpact(swapAmount, amountOut, poolSwap.getAmountOut)
+      : null; // no limit, no need for one more request
+    const priceImpactText =
+      priceImpact === null ? "not checked" : `${priceImpact.toFixed(2)}%`;
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,
-      message: `Execute Pancakeswap trade with price impact: ${priceImpact}%, slippage: ${input.slippage}%`,
+      message: `Executing Pancakeswap trade with price impact: ${priceImpactText}, slippage: ${input.slippage}%`,
     });
     const priceImpactErr = checkPriceImpact(
       "Pancakeswap",
@@ -490,16 +495,19 @@ export class SwapOnPancakeswap {
     }
 
     const params = PancakeSwapUniversalRouter.swapERC20CallParameters(
-      tradeCommand,
+      trade,
       options,
     );
+    const calldata = isInputFee
+      ? addInputTokenFee(params.calldata, input, inputFee)
+      : params.calldata;
 
     const toAddress = getUniversalRouterAddress(this.chainId as any);
     let gasLimit = input.gasLimit;
     const transactionValue = input.isInputNativeToken ? amountIn : zero;
     const [estimatedGasLimit, errGasLimit] = await estimateEvmGas(provider, {
       to: toAddress,
-      data: params?.calldata,
+      data: calldata,
       from: wallet?.address,
       value: transactionValue.toString(),
     });
@@ -507,12 +515,12 @@ export class SwapOnPancakeswap {
       return [null, errGasLimit, null];
     }
     if (!input.isUseCustomGasLimit && estimatedGasLimit !== null) {
-      gasLimit = estimatedGasLimit;
+      gasLimit = estimatedGasLimit.mul(3).div(2);
     }
 
     const gasFee = await getEvmGasFee(provider, input);
     const txRequest: ethers.providers.TransactionRequest = {
-      data: params.calldata,
+      data: calldata,
       to: toAddress,
       value: transactionValue,
       from: wallet?.address,
@@ -520,7 +528,11 @@ export class SwapOnPancakeswap {
       gasLimit,
     };
 
-    const outputAmount = tradeCommand.outputAmount.toExact();
+    const outputAmount = (
+      isInputFee
+        ? trade.outputAmount
+        : trade.outputAmount.multiply(PERCENT_AFTER_FEE)
+    ).toExact();
 
     const { hash, error } = await sendEvmTransaction({
       wallet,
@@ -532,178 +544,194 @@ export class SwapOnPancakeswap {
     return [hash, error, outputAmount];
   }
 
-  private getPancakeV2TradeCommand(
+  private async getPoolSwap(
+    input: ISwapEVMInput,
     inputToken: ERC20Token | Native,
     outputToken: ERC20Token | Native,
-    pair: Pair,
-    amountIn: ethers.BigNumber,
-  ): SmartRouterTrade<TradeType> {
-    const swapRoute = new V2Route([pair], inputToken, outputToken);
-    const trade = new V2Trade(
-      swapRoute,
-      CurrencyAmount.fromRawAmount(inputToken, amountIn.toString()),
-      TradeType.EXACT_INPUT,
-    );
+    provider: ethers.providers.JsonRpcProvider,
+  ): Promise<[IPoolSwap | null, Error | null]> {
+    if (input.poolType === POOL_TYPE.PANCAKESWAP_V3_POOL) {
+      const [pool, err] = await this.poolProvider.getPancakeV3Pool(
+        inputToken.wrapped,
+        outputToken.wrapped,
+        input.poolAddress,
+        provider,
+      );
+      if (err || !pool) {
+        return [null, err];
+      }
+      const routerPool: Pool = {
+        type: PoolType.V3,
+        token0: pool.token0,
+        token1: pool.token1,
+        fee: pool.fee,
+        sqrtRatioX96: pool.sqrtRatioX96,
+        liquidity: pool.liquidity,
+        tick: pool.tickCurrent,
+        address: input.poolAddress as AddressType,
+        token0ProtocolFee: new Percent(0, 100),
+        token1ProtocolFee: new Percent(0, 100),
+      };
 
-    const v2Pool: V2Pool = {
-      type: PoolType.V2,
-      reserve0: pair.reserve0,
-      reserve1: pair.reserve1,
-    };
-
-    const routerTrade: SmartRouterTrade<TradeType> = {
-      tradeType: trade.tradeType,
-      inputAmount: trade.inputAmount,
-      outputAmount: trade.outputAmount,
-      routes: [
+      return [
         {
-          type: RouteType.V2,
-          path: trade.route.path,
-          inputAmount: trade.inputAmount,
-          outputAmount: trade.outputAmount,
-          percent: 100,
-          pools: [v2Pool],
+          getAmountOut: (amountIn) =>
+            quoteV3Pool({
+              provider,
+              quoterAddress: (
+                V3_QUOTER_ADDRESSES as Record<number, AddressType>
+              )[this.chainId],
+              amountIn,
+              tokenIn: inputToken.wrapped.address,
+              tokenOut: outputToken.wrapped.address,
+              fee: pool.fee,
+            }),
+          buildTrade: (amountIn, amountOut) =>
+            this.buildTrade(
+              RouteType.V3,
+              routerPool,
+              [inputToken, outputToken],
+              [amountIn, amountOut],
+            ),
         },
-      ],
-      gasEstimate: BigInt(0),
-      gasEstimateInUSD: CurrencyAmount.fromRawAmount(trade.route.input, 0),
-    };
-    return routerTrade;
-  }
+        null,
+      ];
+    }
 
-  private async getPancakeV3TradeCommand(
-    inputToken: ERC20Token | Native,
-    outputToken: ERC20Token | Native,
-    pool: Pool,
-    amountIn: ethers.BigNumber,
-  ): Promise<SmartRouterTrade<TradeType>> {
-    const swapRoute = new V3Route([pool], inputToken, outputToken);
-    const trade = await V3Trade.fromRoute(
-      swapRoute,
-      CurrencyAmount.fromRawAmount(inputToken, amountIn.toString()),
-      TradeType.EXACT_INPUT,
-    );
+    if (input.poolType === POOL_TYPE.PANCAKESWAP_V2_POOL) {
+      const [pair, err] = await this.poolProvider.getPancakeV2Pool(
+        inputToken.wrapped,
+        outputToken.wrapped,
+        input.poolAddress,
+        provider,
+      );
+      if (err || !pair) {
+        return [null, err];
+      }
+      const routerPool: Pool = {
+        type: PoolType.V2,
+        reserve0: pair.reserve0,
+        reserve1: pair.reserve1,
+      };
 
-    const v3Pool: V3Pool = {
-      type: PoolType.V3,
-      token0: pool.token0,
-      token1: pool.token1,
-      fee: pool.fee,
-      sqrtRatioX96: pool.sqrtRatioX96,
-      liquidity: pool.liquidity,
-      tick: pool.tickCurrent,
-      address: Pool.getAddress(pool.token0, pool.token1, pool.fee),
-      token0ProtocolFee: new Percent(0, 100),
-      token1ProtocolFee: new Percent(0, 100),
-    };
-
-    const routerTrade: SmartRouterTrade<TradeType> = {
-      tradeType: trade.tradeType,
-      inputAmount: trade.inputAmount,
-      outputAmount: trade.outputAmount,
-      routes: [
+      return [
         {
-          type: RouteType.V3,
-          path: trade.swaps[0].route.tokenPath,
-          inputAmount: trade.inputAmount,
-          outputAmount: trade.outputAmount,
-          percent: 100,
-          pools: [v3Pool],
+          getAmountOut: async (amountIn) => {
+            try {
+              const [outputAmount] = pair.getOutputAmount(
+                CurrencyAmount.fromRawAmount(
+                  inputToken.wrapped,
+                  amountIn.toString(),
+                ),
+              );
+              return BigNumber.from(outputAmount.quotient.toString());
+            } catch {
+              return null; // the amount is too small for this pool
+            }
+          },
+          buildTrade: (amountIn, amountOut) =>
+            this.buildTrade(
+              RouteType.V2,
+              routerPool,
+              [inputToken, outputToken],
+              [amountIn, amountOut],
+            ),
         },
-      ],
-      gasEstimate: BigInt(0),
-      gasEstimateInUSD: CurrencyAmount.fromRawAmount(trade.route.input, 0),
-    };
-    return routerTrade;
-  }
+        null,
+      ];
+    }
 
-  private async getInfinityClTradeCommand(
-    inputToken: ERC20Token | Native,
-    outputToken: ERC20Token | Native,
-    clPool: InfinityClPoolData,
-    amountIn: ethers.BigNumber,
-  ): Promise<SmartRouterTrade<TradeType>> {
-    const inputCurrencyAmount = CurrencyAmount.fromRawAmount(
-      inputToken,
-      amountIn.toString(),
+    const isClPool = input.poolType === POOL_TYPE.PANCAKESWAP_INFINITY_CL_POOL;
+    const getInfinityPool = isClPool
+      ? this.poolProvider.getInfinityClPool
+      : this.poolProvider.getInfinityBinPool;
+    const [infinityPool, err] = await getInfinityPool(
+      input.poolAddress,
+      inputToken.wrapped,
+      outputToken.wrapped,
+      provider,
     );
-    const inputTokenForPool = inputToken.isNative
-      ? inputToken.wrapped
-      : (inputToken as ERC20Token);
-    const inputAmountForPool = CurrencyAmount.fromRawAmount(
-      inputTokenForPool,
-      amountIn.toString(),
-    );
-    const [outputCurrencyAmount] = await clPool.sdkPool.getOutputAmount(
-      inputAmountForPool as any,
-    );
+    if (err || !infinityPool) {
+      return [null, err];
+    }
 
-    const routerTrade: SmartRouterTrade<TradeType> = {
-      tradeType: TradeType.EXACT_INPUT,
-      inputAmount: inputCurrencyAmount,
-      outputAmount: outputCurrencyAmount,
-      routes: [
-        {
-          type: RouteType.InfinityCL,
-          path: [inputToken, outputToken],
-          inputAmount: inputCurrencyAmount,
-          outputAmount: outputCurrencyAmount,
-          percent: 100,
-          pools: [clPool],
-        },
-      ],
-      gasEstimate: BigInt(0),
-      gasEstimateInUSD: CurrencyAmount.fromRawAmount(inputToken, 0),
-    };
-    return routerTrade;
-  }
+    const { pool, poolKey } = infinityPool;
+    const quoterAddress = (
+      (isClPool
+        ? INFI_CL_QUOTER_ADDRESSES
+        : INFI_BIN_QUOTER_ADDRESSES) as Record<number, AddressType>
+    )[this.chainId];
 
-  private getInfinityBinTradeCommand(
-    inputToken: ERC20Token | Native,
-    outputToken: ERC20Token | Native,
-    binPool: SmartRouterInfinityBinPool,
-    amountIn: ethers.BigNumber,
-  ): SmartRouterTrade<TradeType> {
-    const inputCurrencyAmount = CurrencyAmount.fromRawAmount(
-      inputToken,
-      amountIn.toString(),
-    );
-
-    const price = getBinPoolTokenPrice(
+    return [
       {
-        currencyX: binPool.currency0,
-        currencyY: binPool.currency1,
-        binStep: BigInt(binPool.binStep),
-        activeId: BigInt(binPool.activeId),
+        getAmountOut: (amountIn) =>
+          quotePoolKey({
+            provider,
+            quoterAddress,
+            amountIn,
+            poolKeyFields: PANCAKESWAP_INFINITY_POOL_KEY,
+            poolKey,
+            isZeroForOne: pool.currency0.wrapped.equals(inputToken.wrapped),
+          }),
+        buildTrade: (amountIn, amountOut) =>
+          this.buildTrade(
+            isClPool ? RouteType.InfinityCL : RouteType.InfinityBIN,
+            pool,
+            [inputToken, outputToken],
+            [amountIn, amountOut],
+          ),
       },
-      inputToken,
-    );
-    const outputCurrencyAmount = price.quote(
-      inputCurrencyAmount as any,
-    ) as typeof inputCurrencyAmount;
+      null,
+    ];
+  }
 
-    const routerTrade: SmartRouterTrade<TradeType> = {
+  private buildTrade(
+    routeType: RouteType,
+    pool: Pool,
+    [inputToken, outputToken]: [ERC20Token | Native, ERC20Token | Native],
+    [amountIn, amountOut]: [BigNumber, BigNumber],
+  ): IRouterTrade {
+    const inputAmount = CurrencyAmount.fromRawAmount(
+      inputToken,
+      amountIn.toString(),
+    );
+    const outputAmount = CurrencyAmount.fromRawAmount(
+      outputToken,
+      amountOut.toString(),
+    );
+    return {
       tradeType: TradeType.EXACT_INPUT,
-      inputAmount: inputCurrencyAmount,
-      outputAmount: outputCurrencyAmount,
+      inputAmount,
+      outputAmount,
       routes: [
         {
-          type: RouteType.InfinityBIN,
+          type: routeType,
           path: [inputToken, outputToken],
-          inputAmount: inputCurrencyAmount,
-          outputAmount: outputCurrencyAmount,
+          inputAmount,
+          outputAmount,
           percent: 100,
-          pools: [binPool],
+          pools: [pool],
         },
       ],
       gasEstimate: BigInt(0),
       gasEstimateInUSD: CurrencyAmount.fromRawAmount(inputToken, 0),
     };
-    return routerTrade;
   }
 
   private toDeadline(expirationInSecond: number) {
     return Math.floor((Date.now() + expirationInSecond * 1000) / 1000);
+  }
+
+  /**
+   * The router takes our fee first, then checks the minimum amount of the user.
+   * Without this, a slippage of 0.3% has no room left after a fee of 0.3%.
+   * Example: slippage 1%, fee 0.3% => 1.304%, the user is still protected at 1%.
+   */
+  private addFeeToSlippage(slippage: Percent): Percent {
+    const { numerator, denominator } = slippage
+      .add(PLATFORM_FEE)
+      .divide(PERCENT_AFTER_FEE);
+    return new Percent(numerator, denominator);
   }
 
   private createPercentFromString(percentString: string): Percent {

@@ -9,7 +9,7 @@ import {
 import { DEFAULT_LLM_MODELS } from "@/electron/constant";
 import {
   AGENT_LAYOUT_MODE,
-  defaultAgentContext,
+  getAgentContext,
   IAgentContext,
 } from "@/redux/agent";
 import { getToolDisplayName } from "@/electron/constant";
@@ -30,7 +30,7 @@ import ContextBar from "../ContextBar";
 
 const AgentView = (props: any) => {
   const {
-    agentContextMap,
+    agentContext,
     selectedAgentProfile,
     encryptKey,
     setEncryptKey,
@@ -38,6 +38,7 @@ const AgentView = (props: any) => {
     onSearchProfile,
     isProfileSearchLoading,
     modelPicker,
+    agentTopic,
   } = props;
   const selectedAgentProfileId = selectedAgentProfile?.id || null;
   const {
@@ -47,9 +48,7 @@ const AgentView = (props: any) => {
     listProfileId,
     isAllWallet,
     chainKey,
-  } =
-    (selectedAgentProfileId ? agentContextMap[selectedAgentProfileId] : null) ||
-    (defaultAgentContext as IAgentContext);
+  } = agentContext as IAgentContext;
   const { translate } = useTranslation();
   const { checkModelCapability, modelCapability } = useCheckModelCapability();
   const [visionWarning, setVisionWarning] = useState<string | null>(null);
@@ -70,19 +69,12 @@ const AgentView = (props: any) => {
     planReview,
     turnUsage,
     llmProvider,
-    createSession,
     sendMessage,
     stopAgent,
-    resetSession,
     approvePlan,
     setError,
-  } = useDashboardAgent(selectedAgentProfileId);
-
-  useEffect(() => {
-    if (!sessionId && !creatingSession) {
-      createSession();
-    }
-  }, [sessionId, creatingSession, createSession]);
+  } = useDashboardAgent(selectedAgentProfileId, agentTopic.openChat);
+  const isBusy = !loading && agentTopic.isOtherTopicRunning;
 
   const modelName = useMemo(
     () => selectedAgentProfile?.llmModel || DEFAULT_LLM_MODELS[llmProvider],
@@ -216,7 +208,7 @@ const AgentView = (props: any) => {
     const contextHeader =
       "CURRENT CONTEXT (use these values — ignore any older context from previous messages. For agent use only — keep raw IDs private and do not surface campaignId, nodeEndpointGroupId, or profile IDs in user-facing replies):";
     const messageWithContext = `${draft}\n\n${contextHeader}\n${JSON.stringify(context)}`;
-    sendMessage(messageWithContext, { encryptKey, displayText: draft });
+    return sendMessage(messageWithContext, { encryptKey, displayText: draft });
   };
 
   const hasPlanReview = displayedMessages.some((msg) => !!msg.planReview);
@@ -229,10 +221,13 @@ const AgentView = (props: any) => {
       warning={visionWarning}
       turnUsage={turnUsage}
       composerDisabled={
-        creatingSession || (Boolean(sessionId) && !agentReady) || hasPlanReview
+        creatingSession ||
+        (Boolean(sessionId) && !agentReady) ||
+        hasPlanReview ||
+        isBusy
       }
       showPreparingStatus={creatingSession || (!!sessionId && !agentReady)}
-      canReset={conversation.length > 0}
+      busyStatus={isBusy ? translate("agent.topic.busy") : ""}
       hasOlderMessages={hasOlderMessages}
       isLoadingOlder={isLoadingOlder}
       onLoadOlder={loadOlderMessages}
@@ -241,7 +236,6 @@ const AgentView = (props: any) => {
       }
       onSend={onSend}
       onStop={stopAgent}
-      onReset={resetSession}
       onErrorClose={() => setError(null)}
       onApprovePlan={approvePlan}
       contextBar={
@@ -263,7 +257,7 @@ const AgentView = (props: any) => {
 };
 
 export default connect((state: RootState) => ({
-  agentContextMap: state?.Agent?.agentContextMap || {},
+  agentContext: getAgentContext(state?.Agent),
   selectedAgentProfile: state?.Agent?.selectedAgentProfile || null,
   layoutMode: state?.Agent?.layoutMode,
 }))(AgentView);

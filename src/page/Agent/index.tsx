@@ -22,12 +22,14 @@ import { useAgentReadyStats } from "@/hook/agent";
 import { useUpdateAgentProfile } from "@/hook/agentProfile";
 import { LLM_PROVIDERS } from "@/config/llmProviders";
 import { IAgentProfile } from "@/electron/type";
+import AnalyticSkeleton from "@/component/AgentAnalytic/AnalyticSkeleton";
 import { Wrapper } from "./style";
 import ChatView from "./ChatView";
 import BalanceButton from "./ChatView/BalanceButton";
 import LayoutSwitch from "./ChatView/LayoutSwitch";
 import ModelPicker from "./ChatView/ModelPicker";
-import AnalyticSkeleton from "@/component/AgentAnalytic/AnalyticSkeleton";
+import TopicPicker from "./ChatView/TopicPicker";
+import { useAgentTopic } from "./ChatView/useAgentTopic";
 import ProfileSkeleton from "./AgentProfileManager/ProfileSkeleton";
 import ListSkeleton from "./ListSkeleton";
 import ToolsSkeleton from "./ToolsManager/ToolsSkeleton";
@@ -66,6 +68,7 @@ const AgentPage = (props: any) => {
   } = props;
   const { translate } = useTranslation();
   const { updateAgentProfile } = useUpdateAgentProfile();
+  const agentTopic = useAgentTopic();
 
   const currentProvider =
     (selectedAgentProfile?.llmProvider as LLMProvider) || LLMProvider.CLAUDE;
@@ -146,6 +149,10 @@ const AgentPage = (props: any) => {
     return modelByProvider[provider] || resolveModelForProvider(provider);
   };
 
+  const isChatTab = activeTab === TAB.AGENT;
+  const isTradeView =
+    isChatTab && layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE;
+
   return (
     <Wrapper
       style={{
@@ -185,11 +192,15 @@ const AgentPage = (props: any) => {
           activeKey={activeTab}
         />
 
-        {activeTab === TAB.AGENT &&
-          layoutMode === AGENT_LAYOUT_MODE.TRADE_OPTIMIZE && (
-            <BalanceButton encryptKey={encryptKey} />
-          )}
-        {activeTab === TAB.AGENT && <LayoutSwitch />}
+        {isChatTab && (
+          <div className="tab-right">
+            {isTradeView && agentTopic.totalTopic > 0 && (
+              <TopicPicker agentTopic={agentTopic} />
+            )}
+            {isTradeView && <BalanceButton encryptKey={encryptKey} />}
+            <LayoutSwitch />
+          </div>
+        )}
       </div>
 
       {!contentReady ? (
@@ -202,6 +213,7 @@ const AgentPage = (props: any) => {
         <Fragment>
           {activeTab === TAB.AGENT && (
             <ChatView
+              agentTopic={agentTopic}
               setEncryptKey={setEncryptKey}
               encryptKey={encryptKey}
               modelPicker={

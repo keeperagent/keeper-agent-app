@@ -19,6 +19,11 @@ import { TimeoutCache } from "@/electron/service/timeoutCache";
 
 const APTOS_DECIMALS = 8;
 
+// Aptos has two kinds of token:
+//   coin:           "0xf22b...17fa::asset::USDT"
+//   fungible asset: "0xbae2...6f3b", only an address, for example USDC
+const isFungibleAsset = (token: string): boolean => !token.includes("::");
+
 export class AptosProvider {
   private provider: { [key: string]: Aptos };
   private mapListNodeEndpoint: { [key: string]: ListNodeEndpoint };
@@ -168,6 +173,10 @@ export class AptosProvider {
   }
 
   async getTokenDecimal(coinType: string, provider: Aptos): Promise<number> {
+    if (coinType === APTOS_COIN) {
+      return APTOS_DECIMALS;
+    }
+
     if (this.mapTokenDecimal[this.formatKey(coinType)]) {
       return this.mapTokenDecimal[this.formatKey(coinType)];
     }
@@ -224,9 +233,9 @@ export class AptosProvider {
         return [null, err];
       }
 
-      const accountBalancePromise = provider?.getAccountCoinAmount({
+      const accountBalancePromise = provider.getBalance({
         accountAddress,
-        coinType,
+        asset: coinType,
       });
       const accountBalance = await sendWithTimeout(
         accountBalancePromise,
@@ -253,7 +262,7 @@ export class AptosProvider {
     amount: string,
     listNodeEndpoint: string[],
     timeout: number,
-    _gasPrice: string,
+    gasPrice: string,
   ): Promise<[string | null, string | null, Error | null]> {
     try {
       const [provider, , err] = this.getNextProvider(listNodeEndpoint);
@@ -276,18 +285,33 @@ export class AptosProvider {
       const account = Account.fromPrivateKey({
         privateKey: new Ed25519PrivateKey(privateKey),
       });
+      const recipient = AccountAddress.from(recipientAddress);
+      const rawAmount = BigInt(amountTransfer.toFixed());
+
       const { hash, error } = await sendAptosTransaction({
         provider,
         signer: account,
         name: "Transfer token",
+        gasPrice: Number(gasPrice) || undefined,
         timeout,
-        buildTransaction: () =>
-          provider.transferCoinTransaction({
+        buildTransaction: (options) => {
+          if (isFungibleAsset(coinType)) {
+            return provider.transferFungibleAsset({
+              sender: account,
+              fungibleAssetMetadataAddress: coinType,
+              recipient,
+              amount: rawAmount,
+              options,
+            });
+          }
+          return provider.transferCoinTransaction({
             sender: account.accountAddress,
-            recipient: AccountAddress.from(recipientAddress),
+            recipient,
             coinType: coinType as MoveStructId,
-            amount: BigInt(amountTransfer.toFixed()),
-          }),
+            amount: rawAmount,
+            options,
+          });
+        },
       });
       return [hash, account.accountAddress.toString(), error];
     } catch (err: any) {

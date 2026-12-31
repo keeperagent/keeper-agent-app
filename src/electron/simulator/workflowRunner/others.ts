@@ -54,7 +54,7 @@ import { walletDB } from "@/electron/database/wallet";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { resourceDB } from "@/electron/database/resource";
 import { nodeSecretDB } from "@/electron/database/nodeSecret";
-import { encryptWallet } from "@/electron/service/wallet";
+import { normalizeWallet, encryptWallet } from "@/electron/service/wallet";
 import { decryptResource, encryptResource } from "@/electron/service/resource";
 import { RandomOnOff } from "@/electron/simulator/category/randomOnOff";
 import { HttpRequest } from "@/electron/simulator/category/httpRequest";
@@ -207,7 +207,7 @@ export class OtherWorkflow {
           isEncrypted: Boolean(encryptKey),
           groupId: config?.walletGroup!,
         };
-        newWallet = encryptWallet(newWallet, encryptKey);
+        newWallet = encryptWallet(normalizeWallet(newWallet), encryptKey);
 
         const [, err1] = await walletDB.createWallet(newWallet);
         if (err1) {

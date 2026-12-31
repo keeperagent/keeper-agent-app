@@ -6,6 +6,11 @@ import { logEveryWhere } from "@/electron/service/util";
 import { TimeoutCache } from "@/electron/service/timeoutCache";
 
 const KYBER_BASE_URL = "https://aggregator-api.kyberswap.com";
+// the size of the small quote, 10% is for amounts where 1% is too small to swap
+const LIST_REFERENCE_PERCENT = [1, 10];
+// example: an output of 7 units can be 7.9 rounded down, that is too rough to compare with
+const MIN_REFERENCE_AMOUNT_OUT = 100;
+const TOO_MANY_REQUESTS_STATUS = 429;
 
 export type ISwapTxData = {
   amountIn: string;
@@ -21,20 +26,20 @@ export type ISwapTxData = {
 export class KyberSwapClient {
   private platformFeeBps: number;
   private platformFeeWalletAddress: string;
-  private spotRateCache: TimeoutCache<number>;
-  private spotRateInFlight: Map<string, Promise<Big>>;
+  private referenceRateCache: TimeoutCache<Big>;
+  private referenceRateInFlight: Map<string, Promise<Big>>;
 
   constructor(platformFeeBps: number, platformFeeWalletAddress: string) {
     this.platformFeeBps = platformFeeBps;
     this.platformFeeWalletAddress = platformFeeWalletAddress;
-    this.spotRateCache = new TimeoutCache<number>(1000); // 1 second TTL
-    this.spotRateInFlight = new Map();
+    this.referenceRateCache = new TimeoutCache<Big>(1000); // 1 second TTL
+    this.referenceRateInFlight = new Map();
   }
 
   getSwapRoute = async (
     input: ISwapKyberswapInput,
     proxy?: AxiosProxyConfig,
-  ): Promise<[any, number | null, Error | null]> => {
+  ): Promise<[any, Error | null]> => {
     const targetPath = `${KYBER_BASE_URL}/${input.chainKey}/api/v1/routes`;
 
     try {
@@ -83,37 +88,29 @@ export class KyberSwapClient {
         proxy,
       });
 
-      const routeSummary = data?.data?.routeSummary;
-
-      // KyberSwap public API sometimes returns amountOutUsd=0 when it can't price
-      // the output token — this makes the USD-based formula produce 100% impact.
-      // Fall back to spot rate calculation in that case.
-      let priceImpact: number | null = null;
-      if (routeSummary?.amountInUsd > 0 && routeSummary?.amountOutUsd > 0) {
-        priceImpact = Math.abs(
-          ((routeSummary.amountInUsd - routeSummary.amountOutUsd) * 100) /
-            routeSummary.amountInUsd,
-        );
-      }
-
-      return [routeSummary, priceImpact, null];
+      return [data?.data?.routeSummary, null];
     } catch (error: any) {
       logEveryWhere({
         message: `KyberSwap getSwapRoute error: status ${error?.response?.status}, ${error?.message}`,
       });
-      return [null, null, new Error(error?.message)];
+      return [null, new Error(error?.message)];
     }
   };
 
-  private buildSpotRateCacheKey = (input: ISwapKyberswapInput): string => {
-    const feeKeyPart =
-      this.platformFeeBps > 0 && this.platformFeeWalletAddress
-        ? `-fee${this.platformFeeBps}-${this.platformFeeWalletAddress}`
-        : "";
-    return `${input.chainKey}-${input.inputTokenAddress}-${input.outputTokenAddress}-${input.includedSources}-${input.excludedSources}${feeKeyPart}`;
-  };
+  private buildReferenceRateCacheKey = (
+    input: ISwapKyberswapInput,
+    amountIn: string,
+  ): string =>
+    [
+      input.chainKey,
+      input.inputTokenAddress,
+      input.outputTokenAddress,
+      input.includedSources,
+      input.excludedSources,
+      amountIn,
+    ].join("-");
 
-  private buildSpotRateRouteParams = (
+  private buildReferenceRouteParams = (
     input: ISwapKyberswapInput,
     amountIn: string,
   ): Record<string, unknown> => {
@@ -136,94 +133,122 @@ export class KyberSwapClient {
     return params;
   };
 
-  // Call the Kyber /routes endpoint with a 1-unit reference amount to obtain
-  // the spot rate (near-zero price impact)
-  private callSpotRateApi = async (
+  // null when the amount is too small to get a useful quote
+  private getReferenceRate = async (
     input: ISwapKyberswapInput,
-    cacheKey: string,
+    amountIn: string,
     proxy?: AxiosProxyConfig,
-  ): Promise<Big> => {
+  ): Promise<Big | null> => {
     try {
-      const referenceAmountIn = ethers.utils
-        .parseUnits("1", input.inputTokenDecimal)
-        .toString();
-
       const { data } = await axios.get(
         `${KYBER_BASE_URL}/${input.chainKey}/api/v1/routes`,
         {
-          params: this.buildSpotRateRouteParams(input, referenceAmountIn),
+          params: this.buildReferenceRouteParams(input, amountIn),
           timeout: 10000,
           headers: { "x-client-id": "KeeperAgent" },
           proxy,
         },
       );
-
-      const refSummary = data?.data?.routeSummary;
-      if (!refSummary?.amountIn || !refSummary?.amountOut) {
-        throw new Error("can not get reference route for price impact");
+      const amountOut = new Big(data?.data?.routeSummary?.amountOut || 0);
+      return amountOut.lt(MIN_REFERENCE_AMOUNT_OUT)
+        ? null
+        : amountOut.div(amountIn);
+    } catch (error: any) {
+      const status = error?.response?.status;
+      const isRefused =
+        status >= 400 && status < 500 && status !== TOO_MANY_REQUESTS_STATUS;
+      if (isRefused) {
+        return null; // example: "route not found"
       }
-
-      const spotRate = new Big(refSummary.amountOut)
-        .div(new Big(10).pow(input.outputTokenDecimal))
-        .div(
-          new Big(refSummary.amountIn).div(
-            new Big(10).pow(input.inputTokenDecimal),
-          ),
-        );
-
-      this.spotRateCache.set(cacheKey, spotRate.toNumber());
-      return spotRate;
-    } finally {
-      this.spotRateInFlight.delete(cacheKey);
+      throw error;
     }
   };
 
-  // Return the cached spot rate, or start/join a single in-flight request so
-  // concurrent callers with the same cacheKey share one API call
-  private resolveSpotRate = (
+  private findReferenceRate = async (
     input: ISwapKyberswapInput,
+    amountIn: string,
     cacheKey: string,
     proxy?: AxiosProxyConfig,
   ): Promise<Big> => {
-    const cached = this.spotRateCache.get(cacheKey);
+    try {
+      for (const percent of LIST_REFERENCE_PERCENT) {
+        const referenceAmountIn = new Big(amountIn)
+          .mul(percent)
+          .div(100)
+          .round(0, Big.roundDown);
+        const referenceRate = referenceAmountIn.gt(0)
+          ? await this.getReferenceRate(
+              input,
+              referenceAmountIn.toFixed(),
+              proxy,
+            )
+          : null;
+        if (referenceRate) {
+          this.referenceRateCache.set(cacheKey, referenceRate);
+          return referenceRate;
+        }
+      }
+      throw new Error("the amount is too small to compare its price");
+    } finally {
+      this.referenceRateInFlight.delete(cacheKey);
+    }
+  };
+
+  // swaps of the same amount at the same time share one request
+  private resolveReferenceRate = (
+    input: ISwapKyberswapInput,
+    amountIn: string,
+    proxy?: AxiosProxyConfig,
+  ): Promise<Big> => {
+    const cacheKey = this.buildReferenceRateCacheKey(input, amountIn);
+    const cached = this.referenceRateCache.get(cacheKey);
     if (cached !== null) {
-      return Promise.resolve(new Big(cached));
+      return Promise.resolve(cached);
     }
 
-    let inFlightPromise = this.spotRateInFlight.get(cacheKey);
+    let inFlightPromise = this.referenceRateInFlight.get(cacheKey);
     if (!inFlightPromise) {
-      inFlightPromise = this.callSpotRateApi(input, cacheKey, proxy);
-      this.spotRateInFlight.set(cacheKey, inFlightPromise);
+      inFlightPromise = this.findReferenceRate(
+        input,
+        amountIn,
+        cacheKey,
+        proxy,
+      );
+      this.referenceRateInFlight.set(cacheKey, inFlightPromise);
     }
     return inFlightPromise;
   };
 
-  getPriceImpactFromSpotRate = async (
+  /**
+   * Compares the price of the swap with the price of a small part of it.
+   * Example: 10 USDC gives 100 MEME per USDC, 1000 USDC gives 80 per USDC => 20%.
+   */
+  getPriceImpact = async (
     input: ISwapKyberswapInput,
     routeSummary: any,
     proxy?: AxiosProxyConfig,
   ): Promise<[number | null, Error | null]> => {
     try {
-      const cacheKey = this.buildSpotRateCacheKey(input);
-      const spotRate = await this.resolveSpotRate(input, cacheKey, proxy);
-
-      const executionRate = new Big(routeSummary.amountOut)
-        .div(new Big(10).pow(input.outputTokenDecimal))
-        .div(
-          new Big(routeSummary.amountIn).div(
-            new Big(10).pow(input.inputTokenDecimal),
-          ),
-        );
-
-      const priceImpact = spotRate
-        .minus(executionRate)
-        .div(spotRate)
+      const { amountIn, amountOut } = routeSummary;
+      const referenceRate = await this.resolveReferenceRate(
+        input,
+        amountIn,
+        proxy,
+      );
+      const swapRate = new Big(amountOut).div(amountIn);
+      const priceImpact = referenceRate
+        .minus(swapRate)
+        .div(referenceRate)
         .times(100)
         .toNumber();
 
-      return [Math.abs(priceImpact), null];
+      // a better price than the small quote is not an impact
+      return [Math.max(priceImpact, 0), null];
     } catch (error: any) {
-      return [null, new Error(error?.message)];
+      return [
+        null,
+        new Error(`can not calculate price impact, ${error?.message}`),
+      ];
     }
   };
 

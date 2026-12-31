@@ -8,7 +8,6 @@ import {
   SwapDirection,
   USDC_MINT_ADDRESS_ON_SOLANA,
   USDT_MINT_ADDRESS_ON_SOLANA,
-  USD1_MINT_ADDRESS_ON_SOLANA,
   PRICE_DATA_SOURCE,
   WALLET_ACTIVITY_ACTION_TYPE,
   WALLET_ACTIVITY_SOURCE,
@@ -66,19 +65,16 @@ const SOLANA_AUTO_BUY_FUNDING_PRIORITY = [
   SOL_MINT_ADDRESS,
   USDC_MINT_ADDRESS_ON_SOLANA,
   USDT_MINT_ADDRESS_ON_SOLANA,
-  USD1_MINT_ADDRESS_ON_SOLANA,
 ];
 const SUPPORTED_SOLANA_BUY_INPUT_MINTS = new Set([
   SOL_MINT_ADDRESS,
   USDC_MINT_ADDRESS_ON_SOLANA,
   USDT_MINT_ADDRESS_ON_SOLANA,
-  USD1_MINT_ADDRESS_ON_SOLANA,
 ]);
 const SOLANA_BUY_INPUT_TOKEN_LABEL: Record<string, string> = {
   [SOL_MINT_ADDRESS]: "SOL",
   [USDC_MINT_ADDRESS_ON_SOLANA]: "USDC",
   [USDT_MINT_ADDRESS_ON_SOLANA]: "USDT",
-  [USD1_MINT_ADDRESS_ON_SOLANA]: "USD1",
 };
 
 // Reverse map: token symbol → mint address, for resolving LLM-provided labels
@@ -99,7 +95,7 @@ const swapOnJupiterSchema = z
       .string()
       .nullish()
       .describe(
-        "Token symbol for BUY funding — use this when specifying a named token (e.g. 'SOL', 'USDC', 'USDT', 'USD1'). The tool resolves the symbol to the correct mint address. Do NOT put a symbol in inputTokenAddress.",
+        "Token symbol for BUY funding — use this when specifying a named token (e.g. 'SOL', 'USDC', 'USDT'). The tool resolves the symbol to the correct mint address. Do NOT put a symbol in inputTokenAddress.",
       ),
     inputTokenAddress: z
       .string()
@@ -117,7 +113,7 @@ const swapOnJupiterSchema = z
         },
       )
       .describe(
-        "Raw SPL mint address only — no symbols. BUY: optional explicit funding mint (leave empty to auto-resolve SOL/USDC/USDT/USD1 per wallet; amounts in USD). SELL: token mint to sell. Use inputTokenSymbol for named tokens.",
+        "Raw SPL mint address only — no symbols. BUY: optional explicit funding mint (leave empty to auto-resolve SOL/USDC/USDT per wallet; amounts in USD). SELL: token mint to sell. Use inputTokenSymbol for named tokens.",
       ),
     outputTokenAddress: z
       .string()
@@ -188,7 +184,7 @@ export const swapOnJupiterTool = (
   new DynamicStructuredTool({
     name: TOOL_KEYS.SWAP_ON_JUPITER,
     description:
-      "Swap tokens on Solana via Jupiter. BUY = swap one funding token per wallet to target token. If the user specifies a funding token by name (SOL/USDC/USDT/USD1), pass the symbol in inputTokenSymbol and the amount in that token's native quantity (e.g. 'buy with 5 SOL' → inputTokenSymbol='SOL', amount=5). If the user does not specify, leave both inputTokenSymbol and inputTokenAddress empty to auto-resolve by priority (SOL→USDC→USDT→USD1) with amount in USD. SELL = swap token to SOL. Strategies: EQUAL_PER_WALLET, RANDOM_PER_WALLET, TOTAL_SPLIT_RANDOM. Solana only — use swap_on_kyberswap for EVM.",
+      "Swap tokens on Solana via Jupiter. BUY = swap one funding token per wallet to target token. If the user specifies a funding token by name (SOL/USDC/USDT), pass the symbol in inputTokenSymbol and the amount in that token's native quantity (e.g. 'buy with 5 SOL' → inputTokenSymbol='SOL', amount=5). If the user does not specify, leave both inputTokenSymbol and inputTokenAddress empty to auto-resolve by priority (SOL→USDC→USDT) with amount in USD. SELL = swap token to SOL. Strategies: EQUAL_PER_WALLET, RANDOM_PER_WALLET, TOTAL_SPLIT_RANDOM. Solana only — use swap_on_kyberswap for EVM.",
     schema: swapOnJupiterSchema,
     func: async (
       {
@@ -272,7 +268,7 @@ export const swapOnJupiterTool = (
         !SUPPORTED_SOLANA_BUY_INPUT_MINTS.has(fundingTokenAddress)
       ) {
         throw new Error(
-          "BUY on Solana only supports SOL, USDC, USDT, or USD1 as the funding token.",
+          "BUY on Solana only supports SOL, USDC, or USDT as the funding token.",
         );
       }
       if (isBuy && !isValidSolanaAddress(effectiveOutputTokenAddress)) {
@@ -410,7 +406,7 @@ export const swapOnJupiterTool = (
         if (!isBuy) {
           assetName = "token balance";
         } else if (shouldAutoResolveBuyInputToken) {
-          assetName = "funding balance across SOL/USDC/USDT/USD1";
+          assetName = "funding balance across SOL/USDC/USDT";
         } else if (fundingTokenAddress === SOL_MINT_ADDRESS) {
           assetName = "SOL after gas buffer";
         } else {
@@ -497,7 +493,7 @@ export const swapOnJupiterTool = (
               amount: plannedAmount,
               txHash: null,
               error:
-                "No single funding token can fully cover the requested BUY amount. Supported auto funding order: SOL, USDC, USDT, USD1.",
+                "No single funding token can fully cover the requested BUY amount. Supported auto funding order: SOL, USDC, USDT.",
               failureReason:
                 SwapFailureReason.NO_SINGLE_FUNDING_TOKEN_COVERS_AMOUNT,
             };

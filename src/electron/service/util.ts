@@ -66,11 +66,22 @@ const cleanLogMessage = (message: string): string => {
   return `${cleanMessage.slice(0, MAX_LOG_LENGTH)}... (${cleanMessage.length} characters)`;
 };
 
+const hideSecretsInText = (text: string): string => {
+  let result = text;
+  getNodeContext()?.mapSecret.forEach((value) => {
+    const secret = value?.trim();
+    if (secret) {
+      result = result.replaceAll(secret, "[hidden]");
+    }
+  });
+  return result;
+};
+
 const logEveryWhere = (input: IStructuredLogPayload): void => {
   try {
     const message = JSON.stringify({
       ...addNodeLogInfo(input),
-      message: cleanLogMessage(String(input.message || "")),
+      message: cleanLogMessage(hideSecretsInText(String(input.message || ""))),
       time: Date.now(),
     });
     if (!app.isPackaged) {
@@ -206,6 +217,7 @@ const sleep = async (millisecond: number) => {
 export {
   sleep,
   removeLastTrailingSlash,
+  hideSecretsInText,
   logEveryWhere,
   setLogReceiver,
   exportDataToExcel,

@@ -33,6 +33,7 @@ import {
 } from "@/electron/constant";
 import { ISwapOnEVM } from "@/electron/simulator/category/onchain/common";
 import { SwapOnCetusManager } from "@/electron/simulator/category/onchain/cetus";
+import { isSameCoin } from "@/electron/simulator/category/onchain/sui";
 import { KyberswapManager } from "@/electron/simulator/category/onchain/kyberswap";
 import type { ISwapTxData } from "@/electron/simulator/category/onchain/kyberswap/client";
 import { SwapOnJupiterManager } from "@/electron/simulator/category/onchain/jupiter";
@@ -82,7 +83,7 @@ export class SwapWorkflow {
       flowProfile,
       taskName: "swapUniswap",
       withoutBrowser: true,
-      taskFn: async (_page, config, listVariable) => {
+      taskFn: async (_page, config, listVariable, currentProfile) => {
         const listNodeProvider = await getNodeEndpoints(
           config.nodeEndpointGroupId,
         );
@@ -165,10 +166,7 @@ export class SwapWorkflow {
             },
           );
         }
-        if (err) {
-          throw err;
-        }
-        if (txHash) {
+        if (txHash && !err) {
           listHash = [txHash];
         }
 
@@ -230,6 +228,19 @@ export class SwapWorkflow {
           });
         }
 
+        if (err) {
+          if (listHash.length > 0) {
+            Object.assign(
+              currentProfile,
+              saveVariable(
+                currentProfile,
+                config?.variable,
+                listHash.join(","),
+              ),
+            );
+          }
+          throw err;
+        }
         return saveVariable(flowProfile, config?.variable, listHash.join(","));
       },
     });
@@ -534,7 +545,7 @@ export class SwapWorkflow {
       flowProfile,
       taskName: "swapCetus",
       withoutBrowser: true,
-      taskFn: async (_page, config, listVariable) => {
+      taskFn: async (_page, config, listVariable, currentProfile) => {
         const listNodeProvider = await getNodeEndpoints(
           config.nodeEndpointGroupId,
         );
@@ -599,10 +610,7 @@ export class SwapWorkflow {
             },
           );
         }
-        if (err) {
-          throw err;
-        }
-        if (txHash) {
+        if (txHash && !err) {
           listHash = [txHash];
         }
 
@@ -620,26 +628,49 @@ export class SwapWorkflow {
                 protocol: WALLET_ACTIVITY_PROTOCOL.CETUS,
                 source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
                 token0Address: swapInput.inputTokenAddress,
-                token0Symbol:
-                  swapInput.inputTokenAddress === SUI_TYPE_ARG
-                    ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
-                    : undefined,
+                token0Symbol: isSameCoin(
+                  swapInput.inputTokenAddress,
+                  SUI_TYPE_ARG,
+                )
+                  ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
+                  : undefined,
                 token0Amount: amount,
                 token1Address: swapInput.outputTokenAddress,
-                token1Symbol:
-                  swapInput.outputTokenAddress === SUI_TYPE_ARG
-                    ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
-                    : undefined,
+                token1Symbol: isSameCoin(
+                  swapInput.outputTokenAddress,
+                  SUI_TYPE_ARG,
+                )
+                  ? MAP_CHAIN_KEY_TO_NATIVE_SYMBOL.sui
+                  : undefined,
                 token1Amount: outputAmount || undefined,
               },
               {
-                isToken0Native: swapInput.inputTokenAddress === SUI_TYPE_ARG,
-                isToken1Native: swapInput.outputTokenAddress === SUI_TYPE_ARG,
+                isToken0Native: isSameCoin(
+                  swapInput.inputTokenAddress,
+                  SUI_TYPE_ARG,
+                ),
+                isToken1Native: isSameCoin(
+                  swapInput.outputTokenAddress,
+                  SUI_TYPE_ARG,
+                ),
               },
             );
           });
         }
 
+        if (err) {
+          if (listHash.length > 0) {
+            Object.assign(
+              currentProfile,
+              saveVariable(
+                currentProfile,
+                config?.variable,
+                listHash.join(","),
+              ),
+            );
+          }
+          throw err;
+        }
         return saveVariable(flowProfile, config?.variable, listHash.join(","));
       },
     });

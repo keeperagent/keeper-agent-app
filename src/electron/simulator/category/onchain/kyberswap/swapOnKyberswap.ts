@@ -1,6 +1,7 @@
 import { Wallet, ethers } from "ethers";
 import { AxiosProxyConfig } from "axios";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
+import { getEvmWallet } from "@/electron/simulator/category/onchain/util";
 import {
   MAP_KYBER_ROUTER_ADDRESS_BY_CHAIN,
   PLATFORM_EVM_WALLET,
@@ -59,7 +60,7 @@ export class SwapOnKyberswap {
     if (!provider) {
       return [[], Error("can not get provider " + errProvider?.message)];
     }
-    const wallet = new ethers.Wallet(privateKey, provider);
+    const wallet = getEvmWallet(privateKey, provider);
 
     await this.fillTokenDecimal(input, provider);
     await this.checkApproval(
@@ -104,7 +105,7 @@ export class SwapOnKyberswap {
       ];
     }
 
-    const wallet = new ethers.Wallet(privateKey, provider);
+    const wallet = getEvmWallet(privateKey, provider);
     await this.fillTokenDecimal(input, provider);
     await this.checkApproval(input, wallet, provider, timeout, 1);
     return this.swap(input, wallet, timeout, logInfo, proxy);
@@ -199,27 +200,6 @@ export class SwapOnKyberswap {
     return [approvalTxHash, null];
   }
 
-  private resolvePriceImpact = async (
-    input: ISwapKyberswapInput,
-    routeSummary: any,
-    priceImpactFromUsd: number | null,
-    proxy?: AxiosProxyConfig,
-  ): Promise<[number | null, Error | null]> => {
-    if (priceImpactFromUsd !== null) {
-      return [priceImpactFromUsd, null];
-    }
-    const [spotPriceImpact, spotErr] =
-      await this.kyberswapClient.getPriceImpactFromSpotRate(
-        input,
-        routeSummary,
-        proxy,
-      );
-    if ((spotErr || spotPriceImpact === null) && input.priceImpact) {
-      return [null, spotErr || Error("can not calculate price impact")];
-    }
-    return [spotPriceImpact, null];
-  };
-
   // return [txHash, error, swapTxData]
   private async executeSwap(
     input: ISwapKyberswapInput,
@@ -228,8 +208,10 @@ export class SwapOnKyberswap {
     logInfo: IStructuredLogPayload,
     proxy?: AxiosProxyConfig,
   ): Promise<[string | null, Error | null, ISwapTxData | null]> {
-    const [routeSummary, priceImpactFromUsd, err] =
-      await this.kyberswapClient.getSwapRoute(input, proxy);
+    const [routeSummary, err] = await this.kyberswapClient.getSwapRoute(
+      input,
+      proxy,
+    );
     if (err) {
       return [null, err, null];
     }
@@ -237,18 +219,16 @@ export class SwapOnKyberswap {
       return [null, Error("can not get swap route"), null];
     }
 
-    const [priceImpact, priceImpactErr] = await this.resolvePriceImpact(
-      input,
-      routeSummary,
-      priceImpactFromUsd,
-      proxy,
-    );
+    // no limit, no need for one more request
+    const [priceImpact, priceImpactErr] = input.priceImpact
+      ? await this.kyberswapClient.getPriceImpact(input, routeSummary, proxy)
+      : [null, null];
     if (priceImpactErr) {
       return [null, priceImpactErr, null];
     }
 
     const priceImpactDisplay =
-      priceImpact !== null ? `${priceImpact.toFixed(2)}%` : "unknown";
+      priceImpact !== null ? `${priceImpact.toFixed(2)}%` : "not checked";
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,

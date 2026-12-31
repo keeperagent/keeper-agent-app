@@ -1,13 +1,17 @@
 import { ipcMain } from "electron";
+import { notifyTopicChanged } from "./chatTopic";
 import { onIpc } from "./helpers";
 import { MESSAGE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import {
   agentChatBridge,
+  OTHER_TOPIC_RUNNING_ERROR,
   type AgentRunResult,
+  type AgentSession,
 } from "@/electron/chatGateway/bridge";
 import { ChatRole } from "@/electron/chatGateway/types";
 import { AGENT_CHAT_ID, chatHistoryDB } from "@/electron/database/chatHistory";
+import { chatTopicDB } from "@/electron/database/chatTopic";
 import { workflowAgentBridge } from "@/electron/chatGateway/workflowAgentBridge";
 import { agentSupervisor } from "@/electron/service/agentSupervisor";
 import { LLMProvider } from "@/electron/type";
@@ -16,7 +20,6 @@ import type {
   IpcAgentCreateSessionPayload,
   IpcAgentRunPayload,
   IpcAgentStopPayload,
-  IpcAgentResetSessionPayload,
   IpcAgentChangeProviderPayload,
   IpcAgentGetStatusPayload,
   IpcCheckModelCapabilityPayload,
@@ -27,13 +30,7 @@ import { experienceRecorder } from "@/electron/agentCore/experienceEngine/experi
 
 const CONTEXT_HEADER = "CURRENT CONTEXT (use these values";
 
-/**
- * Parses the context JSON block appended by AgentView to every user message
- * and returns the fields relevant for tool injection.
- */
-const parseToolContextFromInput = (
-  input: string,
-): {
+type ParsedToolContext = {
   nodeEndpointGroupId?: number;
   encryptKey?: string;
   listCampaignProfileId?: number[];
@@ -42,7 +39,9 @@ const parseToolContextFromInput = (
   campaignId?: number;
   chainKey?: string;
   attachedFiles?: IAttachedFileContext[];
-} => {
+};
+
+const parseToolContextFromInput = (input: string): ParsedToolContext => {
   try {
     const idx = input.indexOf(CONTEXT_HEADER);
     if (idx === -1) {
@@ -69,24 +68,17 @@ const parseToolContextFromInput = (
       nodeEndpointGroupId:
         typeof ctx.nodeEndpointGroupId === "number"
           ? ctx.nodeEndpointGroupId
-          : undefined,
+          : 0,
       listCampaignProfileId: Array.isArray(ctx.listCampaignProfileId)
         ? ctx.listCampaignProfileId.filter(
             (id: unknown) => typeof id === "number",
           )
-        : undefined,
-      isAllWallet:
-        typeof ctx.isAllWallet === "boolean" ? ctx.isAllWallet : undefined,
+        : [],
+      isAllWallet: ctx.isAllWallet === true,
       tokenAddress:
-        typeof ctx.tokenAddress === "string" && ctx.tokenAddress
-          ? ctx.tokenAddress
-          : undefined,
-      campaignId:
-        typeof ctx.campaignId === "number" ? ctx.campaignId : undefined,
-      chainKey:
-        typeof ctx.chainKey === "string" && ctx.chainKey
-          ? ctx.chainKey
-          : undefined,
+        typeof ctx.tokenAddress === "string" ? ctx.tokenAddress : "",
+      campaignId: typeof ctx.campaignId === "number" ? ctx.campaignId : 0,
+      chainKey: typeof ctx.chainKey === "string" ? ctx.chainKey : "",
       attachedFiles,
     };
   } catch {
@@ -113,6 +105,58 @@ const getAnswerText = (result: AgentAnswerResult): string => {
   return "";
 };
 
+const saveUserMessage = async (
+  event: Electron.IpcMainEvent,
+  sessionId: string,
+  session: AgentSession,
+  text: string,
+  context: ParsedToolContext,
+): Promise<number> => {
+  const { agentProfileId } = session;
+  if (!agentProfileId) {
+    throw new Error("The agent of this chat is missing");
+  }
+
+  if (!session.topicId) {
+    const [topic, topicErr] = await chatTopicDB.createTopic(
+      agentProfileId,
+      text,
+    );
+    if (topicErr || !topic) {
+      throw topicErr || new Error("Can't create the topic");
+    }
+    session.topicId = topic.id;
+    createResponse(event, MESSAGE.DASHBOARD_AGENT_TOPIC_CREATED, {
+      sessionId,
+      topic,
+    });
+  }
+
+  const timestamp = Date.now();
+  const [message, messageErr] = await chatHistoryDB.saveMessage({
+    role: ChatRole.HUMAN,
+    content: text,
+    timestamp,
+    platformChatId: AGENT_CHAT_ID,
+    agentProfileId,
+    topicId: session.topicId,
+  });
+  if (messageErr || !message?.id) {
+    throw messageErr || new Error("Can't save the message");
+  }
+
+  await chatTopicDB.updateActivity(session.topicId, timestamp, {
+    chainKey: context.chainKey || "",
+    nodeEndpointGroupId: context.nodeEndpointGroupId || null,
+    tokenAddress: context.tokenAddress || "",
+    campaignId: context.campaignId || null,
+    listProfileId: context.listCampaignProfileId || [],
+    isAllWallet: Boolean(context.isAllWallet),
+  });
+  notifyTopicChanged(agentProfileId);
+  return message.id;
+};
+
 // Saved here and not by the chat page: the user can open another page before the answer is ready
 const saveAgentAnswer = async (
   sessionId: string,
@@ -132,7 +176,7 @@ const saveAgentAnswer = async (
   };
   // no session: the agent was deleted during the run
   const session = agentChatBridge.getSession(sessionId);
-  if (!session) {
+  if (!session?.topicId) {
     return message;
   }
 
@@ -142,11 +186,14 @@ const saveAgentAnswer = async (
     timestamp: message.timestamp,
     platformChatId: AGENT_CHAT_ID,
     agentProfileId: session.agentProfileId,
+    topicId: session.topicId,
     toolCallSequence: message.toolCalls
       ? JSON.stringify(message.toolCalls)
       : null,
     runOutcome: result.isError ? "error" : null,
   });
+  await chatTopicDB.updateActivity(session.topicId, message.timestamp);
+  notifyTopicChanged(session.agentProfileId);
   return { ...message, id: savedMessage?.id };
 };
 
@@ -191,6 +238,7 @@ export const agentController = () => {
       const { sessionId, session } = await agentChatBridge.createIpcSession(
         requestedProvider,
         agentProfileId,
+        payload?.topicId || null,
       );
 
       const keyExists = await hasApiKey(session.provider);
@@ -206,6 +254,7 @@ export const agentController = () => {
             skillsCount: session.agent.skillsCount,
           }),
         },
+        requestId: payload?.requestId,
       });
     },
   );
@@ -214,8 +263,16 @@ export const agentController = () => {
     MESSAGE.DASHBOARD_AGENT_RUN,
     MESSAGE.DASHBOARD_AGENT_RUN_RES,
     async (event, payload) => {
-      const { sessionId, input, encryptKey } = payload || {};
+      const { sessionId, input, displayText, encryptKey } = payload || {};
       let result: AgentAnswerResult;
+
+      if (agentChatBridge.isWorkingInOtherTopic(sessionId)) {
+        createResponse(event, MESSAGE.DASHBOARD_AGENT_RUN_RES, {
+          error: OTHER_TOPIC_RUNNING_ERROR,
+          sessionId,
+        });
+        return;
+      }
 
       try {
         if (!sessionId) {
@@ -230,19 +287,29 @@ export const agentController = () => {
           throw new Error("Session not found or has expired");
         }
 
+        session.isHandlingMessage = true;
+
         // Parse context from user message and inject into tools before running.
         // encryptKey is passed via a separate IPC field (never embedded in message text).
         const parsedCtx = parseToolContextFromInput(input);
         // the key of the last campaign must not be used for a new campaign
         const isNewCampaign =
-          Boolean(parsedCtx.campaignId) &&
+          parsedCtx.campaignId !== undefined &&
           parsedCtx.campaignId !== session.toolContext.campaignId;
         if (encryptKey || isNewCampaign) {
           parsedCtx.encryptKey = encryptKey || "";
         }
         session.toolContext.update(parsedCtx);
 
+        const messageId = await saveUserMessage(
+          event,
+          sessionId,
+          session,
+          displayText || input.split(CONTEXT_HEADER)[0].trim(),
+          parsedCtx,
+        );
         const runResult = await agentChatBridge.runAgent(sessionId, input, {
+          messageId,
           ipcEvent: event,
           attachedFiles: parsedCtx.attachedFiles,
           rawUserMessage: input,
@@ -279,6 +346,10 @@ export const agentController = () => {
       }
 
       const message = await saveAgentAnswer(sessionId, result);
+      const session = agentChatBridge.getSession(sessionId);
+      if (session) {
+        session.isHandlingMessage = false;
+      }
       createResponse(event, MESSAGE.DASHBOARD_AGENT_RUN_RES, {
         data: {
           message,
@@ -311,22 +382,6 @@ export const agentController = () => {
         agentChatBridge.stopAgent(sessionId);
       }
       createResponse(event, MESSAGE.DASHBOARD_AGENT_STOP_RES, {
-        data: { sessionId },
-      });
-    },
-  );
-
-  // cleanup old agent
-  onIpc<IpcAgentResetSessionPayload>(
-    MESSAGE.DASHBOARD_AGENT_RESET_SESSION,
-    MESSAGE.DASHBOARD_AGENT_RESET_SESSION_RES,
-    async (event, payload) => {
-      const { sessionId } = payload || {};
-      if (!sessionId) {
-        throw new Error("sessionId is required");
-      }
-      await agentChatBridge.resetSession(sessionId);
-      createResponse(event, MESSAGE.DASHBOARD_AGENT_RESET_SESSION_RES, {
         data: { sessionId },
       });
     },

@@ -23,6 +23,10 @@
       ],
       "@modelcontextprotocol/sdk/client/stdio.js": [
         "../node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.d.ts"
+      ],
+      "@mysten/sui/*": ["../node_modules/@mysten/sui/dist/*/index.d.mts"],
+      "@aptos-labs/ts-sdk": [
+        "../node_modules/@aptos-labs/ts-sdk/dist/index.d.ts"
       ]
     },
     "typeRoots": ["./node_modules/@types", "./node_modules", "./src/types"],

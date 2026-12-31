@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
-import { AGENT_LAYOUT_MODE } from "@/redux/agent";
+import { AGENT_LAYOUT_MODE, getAgentContext } from "@/redux/agent";
 import { useTranslation } from "@/hook";
 import ChartSkeleton from "./ChartSkeleton";
 import { Wrapper, ChartFrame } from "./style";
@@ -43,12 +43,11 @@ const TokenChart = (props: any) => {
 };
 
 export default connect((state: RootState) => {
-  const profileId = state?.Agent?.selectedAgentProfile?.id;
-  const context = profileId ? state?.Agent?.agentContextMap?.[profileId] : null;
+  const context = getAgentContext(state?.Agent);
   return {
     isLightMode: state?.Layout?.isLightMode,
-    chainKey: context?.chainKey || "",
-    tokenAddress: context?.tokenAddress || "",
+    chainKey: context.chainKey,
+    tokenAddress: context.tokenAddress,
     layoutMode: state?.Agent?.layoutMode,
   };
 }, {})(TokenChart);

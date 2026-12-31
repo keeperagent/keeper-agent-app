@@ -1,5 +1,10 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { IAgentProfile, LLMProvider } from "@/electron/type";
+import {
+  IAgentProfile,
+  IChatTopic,
+  IChatTopicContext,
+  LLMProvider,
+} from "@/electron/type";
 import { RootState } from "./store";
 
 export enum AGENT_LAYOUT_MODE {
@@ -7,14 +12,12 @@ export enum AGENT_LAYOUT_MODE {
   CHAT_OPTIMIZE = "CHAT_OPTIMIZE",
 }
 
-export interface IAgentContext {
-  chainKey: string;
-  nodeEndpointGroupId: number | null;
-  tokenAddress: string;
-  campaignId: number | null;
-  listProfileId: number[] | null;
-  isAllWallet: boolean;
-}
+export type IAgentContext = IChatTopicContext;
+
+export type IOpenChat = {
+  key: string;
+  topicId: number | null;
+};
 
 export const defaultAgentContext: IAgentContext = {
   chainKey: "",
@@ -28,7 +31,10 @@ export const defaultAgentContext: IAgentContext = {
 interface IAgentState {
   activeTab: string;
   selectedAgentProfile: IAgentProfile | null;
-  agentContextMap: Record<number, IAgentContext>;
+  // "topic:12" for a topic, "3" for a new chat of agent 3
+  agentContextMap: Record<string, IAgentContext>;
+  // agent id -> the chat that is open
+  openChatMap: Record<number, IOpenChat>;
   layoutMode: AGENT_LAYOUT_MODE;
   splitPercent: number;
   analyticPeriod: number | null;
@@ -44,6 +50,7 @@ const initialState: IAgentState = {
   activeTab: "",
   selectedAgentProfile: null,
   agentContextMap: {},
+  openChatMap: {},
   layoutMode: AGENT_LAYOUT_MODE.TRADE_OPTIMIZE,
   splitPercent: 50,
   analyticPeriod: null,
@@ -51,18 +58,48 @@ const initialState: IAgentState = {
   agentStats: null,
 };
 
+const getTopicContextKey = (topicId: number): string => `topic:${topicId}`;
+
+const getOpenChat = (state?: IAgentState): IOpenChat | null => {
+  const profileId = state?.selectedAgentProfile?.id;
+  return (profileId && state?.openChatMap?.[profileId]) || null;
+};
+
+const getContextKey = (state: IAgentState): string => {
+  const topicId = getOpenChat(state)?.topicId;
+  if (topicId) {
+    return getTopicContextKey(topicId);
+  }
+  return String(state.selectedAgentProfile?.id || "");
+};
+
+const getAgentContext = (state?: IAgentState): IAgentContext => {
+  if (!state) {
+    return defaultAgentContext;
+  }
+  return state.agentContextMap?.[getContextKey(state)] || defaultAgentContext;
+};
+
 const ensureContext = (state: IAgentState): IAgentContext | null => {
-  const profileId = state.selectedAgentProfile?.id;
-  if (!profileId) {
+  if (!state.selectedAgentProfile?.id) {
     return null;
   }
   if (!state.agentContextMap) {
     state.agentContextMap = {};
   }
-  if (!state.agentContextMap[profileId]) {
-    state.agentContextMap[profileId] = { ...defaultAgentContext };
+  const contextKey = getContextKey(state);
+  if (!state.agentContextMap[contextKey]) {
+    state.agentContextMap[contextKey] = { ...defaultAgentContext };
   }
-  return state.agentContextMap[profileId];
+  return state.agentContextMap[contextKey];
+};
+
+const saveOpenChat = (
+  state: IAgentState,
+  agentProfileId: number,
+  openChat: IOpenChat,
+): void => {
+  state.openChatMap = { ...state.openChatMap, [agentProfileId]: openChat };
 };
 
 export const agentSlice = createSlice({
@@ -86,6 +123,58 @@ export const agentSlice = createSlice({
           isAllWallet: profile.isAllWallet || false,
         };
       }
+    },
+    actOpenNewChat: (
+      state: IAgentState,
+      action: PayloadAction<{ agentProfileId: number; key: string }>,
+    ) => {
+      const { agentProfileId, key } = action.payload;
+      const openTopicId = state.openChatMap?.[agentProfileId]?.topicId;
+      const lastContext = openTopicId
+        ? state.agentContextMap[getTopicContextKey(openTopicId)]
+        : null;
+      if (lastContext) {
+        state.agentContextMap[agentProfileId] = {
+          ...lastContext,
+          tokenAddress: "",
+        };
+      }
+      saveOpenChat(state, agentProfileId, { key, topicId: null });
+    },
+    actOpenTopic: (state: IAgentState, action: PayloadAction<IChatTopic>) => {
+      const { id, agentProfileId, context } = action.payload;
+      if (state.openChatMap?.[agentProfileId]?.topicId === id) {
+        return;
+      }
+      const contextKey = getTopicContextKey(id);
+      if (!state.agentContextMap[contextKey]) {
+        state.agentContextMap[contextKey] = {
+          ...(context ||
+            state.agentContextMap[agentProfileId] ||
+            defaultAgentContext),
+        };
+      }
+      saveOpenChat(state, agentProfileId, { key: contextKey, topicId: id });
+    },
+    actSaveTopicOfNewChat: (
+      state: IAgentState,
+      action: PayloadAction<{ chatKey: string; topic: IChatTopic }>,
+    ) => {
+      const { chatKey, topic } = action.payload;
+      const { id, agentProfileId } = topic;
+      if (state.openChatMap?.[agentProfileId]?.key !== chatKey) {
+        return;
+      }
+      state.agentContextMap[getTopicContextKey(id)] = {
+        ...(state.agentContextMap[agentProfileId] || defaultAgentContext),
+      };
+      saveOpenChat(state, agentProfileId, { key: chatKey, topicId: id });
+    },
+    actRemoveTopicContext: (
+      state: IAgentState,
+      action: PayloadAction<number>,
+    ) => {
+      delete state.agentContextMap[getTopicContextKey(action.payload)];
     },
     actSaveChainKey: (state: IAgentState, action: PayloadAction<string>) => {
       const context = ensureContext(state);
@@ -194,6 +283,10 @@ export const agentSlice = createSlice({
 
 export const {
   actSaveSelectedAgentProfile,
+  actOpenNewChat,
+  actOpenTopic,
+  actSaveTopicOfNewChat,
+  actRemoveTopicContext,
   actSaveChainKey,
   actSaveNodeEndpointGroupId,
   actSaveTokenAddress,
@@ -208,7 +301,7 @@ export const {
   actSaveAgentStats,
 } = agentSlice.actions;
 
-export { LLMProvider };
+export { LLMProvider, getAgentContext, getOpenChat };
 
 export const agentSelector = (state: RootState) => state.Agent;
 export default agentSlice.reducer;

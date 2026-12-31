@@ -56,6 +56,10 @@ const Wrapper = styled.div`
     min-width: 0;
   }
 
+  .agent-item.has-topic .agent-item__row + div {
+    margin-top: 0.2rem;
+  }
+
   .agent-item__row {
     display: flex;
     align-items: baseline;
@@ -91,6 +95,11 @@ const Wrapper = styled.div`
     flex-shrink: 0;
     font-size: 1rem;
     color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+  }
+
+  .new-topic-button {
+    margin: -0.2rem -0.4rem -0.2rem 0;
+    align-self: center;
   }
 
   .agent-item__preview {

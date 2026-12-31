@@ -7,7 +7,7 @@ export interface ISwapOnEVM {
     numberOfTransaction: number,
     timeout: number,
     logInfo: IStructuredLogPayload,
-  ): Promise<[string[], Error | null]>; // every hash, also when some swaps failed
+  ): Promise<[string[], Error | null]>; // the hash of every good swap, also when others failed
   swapNormal(
     input: ISwapEVMInput,
     privateKey: string,

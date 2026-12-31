@@ -3,6 +3,12 @@ export { useIpcAction } from "./useIpcAction";
 export type { IpcActionOptions } from "./useIpcAction";
 export { useDashboardAgent } from "./agent";
 export {
+  useGetListChatTopic,
+  useRenameChatTopic,
+  useDeleteChatTopic,
+  useChatTopicChange,
+} from "./chatTopic";
+export {
   useGetListWalletGroup,
   useGetOneWalletGroup,
   useDeleteWalletGroup,

@@ -124,7 +124,7 @@ const SwapKyberswap = (props: Props) => {
       amount: config?.swapInput?.amount,
       slippage: config?.swapInput?.slippage || 0.3,
       priceImpact: config?.swapInput?.priceImpact || 1,
-      dealineInSecond: config?.swapInput?.dealineInSecond || 10,
+      dealineInSecond: config?.swapInput?.dealineInSecond || 120,
       gasLimit: config?.swapInput?.gasLimit?.toString() || "",
       transactionType: EVM_TRANSACTION_TYPE.LEGACY,
       gasPrice: config?.swapInput?.gasPrice?.toString() || "",

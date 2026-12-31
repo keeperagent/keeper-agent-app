@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { col, fn, Op } from "sequelize";
 import { redactSecrets } from "@/electron/service/secretGuard";
 import { logEveryWhere } from "@/electron/service/util";
 import { ChatRole, IChatMessage } from "@/electron/chatGateway/types";
@@ -9,7 +9,6 @@ export const AGENT_CHAT_ID = "KEEPER";
 
 export const getWorkflowAgentChatId = (workflowId: number): string =>
   `workflow:${workflowId}`;
-const COMPACTION_KEEP_COUNT = 20;
 
 class ChatHistoryDB {
   async saveMessage(
@@ -38,6 +37,7 @@ class ChatHistoryDB {
     platformChatId: string,
     agentProfileId?: number | null,
     before?: { timestamp: number; id: number } | null,
+    topicId?: number | null,
   ): Promise<[IChatMessage[], Error | null]> {
     try {
       const where: Record<string, any> = {
@@ -46,6 +46,9 @@ class ChatHistoryDB {
       };
       if (agentProfileId != null) {
         where.agentProfileId = agentProfileId;
+      }
+      if (topicId) {
+        where.topicId = topicId;
       }
       if (before) {
         where[Op.or as any] = [
@@ -80,13 +83,18 @@ class ChatHistoryDB {
     ]
   > {
     try {
-      const rows = await ChatHistoryModel.findAll({
+      const listLastId = (await ChatHistoryModel.findAll({
+        attributes: [[fn("MAX", col("id")), "id"]],
         where: {
           isSummary: false,
           platformChatId,
           agentProfileId: { [Op.ne]: null },
         },
-        order: [["timestamp", "DESC"]],
+        group: ["agentProfileId"],
+        raw: true,
+      })) as any[];
+      const rows = await ChatHistoryModel.findAll({
+        where: { id: listLastId.map(({ id }) => id) },
         raw: true,
       });
 
@@ -95,14 +103,7 @@ class ChatHistoryDB {
         { content: string; timestamp: number; role: string }
       > = {};
       (rows as any[]).forEach((row) => {
-        const agentProfileId = row.agentProfileId;
-        if (
-          agentProfileId == null ||
-          lastMessageByAgentProfileId[agentProfileId]
-        ) {
-          return;
-        }
-        lastMessageByAgentProfileId[agentProfileId] = {
+        lastMessageByAgentProfileId[row.agentProfileId] = {
           content: row.content,
           timestamp: row.timestamp,
           role: row.role,
@@ -118,74 +119,101 @@ class ChatHistoryDB {
     }
   }
 
-  async getMessagesForSummarization(
-    platformChatId: string,
-    agentProfileId?: number | null,
-  ): Promise<[IChatMessage[], Error | null]> {
+  // the summary covers the messages up to "summaryUpTo"
+  async getSummary(
+    topicId: number,
+  ): Promise<[IChatMessage | null, Error | null]> {
     try {
-      const where: Record<string, any> = { platformChatId };
-      if (agentProfileId != null) {
-        where.agentProfileId = agentProfileId;
-      }
-
-      const summaryRow = (await ChatHistoryModel.findOne({
-        where: { ...where, isSummary: true },
-        order: [["timestamp", "DESC"]],
+      const row = await ChatHistoryModel.findOne({
+        where: { topicId, isSummary: true },
+        order: [["id", "DESC"]],
         raw: true,
-      })) as any;
-
-      const summaryUpTo: number = summaryRow?.summaryUpTo || 0;
-
-      const allRows = (await ChatHistoryModel.findAll({
-        where: {
-          ...where,
-          isSummary: false,
-          ...(summaryUpTo > 0 ? { id: { [Op.gt]: summaryUpTo } } : {}),
-        },
-        order: [["timestamp", "ASC"]],
-        raw: true,
-      })) as any[] as IChatMessage[];
-
-      const toSummarize = allRows.slice(0, -COMPACTION_KEEP_COUNT);
-      return [toSummarize, null];
+      });
+      return [row as unknown as IChatMessage | null, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `ChatHistoryDB.getMessagesForSummarization() error: ${err?.message}`,
+        message: `ChatHistoryDB.getSummary error: ${err?.message}`,
+      });
+      return [null, err];
+    }
+  }
+
+  // the messages between two ids, oldest first. With a limit: the newest ones
+  async getTopicMessages(
+    topicId: number,
+    range: { afterId?: number; beforeId?: number; limit?: number },
+  ): Promise<[IChatMessage[], Error | null]> {
+    try {
+      const { afterId = 0, beforeId, limit } = range;
+      const rows = await ChatHistoryModel.findAll({
+        where: {
+          topicId,
+          isSummary: false,
+          id: {
+            [Op.gt]: afterId,
+            ...(Boolean(beforeId) && { [Op.lt]: beforeId }),
+          },
+        },
+        order: [["id", "DESC"]],
+        limit,
+        raw: true,
+      });
+      return [(rows as any[]).reverse() as IChatMessage[], null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `ChatHistoryDB.getTopicMessages error: ${err?.message}`,
       });
       return [[], err];
     }
   }
 
+  async getListUserText(topicId: number): Promise<[string[], Error | null]> {
+    try {
+      const rows = (await ChatHistoryModel.findAll({
+        attributes: ["content"],
+        where: { topicId, role: ChatRole.HUMAN },
+        raw: true,
+      })) as any[];
+      return [rows.map((row) => row.content), null];
+    } catch (err: any) {
+      logEveryWhere({
+        message: `ChatHistoryDB.getListUserText error: ${err?.message}`,
+      });
+      return [[], err];
+    }
+  }
+
+  // @summaryUpTo: the id of the last message in the summary
   async saveSummary(
+    topicId: number,
     content: string,
     summaryUpTo: number,
-    platformChatId: string,
-    agentProfileId?: number | null,
-  ): Promise<[IChatMessage | null, Error | null]> {
+    agentProfileId: number | null,
+  ): Promise<Error | null> {
     try {
-      const where: Record<string, any> = {
-        isSummary: true,
-        platformChatId,
-      };
-      if (agentProfileId != null) {
-        where.agentProfileId = agentProfileId;
-      }
-      await ChatHistoryModel.destroy({ where: where });
       const data = await ChatHistoryModel.create({
         role: ChatRole.SUMMARY,
         content,
         isSummary: true,
         summaryUpTo,
         timestamp: Date.now(),
-        platformChatId,
-        agentProfileId: agentProfileId ?? null,
+        platformChatId: AGENT_CHAT_ID,
+        topicId,
+        agentProfileId,
       });
-      return [data.toJSON() as IChatMessage, null];
+      await ChatHistoryModel.destroy({
+        where: {
+          topicId,
+          isSummary: true,
+          id: { [Op.ne]: (data.toJSON() as IChatMessage).id! },
+        },
+      });
+      return null;
     } catch (err: any) {
       logEveryWhere({
         message: `ChatHistoryDB.saveSummary error: ${err?.message}`,
       });
-      return [null, err];
+      return err;
     }
   }
 

@@ -3528,6 +3528,40 @@ export type IAgentProfileListItem = {
   lastMessage: { content: string; timestamp: number; role: string } | null;
 };
 
+// what the user picked for one chat
+export type IChatTopicContext = {
+  chainKey: string;
+  nodeEndpointGroupId: number | null;
+  tokenAddress: string;
+  campaignId: number | null;
+  listProfileId: number[] | null;
+  isAllWallet: boolean;
+};
+
+export type IChatTopic = {
+  id: number;
+  agentProfileId: number;
+  title: string;
+  isTitleEdited: boolean;
+  context: IChatTopicContext | null;
+  learnedUpTo: number;
+  lastMessageAt: number;
+  createdAt: number;
+  isRunning?: boolean; // the agent is working in this topic now
+};
+
+export type IChatTopicList = {
+  agentProfileId: number;
+  data: IChatTopic[];
+  totalData: number;
+  page: number;
+  openTopicId: number | null;
+  // the topic with this openTopicId, null: it does not exist any more
+  openTopic: IChatTopic | null;
+  // the topic where this agent is working now, only one at a time
+  runningTopicId: number | null;
+};
+
 export type TurnUsage = {
   inputTokens: number;
   outputTokens: number;
