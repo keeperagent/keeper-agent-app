@@ -69,14 +69,14 @@ const formatCount = (count: number, one: string, many: string): string =>
 
 // example: "Read 2 skills, 1 file, browsed 1 folder"
 const getDoneLabel = (listStep: FileStep[]): string => {
-  const countNames = (kind: FileStepKind): number =>
+  const countUnique = (kind: FileStepKind, key: "name" | "detail"): number =>
     new Set(
-      listStep.filter((step) => step.kind === kind).map((step) => step.name),
+      listStep.filter((step) => step.kind === kind).map((step) => step[key]),
     ).size;
-  const skillCount = countNames(FileStepKind.SKILL);
-  const fileCount = countNames(FileStepKind.FILE);
-  const folderCount = countNames(FileStepKind.FOLDER);
-  const searchCount = countNames(FileStepKind.SEARCH);
+  const skillCount = countUnique(FileStepKind.SKILL, "name");
+  const fileCount = countUnique(FileStepKind.FILE, "detail");
+  const folderCount = countUnique(FileStepKind.FOLDER, "detail");
+  const searchCount = countUnique(FileStepKind.SEARCH, "name");
 
   const listRead = [
     skillCount && formatCount(skillCount, "skill", "skills"),

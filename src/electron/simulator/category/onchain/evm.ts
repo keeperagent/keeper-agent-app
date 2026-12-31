@@ -1,4 +1,4 @@
-import { Wallet, ethers } from "ethers";
+import { ethers } from "ethers";
 import Big from "big.js";
 import _ from "lodash";
 import { ERC20_ABI } from "./abi/erc20";
@@ -11,7 +11,7 @@ import {
 } from "@/electron/type";
 import { TimeoutCache } from "@/electron/service/timeoutCache";
 import { TOKEN_TYPE } from "@/electron/constant";
-import { convertArgsToAbiTypesEVM } from "./util";
+import { convertArgsToAbiTypesEVM, getEvmWallet } from "./util";
 import { createEvmProvider } from "./limitedProvider";
 import { sendEvmTransaction } from "./transaction/evm";
 import { estimateEvmGas, getEvmGasFee } from "./transaction/evmGas";
@@ -427,7 +427,7 @@ export class EVMProvider {
         return [null, null, errProvider];
       }
 
-      const wallet = new Wallet(privateKey, provider);
+      const wallet = getEvmWallet(privateKey, provider);
       let balance: string | null = "0";
       let errBalance = null;
       if (isNativeToken) {
@@ -526,7 +526,7 @@ export class EVMProvider {
         return [null, errProvider];
       }
 
-      const wallet = new Wallet(privateKey, provider);
+      const wallet = getEvmWallet(privateKey, provider);
       const [tokenContract, errToken] = await this.getTokenContract(
         listNodeEndpoint,
         tokenAdrress,
@@ -699,7 +699,7 @@ export class EVMProvider {
         convertedArgs || [],
       );
 
-      const wallet = new ethers.Wallet(privateKey, provider);
+      const wallet = getEvmWallet(privateKey, provider);
       const gasFee = await getEvmGasFee(provider, {
         transactionType: transactionConfig.transactionType,
         isUseCustomGasPrice: transactionConfig.isUseCustomGasPrice,

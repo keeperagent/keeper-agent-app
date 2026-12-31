@@ -15,7 +15,11 @@
     "skipLibCheck": true,
     "baseUrl": "..",
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@mysten/sui/*": ["../node_modules/@mysten/sui/dist/*/index.d.mts"],
+      "@aptos-labs/ts-sdk": [
+        "../node_modules/@aptos-labs/ts-sdk/dist/index.d.ts"
+      ]
     },
     "types": []
   },

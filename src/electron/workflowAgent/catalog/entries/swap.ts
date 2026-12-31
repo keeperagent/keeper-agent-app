@@ -254,7 +254,7 @@ const kyberswap = defineCatalogEntry<ISwapKyberswapNodeConfig>({
       1,
       "Max price impact; the swap fails above it.",
     ),
-    deadlineField,
+    { ...deadlineField, default: 120 },
     nodeEndpointGroupField("the same EVM chain"),
     outputVariableField("TX_HASH_SWAP_KYBERSWAP", "the transaction hash"),
   ],

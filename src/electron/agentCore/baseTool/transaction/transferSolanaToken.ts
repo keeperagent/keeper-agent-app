@@ -16,7 +16,6 @@ import {
   SOL_MINT_ADDRESS,
   TOKEN_TYPE,
   TOOL_KEYS,
-  USD1_MINT_ADDRESS_ON_SOLANA,
   USDC_MINT_ADDRESS_ON_SOLANA,
   USDT_MINT_ADDRESS_ON_SOLANA,
   WALLET_ACTIVITY_ACTION_TYPE,
@@ -61,7 +60,6 @@ const NODE_ERROR = "The node endpoint did not answer. Nothing was sent.";
 const mapSymbolToMint: Record<string, string> = {
   USDC: USDC_MINT_ADDRESS_ON_SOLANA,
   USDT: USDT_MINT_ADDRESS_ON_SOLANA,
-  USD1: USD1_MINT_ADDRESS_ON_SOLANA,
 };
 
 type ICampaignWallet = ITransferWallet & { wallet: IWallet };
@@ -195,7 +193,7 @@ const checkReceiverIsWallet = async (
 const transferSchema = {
   tokenAddress: z
     .string()
-    .describe("SPL mint address, or 'USDC', 'USDT', 'USD1'. Empty for SOL."),
+    .describe("SPL mint address, or 'USDC', 'USDT'. Empty for SOL."),
   fromWallet: z
     .string()
     .describe(

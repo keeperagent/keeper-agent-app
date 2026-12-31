@@ -154,7 +154,7 @@ const TopicPanel = (props: IProps) => {
         </div>
       )}
 
-      {agentTopic.totalTopic > MAX_TOPIC_WITHOUT_SEARCH && (
+      {(agentTopic.totalTopic > MAX_TOPIC_WITHOUT_SEARCH || searchText) && (
         <Input
           size="medium"
           value={searchText}

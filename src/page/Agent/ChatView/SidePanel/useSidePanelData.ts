@@ -1,5 +1,6 @@
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
+import { WALLET_BALANCE_STATUS } from "@/electron/constant";
 import { getAgentContext } from "@/redux/agent";
 import { useGetListAgentTrade, useGetWalletBalance } from "@/hook";
 import { ISidePanelData } from "./type";
@@ -31,7 +32,9 @@ export const useSidePanelData = (encryptKey: string): ISidePanelData => {
     listTrade,
     balanceKey,
     balance:
-      balance?.walletCount && balance.totalUsdValue !== null ? balance : null,
+      balance?.walletCount && balance.status === WALLET_BALANCE_STATUS.OK
+        ? balance
+        : null,
     onReloadBalance: onReload,
     onLoadAllBalance: onLoadAll,
   };

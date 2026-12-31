@@ -19,7 +19,8 @@ const useAgentTopic = () => {
   );
   const openChat = useSelector((state: RootState) => getOpenChat(state?.Agent));
   const openTopicId = openChat?.topicId || null;
-  const { data, error, getListChatTopic } = useGetListChatTopic();
+  const { data, error, errorProfileId, getListChatTopic } =
+    useGetListChatTopic();
   const { renameChatTopic } = useRenameChatTopic();
   const { deleteChatTopic } = useDeleteChatTopic();
   const topicList = data?.agentProfileId === agentProfileId ? data : null;
@@ -61,7 +62,7 @@ const useAgentTopic = () => {
 
   useEffect(() => {
     if (!topicList) {
-      if (error && !openChat) {
+      if (error && errorProfileId === agentProfileId && !openChat) {
         openNewChat();
       }
       return;
@@ -79,7 +80,7 @@ const useAgentTopic = () => {
     } else {
       openNewChat();
     }
-  }, [topicList, error, openChat]);
+  }, [topicList, error, errorProfileId, openChat]);
 
   const runningTopicId = topicList?.runningTopicId || null;
 

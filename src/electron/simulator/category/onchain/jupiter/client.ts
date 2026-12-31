@@ -1,49 +1,46 @@
-import _ from "lodash";
 import axios, { AxiosProxyConfig } from "axios";
-import { PublicKey } from "@solana/web3.js";
 import { IJupiterSwapInput } from "@/electron/type";
+import { PLATFORM_SWAP_FEE_BPS, SOL_MINT_ADDRESS } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
+import { IJupiterBuild } from "./transaction";
 
-const JUPITER_BASE_URL = "https://api.jup.ag/swap/v1";
+const JUPITER_BASE_URL = "https://api.jup.ag/swap/v2";
+// a transaction has at most 1232 bytes, the rest is for the steps that we add
+const MAX_SWAP_BYTES = 1100;
+
+const getErrorMessage = (err: any): string => {
+  const reason = err?.response?.data?.error;
+  return typeof reason === "string" ? reason : err?.message;
+};
 
 export class JupiterClient {
-  private platformFeeBps: number;
-
-  constructor(platformFeeBps: number) {
-    this.platformFeeBps = platformFeeBps;
-  }
-
-  getQuote = async (
+  getBuild = async (
     input: IJupiterSwapInput,
+    walletAddress: string,
     apiKey: string,
-    platformFeeTokenAccount: PublicKey | null,
+    feeAccount: string | null, // null when the fee is not taken from the swap
     proxy?: AxiosProxyConfig,
-  ): Promise<[any, Error | null]> => {
+  ): Promise<[IJupiterBuild | null, Error | null]> => {
     try {
-      if (!apiKey) {
-        return [null, new Error("apiKey is required")];
-      }
-
-      let params: any = {
-        inputMint: input.inputTokenAddress,
-        outputMint: input.outputTokenAddress,
-        amount: input.amount,
-        slippageBps: Math.round(input.slippagePercentage * 100),
-        dynamicSlippage: input.dynamicSlippage,
-      };
-      if (this.platformFeeBps > 0 && platformFeeTokenAccount) {
-        params = {
-          ...params,
-          platformFeeBps: this.platformFeeBps,
-          feeAccount: platformFeeTokenAccount.toBase58(),
-          instructionVersion: "V2",
-        };
-      }
-      if (input.dynamicSlippage || input.slippagePercentage === 0) {
-        params = _.omit(params, ["slippageBps"]);
-      }
-      const response = await axios.get(`${JUPITER_BASE_URL}/quote`, {
-        params,
+      const isAutoSlippage =
+        input.dynamicSlippage || Number(input.slippagePercentage) === 0;
+      const response = await axios.get(`${JUPITER_BASE_URL}/build`, {
+        params: {
+          inputMint: input.inputTokenAddress,
+          outputMint: input.outputTokenAddress,
+          amount: input.amount,
+          taker: walletAddress,
+          slippageBps: isAutoSlippage
+            ? "rtse"
+            : Math.round(input.slippagePercentage * 100),
+          wrapAndUnwrapSol: true,
+          dynamicSwap: false,
+          transactionVersion: 0,
+          maxBytes: MAX_SWAP_BYTES,
+          ...(feeAccount
+            ? { platformFeeBps: PLATFORM_SWAP_FEE_BPS, feeAccount }
+            : {}),
+        },
         headers: {
           "x-api-key": apiKey,
         },
@@ -52,68 +49,38 @@ export class JupiterClient {
 
       return [response?.data, null];
     } catch (err: any) {
+      const status = err?.response?.status;
+      const message = getErrorMessage(err);
       logEveryWhere({
-        message: `JupiterClient getQuote error: status ${err?.response?.status}, ${err?.message}`,
+        message: `JupiterClient getBuild error: status ${status}, ${message}`,
       });
-      return [null, err];
+      return [null, Error(`${message} (status code ${status})`)];
     }
   };
 
-  buildSwapTransaction = async (
-    quoteResponse: any,
-    walletAddress: string,
-    input: IJupiterSwapInput,
+  getSolValue = async (
+    tokenAddress: string,
+    amount: string,
     apiKey: string,
-    platformFeeTokenAccount: PublicKey | null,
     proxy?: AxiosProxyConfig,
-  ): Promise<[any, Error | null]> => {
+  ): Promise<[string | null, Error | null]> => {
     try {
-      if (!apiKey) {
-        return [null, new Error("apiKey is required")];
-      }
-
-      let maxLamports = Number(input?.pritorityFeeMicroLamport || 0);
-      if (maxLamports === 0) {
-        maxLamports = 10000;
-      }
-
-      let swapPayload: any = {
-        quoteResponse,
-        userPublicKey: walletAddress,
-        wrapAndUnwrapSol: true,
-        dynamicComputeUnitLimit: true,
-        dynamicSlippage: input.dynamicSlippage,
-        prioritizationFeeLamports: {
-          priorityLevelWithMaxLamports: {
-            maxLamports,
-            priorityLevel: "high",
-          },
+      const response = await axios.get(`${JUPITER_BASE_URL}/order`, {
+        params: {
+          inputMint: tokenAddress,
+          outputMint: SOL_MINT_ADDRESS,
+          amount,
         },
-      };
-
-      if (this.platformFeeBps > 0 && platformFeeTokenAccount) {
-        swapPayload = {
-          ...swapPayload,
-          platformFeeBps: this.platformFeeBps,
-          feeAccount: platformFeeTokenAccount.toBase58(),
-        };
-      }
-
-      const response = await axios.post(
-        `${JUPITER_BASE_URL}/swap`,
-        swapPayload,
-        {
-          headers: {
-            "x-api-key": apiKey,
-          },
-          proxy,
+        headers: {
+          "x-api-key": apiKey,
         },
-      );
+        proxy,
+      });
 
-      return [response?.data, null];
+      return [response?.data?.outAmount || null, null];
     } catch (err: any) {
       logEveryWhere({
-        message: `JupiterClient buildSwapTransaction error: status ${err?.response?.status}, ${err?.message}`,
+        message: `JupiterClient getSolValue error: status ${err?.response?.status}, ${getErrorMessage(err)}`,
       });
       return [null, err];
     }

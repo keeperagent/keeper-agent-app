@@ -1,12 +1,11 @@
 import { ethers } from "ethers";
 import { Aptos, AptosConfig, Network } from "@aptos-labs/ts-sdk";
 import { Connection } from "@solana/web3.js";
-import { SuiClient } from "@mysten/sui/client";
+import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { sendWithTimeout } from "@/electron/simulator/util";
 import { CHAIN_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "./util";
 
-// Check the status of the node provider
 const checkNodeEndpointStatus = async (
   nodeEndpoint: string,
   chainType: string,
@@ -65,10 +64,11 @@ const checkSuiNodeEndpointStatus = async (
   nodeEndpoint: string,
 ): Promise<boolean> => {
   try {
-    const provider = new SuiClient({
-      url: nodeEndpoint,
+    const provider = new SuiGrpcClient({
+      network: "mainnet",
+      baseUrl: nodeEndpoint,
     });
-    const resultPromise = provider.getTotalTransactionBlocks();
+    const resultPromise = provider.getReferenceGasPrice();
     await sendWithTimeout(resultPromise, 5000);
     return true;
   } catch (error: any) {

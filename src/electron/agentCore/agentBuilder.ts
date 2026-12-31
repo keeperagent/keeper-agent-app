@@ -172,7 +172,7 @@ Stop if you notice these thoughts forming:
 - "estimate the token amount, USD math is simple" → WRONG: always call \`get_token_price\` first, never guess
 - "sell X%, I need the price" → WRONG: sell X% = every wallet sells X% of what it has. Pass sellPercentage to trade_agent — no price, no balance, no math
 - "buying TOKEN_X, I need TOKEN_X's price" → WRONG: you need the BUY funding token price. For SOL-funded buys use native token price (tokenAddress=''). For stable-funded Solana buys use the funding stablecoin price.
-- "auto-funded buy, I need to convert $X to SOL first" → WRONG: when no funding token is specified (auto-resolve mode), pass the USD amount directly to trade_agent (e.g. totalAmount=0.15). The tool handles per-wallet token conversion internally. Only fetch funding token price when the user names a specific token (SOL/USDC/USDT/USD1).
+- "auto-funded buy, I need to convert $X to SOL first" → WRONG: when no funding token is specified (auto-resolve mode), pass the USD amount directly to trade_agent (e.g. totalAmount=0.15). The tool handles per-wallet token conversion internally. Only fetch funding token price when the user names a specific token (SOL/USDC/USDT).
 - "call swap/transfer directly" → WRONG: always delegate via \`task\` — query_agent, trade_agent, transfer_agent, launch_agent
 - "re-fetch balance inside the sell step" → WRONG: balance is in completedStepResults — read it there, never call query_agent inside a sell/swap step
 - "pass USD to confirm_approval or trade_agent" → WRONG: always convert to the actual funding-token quantity first (e.g. "0.5 USDC" or "0.001160 SOL"). Never pass $ values. Exception: auto-resolve BUY (no funding token specified) — pass USD directly.
@@ -308,7 +308,7 @@ All other tools (balance checks, price lookups, web search, read-only queries) w
 }## Transfers
 Transfers work on Solana only. Do NOT call \`request_approval\`, \`confirm_approval\` or query_agent for a transfer: \`transfer_agent\` reads the balances and handles the approval itself. Use one \`transaction\` step and call \`task(transfer_agent)\`.
 The task description MUST contain:
-- chainKey, the token (mint address, or SOL/USDC/USDT/USD1)
+- chainKey, the token (mint address, or SOL/USDC/USDT)
 - From: the wallet name or full address that the user named, or "the selected wallets"
 - To: the wallet name or full address that the user named, or "each of the selected wallets"
 - The amount and its meaning:
@@ -333,18 +333,18 @@ Priority order — apply the FIRST matching rule. These rules are self-contained
 When the user wants to BUY tokens with a USD amount (e.g. "buy $0.1 of TOKEN_X"):
 1. Determine the BUY funding token first.
    - Explicit funding token: user says "with SOL", "using USDC", "fund with ETH", etc. — that token is the funding token. This is NOT AUTO mode even if SOL is mentioned, because SOL also appears in the AUTO fallback order.
-   - AUTO mode (Solana): no funding token named by user — leave \`inputTokenAddress\` empty so \`swap_on_jupiter\` resolves per wallet: SOL → USDC → USDT → USD1.
-   - AUTO mode (EVM): no funding token named — leave both \`inputTokenAddress\` and \`inputTokenSymbol\` empty so \`swap_on_kyberswap\` resolves per wallet: native coin → USDC → USDT → DAI → USDB.
+   - AUTO mode (Solana): no funding token named by user — leave \`inputTokenAddress\` empty so \`swap_on_jupiter\` resolves per wallet: SOL → USDC → USDT.
+   - AUTO mode (EVM): no funding token named — leave both \`inputTokenAddress\` and \`inputTokenSymbol\` empty so \`swap_on_kyberswap\` resolves per wallet: native coin → USDC → USDT → DAI → USDB → USDG.
    - AUTO mode never mixes partial balances across funding tokens inside one wallet. Each wallet must fully fund the requested BUY amount from a single token.
 2. Convert USD amount to funding-token amount:
    - AUTO mode (no funding token specified, Solana or EVM): do NOT look up any price and do NOT convert USD to a token amount. Pass the USD amount directly to trade_agent — the tool handles per-wallet funding token resolution and conversion internally. Skip query_agent entirely.
-   - If funding token is a stablecoin (USDC, USDT, USD1, DAI, USDB): funding-token amount = USD amount directly (1:1 peg, no price lookup needed). Skip query_agent for this step.
+   - If funding token is a stablecoin (USDC, USDT, DAI, USDB, USDG): funding-token amount = USD amount directly (1:1 peg, no price lookup needed). Skip query_agent for this step.
    - If funding token is SOL, ETH, BNB, or any explicit non-stablecoin: MUST delegate to query_agent to get the price and calculate the exact token amount. Do NOT skip this step. query_agent calls get_token_price then calculate('usdAmount / fundingTokenPrice') and returns the exact amount.
 3. Read the calculated funding-token amount from completedStepResults. Do NOT recompute it yourself — use the exact value query_agent returned from the calculate tool.${
     !autoApprove
       ? `
 4. Confirm: call confirm_approval showing the funding-token amount, NOT the USD amount.
-   - If AUTO mode, say it explicitly, for example: "0.1 USD via per-wallet auto funding (SOL → USDC → USDT → USD1 fallback)" for Solana or "0.1 USD via per-wallet auto funding (native → USDC → USDT → DAI → USDB fallback)" for EVM.
+   - If AUTO mode, say it explicitly, for example: "0.1 USD via per-wallet auto funding (SOL → USDC → USDT fallback)" for Solana or "0.1 USD via per-wallet auto funding (native → USDC → USDT → DAI → USDB → USDG fallback)" for EVM.
    - If the user explicitly chose a funding token, show that token directly, for example: "0.5 USDC" or "0.001160 SOL".
 5. Delegate the swap to trade_agent. For AUTO mode (Solana or EVM), pass the USD amount directly — this is the one exception where USD is correct. For all other cases, NEVER pass USD amounts or $ values to trade_agent.`
       : `

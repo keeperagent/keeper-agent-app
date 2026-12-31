@@ -60,12 +60,15 @@ import {
 
 const NODE_ERROR = "The node endpoint did not answer";
 const SWAP_TIMEOUT = 90000; // ms, one block on Ethereum already takes 12 s
+const SWAP_DEADLINE_IN_SECOND = 120;
+const MAX_SLIPPAGE = 20;
 const NATIVE_TOKEN_ADDRESS = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const EVM_BUY_FUNDING_PRIORITY: EvmStableCoinSymbol[] = [
   EvmStableCoinSymbol.USDC,
   EvmStableCoinSymbol.USDT,
   EvmStableCoinSymbol.DAI,
   EvmStableCoinSymbol.USDB,
+  EvmStableCoinSymbol.USDG,
 ];
 
 const swapOnKyberswapSchema = z
@@ -93,7 +96,7 @@ const swapOnKyberswapSchema = z
         },
       )
       .describe(
-        "Raw ERC20 address only — no symbols. BUY: optional explicit funding token (leave empty to auto-resolve native→USDC→USDT→DAI→USDB per wallet; amounts in USD). SELL: token to sell. Use inputTokenSymbol for named tokens.",
+        "Raw ERC20 address only — no symbols. BUY: optional explicit funding token (leave empty to auto-resolve native→USDC→USDT→DAI→USDB→USDG per wallet; amounts in USD). SELL: token to sell. Use inputTokenSymbol for named tokens.",
       ),
     outputTokenAddress: z
       .string()
@@ -132,8 +135,8 @@ const swapOnKyberswapSchema = z
     slippage: z
       .number()
       .min(0)
-      .max(100)
-      .describe("Slippage tolerance % (default: 2)"),
+      .max(MAX_SLIPPAGE)
+      .describe(`Slippage tolerance % (default: 2, max: ${MAX_SLIPPAGE})`),
     priceImpact: z
       .number()
       .min(0.1) // 0 means "no limit" in the swap code
@@ -217,7 +220,7 @@ export const swapOnKyberswapTool = (
   new DynamicStructuredTool({
     name: TOOL_KEYS.SWAP_ON_KYBERSWAP,
     description:
-      "Swap tokens on EVM chains via Kyberswap. BUY = swap one funding token per wallet into the target ERC20. If the user names a funding token (e.g. 'USDC', 'USDT', 'ETH', 'BNB'), pass the symbol in inputTokenSymbol and the amount in that token's native quantity (e.g. 'buy with 10 USDT' means inputTokenSymbol='USDT', amount=10). If the user does not specify a funding token, leave both inputTokenSymbol and inputTokenAddress empty to auto-resolve by priority (native coin, then USDC, then USDT, then DAI, then USDB) with amount in USD. SELL = swap the target ERC20 back to the native coin. Strategies: EQUAL_PER_WALLET, RANDOM_PER_WALLET, TOTAL_SPLIT_RANDOM. EVM only — use swap_on_jupiter for Solana.",
+      "Swap tokens on EVM chains via Kyberswap. BUY = swap one funding token per wallet into the target ERC20. If the user names a funding token (e.g. 'USDC', 'USDT', 'ETH', 'BNB'), pass the symbol in inputTokenSymbol and the amount in that token's native quantity (e.g. 'buy with 10 USDT' means inputTokenSymbol='USDT', amount=10). If the user does not specify a funding token, leave both inputTokenSymbol and inputTokenAddress empty to auto-resolve by priority (native coin, then USDC, then USDT, then DAI, then USDB, then USDG) with amount in USD. SELL = swap the target ERC20 back to the native coin. Strategies: EQUAL_PER_WALLET, RANDOM_PER_WALLET, TOTAL_SPLIT_RANDOM. EVM only — use swap_on_jupiter for Solana.",
     schema: swapOnKyberswapSchema,
     func: async (
       {
@@ -515,7 +518,7 @@ export const swapOnKyberswapTool = (
         if (!isBuy) {
           assetName = "token balance";
         } else if (shouldAutoResolveBuyInputToken) {
-          assetName = `funding balance across ${nativeTokenLabel}/USDC/USDT/DAI/USDB`;
+          assetName = `funding balance across ${nativeTokenLabel}/USDC/USDT/DAI/USDB/USDG`;
         } else {
           assetName = explicitBuyFundingLabel;
         }
@@ -598,7 +601,7 @@ export const swapOnKyberswapTool = (
               amount: plannedAmount,
               txHash: null,
               error:
-                "No single funding token can fully cover the requested BUY amount. Supported auto funding order: native, USDC, USDT, DAI, USDB.",
+                "No single funding token can fully cover the requested BUY amount. Supported auto funding order: native, USDC, USDT, DAI, USDB, USDG.",
               failureReason:
                 SwapFailureReason.NO_SINGLE_FUNDING_TOKEN_COVERS_AMOUNT,
             };
@@ -689,7 +692,7 @@ export const swapOnKyberswapTool = (
             amount: swapAmountBig.toString(),
             slippage,
             priceImpact,
-            dealineInSecond: 15,
+            dealineInSecond: SWAP_DEADLINE_IN_SECOND,
             gasLimit: ethers.BigNumber.from(0),
             isUseCustomGasLimit: false,
             transactionType: EVM_TRANSACTION_TYPE.LEGACY,

@@ -759,19 +759,20 @@ const useDashboardAgent = (profileId: number | null, openChat: IOpenChat) => {
     createSession();
   }, []);
 
+  // returns false when nothing was sent, so the input box keeps the message
   const sendMessage = useCallback(
     (
       input: string,
       options?: { encryptKey?: string; displayText?: string },
-    ) => {
+    ): boolean => {
       if (!sessionIdRef.current) {
         createSession();
         setError("Agent session is not ready. Please try again in a moment.");
-        return;
+        return false;
       }
       if (!input || input.trim().length === 0) {
         setError("Message must not be empty");
-        return;
+        return false;
       }
 
       // If the agent previously asked for an encryptKey, treat this message as
@@ -813,6 +814,7 @@ const useDashboardAgent = (profileId: number | null, openChat: IOpenChat) => {
         displayText,
         encryptKey: resolvedEncryptKey,
       });
+      return true;
     },
     [createSession],
   );

@@ -88,6 +88,9 @@ const FromPhrase = (props: IFromPhraseProps) => {
         _.find(listWalletGroup, { id: groupId }) || null,
       );
       setShouldRefetch(true);
+    } else if (!loading && isRunning) {
+      setRunning(false);
+      setShouldRefetch(true);
     }
   }, [loading, isSuccess]);
 

@@ -208,7 +208,7 @@ const AgentView = (props: any) => {
     const contextHeader =
       "CURRENT CONTEXT (use these values — ignore any older context from previous messages. For agent use only — keep raw IDs private and do not surface campaignId, nodeEndpointGroupId, or profile IDs in user-facing replies):";
     const messageWithContext = `${draft}\n\n${contextHeader}\n${JSON.stringify(context)}`;
-    sendMessage(messageWithContext, { encryptKey, displayText: draft });
+    return sendMessage(messageWithContext, { encryptKey, displayText: draft });
   };
 
   const hasPlanReview = displayedMessages.some((msg) => !!msg.planReview);

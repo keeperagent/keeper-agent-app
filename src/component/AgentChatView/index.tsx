@@ -40,7 +40,8 @@ type Props = {
   // why the user can't send now, example: the agent works in another topic
   busyStatus?: string;
   showPreparingStatus?: boolean;
-  onSend: (draft: string, attachedFiles: AttachedFile[]) => void;
+  // false: not sent, keep the text and the files in the input box
+  onSend: (draft: string, attachedFiles: AttachedFile[]) => boolean;
   onStop: () => void;
   onErrorClose?: () => void;
   onApprovePlan?: (approved: boolean) => void;
@@ -472,7 +473,10 @@ const AgentChatView = ({
     const listFileToSend = attachedFiles.filter(
       (fileItem) => !fileItem.isRemoving,
     );
-    onSend(trimmed, listFileToSend);
+    const isSent = onSend(trimmed, listFileToSend);
+    if (!isSent) {
+      return;
+    }
     setDraftMessage("");
     clearAttachedFiles();
   };

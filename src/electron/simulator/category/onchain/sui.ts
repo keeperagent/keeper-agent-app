@@ -1,13 +1,14 @@
 import _ from "lodash";
-import { SuiClient } from "@mysten/sui/client";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import {
+  fromHex,
   isValidSuiAddress,
+  normalizeStructTag,
   SUI_DECIMALS,
   SUI_TYPE_ARG,
 } from "@mysten/sui/utils";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction, coinWithBalance } from "@mysten/sui/transactions";
-import { fromHEX } from "@mysten/sui/utils";
 import Big from "big.js";
 import { TOKEN_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "@/electron/service/util";
@@ -17,8 +18,29 @@ import { createSuiProvider } from "./limitedProvider";
 import { ListNodeEndpoint } from "./evm";
 import { sendSuiTransaction } from "./transaction/sui";
 
+// one coin can be written in many ways: 0x2::sui::SUI is also 0x0002::sui::SUI
+export const isSameCoin = (coinA: string, coinB: string): boolean => {
+  try {
+    return normalizeStructTag(coinA) === normalizeStructTag(coinB);
+  } catch {
+    return false; // not a coin address
+  }
+};
+
+export const getSuiKeypair = (privateKey: string): Ed25519Keypair => {
+  const normalizedKey = (privateKey || "").trim();
+  try {
+    if (normalizedKey.startsWith("suiprivkey")) {
+      return Ed25519Keypair.fromSecretKey(normalizedKey);
+    }
+    return Ed25519Keypair.fromSecretKey(fromHex(normalizedKey));
+  } catch {
+    throw new Error("Invalid Sui private key");
+  }
+};
+
 export class SuiProvider {
-  private provider: { [key: string]: SuiClient };
+  private provider: { [key: string]: SuiGrpcClient };
   private mapListNodeEndpoint: { [key: string]: ListNodeEndpoint };
   private mapTokenDecimal: { [key: string]: number };
   private mapTokenSymbol: { [key: string]: string | undefined };
@@ -39,7 +61,7 @@ export class SuiProvider {
 
   getNextProvider(
     listNodeEndpoint: string[],
-  ): [SuiClient | null, string | null, Error | null] {
+  ): [SuiGrpcClient | null, string | null, Error | null] {
     if (listNodeEndpoint?.length === 0) {
       return [null, null, Error("node endpoint is empty")];
     }
@@ -67,7 +89,7 @@ export class SuiProvider {
     return str.toLowerCase();
   }
 
-  getProvider(nodeEndpoint: string): SuiClient {
+  getProvider(nodeEndpoint: string): SuiGrpcClient {
     let provider = this.provider[this.formatKey(nodeEndpoint)];
     if (provider) {
       return provider;
@@ -152,8 +174,8 @@ export class SuiProvider {
         owner: walletAddress,
         coinType: SUI_TYPE_ARG,
       });
-      const balance = await sendWithTimeout(balancePromise, timeout);
-      const balanceBigInt = new Big(balance?.totalBalance || "0");
+      const { balance } = await sendWithTimeout(balancePromise, timeout);
+      const balanceBigInt = new Big(balance.balance || "0");
       const standardBalance = balanceBigInt.div(new Big(10).pow(SUI_DECIMALS));
       return [standardBalance.toString(), null];
     } catch (error: any) {
@@ -166,28 +188,28 @@ export class SuiProvider {
 
   async getTokenDecimal(
     coinType: string,
-    provider: SuiClient,
+    provider: SuiGrpcClient,
   ): Promise<number> {
     if (this.mapTokenDecimal[this.formatKey(coinType)]) {
       return this.mapTokenDecimal[this.formatKey(coinType)];
     }
 
-    const metadata = await provider.getCoinMetadata({
+    const { coinMetadata } = await provider.getCoinMetadata({
       coinType,
     });
 
-    if (!metadata) {
+    if (!coinMetadata) {
       throw Error(`can not get decimals of token ${coinType}`);
     }
-    this.mapTokenDecimal[this.formatKey(coinType)] = metadata.decimals;
-    return metadata.decimals;
+    this.mapTokenDecimal[this.formatKey(coinType)] = coinMetadata.decimals;
+    return coinMetadata.decimals;
   }
 
   // Cosmetic only — never blocks a caller on failure. Cached with `in` so a
   // token with no metadata (symbol genuinely unknown) isn't refetched forever.
   async getTokenSymbol(
     coinType: string,
-    provider: SuiClient,
+    provider: SuiGrpcClient,
   ): Promise<string | undefined> {
     const cacheKey = this.formatKey(coinType);
     if (cacheKey in this.mapTokenSymbol) {
@@ -196,8 +218,8 @@ export class SuiProvider {
 
     let symbol: string | undefined;
     try {
-      const metadata = await provider.getCoinMetadata({ coinType });
-      symbol = metadata?.symbol || undefined;
+      const { coinMetadata } = await provider.getCoinMetadata({ coinType });
+      symbol = coinMetadata?.symbol || undefined;
     } catch {
       symbol = undefined;
     }
@@ -226,12 +248,9 @@ export class SuiProvider {
         owner: walletAddress,
         coinType,
       });
-      const accountBalance = await sendWithTimeout(
-        accountBalancePromise,
-        timeout,
-      );
+      const { balance } = await sendWithTimeout(accountBalancePromise, timeout);
       const decimals = await this.getTokenDecimal(coinType, provider);
-      const balanceBigInt = new Big(accountBalance?.totalBalance || "0");
+      const balanceBigInt = new Big(balance.balance || "0");
       const standardBalance = balanceBigInt.div(new Big(10).pow(decimals));
 
       return [standardBalance.toString(), null];
@@ -271,7 +290,7 @@ export class SuiProvider {
         .mul(new Big(10).pow(decimals))
         .round(0, Big.roundDown);
 
-      const keypair = Ed25519Keypair.fromSecretKey(fromHEX(privateKey));
+      const keypair = getSuiKeypair(privateKey);
       const tx = new Transaction();
       const senderAddress = keypair.toSuiAddress();
       tx.setSender(senderAddress);
@@ -322,10 +341,13 @@ export class SuiProvider {
       }
 
       const gasPricePromise = provider.getReferenceGasPrice();
-      const gasPrice = await sendWithTimeout(gasPricePromise, timeout);
+      const { referenceGasPrice } = await sendWithTimeout(
+        gasPricePromise,
+        timeout,
+      );
 
-      this.gasPriceCache.set(cachKey, gasPrice?.toString());
-      return [gasPrice?.toString(), null];
+      this.gasPriceCache.set(cachKey, referenceGasPrice);
+      return [referenceGasPrice, null];
     } catch (err: any) {
       logEveryWhere({ message: `getGasPrice() error: ${err?.message}` });
       return [null, err];

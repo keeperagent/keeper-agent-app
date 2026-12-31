@@ -1,15 +1,14 @@
 import { ethers } from "ethers";
-import {
-  Pool,
-  TICK_SPACINGS,
-  nearestUsableTick,
-  FeeAmount,
-  TickMath,
-} from "@uniswap/v3-sdk";
-import { Pool as V4Pool } from "@uniswap/v4-sdk";
+import { Pool } from "@uniswap/v3-sdk";
+import { DYNAMIC_FEE_FLAG, Pool as V4Pool } from "@uniswap/v4-sdk";
 import { Pair, computePairAddress, FACTORY_ADDRESS_MAP } from "@uniswap/v2-sdk";
-import { Token, CurrencyAmount, Ether } from "@uniswap/sdk-core";
-import JSBI from "jsbi";
+import {
+  CHAIN_TO_ADDRESSES_MAP,
+  Currency,
+  CurrencyAmount,
+  Ether,
+  Token,
+} from "@uniswap/sdk-core";
 import { UNI_V2_PAIR_ABI } from "@/electron/simulator/category/onchain/abi/uniV2Pool";
 import { UNIV3_POOL_ABI } from "@/electron/simulator/category/onchain/abi/uniV3Pool";
 import { POOL_TYPE } from "@/electron/constant";
@@ -53,6 +52,19 @@ const mapUniV4PositionManager: { [key: number]: string } = {
   4663: "0x58daec3116aae6d93017baaea7749052e8a04fa7",
 };
 
+type IUniswapAddress = {
+  v3CoreFactoryAddress: string;
+  quoterAddress: string;
+  v4QuoterAddress?: string;
+};
+
+export const getUniswapAddress = (chainId: number): IUniswapAddress =>
+  (CHAIN_TO_ADDRESSES_MAP as Record<number, IUniswapAddress>)[chainId];
+
+const V3_FACTORY_ABI = [
+  "function getPool(address tokenA, address tokenB, uint24 fee) view returns (address)",
+];
+
 export class PoolProvider {
   chainId: number;
   private poolTypeCache: TimeoutCache<string>;
@@ -76,64 +88,39 @@ export class PoolProvider {
       provider,
     );
 
-    let [token0Address, token1Address, fee, liquidity, slot0] =
-      await Promise.all([
-        poolContract.token0(),
-        poolContract.token1(),
-        poolContract.fee(),
-        poolContract.liquidity(),
-        poolContract.slot0(),
-      ]);
+    const factoryContract = new ethers.Contract(
+      getUniswapAddress(this.chainId).v3CoreFactoryAddress,
+      V3_FACTORY_ABI,
+      provider,
+    );
+    const fee = Number(await poolContract.fee());
+    const [realPoolAddress, liquidity, slot0] = await Promise.all([
+      factoryContract.getPool(tokenA.address, tokenB.address, fee),
+      poolContract.liquidity(),
+      poolContract.slot0(),
+    ]);
 
-    if (
-      (token0Address?.toLowerCase() !== tokenA?.address?.toLowerCase() &&
-        token0Address?.toLowerCase() !== tokenB?.address?.toLowerCase()) ||
-      (token1Address?.toLowerCase() !== tokenA?.address?.toLowerCase() &&
-        token1Address?.toLowerCase() !== tokenB?.address?.toLowerCase())
-    ) {
-      return [null, Error("pool address and token address does not match")];
+    if (realPoolAddress.toLowerCase() !== poolAddress.toLowerCase()) {
+      return [
+        null,
+        Error("this is not the Uniswap V3 pool of these two tokens"),
+      ];
     }
 
-    fee = Number(fee);
-    liquidity = liquidity?.toString();
-    let sqrtPriceX96 = slot0[0]?.toString();
-    const tick = Number(slot0[1]);
-
-    const feeTier = fee as FeeAmount;
-    const [token0, token1] = tokenA.sortsBefore(tokenB)
-      ? [tokenA, tokenB]
-      : [tokenB, tokenA];
-
-    liquidity = JSBI.BigInt(liquidity.toString());
-    sqrtPriceX96 = JSBI.BigInt(sqrtPriceX96.toString());
-
     const pool = new Pool(
-      token0,
-      token1,
-      feeTier,
-      sqrtPriceX96?.toString(),
-      liquidity?.toString(),
-      Number(tick),
-      [
-        {
-          index: nearestUsableTick(TickMath.MIN_TICK, TICK_SPACINGS[feeTier]),
-          liquidityNet: liquidity,
-          liquidityGross: liquidity,
-        },
-        {
-          index: nearestUsableTick(TickMath.MAX_TICK, TICK_SPACINGS[feeTier]),
-          liquidityNet: JSBI.multiply(liquidity, JSBI.BigInt("-1")),
-          liquidityGross: liquidity,
-        },
-      ],
+      tokenA,
+      tokenB,
+      fee,
+      slot0[0].toString(),
+      liquidity.toString(),
+      Number(slot0[1]),
     );
-
     return [pool, null];
   };
 
   getUniV4Pool = async (
-    tokenA: Token | Ether,
-    tokenB: Token | Ether,
+    tokenA: Token,
+    tokenB: Token,
     poolAddress: string,
     provider: ethers.providers.JsonRpcProvider,
   ): Promise<[V4Pool | null, Error | null]> => {
@@ -148,15 +135,12 @@ export class PoolProvider {
       provider,
     );
 
-    let [slot0, liquidity, poolInfo] = await Promise.all([
+    const [slot0, liquidity, poolInfo] = await Promise.all([
       stateViewContract.getSlot0(poolAddress),
       stateViewContract.getLiquidity(poolAddress),
       positionManagerContract.poolKeys(poolAddress?.slice(0, 52)),
     ]);
-    const sqrtPriceX96 = JSBI.BigInt(slot0[0]?.toString());
-    liquidity = JSBI.BigInt(liquidity?.toString());
-    const tick = Number(slot0[1]?.toString());
-    const fee = Number(slot0[3]?.toString());
+    const fee = Number(slot0[3]);
     let tickSpacing = Number(poolInfo[3]);
     let hooks = poolInfo[4];
 
@@ -187,43 +171,47 @@ export class PoolProvider {
       return [null, Error("tickSpacing is not valid")];
     }
 
-    let token0: Token | Ether = tokenA;
-    let token1: Token | Ether = tokenB;
-    if (tokenA.isNative) {
-      token0 = tokenA;
-      token1 = tokenB;
-    } else if (tokenB.isNative) {
-      token0 = tokenB;
-      token1 = tokenA;
-    } else {
-      [token0, token1] = tokenA.sortsBefore(tokenB)
-        ? [tokenA, tokenB]
-        : [tokenB, tokenA];
+    // the id is made from the coins, the fee and the hook: only the right mix gives the same id
+    for (const [currencyA, currencyB] of this.getListV4Pair(tokenA, tokenB)) {
+      for (const poolFee of [fee, DYNAMIC_FEE_FLAG]) {
+        const poolId = V4Pool.getPoolId(
+          currencyA,
+          currencyB,
+          poolFee,
+          tickSpacing,
+          hooks,
+        );
+        if (poolId.toLowerCase() === poolAddress.toLowerCase()) {
+          const pool = new V4Pool(
+            currencyA,
+            currencyB,
+            poolFee,
+            tickSpacing,
+            hooks,
+            slot0[0].toString(),
+            liquidity.toString(),
+            Number(slot0[1]),
+          );
+          return [pool, null];
+        }
+      }
     }
+    return [null, Error("this is not the Uniswap V4 pool of these two tokens")];
+  };
 
-    const pool = new V4Pool(
-      token0,
-      token1,
-      fee,
-      tickSpacing,
-      hooks,
-      sqrtPriceX96,
-      liquidity,
-      tick,
-      [
-        {
-          index: nearestUsableTick(TickMath.MIN_TICK, tickSpacing),
-          liquidityNet: liquidity,
-          liquidityGross: liquidity,
-        },
-        {
-          index: nearestUsableTick(TickMath.MAX_TICK, tickSpacing),
-          liquidityNet: JSBI.multiply(liquidity, JSBI.BigInt("-1")),
-          liquidityGross: liquidity,
-        },
-      ],
-    );
-    return [pool, null];
+  private getListV4Pair = (
+    tokenA: Token,
+    tokenB: Token,
+  ): [Currency, Currency][] => {
+    const nativeToken = Ether.onChain(this.chainId);
+    const listPair: [Currency, Currency][] = [[tokenA, tokenB]];
+    if (tokenA.equals(nativeToken.wrapped)) {
+      listPair.push([nativeToken, tokenB]);
+    }
+    if (tokenB.equals(nativeToken.wrapped)) {
+      listPair.push([tokenA, nativeToken]);
+    }
+    return listPair;
   };
 
   getUniV2Pool = async (

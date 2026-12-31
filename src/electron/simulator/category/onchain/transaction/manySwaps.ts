@@ -2,7 +2,7 @@ type ISwapResult = [string | null, Error | null, ...any[]];
 
 const toErrorMessage = (err: any): string => err?.message || String(err);
 
-// Runs the same swap many times and tells what happened to each one: [every hash, error].
+// Runs the same swap many times and tells what happened: [the hash of every good swap, error].
 // The wallet queue sends them one by one, waiting for the results happens at the same time
 export const runManySwaps = async (
   numberOfTransaction: number,
@@ -29,6 +29,7 @@ export const runManySwaps = async (
   }
 
   const listHash = listResult
+    .filter(([, err]) => !err)
     .map(([hash]) => hash)
     .filter((hash): hash is string => Boolean(hash));
   const listError = listResult.map(([, err]) => err).filter(Boolean);
@@ -38,6 +39,7 @@ export const runManySwaps = async (
 
   const listMessage = [...new Set(listError.map(toErrorMessage))];
   const numberOfSuccess = listResult.length - listError.length;
+
   return [
     listHash,
     Error(

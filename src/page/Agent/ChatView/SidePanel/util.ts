@@ -25,6 +25,7 @@ import monadImg from "@/asset/chain/monad.svg";
 import hyperevmImg from "@/asset/chain/hyperevm.svg";
 import usdcImg from "@/asset/usdc.png";
 import usdtImg from "@/asset/usdt.png";
+import usdgImg from "@/asset/usdg.png";
 import wethImg from "@/asset/weth.png";
 
 const MILLION = 1000000;
@@ -123,6 +124,9 @@ const getStableCoinLogo = (
     isToken(evmAddress?.[EvmStableCoinSymbol.USDT])
   ) {
     return usdtImg;
+  }
+  if (isToken(evmAddress?.[EvmStableCoinSymbol.USDG])) {
+    return usdgImg;
   }
   return undefined;
 };

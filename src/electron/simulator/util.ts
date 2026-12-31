@@ -7,7 +7,7 @@ import { executeInSandbox } from "@/electron/simulator/sandbox";
 import { app, screen } from "electron";
 import _ from "lodash";
 import { AxiosProxyConfig } from "axios";
-import { logEveryWhere } from "@/electron/service/util";
+import { hideSecretsInText, logEveryWhere } from "@/electron/service/util";
 import type { ISlot } from "@/electron/service/limit/slotPool";
 import { DEFAULT_EXTENSION_TIMEOUT, TEMP_PROFILE_FOLDER } from "./constant";
 import { getNodeContext, waitWithSignal } from "./nodeContext";
@@ -184,13 +184,14 @@ export const saveSecret = (
   }
 };
 
-// "bad key 0x4c08…" → "bad key [hidden]", for the seed phrases and private keys of this run
 export const hideSecretsInError = (error: any) => {
-  getNodeContext()?.mapSecret.forEach((secret) => {
-    if (secret && error?.message?.includes(secret)) {
-      error.message = error.message.replaceAll(secret, "[hidden]");
-    }
-  });
+  if (!error?.message) {
+    return;
+  }
+  const safeMessage = hideSecretsInText(String(error.message));
+  if (safeMessage !== error.message) {
+    error.message = safeMessage;
+  }
 };
 
 // returns a new list: a rerun starts again with the old one

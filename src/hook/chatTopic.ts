@@ -14,7 +14,9 @@ const useGetListChatTopic = () => {
   const [data, setData] = useState<IChatTopicList | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [errorProfileId, setErrorProfileId] = useState<number | null>(null);
   const requestIdRef = useRef("");
+  const requestProfileIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     const handleList = (_event: any, payload: any) => {
@@ -23,6 +25,7 @@ const useGetListChatTopic = () => {
       }
       setLoading(false);
       setError(payload.error || "");
+      setErrorProfileId(payload.error ? requestProfileIdRef.current : null);
       if (payload.data) {
         setData(payload.data);
       }
@@ -39,6 +42,7 @@ const useGetListChatTopic = () => {
   const getListChatTopic = useCallback(
     (payload: Omit<IpcGetListChatTopicPayload, "requestId">) => {
       requestIdRef.current = crypto.randomUUID();
+      requestProfileIdRef.current = payload.agentProfileId;
       setLoading(true);
       window?.electron?.send(MESSAGE.GET_LIST_CHAT_TOPIC, {
         ...payload,
@@ -48,7 +52,7 @@ const useGetListChatTopic = () => {
     [],
   );
 
-  return { data, loading, error, getListChatTopic };
+  return { data, loading, error, errorProfileId, getListChatTopic };
 };
 
 const useRenameChatTopic = () => {

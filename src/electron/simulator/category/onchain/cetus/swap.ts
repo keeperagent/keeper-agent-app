@@ -1,19 +1,22 @@
 import BN from "bn.js";
 import Big from "big.js";
-import { fromHEX } from "@mysten/sui/utils";
-import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import {
-  adjustForSlippage,
-  d,
-  Percentage,
-  TickMath,
-} from "@cetusprotocol/cetus-sui-clmm-sdk";
+import { BigNumber } from "ethers";
+import type { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { adjustForSlippage, d, Percentage } from "@cetusprotocol/common-sdk";
 import { ICetusSwapInput } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import type { IStructuredLogPayload } from "@/electron/type";
-import { SuiProvider } from "@/electron/simulator/category/onchain/sui";
+import {
+  getSuiKeypair,
+  isSameCoin,
+  SuiProvider,
+} from "@/electron/simulator/category/onchain/sui";
 import { runManySwaps } from "@/electron/simulator/category/onchain/transaction/manySwaps";
-import { checkPriceImpact } from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import {
+  checkPriceImpact,
+  getPriceImpact,
+} from "@/electron/simulator/category/onchain/transaction/priceImpact";
+import type { IGetAmountOut } from "@/electron/simulator/category/onchain/transaction/evmQuote";
 import { sendSuiTransaction } from "@/electron/simulator/category/onchain/transaction/sui";
 import { CetusProvider } from "./provider";
 
@@ -36,7 +39,7 @@ export class SwapOnCetus {
     logInfo: IStructuredLogPayload,
   ): Promise<[string[], Error | null]> => {
     const startTime = new Date().getTime();
-    const wallet = Ed25519Keypair.fromSecretKey(fromHEX(privateKey));
+    const wallet = getSuiKeypair(privateKey);
 
     const [listHash, err] = await runManySwaps(numberOfTransaction, () =>
       this.swap(swapInput, wallet, timeout, logInfo),
@@ -59,7 +62,7 @@ export class SwapOnCetus {
     timeout: number,
     logInfo: IStructuredLogPayload,
   ): Promise<[string | null, Error | null, string | null]> => {
-    const wallet = Ed25519Keypair.fromSecretKey(fromHEX(privateKey));
+    const wallet = getSuiKeypair(privateKey);
     return this.swap(swapInput, wallet, timeout, logInfo);
   };
 
@@ -88,29 +91,32 @@ export class SwapOnCetus {
       ];
     }
 
-    client.senderAddress = wallet.toSuiAddress(); // sdk will raise error if senderAddress is not set
+    client.setSenderAddress(wallet.toSuiAddress());
 
     const [pool, errPool] = await this.provider.getPool(
+      client,
       inputTokenAddress,
       outputTokenAddress,
       poolAddress,
-      this.listNodeEndpoint,
     );
     if (errPool || !pool) {
       return [null, errPool, null];
     }
 
+    const coinTypes = {
+      coin_type_a: pool.coin_type_a,
+      coin_type_b: pool.coin_type_b,
+    };
     const decimalsA = await this.suiProvider.getTokenDecimal(
-      pool?.coinTypeA,
-      client.fullClient,
+      pool.coin_type_a,
+      client.FullClient,
     );
     const decimalsB = await this.suiProvider.getTokenDecimal(
-      pool?.coinTypeB,
-      client.fullClient,
+      pool.coin_type_b,
+      client.FullClient,
     );
-    const byAmountIn = true;
     const slippage = Percentage.fromDecimal(d(slippagePercentage));
-    const a2b = inputTokenAddress === pool?.coinTypeA;
+    const a2b = isSameCoin(inputTokenAddress, pool.coin_type_a);
     const inputDecimals = a2b ? decimalsA : decimalsB;
     // Round amount to token decimal precision before converting to raw units
     const roundedAmount = new Big(amount).toFixed(inputDecimals, Big.roundDown);
@@ -118,34 +124,37 @@ export class SwapOnCetus {
       .mul(new Big(Math.pow(10, inputDecimals)))
       .round(0, Big.roundDown)
       .toFixed();
-    const res: any = await client.Swap.preswap({
-      pool,
-      currentSqrtPrice: pool.current_sqrt_price,
-      coinTypeA: pool.coinTypeA,
-      coinTypeB: pool.coinTypeB,
-      decimalsA,
-      decimalsB,
-      a2b,
-      byAmountIn,
-      amount: amountIn,
-    });
-    const { currentSqrtPrice, estimatedEndSqrtPrice } = res;
-    const beforePrice = TickMath.sqrtPriceX64ToPrice(
-      currentSqrtPrice,
-      decimalsA,
-      decimalsB,
-    ).toNumber();
-    const afterPrice = TickMath.sqrtPriceX64ToPrice(
-      estimatedEndSqrtPrice,
-      decimalsA,
-      decimalsB,
-    ).toNumber();
-    const priceImpact =
-      (Math.abs(afterPrice - beforePrice) * 100) / beforePrice;
+    const getAmountOut: IGetAmountOut = async (rawAmount) => {
+      const quote = await client.Swap.preSwap({
+        pool,
+        current_sqrt_price: pool.current_sqrt_price,
+        ...coinTypes,
+        decimals_a: decimalsA,
+        decimals_b: decimalsB,
+        a2b,
+        by_amount_in: true,
+        amount: rawAmount.toString(),
+      });
+      // is_exceed: the pool has not enough coins for the full amount
+      return quote.is_exceed
+        ? null
+        : BigNumber.from(quote.estimated_amount_out);
+    };
+    const rawAmountIn = BigNumber.from(amountIn);
+    const amountOut = await getAmountOut(rawAmountIn);
+    if (!amountOut || amountOut.isZero()) {
+      return [null, Error("the pool can not swap this amount"), null];
+    }
+
+    const priceImpact = swapInput.priceImpactPercentage
+      ? await getPriceImpact(rawAmountIn, amountOut, getAmountOut)
+      : null; // no limit, no need for one more request
+    const priceImpactText =
+      priceImpact === null ? "not checked" : `${priceImpact.toFixed(2)}%`;
     logEveryWhere({
       campaignId: logInfo.campaignId,
       workflowId: logInfo.workflowId,
-      message: `Executing Cetus trade with price impact: ${priceImpact}%, slippage: ${slippagePercentage}%`,
+      message: `Executing Cetus trade with price impact: ${priceImpactText}, slippage: ${slippagePercentage}%`,
     });
     const priceImpactErr = checkPriceImpact(
       "Cetus",
@@ -156,32 +165,31 @@ export class SwapOnCetus {
       return [null, priceImpactErr, null];
     }
 
-    const toAmount = byAmountIn
-      ? new BN(res.estimatedAmountOut)
-      : new BN(res.estimatedAmountIn);
-
     const outputTokenDecimals = a2b ? decimalsB : decimalsA;
-    const outputAmount = new Big(res.estimatedAmountOut || 0)
+    const outputAmount = new Big(amountOut.toString())
       .div(new Big(10).pow(outputTokenDecimals))
       .toString();
 
-    const amountLimit = adjustForSlippage(toAmount, slippage, !byAmountIn);
+    const amountLimit = adjustForSlippage(
+      new BN(amountOut.toString()),
+      slippage,
+      false,
+    );
 
     const { hash, error } = await sendSuiTransaction({
-      client: client.fullClient,
+      client: client.FullClient,
       signer: wallet,
       name: "Cetus swap",
       shouldWait: Boolean(swapInput.shouldWaitTransactionComfirmed),
       timeout,
       buildTransaction: async () => {
-        const transaction = await client.Swap.createSwapTransactionPayload({
-          pool_id: pool.poolAddress,
+        const transaction = await client.Swap.createSwapPayload({
+          pool_id: pool.id,
           a2b,
-          by_amount_in: byAmountIn,
+          by_amount_in: true,
           amount: amountIn,
           amount_limit: amountLimit.toString(),
-          coinTypeA: pool.coinTypeA,
-          coinTypeB: pool.coinTypeB,
+          ...coinTypes,
         });
         if (swapInput.gasPrice) {
           transaction.setGasPrice(swapInput.gasPrice);

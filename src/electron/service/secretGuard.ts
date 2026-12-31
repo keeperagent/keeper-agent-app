@@ -20,7 +20,7 @@ const EXTRA_RULES = [
 ];
 
 // "1. Apple, 2. River" → "apple river", the form a wallet import accepts
-const cleanSeedPhrase = (phrase: string): string =>
+export const normalizeSeedPhrase = (phrase: string): string =>
   phrase
     .toLowerCase()
     .replace(/[^a-z]+/g, " ")
@@ -34,7 +34,7 @@ export const redactSecrets = (
   const secrets = new Map<string, string>();
   result.secrets.forEach((value, token) => {
     const isSeedPhrase = token.startsWith(`[${SEED_PHRASE_TOKEN}`);
-    secrets.set(token, isSeedPhrase ? cleanSeedPhrase(value) : value);
+    secrets.set(token, isSeedPhrase ? normalizeSeedPhrase(value) : value);
   });
   return { text: result.text, secrets };
 };

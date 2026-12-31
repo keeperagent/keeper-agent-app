@@ -1,9 +1,7 @@
 import _ from "lodash";
-import CetusClmmSDK, {
-  initCetusSDK,
-  Pool,
-} from "@cetusprotocol/cetus-sui-clmm-sdk";
-import { limitSuiClient } from "@/electron/simulator/category/onchain/limitedProvider";
+import { CetusClmmSDK, Pool } from "@cetusprotocol/sui-clmm-sdk";
+import { createSuiProvider } from "@/electron/simulator/category/onchain/limitedProvider";
+import { isSameCoin } from "@/electron/simulator/category/onchain/sui";
 
 type ListNodeEndpoint = {
   listEndpoint: string[];
@@ -45,35 +43,28 @@ export class CetusProvider {
     return [client, endpoint, null];
   };
 
-  private getClient = (nodeEndpoint: string): CetusClmmSDK => {
-    const cetusSdk = initCetusSDK({
-      network: "mainnet",
-      fullNodeUrl: nodeEndpoint,
+  private getClient = (nodeEndpoint: string): CetusClmmSDK =>
+    CetusClmmSDK.createSDK({
+      env: "mainnet",
+      full_rpc_url: nodeEndpoint,
+      sui_grpc_client: createSuiProvider(nodeEndpoint),
     });
-    limitSuiClient(cetusSdk.fullClient, nodeEndpoint);
-    return cetusSdk;
-  };
 
   getPool = async (
+    client: CetusClmmSDK,
     inputTokenAddress: string,
     outputTokenAddress: string,
     poolAddress: string,
-    listNodeEndpoint: string[],
   ): Promise<[Pool | null, Error | null]> => {
     try {
-      const [client, , errProvider] = this.getNextClient(listNodeEndpoint);
-      if (!client) {
-        return [null, Error("can not get provider " + errProvider?.message)];
-      }
-
       const pool = await client.Pool.getPool(poolAddress);
-      if (
-        (inputTokenAddress?.toLowerCase() !== pool?.coinTypeA?.toLowerCase() &&
-          inputTokenAddress?.toLowerCase() !==
-            pool?.coinTypeB?.toLowerCase()) ||
-        (outputTokenAddress?.toLowerCase() !== pool?.coinTypeA?.toLowerCase() &&
-          outputTokenAddress?.toLowerCase() !== pool?.coinTypeB?.toLowerCase())
-      ) {
+      const { coin_type_a: coinA, coin_type_b: coinB } = pool;
+      const isMatch =
+        (isSameCoin(inputTokenAddress, coinA) &&
+          isSameCoin(outputTokenAddress, coinB)) ||
+        (isSameCoin(inputTokenAddress, coinB) &&
+          isSameCoin(outputTokenAddress, coinA));
+      if (!isMatch) {
         return [null, Error("pool address and token address does not match")];
       }
 

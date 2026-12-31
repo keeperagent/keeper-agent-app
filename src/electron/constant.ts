@@ -1343,6 +1343,7 @@ export enum EvmStableCoinSymbol {
   USDT = "USDT",
   DAI = "DAI",
   USDB = "USDB",
+  USDG = "USDG",
 }
 
 export enum SwapDirection {
@@ -1418,6 +1419,9 @@ export const mapEvmStableCoinAddress: Record<
     [EvmStableCoinSymbol.USDC]: "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
     [EvmStableCoinSymbol.USDT]: "0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
   },
+  [KYBERSWAP_CHAIN_KEY.ROBINHOOD]: {
+    [EvmStableCoinSymbol.USDG]: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+  },
 };
 
 export const SOL_MINT_ADDRESS = "So11111111111111111111111111111111111111112";
@@ -1425,8 +1429,6 @@ export const USDC_MINT_ADDRESS_ON_SOLANA =
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const USDT_MINT_ADDRESS_ON_SOLANA =
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
-export const USD1_MINT_ADDRESS_ON_SOLANA =
-  "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB";
 
 export const CHAIN_KEY_ALIASES: Partial<Record<string, string[]>> = {
   [KYBERSWAP_CHAIN_KEY.ETHEREUM]: ["Ethereum", "Eth"],

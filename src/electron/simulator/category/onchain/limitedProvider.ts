@@ -1,6 +1,6 @@
 import { ethers } from "ethers";
 import { Connection } from "@solana/web3.js";
-import { SuiClient } from "@mysten/sui/client";
+import { SuiGrpcClient } from "@mysten/sui/grpc";
 import {
   Aptos,
   AptosConfig,
@@ -31,29 +31,24 @@ export const createSolanaProvider = (endpoint: string): Connection => {
   });
 };
 
-type ISuiTransport = {
-  request: (input: { method: string; params: unknown[] }) => Promise<unknown>;
-};
-
-export const limitSuiClient = (client: object, endpoint: string) => {
-  const { transport } = client as { transport: ISuiTransport };
-  const request = transport.request.bind(transport);
-
-  transport.request = async (input) => {
-    const isUrgent = input.method === "sui_executeTransactionBlock";
-    await rpcLimiter.waitForTurn(endpoint, isUrgent);
-    return request(input);
-  };
-};
-
-export const createSuiProvider = (endpoint: string): SuiClient => {
-  const client = new SuiClient({ url: endpoint });
-  limitSuiClient(client, endpoint);
-  return client;
+export const createSuiProvider = (endpoint: string): SuiGrpcClient => {
+  return new SuiGrpcClient({
+    network: "mainnet",
+    baseUrl: endpoint,
+    fetch: async (info, init) => {
+      const isUrgent = String(info).endsWith("/ExecuteTransaction");
+      await rpcLimiter.waitForTurn(endpoint, isUrgent);
+      return fetch(info, init);
+    },
+  });
 };
 
 export const createAptosProvider = (endpoint: string): Aptos => {
-  const setting = { fullnode: endpoint, network: Network.MAINNET };
+  const setting = {
+    fullnode: endpoint,
+    network: Network.MAINNET,
+    transactionGenerationConfig: { defaultMaxGasAmount: 200000 },
+  };
   const { client } = new AptosConfig(setting);
 
   const provider = async <Req, Res>(
