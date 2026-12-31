@@ -40,7 +40,10 @@ const formatTimeToDate = (timestamp: number) => {
 
 const MESSENGER_TIME_WEEK_DAYS = 7;
 
-const formatMessengerTime = (timestamp: number): string => {
+const formatMessengerTime = (
+  timestamp: number,
+  isYearHidden = false,
+): string => {
   const date = dayjs(timestamp);
   const now = dayjs();
 
@@ -52,7 +55,7 @@ const formatMessengerTime = (timestamp: number): string => {
     return date.format("ddd");
   }
 
-  return date.format("DD/MM/YY");
+  return date.format(isYearHidden ? "DD/MM" : "DD/MM/YY");
 };
 
 const formatDurationBetween = (startTime: number, endTime: number): string => {

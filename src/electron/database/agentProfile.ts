@@ -11,6 +11,7 @@ import {
 } from "@/electron/service/formatData";
 import { encryptionService } from "@/electron/service/encrypt";
 import { AGENT_CHAT_ID, chatHistoryDB } from "./chatHistory";
+import { chatTopicDB } from "./chatTopic";
 import {
   AgentProfileModel,
   AgentTaskModel,
@@ -127,7 +128,11 @@ class AgentProfileDB {
       ]);
 
       const rows = profileRows as any[];
+      // the main agent is always first, then the newest message, then the name
       const sortedRows = [...rows].sort((rowA, rowB) => {
+        if (Boolean(rowA.isMainAgent) !== Boolean(rowB.isMainAgent)) {
+          return rowA.isMainAgent ? -1 : 1;
+        }
         const lastMessageA = lastMessageByAgentProfileId[rowA.id];
         const lastMessageB = lastMessageByAgentProfileId[rowB.id];
         if (lastMessageA && lastMessageB) {
@@ -138,9 +143,6 @@ class AgentProfileDB {
         }
         if (lastMessageB) {
           return 1;
-        }
-        if (Boolean(rowA.isMainAgent) !== Boolean(rowB.isMainAgent)) {
-          return rowA.isMainAgent ? -1 : 1;
         }
         return (rowA.name || "").localeCompare(rowB.name || "");
       });
@@ -311,8 +313,15 @@ class AgentProfileDB {
         { agentProfileId: null },
         { where: { agentProfileId: listId } },
       );
-      const count = await AgentProfileModel.destroy({
+      const listProfile: any[] = await AgentProfileModel.findAll({
+        attributes: ["id"],
         where: { id: listId, isMainAgent: false, isWorkflowAgent: false },
+        raw: true,
+      });
+      const listDeletedId = listProfile.map(({ id }) => id);
+      await chatTopicDB.deleteTopicOfAgents(listDeletedId);
+      const count = await AgentProfileModel.destroy({
+        where: { id: listDeletedId },
       });
       return [count, null];
     } catch (err: any) {

@@ -31,7 +31,7 @@ import {
   actSaveCampaignId,
   actSaveListProfileId,
   actSaveIsAllWallet,
-  defaultAgentContext,
+  getAgentContext,
   IAgentContext,
 } from "@/redux/agent";
 import {
@@ -56,8 +56,7 @@ const { TextArea } = Input;
 
 const WalletView = (props: any) => {
   const {
-    agentContextMap,
-    selectedAgentProfileId,
+    agentContext,
     listNodeEndpointGroup,
     listCampaign,
     listCampaignProfile,
@@ -72,9 +71,7 @@ const WalletView = (props: any) => {
     campaignId,
     listProfileId,
     isAllWallet,
-  } =
-    (selectedAgentProfileId ? agentContextMap[selectedAgentProfileId] : null) ||
-    (defaultAgentContext as IAgentContext);
+  } = agentContext as IAgentContext;
 
   const { translate, locale } = useTranslation();
   const [form] = Form.useForm();
@@ -565,8 +562,7 @@ const WalletView = (props: any) => {
 
 export default connect(
   (state: RootState) => ({
-    agentContextMap: state?.Agent?.agentContextMap || {},
-    selectedAgentProfileId: state?.Agent?.selectedAgentProfile?.id || null,
+    agentContext: getAgentContext(state?.Agent),
     listNodeEndpointGroup: state?.NodeEndpointGroup?.listNodeEndpointGroup,
     listCampaign: state?.Campaign?.listCampaign,
     listCampaignProfile: state?.CampaignProfile?.listCampaignProfile,

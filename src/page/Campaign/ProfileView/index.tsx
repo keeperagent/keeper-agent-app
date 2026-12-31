@@ -42,7 +42,6 @@ import {
   EditIcon,
   ExpandLineIcon,
   CollapseLineIcon,
-  StopCircle,
   QuestionIcon,
   CalculatorIcon,
   ScriptIcon,
@@ -134,7 +133,7 @@ import {
   PortfolioAppWrapper,
   IconWrapper,
   CloseButtonWrapper,
-  CloseIconWrapper,
+  CloseAllButton,
   StatisticWrapper,
   TableSectionWrapper,
 } from "./style";
@@ -374,11 +373,12 @@ const renderColumns = (
       title: () => (
         <span>
           {Object.keys(mapOpenProfileId).length > 0 && (
-            <Tooltip title={translate("closeAllBrowser")}>
-              <CloseIconWrapper>
-                <StopCircle onClick={() => onCloseCampaignProfileInBrowser()} />
-              </CloseIconWrapper>
-            </Tooltip>
+            <CloseAllButton
+              type="button"
+              onClick={() => onCloseCampaignProfileInBrowser()}
+            >
+              {translate("closeAllBrowser")}
+            </CloseAllButton>
           )}
         </span>
       ),

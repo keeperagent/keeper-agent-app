@@ -1,10 +1,16 @@
 import {
+  EvmStableCoinSymbol,
   MAP_CHAIN_KEY_TO_NATIVE_SYMBOL,
+  mapEvmStableCoinAddress,
   SOL_MINT_ADDRESS,
   TOKEN_LOGO_URL,
+  USDC_MINT_ADDRESS_ON_SOLANA,
+  USDT_MINT_ADDRESS_ON_SOLANA,
 } from "@/electron/constant";
 import {
   EVM_NATIVE_ADDRESS,
+  formatTokenAddress,
+  getWrappedCoinAddress,
   NATIVE_TOKEN_ADDRESS,
 } from "@/electron/service/walletBalance/config";
 import { EMPTY_STRING } from "@/config/constant";
@@ -17,6 +23,9 @@ import sonicImg from "@/asset/chain/sonic.png";
 import berachainImg from "@/asset/chain/berachain.png";
 import monadImg from "@/asset/chain/monad.svg";
 import hyperevmImg from "@/asset/chain/hyperevm.svg";
+import usdcImg from "@/asset/usdc.png";
+import usdtImg from "@/asset/usdt.png";
+import wethImg from "@/asset/weth.png";
 
 const MILLION = 1000000;
 const SMALLEST_AMOUNT = 0.0001;
@@ -94,7 +103,31 @@ const listNativeAddress = [
   SOL_MINT_ADDRESS,
 ];
 
-// checks the address, because any token can call itself "SOL"
+const getStableCoinLogo = (
+  chainKey: string,
+  tokenAddress: string,
+): string | undefined => {
+  const evmAddress = mapEvmStableCoinAddress[chainKey];
+  // EVM addresses can be written with big or small letters
+  const isToken = (address?: string): boolean =>
+    address?.toLowerCase() === tokenAddress.toLowerCase();
+
+  if (
+    tokenAddress === USDC_MINT_ADDRESS_ON_SOLANA ||
+    isToken(evmAddress?.[EvmStableCoinSymbol.USDC])
+  ) {
+    return usdcImg;
+  }
+  if (
+    tokenAddress === USDT_MINT_ADDRESS_ON_SOLANA ||
+    isToken(evmAddress?.[EvmStableCoinSymbol.USDT])
+  ) {
+    return usdtImg;
+  }
+  return undefined;
+};
+
+// checks the address, because any token can call itself "SOL" or "USDC"
 export const getTokenLogo = (
   chainKey?: string,
   tokenAddress?: string,
@@ -102,7 +135,19 @@ export const getTokenLogo = (
   if (!chainKey || !tokenAddress) {
     return undefined;
   }
-  return listNativeAddress.includes(tokenAddress)
-    ? mapNativeLogo[MAP_CHAIN_KEY_TO_NATIVE_SYMBOL[chainKey]]
-    : `${TOKEN_LOGO_URL}${chainKey}/${tokenAddress}`;
+  const nativeSymbol = MAP_CHAIN_KEY_TO_NATIVE_SYMBOL[chainKey];
+  if (listNativeAddress.includes(tokenAddress)) {
+    return mapNativeLogo[nativeSymbol];
+  }
+  // WETH has its own logo, the others use the logo of their coin: WBNB => BNB
+  const isWrappedCoin =
+    formatTokenAddress(tokenAddress, chainKey) ===
+    getWrappedCoinAddress(chainKey);
+  if (isWrappedCoin) {
+    return nativeSymbol === "ETH" ? wethImg : mapNativeLogo[nativeSymbol];
+  }
+  return (
+    getStableCoinLogo(chainKey, tokenAddress) ||
+    `${TOKEN_LOGO_URL}${chainKey}/${tokenAddress}`
+  );
 };

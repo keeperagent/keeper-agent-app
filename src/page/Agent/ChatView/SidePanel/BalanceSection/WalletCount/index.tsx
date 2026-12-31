@@ -1,4 +1,3 @@
-import { WALLET_BALANCE_STATUS } from "@/electron/constant";
 import { IWalletBalance } from "@/electron/type";
 import { useTranslation } from "@/hook";
 
@@ -12,25 +11,9 @@ const formatCount = (count: number): string => count.toLocaleString("en-US");
 // example: "50 wallets", "Loading 180 of 300 wallets…", "298 of 300 wallets · 2 failed", "First 50 of 280 wallets · Load all"
 const WalletCount = (props: IProps) => {
   const { balance, onLoadAll } = props;
-  const {
-    status,
-    walletCount,
-    shownWalletCount,
-    loadedWalletCount,
-    isLoading,
-  } = balance;
+  const { walletCount, shownWalletCount, loadedWalletCount, isLoading } =
+    balance;
   const { translate } = useTranslation();
-
-  if (status === WALLET_BALANCE_STATUS.LOCKED) {
-    return (
-      <div className="wallet-count">{translate("agent.balanceLocked")}</div>
-    );
-  }
-  if (status === WALLET_BALANCE_STATUS.NO_NODE) {
-    return (
-      <div className="wallet-count">{translate("agent.balanceNoNode")}</div>
-    );
-  }
 
   const isPartial = shownWalletCount < walletCount;
   const walletText = translate(

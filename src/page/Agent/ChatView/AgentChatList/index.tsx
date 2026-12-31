@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { connect } from "react-redux";
 import { Empty, Input } from "antd";
 import { RootState } from "@/redux/store";
@@ -14,6 +14,9 @@ import { sanitizeForDisplay } from "@/component/AgentChatView/util";
 import { formatMessengerTime } from "@/service/util";
 import ChatListSkeleton from "./ChatListSkeleton";
 import StatsLine from "./StatsLine";
+import TopicList from "./TopicList";
+import NewTopicButton from "../NewTopicButton";
+import TopicPanel from "../TopicPanel";
 import PlainMarkdown from "./PlainMarkdown";
 import { Wrapper } from "./style";
 
@@ -24,7 +27,8 @@ const MAX_AGENT_WITHOUT_SEARCH = 8;
 const SEARCH_DELAY_MS = 200;
 
 const AgentChatList = (props: any) => {
-  const { selectedAgentProfile, actSaveSelectedAgentProfile } = props;
+  const { selectedAgentProfile, actSaveSelectedAgentProfile, agentTopic } =
+    props;
   const { translate } = useTranslation();
   const { data, loading, getListAgentProfileSortedByLastMessage } =
     useGetListAgentProfileSortedByLastMessage();
@@ -37,6 +41,7 @@ const AgentChatList = (props: any) => {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [hasSearch, setHasSearch] = useState(false);
+  const [isAllTopicShown, setAllTopicShown] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const isFirstSearchRef = useRef(true);
   const wasLoadingRef = useRef(false);
@@ -130,6 +135,17 @@ const AgentChatList = (props: any) => {
     getOneAgentProfile(profile.id);
   };
 
+  if (isAllTopicShown) {
+    return (
+      <TopicPanel
+        key={agentTopic.agentProfileId}
+        agentTopic={agentTopic}
+        agentName={selectedAgentProfile?.name}
+        onBack={() => setAllTopicShown(false)}
+      />
+    );
+  }
+
   return (
     <Wrapper>
       {hasSearch && (
@@ -164,35 +180,48 @@ const AgentChatList = (props: any) => {
               previewText
             );
           const isActive = profile.id === selectedAgentProfile?.id;
+          const hasTopic = isActive && agentTopic.totalTopic > 0;
 
           return (
-            <div
-              key={profile.id}
-              className={`agent-item ${isActive ? "active" : ""}`}
-              onClick={() => onSelectProfile(profile)}
-            >
-              <div className="agent-item__body">
-                <div className="agent-item__row">
-                  <span className="agent-item__name-group">
-                    <span className="agent-item__name">{profile.name}</span>
-                    {profile.isMainAgent && (
-                      <span className="agent-item__main-dot" />
-                    )}
-                  </span>
-                  {lastMessage && (
-                    <span className="agent-item__time">
-                      {formatMessengerTime(lastMessage.timestamp)}
+            <Fragment key={profile.id}>
+              <div
+                className={`agent-item ${isActive ? "active" : ""} ${hasTopic ? "has-topic" : ""}`}
+                onClick={() => onSelectProfile(profile)}
+              >
+                <div className="agent-item__body">
+                  <div className="agent-item__row">
+                    <span className="agent-item__name-group">
+                      <span className="agent-item__name">{profile.name}</span>
+                      {profile.isMainAgent && (
+                        <span className="agent-item__main-dot" />
+                      )}
                     </span>
+                    {!hasTopic && lastMessage && (
+                      <span className="agent-item__time">
+                        {formatMessengerTime(lastMessage.timestamp)}
+                      </span>
+                    )}
+                    {hasTopic && (
+                      <NewTopicButton onClick={agentTopic.onNewTopic} />
+                    )}
+                  </div>
+                  {!hasTopic && (
+                    <div className="agent-item__preview">
+                      {preview ||
+                        profile.description ||
+                        translate("agent.chatList.noMessages")}
+                    </div>
                   )}
+                  <StatsLine isActive={isActive} />
                 </div>
-                <div className="agent-item__preview">
-                  {preview ||
-                    profile.description ||
-                    translate("agent.chatList.noMessages")}
-                </div>
-                <StatsLine isActive={isActive} />
               </div>
-            </div>
+              {isActive && (
+                <TopicList
+                  agentTopic={agentTopic}
+                  onViewAll={() => setAllTopicShown(true)}
+                />
+              )}
+            </Fragment>
           );
         })}
       </div>

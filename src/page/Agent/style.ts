@@ -17,6 +17,13 @@ const Wrapper = styled.div`
     gap: 12px;
     flex-wrap: wrap;
 
+    .tab-right {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
     .balance-button + * {
       margin-left: 0;
     }

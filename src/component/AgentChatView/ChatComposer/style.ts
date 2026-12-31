@@ -63,28 +63,6 @@ export const ChatComposerWrapper = styled.div`
     gap: 0.8rem;
   }
 
-  .round-button.reset {
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-    background-color: transparent;
-    transition:
-      background-color 0.15s,
-      color 0.15s;
-
-    &:hover:not(:disabled) {
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-      background-color: color-mix(
-        in srgb,
-        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 18%,
-        transparent
-      );
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.4;
-    }
-  }
-
   .round-button.attach {
     width: 2.4rem;
     height: 2.4rem;

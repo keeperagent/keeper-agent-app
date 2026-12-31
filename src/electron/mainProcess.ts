@@ -38,6 +38,7 @@ import { mcpServerController } from "./controller/mcpServer";
 import { agentSkillController } from "./controller/agentSkill";
 import { settingController } from "./controller/setting";
 import { chatHistoryController } from "./controller/chatHistory";
+import { chatTopicController } from "./controller/chatTopic";
 import { nodeSecretController } from "./controller/nodeSecret";
 import { authStorageController } from "./controller/authStorage";
 import { agentProfileController } from "./controller/agentProfile";
@@ -93,6 +94,7 @@ const runMainProcess = () => {
   agentSkillController();
   settingController();
   chatHistoryController();
+  chatTopicController();
   nodeSecretController();
   authStorageController();
   agentProfileController();

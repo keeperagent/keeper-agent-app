@@ -80,7 +80,7 @@ export class JupiterClient {
       let swapPayload: any = {
         quoteResponse,
         userPublicKey: walletAddress,
-        wrapUnwrapSOL: true,
+        wrapAndUnwrapSol: true,
         dynamicComputeUnitLimit: true,
         dynamicSlippage: input.dynamicSlippage,
         prioritizationFeeLamports: {

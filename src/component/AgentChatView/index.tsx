@@ -37,11 +37,11 @@ type Props = {
   warning?: string | null;
   turnUsage?: TurnUsage;
   composerDisabled?: boolean;
-  canReset?: boolean;
+  // why the user can't send now, example: the agent works in another topic
+  busyStatus?: string;
   showPreparingStatus?: boolean;
   onSend: (draft: string, attachedFiles: AttachedFile[]) => void;
   onStop: () => void;
-  onReset?: () => void;
   onErrorClose?: () => void;
   onApprovePlan?: (approved: boolean) => void;
   emptyState?: React.ReactNode;
@@ -62,11 +62,10 @@ const AgentChatView = ({
   warning,
   turnUsage,
   composerDisabled,
-  canReset,
+  busyStatus,
   showPreparingStatus,
   onSend,
   onStop,
-  onReset,
   onErrorClose,
   onApprovePlan,
   emptyState,
@@ -603,6 +602,13 @@ const AgentChatView = ({
           </ComposerStatus>
         )}
 
+        {busyStatus && (
+          <ComposerStatus>
+            <LoadingDots />
+            <span>{busyStatus}</span>
+          </ComposerStatus>
+        )}
+
         {hasPlanReview && (
           <ComposerStatus>
             <LoadingDots />
@@ -631,10 +637,8 @@ const AgentChatView = ({
           onChange={setDraftMessage}
           onSend={handleSend}
           onStop={onStop}
-          onReset={onReset}
           loading={loading}
           disabled={composerDisabled}
-          canReset={canReset}
           attachedFiles={attachedFiles}
           onAddFiles={handleAddFilesClick}
           onRemoveFile={removeAttachedFile}

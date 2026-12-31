@@ -669,17 +669,17 @@ export type IpcGetAgentAnalyticsPayload = {
 export type IpcAgentCreateSessionPayload = {
   provider?: LLMProvider;
   agentProfileId?: number | null;
+  topicId?: number | null; // null: a new chat
+  requestId?: string;
 };
 export type IpcAgentRunPayload = {
   sessionId: string;
   input: string;
+  displayText?: string; // only the words of the user, this text is saved
   encryptKey?: string;
 };
 export type IpcAgentStopPayload = {
   sessionId?: string;
-};
-export type IpcAgentResetSessionPayload = {
-  sessionId: string;
 };
 export type IpcAgentChangeProviderPayload = {
   sessionId: string;
@@ -759,25 +759,26 @@ export type IpcSetEncryptKeyCachePayload = {
 };
 
 // ChatHistory
-export type IpcChatHistorySaveMessagePayload = {
-  role?: string;
-  content?: string;
-  timestamp?: number;
-  sessionId?: string | null;
-  runId?: string | null;
-  agentProfileId?: number | null;
-  toolCallSequence?: string | null;
-};
-
 export type IpcChatHistoryLoadPayload = {
+  topicId: number;
   limit?: number;
-  agentProfileId?: number | null;
   before?: { timestamp: number; id: number } | null;
   requestId?: string;
 };
 
-export type IpcChatHistoryClearPayload = {
-  agentProfileId?: number | null;
+// ChatTopic
+export type IpcGetListChatTopicPayload = {
+  agentProfileId: number;
+  page?: number;
+  pageSize?: number;
+  searchText?: string;
+  openTopicId?: number | null; // also return this one, it can be on another page
+  requestId?: string;
+};
+
+export type IpcRenameChatTopicPayload = {
+  id: number;
+  title: string;
 };
 
 export type IpcGetListAgentProfileSortedByLastMessagePayload = {
