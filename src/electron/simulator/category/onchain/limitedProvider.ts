@@ -31,15 +31,30 @@ export const createSolanaProvider = (endpoint: string): Connection => {
   });
 };
 
+export const getSuiTransport = (
+  endpoint: string,
+  beforeRequest?: (url: string) => Promise<void>,
+) => {
+  const queryStart = endpoint.indexOf("?");
+  const baseUrl = queryStart < 0 ? endpoint : endpoint.slice(0, queryStart);
+  const query = queryStart < 0 ? "" : endpoint.slice(queryStart);
+
+  return {
+    baseUrl,
+    fetch: async (info: string | URL | Request, init?: RequestInit) => {
+      await beforeRequest?.(String(info));
+      return fetch(`${String(info)}${query}`, init);
+    },
+  };
+};
+
 export const createSuiProvider = (endpoint: string): SuiGrpcClient => {
   return new SuiGrpcClient({
     network: "mainnet",
-    baseUrl: endpoint,
-    fetch: async (info, init) => {
-      const isUrgent = String(info).endsWith("/ExecuteTransaction");
-      await rpcLimiter.waitForTurn(endpoint, isUrgent);
-      return fetch(info, init);
-    },
+    ...getSuiTransport(endpoint, (url) => {
+      const isUrgent = url.endsWith("/ExecuteTransaction");
+      return rpcLimiter.waitForTurn(endpoint, isUrgent);
+    }),
   });
 };
 

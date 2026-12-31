@@ -211,7 +211,9 @@ export class PoolProvider {
     if (tokenB.equals(nativeToken.wrapped)) {
       listPair.push([tokenA, nativeToken]);
     }
-    return listPair;
+    return listPair.filter(
+      ([currencyA, currencyB]) => !currencyA.equals(currencyB),
+    );
   };
 
   getUniV2Pool = async (

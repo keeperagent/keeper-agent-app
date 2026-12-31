@@ -3,6 +3,7 @@ import { Aptos, AptosConfig, Network } from "@aptos-labs/ts-sdk";
 import { Connection } from "@solana/web3.js";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { sendWithTimeout } from "@/electron/simulator/util";
+import { getSuiTransport } from "@/electron/simulator/category/onchain/limitedProvider";
 import { CHAIN_TYPE } from "@/electron/constant";
 import { logEveryWhere } from "./util";
 
@@ -66,7 +67,7 @@ const checkSuiNodeEndpointStatus = async (
   try {
     const provider = new SuiGrpcClient({
       network: "mainnet",
-      baseUrl: nodeEndpoint,
+      ...getSuiTransport(nodeEndpoint),
     });
     const resultPromise = provider.getReferenceGasPrice();
     await sendWithTimeout(resultPromise, 5000);

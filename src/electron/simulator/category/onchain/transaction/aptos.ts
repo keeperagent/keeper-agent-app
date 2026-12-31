@@ -12,9 +12,8 @@ import {
   TransactionStatus,
 } from "./service";
 
-const GAS_MARGIN = 1.5; // e.g. the simulation used 5484 gas, the limit is 8226
-const EXPIRE_MARGIN_SECONDS = 10; // nodes behind one endpoint are not equally up to date
-
+const GAS_MARGIN = 1.5;
+const EXPIRE_MARGIN_SECONDS = 60;
 type ISendAptosInput = {
   provider: Aptos;
   signer: Account;
@@ -77,7 +76,6 @@ export const sendAptosTransaction = async (
     const expireTime = Number(
       transaction.rawTransaction.expiration_timestamp_secs,
     );
-    let isExpired = false;
 
     const findTransaction = async (): Promise<any> => {
       try {
@@ -102,7 +100,8 @@ export const sendAptosTransaction = async (
       getResult: async () => {
         const result = await findTransaction();
         if (!result) {
-          if (isExpired) {
+          const chainTime = await getChainTimeSeconds(provider);
+          if (chainTime > expireTime + EXPIRE_MARGIN_SECONDS) {
             return {
               status: TransactionStatus.FAILED,
               error: new Error(
@@ -110,8 +109,6 @@ export const sendAptosTransaction = async (
               ),
             };
           }
-          const chainTime = await getChainTimeSeconds(provider);
-          isExpired = chainTime > expireTime + EXPIRE_MARGIN_SECONDS;
           return null;
         }
         if (result.type === "pending_transaction") {
