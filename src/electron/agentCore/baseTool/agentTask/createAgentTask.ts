@@ -1,15 +1,11 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import {
-  AgentTaskStatus,
   AgentTaskPriority,
   AgentTaskCreatorType,
   AgentTaskSource,
 } from "@/electron/type";
-import { agentTaskDB } from "@/electron/database/agentTask";
-import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
-import { sendToRenderer } from "@/electron/main";
-import { MESSAGE } from "@/electron/constant";
+import { agentTaskService } from "@/electron/service/agentTask/service";
 import { safeStringify } from "@/electron/agentCore/utils";
 import { TOOL_KEYS } from "@/electron/constant";
 
@@ -58,25 +54,20 @@ export const createAgentTaskTool = () =>
       assignedAgentId?: number;
       dueDate?: number;
     }) => {
-      const [task, err] = await agentTaskDB.createAgentTask({
+      const [task, err] = await agentTaskService.create({
         title,
         description,
         priority:
           PRIORITY_MAP[priority || "medium"] || AgentTaskPriority.MEDIUM,
         assignedAgentId,
         dueAt: dueDate,
-        status: AgentTaskStatus.INIT,
         creatorType: AgentTaskCreatorType.AGENT,
         source: AgentTaskSource.INTERNAL,
-        retryCount: 0,
       });
 
       if (err || !task) {
         throw new Error(`Failed to create agent task: ${err?.message}`);
       }
-
-      agentTaskDispatcher.dispatch();
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
 
       return safeStringify({ success: true, task });
     },

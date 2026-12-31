@@ -28,7 +28,7 @@ Thank you for your interest in contributing! We welcome bug reports, feature req
 
 By submitting a pull request, you agree that:
 
-1. Your contributions are licensed under the same [Business Source License 1.1](LICENSE) as the rest of the project
+1. Your contributions are licensed under the same [PolyForm Shield License 1.0.0](LICENSE) as the rest of the project
 2. You grant the Licensor (Keeper Agent) the right to use, modify, and commercialize your contributions as part of Keeper Agent
 3. You confirm that you have the right to submit the contribution and that it does not violate any third-party rights
 

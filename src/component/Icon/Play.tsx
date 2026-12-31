@@ -16,7 +16,7 @@ const PlayIcon = (props: IIconProps) => {
       viewBox="0 0 24 24"
       width={width}
       height={height}
-      className={className}
+      className={`icon-play ${className}`}
       fill={color}
     >
       <path d="M20.492,7.969,10.954.975A5,5,0,0,0,3,5.005V19a4.994,4.994,0,0,0,7.954,4.03l9.538-6.994a5,5,0,0,0,0-8.062Z" />

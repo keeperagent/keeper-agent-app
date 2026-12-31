@@ -68,7 +68,10 @@ const Variable = (props: IProps) => {
 
         {index > 0 ? (
           <Tooltip title={translate("remove")}>
-            <div className="delete" onClick={() => onRemoveVariable(index)}>
+            <div
+              className="delete icon-motion"
+              onClick={() => onRemoveVariable(index)}
+            >
               <TrashBoldIcon />
             </div>
           </Tooltip>

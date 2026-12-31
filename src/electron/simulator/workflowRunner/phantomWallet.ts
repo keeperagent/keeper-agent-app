@@ -1,5 +1,4 @@
 import {
-  IFlowProfile,
   IImportPhantomWalletNodeConfig,
   IUnlockPhantomWalletNodeConfig,
   IConnectPhantomWalletNodeConfig,
@@ -19,61 +18,37 @@ export class PhantomWalletWorkflow {
     this.phantomWallet = new PhantomWallet();
   }
 
-  importPhantomWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IImportPhantomWalletNodeConfig>({
+  importPhantomWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IImportPhantomWalletNodeConfig>({
       flowProfile,
-      taskFn: this.phantomWallet.importWallet,
-      timeout:
-        ((flowProfile?.config as IImportPhantomWalletNodeConfig)?.timeout ||
-          0) * 1000,
       taskName: "importPhantomWallet",
-    });
-  };
 
-  unlockPhantomWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IUnlockPhantomWalletNodeConfig>({
+      taskFn: this.phantomWallet.importWallet,
+    });
+
+  unlockPhantomWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IUnlockPhantomWalletNodeConfig>({
       flowProfile,
-      taskFn: this.phantomWallet.unlockWallet,
-      timeout:
-        ((flowProfile?.config as IUnlockPhantomWalletNodeConfig)?.timeout ||
-          0) * 1000,
       taskName: "unlockPhantomWallet",
-    });
-  };
 
-  connectPhantomWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IConnectPhantomWalletNodeConfig>({
+      taskFn: this.phantomWallet.unlockWallet,
+    });
+
+  connectPhantomWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IConnectPhantomWalletNodeConfig>({
       flowProfile,
-      taskFn: this.phantomWallet.connectWallet,
-      timeout:
-        ((flowProfile?.config as IConnectPhantomWalletNodeConfig)?.timeout ||
-          0) * 1000,
       taskName: "connectPhantomWallet",
       withExtensionPopup: true,
+      taskFn: this.phantomWallet.connectWallet,
     });
-  };
 
-  clickConfirmPhantomWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IClickConfirmPhantomWalletNodeConfig>(
-      {
-        flowProfile,
-        taskFn: this.phantomWallet.clickConfirm,
-        timeout:
-          ((flowProfile?.config as IClickConfirmPhantomWalletNodeConfig)
-            ?.timeout || 0) * 1000,
-        taskName: "clickConfirmPhantomWallet",
-        withExtensionPopup: true,
-      },
-    );
-  };
+  clickConfirmPhantomWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IClickConfirmPhantomWalletNodeConfig>({
+      flowProfile,
+      taskName: "clickConfirmPhantomWallet",
+      withExtensionPopup: true,
+      taskFn: this.phantomWallet.clickConfirm,
+    });
 }
 
 export const registerPhantomHandlers = (

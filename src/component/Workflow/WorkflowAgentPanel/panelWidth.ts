@@ -1,5 +1,5 @@
 const PANEL_WIDTH_KEY = "workflowAgentPanelWidth";
-export const DEFAULT_PANEL_WIDTH = 550;
+export const DEFAULT_PANEL_WIDTH = 500;
 export const MIN_PANEL_WIDTH = 360;
 export const MAX_PANEL_WIDTH = 900;
 export const MIN_CANVAS_WIDTH = 400;

@@ -277,7 +277,7 @@ const WorkflowAgentPanel = (props: IProps) => {
   };
 
   return (
-    <PanelWrapper style={isOpen ? undefined : { display: "none" }}>
+    <PanelWrapper>
       <div className="panel-header">
         <Button
           type="text"

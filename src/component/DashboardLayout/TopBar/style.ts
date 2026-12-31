@@ -1,6 +1,6 @@
 import styled from "styled-components";
 import { ITheme } from "@/style/theme";
-import { sidebarWidth, collapsedSidebarWidth } from "../style";
+import { sidebarWidth, collapsedSidebarWidth, sidebarMotion } from "../style";
 
 const TopBarWrapper = styled.div`
   max-width: 100vw;
@@ -13,6 +13,7 @@ const TopBarWrapper = styled.div`
   justify-content: space-between;
   margin-left: ${(props: any) =>
     props.isSidebarOpen ? sidebarWidth : collapsedSidebarWidth};
+  transition: margin-left ${sidebarMotion};
   position: fixed;
   top: 0;
   right: 0;

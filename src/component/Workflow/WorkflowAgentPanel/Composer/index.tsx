@@ -2,8 +2,8 @@ import { Ref, useRef, useState } from "react";
 import { Form, Input, Popover, Select, Tooltip } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import type { Node } from "@xyflow/react";
-import { ArrowUpIcon, BookIcon, CloseIcon, ReloadIcon } from "@/component/Icon";
-import { StopButton } from "@/component/Button";
+import { BookIcon, CloseIcon, ReloadIcon } from "@/component/Icon";
+import { SendButton } from "@/component/Button";
 import { useTranslation } from "@/hook";
 import type { DropdownOption } from "@/component/WorkflowAgent/useReferenceWorkflows";
 import { ComposerWrapper, ReferencePickerWrapper } from "./style";
@@ -253,7 +253,7 @@ const Composer = (props: IProps) => {
               <Tooltip title={translate("workflowAgent.resetChat")}>
                 <button
                   type="button"
-                  className="round-button reset"
+                  className="round-button reset icon-motion"
                   aria-label={translate("workflowAgent.resetChat")}
                   disabled={isRunning}
                   onClick={props.onReset}
@@ -263,24 +263,14 @@ const Composer = (props: IProps) => {
               </Tooltip>
             )}
 
-            {isRunning && !props.canType && (
-              <StopButton
-                label={translate("workflowAgent.stop")}
-                onClick={props.onStop}
-              />
-            )}
-
-            {props.canType && (
-              <button
-                type="button"
-                className="round-button send"
-                aria-label={props.sendLabel}
-                disabled={!props.canSend}
-                onClick={props.onSend}
-              >
-                <ArrowUpIcon width={16} height={16} color="currentColor" />
-              </button>
-            )}
+            <SendButton
+              isWorking={isRunning && !props.canType}
+              disabled={!props.canSend}
+              sendLabel={props.sendLabel}
+              stopLabel={translate("workflowAgent.stop")}
+              onSend={props.onSend}
+              onStop={props.onStop}
+            />
           </div>
         </div>
       </div>

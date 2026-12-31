@@ -122,24 +122,4 @@ export const ChatComposerWrapper = styled.div`
       outline-offset: 2px;
     }
   }
-
-  .send {
-    color: ${({ theme }: { theme: ITheme }) => theme?.colorBgCard};
-    background-color: ${({ theme }: { theme: ITheme }) =>
-      theme?.colorTextPrimary};
-
-    &:hover:not(:disabled) {
-      opacity: 0.85;
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
-      background-color: color-mix(
-        in srgb,
-        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary} 28%,
-        transparent
-      );
-    }
-  }
 `;

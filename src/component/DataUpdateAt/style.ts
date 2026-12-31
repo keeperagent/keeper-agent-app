@@ -1,5 +1,11 @@
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 import { ITheme } from "@/style/theme";
+
+const turn = keyframes`
+  to {
+    rotate: 360deg;
+  }
+`;
 
 const Wrapper = styled.div`
   margin-right: var(--margin-right);
@@ -31,6 +37,19 @@ const Wrapper = styled.div`
     color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
     font-style: italic;
     font-weight: 500;
+    transition: opacity 0.25s;
+  }
+
+  &.turning {
+    .icon {
+      cursor: default;
+      transform: none;
+      animation: ${turn} 0.8s cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
+    }
+
+    .text {
+      opacity: 0.45;
+    }
   }
 `;
 

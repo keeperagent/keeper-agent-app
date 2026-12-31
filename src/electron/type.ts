@@ -832,6 +832,8 @@ export type IFlowProfile = {
   initialTimestamp?: number;
   lastRunDuration?: number;
   isPaused?: boolean; // its node failed with "on error" = Pause
+  isHeld?: boolean; // the user paused the run, it waits for Continue
+  isWaitingBrowser?: boolean; // its node waits for a free browser
   campaignConfig?: CampaignConfig;
   isConditionSuccess?: boolean;
   loopCounters?: { [nodeId: string]: number };
@@ -3209,6 +3211,7 @@ export type IRunningWorkflow = {
   pipelineStepId?: number;
   scheduleId?: number;
   isWaiting?: boolean; // in the queue: another run works on its campaign, or "Max concurrent workflows" is reached
+  isPaused?: boolean; // the user pressed Pause
   waitingBrowserCount?: number; // profiles that wait for a free browser slot
 };
 
@@ -3413,6 +3416,22 @@ export enum AgentStopReason {
   SHUTDOWN = "SHUTDOWN",
 }
 
+// what can happen to an agent task, see service/agentTask/rule.ts
+export enum AgentTaskAction {
+  PLAY = "PLAY",
+  RETRY = "RETRY",
+  PAUSE = "PAUSE",
+  CANCEL = "CANCEL",
+  MARK_DONE = "MARK_DONE",
+  MARK_FAILED = "MARK_FAILED",
+  EXPIRE = "EXPIRE", // the due date passed
+  INTERRUPT = "INTERRUPT", // the switch was turned off, the app was closed, the agent was deleted
+  START = "START", // an agent takes the task
+  RELEASE = "RELEASE", // the agent gives it back, it did nothing yet
+  AGENT_DONE = "AGENT_DONE",
+  AGENT_FAILED = "AGENT_FAILED",
+}
+
 export type IAgentTask = {
   id?: number;
   title: string;
@@ -3441,6 +3460,11 @@ export type IAgentTask = {
   isPinned?: boolean;
   createAt?: number;
   updateAt?: number;
+};
+
+// null clears the old value, undefined keeps it
+export type IAgentTaskChange = {
+  [Key in keyof IAgentTask]?: IAgentTask[Key] | null;
 };
 
 export type IAgentTaskFilter = {

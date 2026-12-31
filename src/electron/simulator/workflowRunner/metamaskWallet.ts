@@ -1,5 +1,4 @@
 import {
-  IFlowProfile,
   IImportMetamaskNodeConfig,
   IUnlockMetamaskNodeConfig,
   IConnectMetamaskNodeConfig,
@@ -21,87 +20,53 @@ export class MetamaskWalletWorkflow {
     this.metamask = new Metamask();
   }
 
-  importMetamaskWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IImportMetamaskNodeConfig>({
+  importMetamaskWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IImportMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.metamask.import,
-      timeout:
-        ((flowProfile?.config as IImportMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "importMetamaskWallet",
-    });
-  };
 
-  unlockMetamaskWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IUnlockMetamaskNodeConfig>({
+      taskFn: this.metamask.import,
+    });
+
+  unlockMetamaskWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IUnlockMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.metamask.unlock,
-      timeout:
-        ((flowProfile?.config as IUnlockMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "unlockMetamaskWallet",
-    });
-  };
 
-  connectMetamaskWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IConnectMetamaskNodeConfig>({
+      taskFn: this.metamask.unlock,
+    });
+
+  connectMetamaskWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IConnectMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.metamask.connect,
-      timeout:
-        ((flowProfile?.config as IConnectMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "connectMetamaskWallet",
       withExtensionPopup: true,
+      taskFn: this.metamask.connect,
     });
-  };
 
-  approveMetamaskWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IApproveMetamaskNodeConfig>({
+  approveMetamaskWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IApproveMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.metamask.approve,
-      timeout:
-        ((flowProfile?.config as IApproveMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "approveMetamaskWallet",
       withExtensionPopup: true,
+      taskFn: this.metamask.approve,
     });
-  };
 
-  cancelMetamaskWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<ICancelMetamaskNodeConfig>({
+  cancelMetamaskWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICancelMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.metamask.cancel,
-      timeout:
-        ((flowProfile?.config as ICancelMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "cancelMetamaskWallet",
       withExtensionPopup: true,
+      taskFn: this.metamask.cancel,
     });
-  };
 
-  confirmMetamaskWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    return this.threadManager.runNormalTask<IConfirmMetamaskNodeConfig>({
+  confirmMetamaskWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IConfirmMetamaskNodeConfig>({
       flowProfile,
-      taskFn: this.metamask.confirm,
-      timeout:
-        ((flowProfile?.config as IConfirmMetamaskNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "confirmMetamaskWallet",
       withExtensionPopup: true,
+      taskFn: this.metamask.confirm,
     });
-  };
 }
 
 export const registerMetamaskHandlers = (

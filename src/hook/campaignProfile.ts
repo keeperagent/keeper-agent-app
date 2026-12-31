@@ -143,8 +143,12 @@ const useCloseCampaignProfileInBrowser = () => {
     MESSAGE.CLOSE_CAMPAIGN_PROFILE_IN_BROWSER_RES,
     { onError: (error) => message.error(error) },
   );
-  const closeCampaignProfileInBrowser = (flowProfile?: IFlowProfile) => {
-    execute({ flowProfile });
+
+  const closeCampaignProfileInBrowser = (
+    campaignId: number,
+    flowProfile?: IFlowProfile,
+  ) => {
+    execute({ campaignId, flowProfile });
   };
   return {
     closeCampaignProfileInBrowser,

@@ -45,7 +45,10 @@ const CopyButton = ({ content }: { content: string }) => {
   };
 
   return (
-    <div className={`${isCopied ? "copied" : ""} copy-icon`} onClick={onCopy}>
+    <div
+      className={`${isCopied ? "copied" : ""} copy-icon icon-motion`}
+      onClick={onCopy}
+    >
       {isCopied ? <CheckIcon /> : <CopyIcon />}
     </div>
   );

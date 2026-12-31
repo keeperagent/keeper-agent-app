@@ -5,6 +5,12 @@ const borderSpin = keyframes`
   to { transform: rotate(360deg); }
 `;
 
+const borderSpinOnce = keyframes`
+  0% { opacity: 0; transform: rotate(-60deg); }
+  15%, 75% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(330deg); }
+`;
+
 export const Wrapper = styled.div<{
   isDragging?: boolean;
   isFinished?: boolean;
@@ -19,6 +25,10 @@ export const Wrapper = styled.div<{
 
   &.is-running {
     border-color: transparent;
+  }
+
+  &.is-running,
+  &.is-won {
     overflow: hidden;
 
     &::before {
@@ -28,8 +38,8 @@ export const Wrapper = styled.div<{
       background: conic-gradient(
         from 0deg,
         transparent 0%,
-        #3b82f6 15%,
-        #93c5fd 30%,
+        var(--ring-color, #3b82f6) 15%,
+        var(--ring-light-color, #93c5fd) 30%,
         transparent 45%
       );
       animation: ${borderSpin} 3s linear infinite;
@@ -57,9 +67,20 @@ export const Wrapper = styled.div<{
     }
   }
 
+  /* the task is done: a green light goes around the card once */
+  &.is-won {
+    --ring-color: #22c55e;
+    --ring-light-color: #bbf7d0;
+
+    &::before {
+      animation: ${borderSpinOnce} 0.95s cubic-bezier(0.4, 0, 0.3, 1) both;
+    }
+  }
+
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  flex-shrink: 0; /* a full column scrolls, it must not squeeze the card */
   transition:
     box-shadow 0.2s ease,
     transform 0.15s ease;
@@ -80,7 +101,7 @@ export const Wrapper = styled.div<{
     color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
     line-height: 1.45;
     word-break: break-word;
-    transition: all 0.1s ease;
+    transition: color 0.1s ease;
   }
 
   .task-description {
@@ -192,15 +213,40 @@ export const Wrapper = styled.div<{
     display: flex;
     align-items: center;
     gap: 0.2rem;
-    padding: 0.2rem 0.3rem;
+    /* a long title fades out behind the icons */
+    padding: 0.2rem 0.3rem 0.2rem 2.2rem;
     border-radius: 0.5rem;
-    background: ${({ theme }: { theme: ITheme }) => theme.colorBgPrimary};
+    background: linear-gradient(90deg, transparent, var(--card-bg) 2rem);
     opacity: 0;
-    transition: opacity 0.15s ease;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
   }
 
   &:hover .task-actions {
     opacity: 1;
+    pointer-events: auto;
+  }
+
+  &:hover .task-action-btn {
+    opacity: 1;
+    translate: none;
+    transition:
+      background 0.15s ease,
+      color 0.15s ease,
+      opacity 0.16s ease var(--icon-delay, 0s),
+      translate 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) var(--icon-delay, 0s);
+  }
+
+  .task-action-btn:nth-last-child(2) {
+    --icon-delay: 0.035s;
+  }
+
+  .task-action-btn:nth-last-child(3) {
+    --icon-delay: 0.07s;
+  }
+
+  .task-action-btn:nth-last-child(4) {
+    --icon-delay: 0.105s;
   }
 
   .task-action-btn {
@@ -208,24 +254,52 @@ export const Wrapper = styled.div<{
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    padding: 0.5rem;
+    width: 2.3rem;
+    height: 2.3rem;
     border-radius: 0.4rem;
     color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
-    transition: background 0.15s ease;
+    opacity: 0;
+    translate: 1rem 0;
+    transition:
+      opacity 0.12s ease,
+      translate 0.12s ease;
     outline: none;
 
     svg {
+      width: 1.2rem;
+      height: 1.2rem;
+    }
+
+    .icon-copy,
+    .icon-reload,
+    .icon-play {
+      width: 1.1rem;
+      height: 1.1rem;
+    }
+
+    .icon-pause {
       width: 1.3rem;
       height: 1.3rem;
     }
 
+    .icon-trash {
+      width: 1.4rem;
+      height: 1.4rem;
+    }
+
     &:hover {
       background: ${({ theme }: { theme: ITheme }) => theme.colorBgUserMessage};
+      color: ${({ theme }: { theme: ITheme }) => theme.colorTextPrimary};
     }
 
     &:focus-visible {
       outline: 2px solid var(--color-primary);
     }
+  }
+
+  .task-delete:hover {
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 12%, transparent);
   }
 
   .task-pin--active {

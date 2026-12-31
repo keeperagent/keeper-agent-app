@@ -389,7 +389,7 @@ const GlobalVariable = () => {
             title={translate("confirmDelete")}
             onConfirm={() => deleteSetting(record.id)}
           >
-            <span style={{ cursor: "pointer" }}>
+            <span className="icon-motion" style={{ cursor: "pointer" }}>
               <DeleteIcon width={16} height={16} color="var(--color-error)" />
             </span>
           </Popconfirm>

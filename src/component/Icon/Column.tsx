@@ -15,13 +15,13 @@ const ColumnIcon = (props: IIconProps) => {
       viewBox="0 0 24 24"
       width={width}
       height={height}
-      className={className}
+      className={`icon-column ${className}`}
       fill={color}
     >
-      <path
-        fillRule="evenodd"
-        d="M5 0h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5ZM5 2a3 3 0 0 0-3 3v2h20V5a3 3 0 0 0-3-3H5ZM2 9v10a3 3 0 0 0 3 3h2.5V9H2ZM9.5 9v13h5V9h-5ZM16.5 9v13H19a3 3 0 0 0 3-3V9h-5.5Z"
-      />
+      <path d="M5 0h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5ZM5 2a3 3 0 0 0-3 3v14a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3H5Z" />
+      <rect x="1.5" y="7" width="21" height="2" />
+      <rect className="line" x="7.5" y="8.5" width="2" height="14" />
+      <rect className="line" x="14.5" y="8.5" width="2" height="14" />
     </svg>
   );
 };

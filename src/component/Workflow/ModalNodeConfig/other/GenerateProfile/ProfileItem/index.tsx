@@ -89,7 +89,7 @@ const ProfileItem = (props: IProps) => {
         <div className="tool">
           <Tooltip title={translate("workflow.duplicate")}>
             <div
-              className="icon"
+              className="icon icon-motion"
               onClick={() => onDuplicateProfile(index, profile)}
             >
               <CopyBoldIcon />
@@ -99,7 +99,7 @@ const ProfileItem = (props: IProps) => {
           {allowDelete && (
             <Tooltip title={translate("profile.deleteProfile")}>
               <div
-                className="icon delete"
+                className="icon delete icon-motion"
                 onClick={() => onRemoveProfile(index)}
               >
                 <TrashBoldIcon />

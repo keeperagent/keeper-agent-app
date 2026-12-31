@@ -1,13 +1,13 @@
-import { Page } from "playwright-core";
 import { executeInSandbox } from "@/electron/simulator/sandbox";
 import _ from "lodash";
 import {
   updateVariable,
-  processSkipSetting,
   getActualValue,
+  isConditionTrue,
   getSecretValue,
   saveSecret,
   executeCodeWithVariable,
+  buildAxiosProxy,
 } from "@/electron/simulator/util";
 import {
   MESSAGE_TURN_OFF_PROFILE,
@@ -35,7 +35,6 @@ import {
   ICheckpointNodeConfig,
 } from "@/electron/type";
 import {
-  COMPARISION_EXPRESSION,
   RANDOM_OPTION,
   WORKFLOW_TYPE,
   SET_ATTRIBUTE_MODE,
@@ -57,12 +56,11 @@ import { resourceDB } from "@/electron/database/resource";
 import { nodeSecretDB } from "@/electron/database/nodeSecret";
 import { encryptWallet } from "@/electron/service/wallet";
 import { decryptResource, encryptResource } from "@/electron/service/resource";
-import { logEveryWhere } from "@/electron/service/util";
 import { RandomOnOff } from "@/electron/simulator/category/randomOnOff";
 import { HttpRequest } from "@/electron/simulator/category/httpRequest";
-import { buildAxiosProxy } from "@/electron/simulator/util";
 import { getResourceColumn } from "@/service/tableView";
 import { getNodeContext } from "@/electron/simulator/nodeContext";
+import { getTimeout, saveVariable } from "./nodeHelper";
 import { ThreadManager } from "./threadManager";
 import type { NodeHandler } from "./index";
 import { WorkflowRunnerArgs } from "./index";
@@ -127,88 +125,33 @@ export class OtherWorkflow {
     this.randomOnOff = randomOnOff;
   }
 
-  checkCondition = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: ICheckConditionNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  checkCondition: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICheckConditionNodeConfig>({
+      flowProfile,
+      taskName: "checkCondition",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const { profile = {} } = flowProfile;
         if (typeof profile?.id !== "number") {
           throw Error("invalid profile");
         }
 
-        let { leftSide = "", condition, rightSide = "" } = config;
-        if (!condition) {
-          throw Error("missing config condition");
-        }
-
-        leftSide = getActualValue(leftSide, listVariable);
-        rightSide = getActualValue(rightSide, listVariable);
-
-        let isConditionSuccess = false;
-        if (condition === COMPARISION_EXPRESSION.EQUAL) {
-          if (leftSide === rightSide) {
-            isConditionSuccess = true;
-          }
-        } else if (condition === COMPARISION_EXPRESSION.LARGER) {
-          if (Number(leftSide) > Number(rightSide)) {
-            isConditionSuccess = true;
-          }
-        } else if (condition === COMPARISION_EXPRESSION.SMALLER) {
-          if (Number(leftSide) < Number(rightSide)) {
-            isConditionSuccess = true;
-          }
-        } else if (condition === COMPARISION_EXPRESSION.NOT_EQUAL) {
-          if (leftSide !== rightSide) {
-            isConditionSuccess = true;
-          }
-        }
-
+        const isConditionSuccess = isConditionTrue(config, listVariable);
         if (!isConditionSuccess) {
           throw Error(MESSAGE_CONDITION_RETURN_FALSE);
         }
 
         return { ...flowProfile, isConditionSuccess };
-      };
+      },
+    });
 
-      return this.threadManager.runNormalTask<ICheckConditionNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout: 0,
-        taskName: "checkCondition",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `checkCondition() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  onOffProfile = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: IOnOffProfileNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  onOffProfile: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IOnOffProfileNodeConfig>({
+      flowProfile,
+      taskName: "onOffProfile",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const { profile = {} } = flowProfile;
         if (
           typeof profile?.campaignId !== "number" &&
@@ -217,43 +160,12 @@ export class OtherWorkflow {
           throw Error("invalid profile");
         }
 
-        let {
-          leftSide = "",
-          condition,
-          rightSide = "",
-          profileStatus,
-        } = config;
-        if (!condition) {
-          throw Error("missing config condition");
-        }
-
-        leftSide = getActualValue(leftSide, listVariable);
-        rightSide = getActualValue(rightSide, listVariable);
-
-        let isConditionSuccess = false;
-        if (condition === COMPARISION_EXPRESSION.EQUAL) {
-          if (leftSide === rightSide) {
-            isConditionSuccess = true;
-          }
-        } else if (condition === COMPARISION_EXPRESSION.LARGER) {
-          if (Number(leftSide) > Number(rightSide)) {
-            isConditionSuccess = true;
-          }
-        } else if (condition === COMPARISION_EXPRESSION.SMALLER) {
-          if (Number(leftSide) < Number(rightSide)) {
-            isConditionSuccess = true;
-          }
-        } else if (condition === COMPARISION_EXPRESSION.NOT_EQUAL) {
-          if (leftSide !== rightSide) {
-            isConditionSuccess = true;
-          }
-        }
-
+        const isConditionSuccess = isConditionTrue(config, listVariable);
         if (isConditionSuccess) {
           const [, err] = await campaignProfileDB.updateCampaignProfile({
             id: profile?.id,
             campaignId: profile?.campaignId,
-            isActive: profileStatus === PROFILE_STATUS.ACTIVE ? true : false,
+            isActive: config?.profileStatus === PROFILE_STATUS.ACTIVE,
           });
           if (err) {
             throw err;
@@ -261,40 +173,16 @@ export class OtherWorkflow {
         }
 
         return flowProfile;
-      };
+      },
+    });
 
-      return this.threadManager.runNormalTask<IOnOffProfileNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as IOnOffProfileNodeConfig)?.timeout || 0) *
-          1000,
-        taskName: "onOffProfile",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `onOffProfile() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  saveWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: ISaveWalletNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  saveWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISaveWalletNodeConfig>({
+      flowProfile,
+      taskName: "saveWallet",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         if (!config?.walletGroup) {
           throw Error("walletGroup can not be empty");
         }
@@ -327,38 +215,15 @@ export class OtherWorkflow {
         }
 
         return flowProfile;
-      };
+      },
+    });
 
-      return this.threadManager.runNormalTask<ISaveWalletNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout: 0,
-        taskName: "saveWallet",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `saveWallet() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  selectWallet = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: ISelectWalletNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  selectWallet: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISelectWalletNodeConfig>({
+      flowProfile,
+      taskName: "selectWallet",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const encryptKey = await getNodeEncryptKey(flowProfile, config?.mode);
 
         const compareValue = getSecretValue(
@@ -385,62 +250,32 @@ export class OtherWorkflow {
           throw err1;
         }
 
-        let newListVariable = updateVariable(listVariable, {
-          variable: IS_WALLET_EXIST,
-          value: foundwallet ? BOOLEAN_RESULT.TRUE : BOOLEAN_RESULT.FALSE,
-        });
-        if (foundwallet) {
-          newListVariable = updateVariable(newListVariable, {
-            variable: WALLET_VARIABLE.WALLET_ADDRESS,
-            value: foundwallet?.address,
-          });
-          saveSecret(WALLET_VARIABLE.WALLET_PHRASE, foundwallet?.phrase);
-          saveSecret(
-            WALLET_VARIABLE.WALLET_PRIVATE_KEY,
-            foundwallet?.privateKey,
-          );
+        const updatedProfile = saveVariable(
+          flowProfile,
+          IS_WALLET_EXIST,
+          foundwallet ? BOOLEAN_RESULT.TRUE : BOOLEAN_RESULT.FALSE,
+        );
+        if (!foundwallet) {
+          return updatedProfile;
         }
 
-        const updatedProfile: IFlowProfile = {
-          ...flowProfile,
-          listVariable: newListVariable,
-        };
+        saveSecret(WALLET_VARIABLE.WALLET_PHRASE, foundwallet.phrase);
+        saveSecret(WALLET_VARIABLE.WALLET_PRIVATE_KEY, foundwallet.privateKey);
+        return saveVariable(
+          updatedProfile,
+          WALLET_VARIABLE.WALLET_ADDRESS,
+          foundwallet.address,
+        );
+      },
+    });
 
-        return updatedProfile;
-      };
-
-      return this.threadManager.runNormalTask<ISelectWalletNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as ISelectWalletNodeConfig)?.timeout || 0) *
-          1000,
-        taskName: "selectWallet",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `selectWallet() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  saveResource = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: ISaveResourceNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  saveResource: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISaveResourceNodeConfig>({
+      flowProfile,
+      taskName: "saveResource",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         if (!config?.resourceGroup) {
           throw Error("resourceGroup can not be empty");
         }
@@ -522,38 +357,15 @@ export class OtherWorkflow {
 
           return flowProfile;
         }
-      };
+      },
+    });
 
-      return this.threadManager.runNormalTask<ISaveResourceNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout: 0,
-        taskName: "saveResource",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `saveResource() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  selectResource = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: ICheckResourceNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  selectResource: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICheckResourceNodeConfig>({
+      flowProfile,
+      taskName: "selectResource",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const encryptKey = await getNodeEncryptKey(flowProfile, config?.mode);
 
         const compareValue = getActualValue(
@@ -615,43 +427,16 @@ export class OtherWorkflow {
         };
 
         return updatedProfile;
-      };
+      },
+    });
 
-      return this.threadManager.runNormalTask<ICheckResourceNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as ICheckResourceNodeConfig)?.timeout || 0) *
-          1000,
-        taskName: "selectResource",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `selectResource() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  httpRequest = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const timeout =
-      ((flowProfile?.config as IHttpRequestNodeConfig)?.timeout || 0) * 1000;
-
-    try {
-      const script = async (
-        page: Page,
-        config: IHttpRequestNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  httpRequest: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IHttpRequestNodeConfig>({
+      flowProfile,
+      taskName: "httpRequest",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const timeout = getTimeout(config);
         const extractResponseCode = getActualValue(
           config?.extractResponseCode || "",
           listVariable,
@@ -689,70 +474,36 @@ export class OtherWorkflow {
           throw requestErr;
         }
 
-        let result: any = response;
-        let newListVariable = updateVariable(listVariable, {
-          variable: config?.variable!,
-          value: result,
-        });
-
-        if (extractResponseCode) {
-          let err = null;
-          [result, err] = await executeCodeWithVariable(
-            extractResponseCode,
-            newListVariable,
-            timeout,
-          );
-          if (err) {
-            throw err;
-          }
-
-          // update variable again
-          newListVariable = updateVariable(newListVariable, {
-            variable: config?.variable!,
-            value: result,
-          });
+        const updatedProfile = saveVariable(
+          flowProfile,
+          config?.variable,
+          response,
+        );
+        if (!extractResponseCode) {
+          return updatedProfile;
         }
 
-        const updatedProfile: IFlowProfile = {
-          ...flowProfile,
-          listVariable: newListVariable,
-        };
-        return updatedProfile;
-      };
-
-      return this.threadManager.runNormalTask<IExecuteCodeNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        taskName: "httpRequest",
-        withoutBrowser: true,
-        timeout,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `httpRequest() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  executeCode = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const timeout =
-        ((flowProfile?.config as IExecuteCodeNodeConfig)?.timeout || 0) * 1000;
-
-      const script = async (
-        page: Page,
-        config: IExecuteCodeNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
+        // the code can read the response, its result replaces it
+        const [result, extractErr] = await executeCodeWithVariable(
+          extractResponseCode,
+          updatedProfile.listVariable || [],
+          timeout,
+        );
+        if (extractErr) {
+          throw extractErr;
         }
+        return saveVariable(updatedProfile, config?.variable, result);
+      },
+    });
 
+  executeCode: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IExecuteCodeNodeConfig>({
+      flowProfile,
+      taskName: "executeCode",
+      withoutBrowser: !(flowProfile?.config as IExecuteCodeNodeConfig)
+        ?.useBrowser,
+      taskFn: async (page, config, listVariable) => {
+        const timeout = getTimeout(config);
         const code = config?.code || "";
         let result: any = "";
 
@@ -794,50 +545,16 @@ export class OtherWorkflow {
           result = String(null);
         }
 
-        const newListVariable = updateVariable(listVariable, {
-          variable: config?.variable!,
-          value: result,
-        });
+        return saveVariable(flowProfile, config?.variable, result);
+      },
+    });
 
-        const updatedProfile: IFlowProfile = {
-          ...flowProfile,
-          listVariable: newListVariable,
-        };
-
-        return updatedProfile;
-      };
-
-      return this.threadManager.runNormalTask<IExecuteCodeNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout,
-        taskName: "executeCode",
-        withoutBrowser: !(flowProfile?.config as IExecuteCodeNodeConfig)
-          ?.useBrowser,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `executeCode() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
-
-  updateCampaignProfile = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        page: Page,
-        config: IUpdateProfileNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
-        }
-
+  updateCampaignProfile: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IUpdateProfileNodeConfig>({
+      flowProfile,
+      taskName: "updateCampaignProfile",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const { profile = {} } = flowProfile;
         if (
           typeof profile?.campaignId !== "number" ||
@@ -875,268 +592,158 @@ export class OtherWorkflow {
           throw err1;
         }
         return updatedFlowProfile;
-      };
+      },
+    });
 
-      return this.threadManager.runNormalTask<IUpdateProfileNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as IUpdateProfileNodeConfig)?.timeout || 0) *
-          1000,
-        taskName: "updateCampaignProfile",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `updateCampaignProfile() error: ${err?.message}`,
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
+  setAttribute: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISetAttributeNodeConfig>({
+      flowProfile,
+      taskName: "setAttribute",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        let value = null;
 
-  setAttribute = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ISetAttributeNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
+        if (config?.mode === SET_ATTRIBUTE_MODE.BASIC) {
+          value = getActualValue(config?.value || "", listVariable);
+        } else if (config?.mode === SET_ATTRIBUTE_MODE.ADVANCED) {
+          const { listValue = [] } = config;
 
-      let newListVariable: IWorkflowVariable[] = [];
-      let value = null;
+          const comparedValue = getActualValue(
+            config?.comparedValue || "",
+            listVariable,
+          );
 
-      if (config?.mode === SET_ATTRIBUTE_MODE.BASIC) {
-        value = getActualValue(config?.value || "", listVariable);
-      } else if (config?.mode === SET_ATTRIBUTE_MODE.ADVANCED) {
-        const { listValue = [] } = config;
+          for (let i = 0; i < listValue?.length; i++) {
+            const targetValue = listValue[i]?.targetValue;
+            const valueItem = getActualValue(listValue[i]?.value, listVariable);
 
-        const comparedValue = getActualValue(
-          config?.comparedValue || "",
-          listVariable,
-        );
-
-        for (let i = 0; i < listValue?.length; i++) {
-          const targetValue = listValue[i]?.targetValue;
-          const valueItem = getActualValue(listValue[i]?.value, listVariable);
-
-          if (comparedValue === targetValue) {
-            value = valueItem;
+            if (comparedValue === targetValue) {
+              value = valueItem;
+            }
           }
         }
-      }
 
-      newListVariable = updateVariable(listVariable, {
-        variable: config?.variable!,
-        value,
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ISetAttributeNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout: 0,
-      taskName: "setAttribute",
-      withoutBrowser: true,
+        return saveVariable(flowProfile, config?.variable, value);
+      },
     });
-  };
 
-  getRandomValue = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IGetRandomValueNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const {
-        min = 0,
-        max = 0,
-        type,
-        variable = "",
-        listValue = [],
-        decimal = 0,
-      } = config;
-
-      let value: any = null;
-      if (type === RANDOM_OPTION.RANDOM_NUMBER) {
-        value = Math.random() * (max - min) + min;
-        const randomFactor = Math.pow(10, decimal);
-        value = Math.round(value * randomFactor) / randomFactor;
-      } else if (type === RANDOM_OPTION.RANDOM_VALUE) {
-        const randomIndex = Math.round(Math.random() * (listValue?.length - 1));
-        value = listValue[randomIndex];
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable,
-        value,
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IGetRandomValueNodeConfig>({
+  getRandomValue: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGetRandomValueNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IGetRandomValueNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "getRandomValue",
       withoutBrowser: true,
-    });
-  };
+      taskFn: async (_page, config) => {
+        const {
+          min = 0,
+          max = 0,
+          type,
+          variable = "",
+          listValue = [],
+          decimal = 0,
+        } = config;
 
-  calculate = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ICalculateNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      const {
-        leftSideEquation = "",
-        equation,
-        rightSideEquation = "",
-      } = config;
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      let leftSideValue: any = getActualValue(leftSideEquation, listVariable);
-      leftSideValue = Number(leftSideValue);
-
-      let rightSideValue: any = getActualValue(rightSideEquation, listVariable);
-      rightSideValue = Number(rightSideValue);
-
-      let result: any;
-      if (equation === MATH_EQUATION.ADD) {
-        result = leftSideValue + rightSideValue;
-      } else if (equation === MATH_EQUATION.SUBSTRACT) {
-        result = leftSideValue - rightSideValue;
-      } else if (equation === MATH_EQUATION.MULTIPLY) {
-        result = leftSideValue * rightSideValue;
-      } else if (equation === MATH_EQUATION.DEVIDE) {
-        result = leftSideValue / rightSideValue;
-      }
-
-      if (isNaN(result) || !isFinite(result)) {
-        throw Error("can not calculate result");
-      }
-
-      if (config?.decimal !== undefined) {
-        result = (result as number)?.toFixed(config?.decimal);
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable!,
-        value: result?.toString(),
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ICalculateNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout: 0,
-      taskName: "calculate",
-      withoutBrowser: true,
-    });
-  };
-
-  getRandomOnOff = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IRandomOnOffNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      const { campaignConfig, profile } = flowProfile;
-      const { totalProfileInWorkflow = 0 } = campaignConfig || {};
-      const { truePercentage = 0 } = config;
-      let count = 0;
-      if (profile?.campaignId) {
-        const [, totalUnFinishProfile, err] =
-          await campaignProfileDB.getCampaignProfileStatus(
-            profile?.campaignId!,
+        let value: any = null;
+        if (type === RANDOM_OPTION.RANDOM_NUMBER) {
+          value = Math.random() * (max - min) + min;
+          const randomFactor = Math.pow(10, decimal);
+          value = Math.round(value * randomFactor) / randomFactor;
+        } else if (type === RANDOM_OPTION.RANDOM_VALUE) {
+          const randomIndex = Math.round(
+            Math.random() * (listValue?.length - 1),
           );
-        if (err) {
-          throw err;
+          value = listValue[randomIndex];
         }
-        count = totalUnFinishProfile;
-      } else {
-        count = totalProfileInWorkflow;
-      }
 
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      this.randomOnOff.init(count, truePercentage);
-      const flag = await this.randomOnOff.getNextValue();
-      if (!flag) {
-        throw Error(MESSAGE_TURN_OFF_PROFILE);
-      }
-      return flowProfile;
-    };
-
-    return this.threadManager.runNormalTask<IRandomOnOffNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout: 0,
-      taskName: "getRandomOnOff",
-      withoutBrowser: true,
+        return saveVariable(flowProfile, variable, value);
+      },
     });
-  };
 
-  checkpoint = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    try {
-      const script = async (
-        _page: Page,
-        config: ICheckpointNodeConfig,
-        listVariable: IWorkflowVariable[],
-      ): Promise<IFlowProfile> => {
-        if (processSkipSetting(config, listVariable)) {
-          return flowProfile;
+  calculate: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICalculateNodeConfig>({
+      flowProfile,
+      taskName: "calculate",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const {
+          leftSideEquation = "",
+          equation,
+          rightSideEquation = "",
+        } = config;
+        let leftSideValue: any = getActualValue(leftSideEquation, listVariable);
+        leftSideValue = Number(leftSideValue);
+
+        let rightSideValue: any = getActualValue(
+          rightSideEquation,
+          listVariable,
+        );
+        rightSideValue = Number(rightSideValue);
+
+        let result: any;
+        if (equation === MATH_EQUATION.ADD) {
+          result = leftSideValue + rightSideValue;
+        } else if (equation === MATH_EQUATION.SUBSTRACT) {
+          result = leftSideValue - rightSideValue;
+        } else if (equation === MATH_EQUATION.MULTIPLY) {
+          result = leftSideValue * rightSideValue;
+        } else if (equation === MATH_EQUATION.DEVIDE) {
+          result = leftSideValue / rightSideValue;
         }
 
+        if (isNaN(result) || !isFinite(result)) {
+          throw Error("can not calculate result");
+        }
+
+        if (config?.decimal !== undefined) {
+          result = (result as number)?.toFixed(config?.decimal);
+        }
+
+        return saveVariable(flowProfile, config?.variable, result?.toString());
+      },
+    });
+
+  getRandomOnOff: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IRandomOnOffNodeConfig>({
+      flowProfile,
+      taskName: "getRandomOnOff",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const { campaignConfig, profile } = flowProfile;
+        const { totalProfileInWorkflow = 0 } = campaignConfig || {};
+        const { truePercentage = 0 } = config;
+        let count = 0;
+        if (profile?.campaignId) {
+          const [, totalUnFinishProfile, err] =
+            await campaignProfileDB.getCampaignProfileStatus(
+              profile?.campaignId!,
+            );
+          if (err) {
+            throw err;
+          }
+          count = totalUnFinishProfile;
+        } else {
+          count = totalProfileInWorkflow;
+        }
+
+        this.randomOnOff.init(count, truePercentage);
+        const flag = await this.randomOnOff.getNextValue();
+        if (!flag) {
+          throw Error(MESSAGE_TURN_OFF_PROFILE);
+        }
+        return flowProfile;
+      },
+    });
+
+  checkpoint: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICheckpointNodeConfig>({
+      flowProfile,
+      taskName: "checkpoint",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
         const variableName = config?.variableName || "";
         const resolvedValue = getActualValue(config?.value || "", listVariable);
-
-        const newListVariable = updateVariable(listVariable, {
-          variable: variableName,
-          value: resolvedValue,
-        });
 
         const workflowId = flowProfile?.campaignConfig?.workflowId;
         if (workflowId && variableName) {
@@ -1161,29 +768,9 @@ export class OtherWorkflow {
           }
         }
 
-        return {
-          ...flowProfile,
-          listVariable: newListVariable,
-        };
-      };
-
-      return this.threadManager.runNormalTask<ICheckpointNodeConfig>({
-        flowProfile,
-        taskFn: script,
-        timeout:
-          ((flowProfile?.config as ICheckpointNodeConfig)?.timeout || 0) * 1000,
-        taskName: "checkpoint",
-        withoutBrowser: true,
-      });
-    } catch (err: any) {
-      logEveryWhere({
-        message: `checkpoint() error: ${err?.message}`,
-        campaignId: flowProfile?.campaignConfig?.campaignId,
-        workflowId: flowProfile?.campaignConfig?.workflowId,
-      });
-      return [flowProfile, err];
-    }
-  };
+        return saveVariable(flowProfile, variableName, resolvedValue);
+      },
+    });
 }
 
 export const registerOtherHandlers = (

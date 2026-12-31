@@ -25,6 +25,10 @@ export const UnlockFormWrapper = styled.div`
         theme.colorTextPrimary} !important;
     }
   }
+
+  &.has-error .ant-input-affix-wrapper {
+    box-shadow: 0 0 0 1px var(--color-error) !important;
+  }
 `;
 
 export const HintText = styled.p`
@@ -32,6 +36,10 @@ export const HintText = styled.p`
   color: ${({ theme }: { theme: ITheme }) => theme.colorTextSecondary};
   text-align: center;
   margin-top: 0.5rem;
+
+  &.error {
+    color: var(--color-error);
+  }
 `;
 
 export const UnlockButtonWrapper = styled.div``;

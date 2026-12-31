@@ -243,6 +243,7 @@ const ModalContractSniperResult = (props: IProps) => {
           {contractSniperResultLastUpdate > 0 && (
             <DataUpdateAt
               timestamp={contractSniperResultLastUpdate}
+              loading={loading}
               onRefresh={onRefresh}
             />
           )}

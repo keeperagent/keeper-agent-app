@@ -13,7 +13,6 @@ import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
 import { logEveryWhere } from "@/electron/service/util";
 import {
   sleep,
-  processSkipSetting,
   waitAndClickText,
   waitTextAppear,
   getActualValue,
@@ -35,10 +34,6 @@ export class RabbyWallet {
     flowProfile: IFlowProfile,
     browser: BrowserContext | null,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const { importType } = config;
     const password = getActualValue(config?.password || "", listVariable);
 
@@ -213,10 +208,6 @@ export class RabbyWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await page?.goto(
       `chrome-extension://${config?.extensionID}/popup.html#/unlock`,
       { timeout: DEFAULT_TIMEOUT },
@@ -244,10 +235,6 @@ export class RabbyWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     if (config?.ignoreWarning) {
       await waitTextAppear("Connect", page); // wait until button appear
 
@@ -274,10 +261,6 @@ export class RabbyWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const isClicked = await waitAndClickText("Cancel", page);
     if (!isClicked) {
       throw new Error(`Button "Cancel" not found in Rabby popup`);
@@ -291,10 +274,6 @@ export class RabbyWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await this.signTransaction(config, page, "Sign");
     return flowProfile;
   };
@@ -414,10 +393,6 @@ export class RabbyWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await page?.goto(
       `chrome-extension://${config?.extensionID}/popup.html#/custom-testnet`,
       { timeout: DEFAULT_TIMEOUT },

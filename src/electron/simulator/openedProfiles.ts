@@ -12,12 +12,10 @@ class OpenedProfiles {
   private threadManager = getNewThreadManager(
     OPENED_PROFILES_ID,
     new RunResources(),
-    undefined,
     true,
   );
-  // campaignId -> profileId -> isOpen
-  private mapOpenProfile: Map<number, { [profileId: number]: boolean }> =
-    new Map();
+  // campaignId -> profileId -> what the browser was opened with
+  private mapOpenProfile: Map<number, Map<number, IFlowProfile>> = new Map();
 
   open = async (flowProfile: IFlowProfile): Promise<Error | null> => {
     const { threadID } = flowProfile;
@@ -45,24 +43,25 @@ class OpenedProfiles {
     return null;
   };
 
-  // closes every opened browser without @flowProfile
-  close = async (flowProfile?: IFlowProfile): Promise<void> => {
-    if (!flowProfile?.profile?.id) {
-      await this.threadManager.stopThread();
-      const listCampaignId = [...this.mapOpenProfile.keys()];
-      this.mapOpenProfile.clear();
-      listCampaignId.forEach(this.sendToUI);
-      return;
-    }
-
+  close = async (flowProfile: IFlowProfile): Promise<void> => {
     await this.threadManager.stopThread(flowProfile.threadID);
     this.setOpen(flowProfile, false);
+  };
+
+  // only the browsers of this campaign, the ones of other campaigns stay open
+  closeAll = async (campaignId: number): Promise<void> => {
+    const mapProfile = this.mapOpenProfile.get(campaignId) || new Map();
+    await Promise.all([...mapProfile.values()].map(this.close));
   };
 
   getMapOpenProfileId = (
     campaignId: number,
   ): { [profileId: number]: boolean } => {
-    return this.mapOpenProfile.get(campaignId) || {};
+    const mapOpenProfileId: { [profileId: number]: boolean } = {};
+    this.mapOpenProfile.get(campaignId)?.forEach((_flowProfile, profileId) => {
+      mapOpenProfileId[profileId] = true;
+    });
+    return mapOpenProfileId;
   };
 
   // the user can also close the browser without our "Close" button
@@ -103,13 +102,13 @@ class OpenedProfiles {
     }
 
     const campaignId = flowProfile?.campaignConfig?.campaignId || 0;
-    const mapOpenProfileId = { ...this.getMapOpenProfileId(campaignId) };
+    const mapProfile = this.mapOpenProfile.get(campaignId) || new Map();
     if (isOpen) {
-      mapOpenProfileId[profileId] = true;
+      mapProfile.set(profileId, flowProfile);
     } else {
-      delete mapOpenProfileId[profileId];
+      mapProfile.delete(profileId);
     }
-    this.mapOpenProfile.set(campaignId, mapOpenProfileId);
+    this.mapOpenProfile.set(campaignId, mapProfile);
     this.sendToUI(campaignId);
   };
 

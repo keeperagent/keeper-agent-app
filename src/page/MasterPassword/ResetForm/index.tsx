@@ -9,14 +9,20 @@ type ResetFormProps = {
     confirmNewPassword?: string;
   }) => void;
   loading: boolean;
+  isSuccess: boolean;
+  shakeKey: number;
   errorMessage: string | null;
+  onInvalid: () => void;
   onBack: () => void;
 };
 
 const ResetForm = ({
   onSubmit,
   loading,
+  isSuccess,
+  shakeKey,
   errorMessage,
+  onInvalid,
   onBack,
 }: ResetFormProps) => {
   const [form] = Form.useForm();
@@ -28,6 +34,7 @@ const ResetForm = ({
     const confirmPwd = values?.confirmNewPassword;
 
     if (!newPwd) {
+      onInvalid();
       form.setFields([
         {
           name: "newPassword",
@@ -38,6 +45,7 @@ const ResetForm = ({
     }
 
     if (!confirmPwd) {
+      onInvalid();
       form.setFields([
         {
           name: "confirmNewPassword",
@@ -48,6 +56,7 @@ const ResetForm = ({
     }
 
     if (newPwd !== confirmPwd) {
+      onInvalid();
       form.setFields([
         {
           name: "confirmNewPassword",
@@ -131,8 +140,11 @@ const ResetForm = ({
         <Col span={24}>
           <PrimaryButton
             text={translate("masterPassword.changeButton")}
+            successText={translate("masterPassword.changed")}
+            isPending={loading}
+            isSuccess={isSuccess}
+            shakeKey={shakeKey}
             onClick={submitForm}
-            loading={loading}
           />
         </Col>
       </Row>

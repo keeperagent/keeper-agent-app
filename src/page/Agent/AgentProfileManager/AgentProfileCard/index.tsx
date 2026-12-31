@@ -184,7 +184,7 @@ const AgentProfileCard = (props: Props) => {
                   cancelText={translate("no")}
                 >
                   <div
-                    className="btn-icon btn-delete"
+                    className="btn-icon btn-delete icon-motion"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <TrashIcon className="trash" />

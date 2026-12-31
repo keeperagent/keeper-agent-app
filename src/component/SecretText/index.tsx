@@ -54,13 +54,13 @@ const SecretText = (props: ISecretTextProps) => {
             <CheckIcon />
           </div>
         ) : (
-          <div className="icon" onClick={onCopy}>
+          <div className="icon icon-motion" onClick={onCopy}>
             <CopyIcon />
           </div>
         )}
       </Tooltip>
 
-      <div className="icon" onClick={onToggleShowText}>
+      <div className="icon icon-motion" onClick={onToggleShowText}>
         {isShowText ? <EyeOpenIcon /> : <EyeClosedIcon />}
       </div>
     </SecretTextWrapper>

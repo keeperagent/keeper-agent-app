@@ -2,12 +2,12 @@ import { MenuSectionWrapper } from "./style";
 
 interface MenuSectionProps {
   title: string;
-  isSidebarOpen: boolean;
 }
 
-const MenuSection = ({ title, isSidebarOpen }: MenuSectionProps) => (
-  <MenuSectionWrapper className={isSidebarOpen ? "" : "collapsed"}>
-    {isSidebarOpen ? title : <div className="line" />}
+const MenuSection = ({ title }: MenuSectionProps) => (
+  <MenuSectionWrapper className="menu-section">
+    <span className="title">{title}</span>
+    <div className="line" />
   </MenuSectionWrapper>
 );
 

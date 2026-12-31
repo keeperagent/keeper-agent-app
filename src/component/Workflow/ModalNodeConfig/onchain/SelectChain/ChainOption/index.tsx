@@ -290,7 +290,10 @@ const ChainOption = (props: IProps) => {
       {index > 0 && (
         <div className="tool">
           <Tooltip title={translate("remove")}>
-            <div className="delete" onClick={() => onRemoveChainOption(index)}>
+            <div
+              className="delete icon-motion"
+              onClick={() => onRemoveChainOption(index)}
+            >
               <TrashBoldIcon />
             </div>
           </Tooltip>

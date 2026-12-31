@@ -48,7 +48,7 @@ import { walletActivityController } from "./controller/walletActivity";
 import { walletBalanceController } from "./controller/walletBalance";
 import { walletTradeController } from "./controller/walletTrade";
 import { relationshipGraphController } from "./controller/relationshipGraph";
-import { agentTaskDispatcher } from "./service/agentTaskDispatcher";
+import { agentTaskDispatcher } from "./service/agentTask/dispatcher";
 import { licenseService } from "./service/licenseService";
 import { keeperMcpServer } from "./mcpServer";
 import { agentProfileDB } from "./database/agentProfile";
@@ -107,9 +107,7 @@ const runMainProcess = () => {
   telegramBotService.start();
 
   scheduleTrigger.init();
-  agentTaskDispatcher.startStaleWorker();
-  agentTaskDispatcher.recoverOnStartup();
-  agentTaskDispatcher.dispatch();
+  agentTaskDispatcher.start();
 
   keeperMcpServer.startIfEnabled();
   applyScreenCaptureProtection();

@@ -1,5 +1,4 @@
 import _ from "lodash";
-import { Page } from "playwright-core";
 import {
   IApproveRevokeEVMNodeConfig,
   ICheckMarketcapNodeConfig,
@@ -15,16 +14,14 @@ import {
   IGetPriorityFeeNodeConfig,
   IGetTokenPriceNodeConfig,
   IGetWalletBalanceNodeConfig,
-  IWorkflowVariable,
   ISelectChainNodeConfig,
   ISelectTokenNodeConfig,
+  ISnipeContractInput,
   ISnipeContractResult,
   ITransactionConfigEVM,
   ITransferTokenNodeConfig,
 } from "@/electron/type";
 import {
-  updateVariable,
-  processSkipSetting,
   getActualValue,
   getSecretValue,
   saveSecret,
@@ -37,8 +34,13 @@ import {
   runOutsideNode,
   throwIfNodeStopped,
 } from "@/electron/simulator/nodeContext";
+import {
+  getNodeEndpoints,
+  getTimeout,
+  saveVariable,
+  saveVariables,
+} from "./nodeHelper";
 import { ThreadManager } from "./threadManager";
-import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
 import { AptosProvider } from "@/electron/simulator/category/onchain/aptos";
 import { SuiProvider } from "@/electron/simulator/category/onchain/sui";
@@ -72,6 +74,9 @@ import {
 } from "@/electron/simulator/category/pricing/marketcapChecking";
 import { EvmTransactionExecutor } from "@/electron/simulator/category/onchain/evmExecuteTransaction";
 import { SolanaTransactionExecutor } from "@/electron/simulator/category/onchain/solanaExecuteTransaction";
+import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain/evmContractSniper";
+import { ContractSniper } from "@/electron/simulator/category/onchain/evmContractSniper/contractSniper";
+import { buildEventAbi } from "@/electron/simulator/category/onchain/evmContractSniper/eventAbi";
 import { SolanaVanityAddress } from "@/electron/simulator/category/onchain/vanityAddress/solanaVanityAddress";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
 
@@ -83,6 +88,7 @@ export class OnChainWorkflow {
   private solanaProvider: SolanaProvider;
   private evmTransactionExecutor: EvmTransactionExecutor;
   private solanaTransactionExecutor: SolanaTransactionExecutor;
+  private evmContractSnipperManager: EVMContractSnipperManager;
   private priceCheckingManager: PriceCheckingManager;
   private marketcapCheckingManager: MarketcapCheckingManager;
 
@@ -92,6 +98,7 @@ export class OnChainWorkflow {
     aptosProvider,
     suiProvider,
     solanaProvider,
+    evmContractSnipperManager,
     priceCheckingManager,
     marketcapCheckingManager,
   }: WorkflowRunnerArgs) {
@@ -100,6 +107,7 @@ export class OnChainWorkflow {
     this.aptosProvider = aptosProvider;
     this.suiProvider = suiProvider;
     this.solanaProvider = solanaProvider;
+    this.evmContractSnipperManager = evmContractSnipperManager;
     this.priceCheckingManager = priceCheckingManager;
     this.marketcapCheckingManager = marketcapCheckingManager;
     this.evmTransactionExecutor = new EvmTransactionExecutor();
@@ -108,618 +116,335 @@ export class OnChainWorkflow {
     );
   }
 
-  getWalletBalance = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IGetWalletBalanceNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
+  private getProvider = (
+    chainType?: string,
+  ): EVMProvider | SolanaProvider | AptosProvider | SuiProvider => {
+    if (chainType === CHAIN_TYPE.EVM) {
+      return this.evmProvider;
+    }
+    if (chainType === CHAIN_TYPE.SOLANA) {
+      return this.solanaProvider;
+    }
+    if (chainType === CHAIN_TYPE.APTOS) {
+      return this.aptosProvider;
+    }
+    if (chainType === CHAIN_TYPE.SUI) {
+      return this.suiProvider;
+    }
+    throw Error("can not find provider");
+  };
 
-      const { nodeEndpointGroupId, tokenType = "" } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-
-      const tokenAddress = getActualValue(
-        config?.tokenAddress || "",
-        listVariable,
-      );
-      const walletAddress = getActualValue(
-        config?.walletAddress || "",
-        listVariable,
-      );
-
-      const timeout =
-        ((flowProfile?.config as IGetWalletBalanceNodeConfig)?.timeout || 0) *
-        1000;
-
-      let balanceProvider:
-        | EVMProvider
-        | SolanaProvider
-        | AptosProvider
-        | SuiProvider
-        | null = null;
-
-      if (config?.chainType === CHAIN_TYPE.EVM) {
-        balanceProvider = this.evmProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SOLANA) {
-        balanceProvider = this.solanaProvider;
-      } else if (config?.chainType === CHAIN_TYPE.APTOS) {
-        balanceProvider = this.aptosProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SUI) {
-        balanceProvider = this.suiProvider;
-      }
-      if (balanceProvider === null) {
-        throw Error("can not find provider");
-      }
-
-      const [balance, err] = await balanceProvider.getWalletBalance(
-        listNodeProvider,
-        tokenType,
-        walletAddress,
-        tokenAddress,
-        timeout,
-      );
-
-      if (err) {
-        throw err;
-      }
-      if (balance === null) {
-        throw Error("can not get balance");
-      }
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: balance,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IGetWalletBalanceNodeConfig>({
+  getWalletBalance: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGetWalletBalanceNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IGetWalletBalanceNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "getWalletBalance",
       withoutBrowser: true,
-    });
-  };
+      taskFn: async (_page, config, listVariable) => {
+        const { tokenType = "" } = config;
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
 
-  convertTokenAmount = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IConvertTokenAmountNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
+        const tokenAddress = getActualValue(
+          config?.tokenAddress || "",
+          listVariable,
+        );
+        const walletAddress = getActualValue(
+          config?.walletAddress || "",
+          listVariable,
+        );
 
-      const { nodeEndpointGroupId, tokenType = "" } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
+        const timeout = getTimeout(config);
 
-      const [listNodeProvider] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
+        const balanceProvider = this.getProvider(config?.chainType);
 
-      const tokenAddress = getActualValue(
-        config?.tokenAddress || "",
-        listVariable,
-      );
-      const rawAmount = getActualValue(config?.rawAmount || "", listVariable);
+        const [balance, err] = await balanceProvider.getWalletBalance(
+          listNodeProvider,
+          tokenType,
+          walletAddress,
+          tokenAddress,
+          timeout,
+        );
 
-      let convertAmountProvider:
-        | EVMProvider
-        | SolanaProvider
-        | AptosProvider
-        | SuiProvider
-        | null = null;
-      if (config?.chainType === CHAIN_TYPE.EVM) {
-        convertAmountProvider = this.evmProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SOLANA) {
-        convertAmountProvider = this.solanaProvider;
-      } else if (config?.chainType === CHAIN_TYPE.APTOS) {
-        convertAmountProvider = this.aptosProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SUI) {
-        convertAmountProvider = this.suiProvider;
-      }
-      if (convertAmountProvider === null) {
-        throw Error("can not find provider");
-      }
-
-      const [tokenAmount, err] = await convertAmountProvider.convertTokenAmount(
-        listNodeProvider,
-        tokenType,
-        tokenAddress,
-        rawAmount,
-      );
-      if (err) {
-        throw err;
-      }
-
-      if (tokenAmount === null) {
-        throw Error("can not convert token amount");
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: tokenAmount,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IConvertTokenAmountNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IConvertTokenAmountNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "convertTokenAmount",
-      withoutBrowser: true,
-    });
-  };
-
-  selectToken = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ISelectTokenNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const { nodeEndpointGroupId } = config;
-      if (typeof nodeEndpointGroupId !== "number") {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider, err] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-      if (err) {
-        throw err;
-      }
-
-      const walletAddress = getActualValue(
-        config?.walletAddress || "",
-        listVariable,
-      );
-      const [tokenOption, err1] = await this.evmProvider.selectToken(
-        walletAddress,
-        config?.listOption || [],
-        listNodeProvider,
-        ((flowProfile?.config as ISelectTokenNodeConfig)?.timeout || 0) * 1000,
-      );
-      if (err1 !== null) {
-        throw err1;
-      }
-
-      let newListVariable = updateVariable(listVariable, {
-        variable: SELECT_TOKEN_OUTPUT.SELECTED_TOKEN_NAME,
-        value: tokenOption?.tokenName || "",
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: SELECT_TOKEN_OUTPUT?.SELECTED_TOKEN_ADDRESS,
-        value: tokenOption?.tokenAddress || "",
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ISelectTokenNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as ISelectTokenNodeConfig)?.timeout || 0) * 1000,
-      taskName: "selectToken",
-      withoutBrowser: true,
-    });
-  };
-
-  selectChain = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ISelectChainNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const mapListNodeProvider = new Map<number, string[]>();
-      const listChainOption = config?.listOption || [];
-
-      for (let i = 0; i < listChainOption?.length; i++) {
-        const option = listChainOption[i];
-        const { nodeEndpointGroupId } = option;
-        if (!nodeEndpointGroupId) {
-          throw Error("Node Provider is missing");
-        }
-
-        if (mapListNodeProvider.get(nodeEndpointGroupId)) {
-          continue;
-        }
-
-        const [listNodeProvider, err] =
-          await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
         if (err) {
           throw err;
         }
-        mapListNodeProvider.set(
-          Number(option?.nodeEndpointGroupId),
-          listNodeProvider,
-        );
-      }
-
-      const walletAddress = getActualValue(
-        config?.walletAddress || "",
-        listVariable,
-      );
-
-      const [chainOption, err1] = await this.evmProvider.selectChain(
-        walletAddress,
-        listChainOption,
-        mapListNodeProvider,
-        ((flowProfile?.config as ISelectChainNodeConfig)?.timeout || 0) * 1000,
-      );
-      if (err1 !== null) {
-        throw err1;
-      }
-
-      let newListVariable = updateVariable(listVariable, {
-        variable: SELECT_CHAIN_OUTPUT.SELECTED_CHAIN_NAME,
-        value: chainOption?.chainName || "",
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: SELECT_CHAIN_OUTPUT.SELECTED_CHAIN_TOKEN_ADDRESS,
-        value: chainOption?.tokenAddress || "",
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: SELECT_CHAIN_OUTPUT.SELECTED_CHAIN_TOKEN_NAME,
-        value: chainOption?.tokenName || "",
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ISelectChainNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as ISelectChainNodeConfig)?.timeout || 0) * 1000,
-      taskName: "selectChain",
-      withoutBrowser: true,
+        if (balance === null) {
+          throw Error("can not get balance");
+        }
+        return saveVariable(flowProfile, config?.variable, balance);
+      },
     });
-  };
 
-  getGasPrice = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IGetGasPriceNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const { nodeEndpointGroupId } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider, err] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-      if (err) {
-        throw err;
-      }
-
-      let gasProvider: EVMProvider | AptosProvider | SuiProvider | null = null;
-      if (config?.chainType === CHAIN_TYPE.EVM) {
-        gasProvider = this.evmProvider;
-      } else if (config?.chainType === CHAIN_TYPE.APTOS) {
-        gasProvider = this.aptosProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SUI) {
-        gasProvider = this.suiProvider;
-      }
-      if (gasProvider === null) {
-        throw Error("can not find provider");
-      }
-
-      const [gasPrice, err1] = await gasProvider.getGasPrice(
-        listNodeProvider,
-        ((flowProfile?.config as IGetGasPriceNodeConfig)?.timeout || 0) * 1000,
-      );
-      if (err1 !== null) {
-        throw err1;
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: gasPrice,
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IGetGasPriceNodeConfig>({
+  convertTokenAmount: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IConvertTokenAmountNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IGetGasPriceNodeConfig)?.timeout || 0) * 1000,
-      taskName: "getGasPrice",
+      taskName: "convertTokenAmount",
       withoutBrowser: true,
-    });
-  };
-
-  getPriorityFee = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IGetPriorityFeeNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const { nodeEndpointGroupId } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider, err] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-      if (err) {
-        throw err;
-      }
-
-      const listAccount = config?.accounts
-        ?.split(",")
-        ?.map((account) => account?.trim())
-        ?.filter((account) => Boolean(account));
-      const [priorityFee, err1] = await this.solanaProvider.getPriorityFee(
-        listNodeProvider,
-        listAccount || [],
-      );
-      if (err1 !== null) {
-        throw err1;
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: priorityFee,
-      });
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IGetPriorityFeeNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IGetPriorityFeeNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "getPriorityFee",
-      withoutBrowser: true,
-    });
-  };
-
-  generateVanityAddress = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IGenerateVanityAddressNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const solanaVanityAddress = new SolanaVanityAddress();
-      throwIfNodeStopped(); // a late node must not start a search that nothing stops
-      getNodeContext()?.signal.addEventListener(
-        "abort",
-        solanaVanityAddress.stop,
-      );
-      const [address, privateKey, err] =
-        await solanaVanityAddress.generateVanityAddress(
-          config?.prefix || "",
-          config?.suffix || "",
-          ((flowProfile?.config as IGenerateVanityAddressNodeConfig)?.timeout ||
-            0) * 1000,
-        );
-      if (err) {
-        throw err;
-      }
-      throwIfNodeStopped();
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variableToSaveAddress || "",
-        value: address,
-      });
-      saveSecret(config?.variableToSavePrivateKey, privateKey);
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IGenerateVanityAddressNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IGenerateVanityAddressNodeConfig)?.timeout ||
-          0) * 1000,
-      taskName: "generateVanityAddress",
-      withoutBrowser: true,
-    });
-  };
-
-  transferToken = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ITransferTokenNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const { nodeEndpointGroupId, tokenType = "" } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-
-      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
-      const toAddress = getActualValue(config?.toAddress || "", listVariable);
-      const tokenAddress = getActualValue(
-        config?.tokenAddress || "",
-        listVariable,
-      );
-      const amount = getActualValue(config?.amount || "", listVariable);
-      const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
-      const gasLimit = getActualValue(config?.gasLimit || "", listVariable);
-
-      let transferProvider:
-        | EVMProvider
-        | SolanaProvider
-        | AptosProvider
-        | SuiProvider
-        | null = null;
-      if (config?.chainType === CHAIN_TYPE.EVM) {
-        transferProvider = this.evmProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SOLANA) {
-        transferProvider = this.solanaProvider;
-      } else if (config?.chainType === CHAIN_TYPE.APTOS) {
-        transferProvider = this.aptosProvider;
-      } else if (config?.chainType === CHAIN_TYPE.SUI) {
-        transferProvider = this.suiProvider;
-      }
-      if (transferProvider === null) {
-        throw Error("can not find provider");
-      }
-
-      const timeout =
-        ((flowProfile?.config as ITransferTokenNodeConfig)?.timeout || 0) *
-        1000;
-      const [txHash, walletAddress, error] =
-        await transferProvider?.transferToken(
-          privateKey,
-          toAddress,
-          tokenType,
-          tokenAddress,
-          amount,
-          listNodeProvider,
-          timeout,
-          gasPrice,
-          gasLimit,
+      taskFn: async (_page, config, listVariable) => {
+        const { tokenType = "" } = config;
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
         );
 
-      if (error) {
-        throw error;
-      }
+        const tokenAddress = getActualValue(
+          config?.tokenAddress || "",
+          listVariable,
+        );
+        const rawAmount = getActualValue(config?.rawAmount || "", listVariable);
 
-      logEveryWhere({
-        campaignId: flowProfile.campaignConfig?.campaignId,
-        workflowId: flowProfile.campaignConfig?.workflowId,
-        message: `transferToken() for wallet ${walletAddress}, transaction hash: ${txHash}`,
-      });
+        const convertAmountProvider = this.getProvider(config?.chainType);
 
-      if (txHash && walletAddress) {
-        runInBackground("recordTransferActivity()", () =>
-          this.recordTransferActivity({
-            config,
+        const [tokenAmount, err] =
+          await convertAmountProvider.convertTokenAmount(
+            listNodeProvider,
             tokenType,
             tokenAddress,
-            listNodeProvider,
-            txHash,
-            walletAddress,
-            toAddress,
-            amount,
-            flowProfile,
-          }),
-        );
-      }
+            rawAmount,
+          );
+        if (err) {
+          throw err;
+        }
 
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: txHash,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
+        if (tokenAmount === null) {
+          throw Error("can not convert token amount");
+        }
 
-      return updatedProfile;
-    };
+        return saveVariable(flowProfile, config?.variable, tokenAmount);
+      },
+    });
 
-    return this.threadManager.runNormalTask<ITransferTokenNodeConfig>({
+  selectToken: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISelectTokenNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as ITransferTokenNodeConfig)?.timeout || 0) *
-        1000,
+      taskName: "selectToken",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const walletAddress = getActualValue(
+          config?.walletAddress || "",
+          listVariable,
+        );
+        const [tokenOption, err1] = await this.evmProvider.selectToken(
+          walletAddress,
+          config?.listOption || [],
+          listNodeProvider,
+          getTimeout(config),
+        );
+        if (err1 !== null) {
+          throw err1;
+        }
+
+        return saveVariables(flowProfile, {
+          [SELECT_TOKEN_OUTPUT.SELECTED_TOKEN_NAME]:
+            tokenOption?.tokenName || "",
+          [SELECT_TOKEN_OUTPUT.SELECTED_TOKEN_ADDRESS]:
+            tokenOption?.tokenAddress || "",
+        });
+      },
+    });
+
+  selectChain: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISelectChainNodeConfig>({
+      flowProfile,
+      taskName: "selectChain",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const mapListNodeProvider = new Map<number, string[]>();
+        const listChainOption = config?.listOption || [];
+
+        for (const chainOption of listChainOption) {
+          const nodeEndpointGroupId = chainOption.nodeEndpointGroupId || 0;
+          if (!mapListNodeProvider.has(nodeEndpointGroupId)) {
+            const listNodeProvider =
+              await getNodeEndpoints(nodeEndpointGroupId);
+            mapListNodeProvider.set(nodeEndpointGroupId, listNodeProvider);
+          }
+        }
+
+        const walletAddress = getActualValue(
+          config?.walletAddress || "",
+          listVariable,
+        );
+
+        const [chainOption, err1] = await this.evmProvider.selectChain(
+          walletAddress,
+          listChainOption,
+          mapListNodeProvider,
+          getTimeout(config),
+        );
+        if (err1 !== null) {
+          throw err1;
+        }
+
+        return saveVariables(flowProfile, {
+          [SELECT_CHAIN_OUTPUT.SELECTED_CHAIN_NAME]:
+            chainOption?.chainName || "",
+          [SELECT_CHAIN_OUTPUT.SELECTED_CHAIN_TOKEN_ADDRESS]:
+            chainOption?.tokenAddress || "",
+          [SELECT_CHAIN_OUTPUT.SELECTED_CHAIN_TOKEN_NAME]:
+            chainOption?.tokenName || "",
+        });
+      },
+    });
+
+  getGasPrice: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGetGasPriceNodeConfig>({
+      flowProfile,
+      taskName: "getGasPrice",
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const gasProvider = this.getProvider(config?.chainType);
+        if (gasProvider instanceof SolanaProvider) {
+          throw Error("can not find provider");
+        }
+
+        const [gasPrice, err1] = await gasProvider.getGasPrice(
+          listNodeProvider,
+          getTimeout(config),
+        );
+        if (err1 !== null) {
+          throw err1;
+        }
+
+        return saveVariable(flowProfile, config?.variable, gasPrice);
+      },
+    });
+
+  getPriorityFee: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGetPriorityFeeNodeConfig>({
+      flowProfile,
+      taskName: "getPriorityFee",
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const listAccount = config?.accounts
+          ?.split(",")
+          ?.map((account) => account?.trim())
+          ?.filter((account) => Boolean(account));
+        const [priorityFee, err1] = await this.solanaProvider.getPriorityFee(
+          listNodeProvider,
+          listAccount || [],
+        );
+        if (err1 !== null) {
+          throw err1;
+        }
+
+        return saveVariable(flowProfile, config?.variable, priorityFee);
+      },
+    });
+
+  generateVanityAddress: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGenerateVanityAddressNodeConfig>({
+      flowProfile,
+      taskName: "generateVanityAddress",
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const solanaVanityAddress = new SolanaVanityAddress();
+        throwIfNodeStopped(); // a late node must not start a search that nothing stops
+        getNodeContext()?.signal.addEventListener(
+          "abort",
+          solanaVanityAddress.stop,
+        );
+        const [address, privateKey, err] =
+          await solanaVanityAddress.generateVanityAddress(
+            config?.prefix || "",
+            config?.suffix || "",
+            getTimeout(config),
+          );
+        if (err) {
+          throw err;
+        }
+        throwIfNodeStopped();
+
+        saveSecret(config?.variableToSavePrivateKey, privateKey);
+        return saveVariable(
+          flowProfile,
+          config?.variableToSaveAddress,
+          address,
+        );
+      },
+    });
+
+  transferToken: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ITransferTokenNodeConfig>({
+      flowProfile,
       taskName: "transferToken",
       withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const { tokenType = "" } = config;
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const privateKey = getSecretValue(
+          config?.privateKey || "",
+          listVariable,
+        );
+        const toAddress = getActualValue(config?.toAddress || "", listVariable);
+        const tokenAddress = getActualValue(
+          config?.tokenAddress || "",
+          listVariable,
+        );
+        const amount = getActualValue(config?.amount || "", listVariable);
+        const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
+        const gasLimit = getActualValue(config?.gasLimit || "", listVariable);
+
+        const transferProvider = this.getProvider(config?.chainType);
+
+        const timeout = getTimeout(config);
+        const [txHash, walletAddress, error] =
+          await transferProvider.transferToken(
+            privateKey,
+            toAddress,
+            tokenType,
+            tokenAddress,
+            amount,
+            listNodeProvider,
+            timeout,
+            gasPrice,
+            gasLimit,
+          );
+
+        if (error) {
+          throw error;
+        }
+
+        logEveryWhere({
+          campaignId: flowProfile.campaignConfig?.campaignId,
+          workflowId: flowProfile.campaignConfig?.workflowId,
+          message: `transferToken() for wallet ${walletAddress}, transaction hash: ${txHash}`,
+        });
+
+        if (txHash && walletAddress) {
+          runInBackground("recordTransferActivity()", () =>
+            this.recordTransferActivity({
+              config,
+              tokenType,
+              tokenAddress,
+              listNodeProvider,
+              txHash,
+              walletAddress,
+              toAddress,
+              amount,
+              flowProfile,
+            }),
+          );
+        }
+
+        return saveVariable(flowProfile, config?.variable, txHash);
+      },
     });
-  };
 
   private recordTransferActivity = async ({
     config,
@@ -821,581 +546,380 @@ export class OnChainWorkflow {
     );
   };
 
-  approveRevokeTokenEVM = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IApproveRevokeEVMNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const { nodeEndpointGroupId } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-
-      const [listNodeProvider] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
-
-      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
-      const spenderAddress = getActualValue(
-        config?.spenderAddress || "",
-        listVariable,
-      );
-      const tokenAddress = getActualValue(
-        config?.tokenAddress || "",
-        listVariable,
-      );
-      const amount = getActualValue(config?.amount || "", listVariable);
-      const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
-
-      const [txHash, err] = await this.evmProvider?.approveToken(
-        privateKey,
-        spenderAddress,
-        tokenAddress,
-        amount,
-        Boolean(config?.isUnlimitedAmount),
-        Boolean(config?.isRevoke),
-        listNodeProvider,
-        ((flowProfile?.config as IApproveRevokeEVMNodeConfig)?.timeout || 0) *
-          1000,
-        gasPrice,
-      );
-      if (err) {
-        throw err;
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: txHash,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IApproveRevokeEVMNodeConfig>({
+  approveRevokeTokenEVM: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IApproveRevokeEVMNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IApproveRevokeEVMNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "approveRevokeTokenEVM",
       withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const privateKey = getSecretValue(
+          config?.privateKey || "",
+          listVariable,
+        );
+        const spenderAddress = getActualValue(
+          config?.spenderAddress || "",
+          listVariable,
+        );
+        const tokenAddress = getActualValue(
+          config?.tokenAddress || "",
+          listVariable,
+        );
+        const amount = getActualValue(config?.amount || "", listVariable);
+        const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
+
+        const [txHash, err] = await this.evmProvider?.approveToken(
+          privateKey,
+          spenderAddress,
+          tokenAddress,
+          amount,
+          Boolean(config?.isUnlimitedAmount),
+          Boolean(config?.isRevoke),
+          listNodeProvider,
+          getTimeout(config),
+          gasPrice,
+        );
+        if (err) {
+          throw err;
+        }
+
+        return saveVariable(flowProfile, config?.variable, txHash);
+      },
+    });
+
+  executeTransaction: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IExecuteTransactionNodeConfig>({
+      flowProfile,
+      taskName: "executeTransaction",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const privateKey = getSecretValue(
+          config?.privateKey || "",
+          listVariable,
+        );
+        const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
+        const gasLimit = getActualValue(config?.gasLimit || "", listVariable);
+        const transactionData = getActualValue(
+          config?.transactionData || "",
+          listVariable,
+        );
+        const toAddress = getActualValue(config?.toAddress || "", listVariable);
+        const transactionValue = getActualValue(
+          config?.transactionValue || "",
+          listVariable,
+        );
+        const timeout = getTimeout(config);
+
+        const resolvedConfig: IExecuteTransactionNodeConfig = {
+          ...config,
+          gasPrice,
+          gasLimit,
+          transactionData,
+          toAddress,
+          transactionValue,
+        };
+
+        let txHash = null;
+        let err = null;
+
+        if (config.chainType === CHAIN_TYPE.SOLANA) {
+          [txHash, err] =
+            await this.solanaTransactionExecutor.executeTransaction(
+              resolvedConfig,
+              privateKey,
+              listNodeProvider,
+              timeout,
+            );
+        } else {
+          [txHash, err] =
+            await this.evmTransactionExecutor.executeSingleTransaction(
+              resolvedConfig,
+              listNodeProvider,
+              privateKey,
+              timeout,
+            );
+        }
+
+        if (err) {
+          throw err;
+        }
+
+        return saveVariable(flowProfile, config?.variable, txHash);
+      },
+    });
+
+  getTokenPrice: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IGetTokenPriceNodeConfig>({
+      flowProfile,
+      taskName: "getTokenPrice",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const coingeckoId = getActualValue(
+          config?.coingeckoId || "",
+          listVariable,
+        );
+        const tokenAddress = getActualValue(
+          config?.tokenAddress || "",
+          listVariable,
+        );
+
+        const proxy = buildAxiosProxy(
+          flowProfile.profile?.proxy,
+          Boolean(flowProfile.campaignConfig?.isUseProxy),
+        );
+        const [price, err] = await sharedPricing.getTokenPrice(
+          {
+            ...config,
+            coingeckoId,
+            tokenAddress,
+          },
+          proxy,
+        );
+        if (err) {
+          throw err;
+        }
+        if (!price) {
+          throw new Error("Token price not found");
+        }
+
+        return saveVariable(flowProfile, config?.variable, price);
+      },
+    });
+
+  checkTokenPrice: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICheckTokenPriceNodeConfig>({
+      flowProfile,
+      taskName: "checkTokenPrice",
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const checkTokenPriceProxy = buildAxiosProxy(
+          flowProfile.profile?.proxy,
+          Boolean(flowProfile.campaignConfig?.isUseProxy),
+        );
+        const input: ICheckTokenPriceInput = {
+          dataSource: config?.dataSource || "",
+          tokenAddress: config?.tokenAddress || "",
+          coingeckoId: config?.coingeckoId || "",
+          chainId: config?.chainId || 0,
+          apiTimeout: config?.timeout || 0,
+          poolInterval: config.poolInterval || 0,
+          timeFrame: config?.timeFrame || 0,
+          proxy: checkTokenPriceProxy,
+        };
+        const priceChecking = this.priceCheckingManager.getPriceChecking(input);
+        runOutsideNode(priceChecking.start);
+        const condition: ICheckTokenPriceCondition = {
+          compareCondition: config?.compareCondition || "",
+          compareValue: config?.compareValue || 0,
+        };
+        const [isConditionSuccess, currentPrice, err] =
+          priceChecking.checkPrice(condition);
+        if (err) {
+          throw err;
+        }
+
+        return saveVariables(flowProfile, {
+          [config?.variable || ""]: isConditionSuccess
+            ? BOOLEAN_RESULT.TRUE
+            : BOOLEAN_RESULT.FALSE,
+          [CURRENT_TOKEN_PRICE]: currentPrice,
+        });
+      },
+    });
+
+  checkMarketcap: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ICheckMarketcapNodeConfig>({
+      flowProfile,
+      taskName: "checkMarketcap",
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const checkMarketcapProxy = buildAxiosProxy(
+          flowProfile.profile?.proxy,
+          Boolean(flowProfile.campaignConfig?.isUseProxy),
+        );
+        const input: ICheckMarketcapInput = {
+          dataSource: config?.dataSource || "",
+          tokenAddress: config?.tokenAddress || "",
+          coingeckoId: config?.coingeckoId || "",
+          chainId: config?.chainId || 0,
+          apiTimeout: config?.timeout || 0,
+          poolInterval: config.poolInterval || 0,
+          timeFrame: config?.timeFrame || 0,
+          proxy: checkMarketcapProxy,
+        };
+        const marketcapChecking =
+          this.marketcapCheckingManager.getMarketcapChecking(input);
+        runOutsideNode(marketcapChecking.start);
+        const condition: ICheckMarketcapCondition = {
+          compareCondition: config?.compareCondition || "",
+          compareValue: config?.compareValue || 0,
+        };
+        const [isConditionSuccess, priceAndMarketcap, err] =
+          marketcapChecking.checkMarketcap(condition);
+        if (err) {
+          throw err;
+        }
+
+        return saveVariables(flowProfile, {
+          [config?.variable || ""]: isConditionSuccess
+            ? BOOLEAN_RESULT.TRUE
+            : BOOLEAN_RESULT.FALSE,
+          [CURRENT_TOKEN_PRICE]: priceAndMarketcap?.price,
+          [CURRENT_TOKEN_MARKETCAP]: priceAndMarketcap?.marketcap,
+        });
+      },
+    });
+
+  private getContractSniper = async (
+    config: IEVMSnipeContractNodeConfig,
+  ): Promise<ContractSniper> => {
+    const listNodeEndpoint = await getNodeEndpoints(config.nodeEndpointGroupId);
+    const eventAbi = buildEventAbi(
+      JSON.parse(config?.contractAbi || "[]"),
+      config?.eventName,
+    );
+    if (!eventAbi) {
+      throw new Error("Event not found in contract ABI");
+    }
+    const input = config?.input as ISnipeContractInput;
+    return this.evmContractSnipperManager.getContractSniper({
+      ...input,
+      eventAbi,
+      listNodeEndpoint,
     });
   };
 
-  executeTransaction = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IExecuteTransactionNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
+  snipeContract: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IEVMSnipeContractNodeConfig>({
+      flowProfile,
+      taskName: "snipeContract",
+      timeout: 0,
+      withoutBrowser: true,
+      taskFn: async (_page, config) => {
+        const contractSniper = await this.getContractSniper(config);
+        let result: ISnipeContractResult | null = null;
 
-      const { nodeEndpointGroupId } = config;
-      if (!nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
+        // a finished sniper can still have events that no profile took
+        while (result === null) {
+          throwIfNodeStopped(); // a deleted thread must not take an event
+          const { isRunning } = contractSniper;
+          result = await contractSniper.getOldestResult();
+          if (result === null && !isRunning) {
+            throw new Error("Contract sniper ended without a new event");
+          }
+          if (result === null) {
+            await sleep(1000);
+          }
+        }
 
-      const [listNodeProvider] =
-        await nodeEndpointDB.getListEndpointUrl(nodeEndpointGroupId);
+        return saveVariables(flowProfile, result);
+      },
+    });
 
-      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
-      const gasPrice = getActualValue(config?.gasPrice || "", listVariable);
-      const gasLimit = getActualValue(config?.gasLimit || "", listVariable);
-      const transactionData = getActualValue(
-        config?.transactionData || "",
-        listVariable,
-      );
-      const toAddress = getActualValue(config?.toAddress || "", listVariable);
-      const transactionValue = getActualValue(
-        config?.transactionValue || "",
-        listVariable,
-      );
-      const timeout =
-        ((flowProfile?.config as IExecuteTransactionNodeConfig)?.timeout || 0) *
-        1000;
+  readFromContract: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IEVMReadFromContractNodeConfig>({
+      flowProfile,
+      taskName: "readFromContract",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+        const contractAddress = getActualValue(
+          config?.contractAddress || "",
+          listVariable,
+        );
 
-      const resolvedConfig: IExecuteTransactionNodeConfig = {
-        ...config,
-        gasPrice,
-        gasLimit,
-        transactionData,
-        toAddress,
-        transactionValue,
-      };
-
-      let txHash = null;
-      let err = null;
-
-      if (config.chainType === CHAIN_TYPE.SOLANA) {
-        [txHash, err] = await this.solanaTransactionExecutor.executeTransaction(
-          resolvedConfig,
-          privateKey,
+        const timeout = getTimeout(config);
+        let listInput = config?.listInput || [];
+        listInput = listInput?.map((input: string) => {
+          const actualInput = getActualValue(input, listVariable);
+          return actualInput;
+        });
+        const [result, err] = await this.evmProvider.readFromContract(
+          contractAddress,
+          JSON.parse(config?.contractAbi || "[]"),
+          config?.method || "",
+          listInput,
           listNodeProvider,
           timeout,
         );
-      } else {
-        [txHash, err] =
-          await this.evmTransactionExecutor.executeSingleTransaction(
-            resolvedConfig,
-            listNodeProvider,
-            privateKey,
-            timeout,
+        if (err) {
+          throw err;
+        }
+
+        const variableToSaveResult = config?.listVariable || [];
+        if (_.isArray(result) && variableToSaveResult.length > 1) {
+          return saveVariables(
+            flowProfile,
+            _.zipObject(variableToSaveResult, result),
           );
-      }
-
-      if (err) {
-        throw err;
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable || "",
-        value: txHash,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IExecuteTransactionNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IExecuteTransactionNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "executeTransaction",
-      withoutBrowser: true,
-    });
-  };
-
-  getTokenPrice = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IGetTokenPriceNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const coingeckoId = getActualValue(
-        config?.coingeckoId || "",
-        listVariable,
-      );
-      const tokenAddress = getActualValue(
-        config?.tokenAddress || "",
-        listVariable,
-      );
-
-      const proxy = buildAxiosProxy(
-        flowProfile.profile?.proxy,
-        Boolean(flowProfile.campaignConfig?.isUseProxy),
-      );
-      const [price, err] = await sharedPricing.getTokenPrice(
-        {
-          ...config,
-          coingeckoId,
-          tokenAddress,
-        },
-        proxy,
-      );
-      if (err) {
-        throw err;
-      }
-      if (!price) {
-        throw new Error("Token price not found");
-      }
-
-      const newListVariable = updateVariable(listVariable, {
-        variable: config?.variable!,
-        value: price,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IGetTokenPriceNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IGetTokenPriceNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "getTokenPrice",
-      withoutBrowser: true,
-    });
-  };
-
-  checkTokenPrice = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ICheckTokenPriceNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const checkTokenPriceProxy = buildAxiosProxy(
-        flowProfile.profile?.proxy,
-        Boolean(flowProfile.campaignConfig?.isUseProxy),
-      );
-      const input: ICheckTokenPriceInput = {
-        dataSource: config?.dataSource || "",
-        tokenAddress: config?.tokenAddress || "",
-        coingeckoId: config?.coingeckoId || "",
-        chainId: config?.chainId || 0,
-        apiTimeout: config?.timeout || 0,
-        poolInterval: config.poolInterval || 0,
-        timeFrame: config?.timeFrame || 0,
-        proxy: checkTokenPriceProxy,
-      };
-      const priceChecking = this.priceCheckingManager.getPriceChecking(input);
-      runOutsideNode(priceChecking.start);
-      const condition: ICheckTokenPriceCondition = {
-        compareCondition: config?.compareCondition || "",
-        compareValue: config?.compareValue || 0,
-      };
-      const [isConditionSuccess, currentPrice, err] =
-        priceChecking.checkPrice(condition);
-      if (err) {
-        throw err;
-      }
-
-      let newListVariable = updateVariable(listVariable, {
-        variable: config?.variable!,
-        value: isConditionSuccess ? BOOLEAN_RESULT.TRUE : BOOLEAN_RESULT.FALSE,
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: CURRENT_TOKEN_PRICE,
-        value: currentPrice,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ICheckTokenPriceNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as ICheckTokenPriceNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "checkTokenPrice",
-      withoutBrowser: true,
-    });
-  };
-
-  checkMarketcap = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: ICheckMarketcapNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      const checkMarketcapProxy = buildAxiosProxy(
-        flowProfile.profile?.proxy,
-        Boolean(flowProfile.campaignConfig?.isUseProxy),
-      );
-      const input: ICheckMarketcapInput = {
-        dataSource: config?.dataSource || "",
-        tokenAddress: config?.tokenAddress || "",
-        coingeckoId: config?.coingeckoId || "",
-        chainId: config?.chainId || 0,
-        apiTimeout: config?.timeout || 0,
-        poolInterval: config.poolInterval || 0,
-        timeFrame: config?.timeFrame || 0,
-        proxy: checkMarketcapProxy,
-      };
-      const marketcapChecking =
-        this.marketcapCheckingManager.getMarketcapChecking(input);
-      runOutsideNode(marketcapChecking.start);
-      const condition: ICheckMarketcapCondition = {
-        compareCondition: config?.compareCondition || "",
-        compareValue: config?.compareValue || 0,
-      };
-      const [isConditionSuccess, priceAndMarketcap, err] =
-        marketcapChecking.checkMarketcap(condition);
-      if (err) {
-        throw err;
-      }
-
-      let newListVariable = updateVariable(listVariable, {
-        variable: config?.variable!,
-        value: isConditionSuccess ? BOOLEAN_RESULT.TRUE : BOOLEAN_RESULT.FALSE,
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: CURRENT_TOKEN_PRICE,
-        value: priceAndMarketcap?.price,
-      });
-      newListVariable = updateVariable(newListVariable, {
-        variable: CURRENT_TOKEN_MARKETCAP,
-        value: priceAndMarketcap?.marketcap,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<ICheckTokenPriceNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as ICheckTokenPriceNodeConfig)?.timeout || 0) *
-        1000,
-      taskName: "checkMarketcap",
-      withoutBrowser: true,
-    });
-  };
-
-  snipeContract = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IEVMSnipeContractNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-      const contractSniper = await this.threadManager.getContractSniper(config);
-      if (!contractSniper) {
-        throw Error("can not create sniper");
-      }
-      let result: ISnipeContractResult | null = null;
-
-      // a finished sniper can still have events that no profile took
-      while (result === null) {
-        throwIfNodeStopped(); // a deleted thread must not take an event
-        const { isRunning } = contractSniper;
-        result = await contractSniper.getOldestResult();
-        if (result === null && !isRunning) {
-          throw new Error("Contract sniper ended without a new event");
         }
-        if (result === null) {
-          await sleep(1000);
-        }
-      }
-
-      let newListVariable = listVariable;
-      Object.keys(result).forEach((variable: string) => {
-        newListVariable = updateVariable(newListVariable, {
-          variable: variable,
-          value: result?.[variable],
-        });
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IEVMSnipeContractNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout: 0,
-      taskName: "snipeContract",
-      withoutBrowser: true,
+        return saveVariable(flowProfile, variableToSaveResult[0], result);
+      },
     });
-  };
 
-  readFromContract = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IEVMReadFromContractNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      if (!config?.nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-      const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
-        config?.nodeEndpointGroupId!,
-      );
-      const contractAddress = getActualValue(
-        config?.contractAddress || "",
-        listVariable,
-      );
-
-      const timeout =
-        ((flowProfile?.config as IEVMReadFromContractNodeConfig)?.timeout ||
-          0) * 1000;
-      let listInput = config?.listInput || [];
-      listInput = listInput?.map((input: string) => {
-        const actualInput = getActualValue(input, listVariable);
-        return actualInput;
-      });
-      const [result, err] = await this.evmProvider.readFromContract(
-        contractAddress,
-        JSON.parse(config?.contractAbi || "[]"),
-        config?.method || "",
-        listInput,
-        listNodeProvider,
-        timeout,
-      );
-      if (err) {
-        throw err;
-      }
-
-      let newListVariable = listVariable;
-      const variableToSaveResult = config?.listVariable || [];
-      if (_.isArray(result) && variableToSaveResult?.length > 1) {
-        variableToSaveResult.forEach((variable: string, index: number) => {
-          newListVariable = updateVariable(newListVariable, {
-            variable: variable,
-            value: result?.[index],
-          });
-        });
-      } else {
-        const variable = variableToSaveResult[0];
-        newListVariable = updateVariable(newListVariable, {
-          variable,
-          value: result,
-        });
-      }
-
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IEVMReadFromContractNodeConfig>({
+  writeToContract: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IEVMWriteContractNodeConfig>({
       flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IEVMReadFromContractNodeConfig)?.timeout ||
-          0) * 1000,
-      taskName: "readFromContract",
-      withoutBrowser: true,
-    });
-  };
-
-  writeToContract = async (
-    flowProfile: IFlowProfile,
-  ): Promise<[IFlowProfile | null, Error | null]> => {
-    const script = async (
-      page: Page,
-      config: IEVMWriteContractNodeConfig,
-      listVariable: IWorkflowVariable[],
-    ): Promise<IFlowProfile> => {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
-      if (!config?.nodeEndpointGroupId) {
-        throw Error("Node Provider is missing");
-      }
-      const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
-        config?.nodeEndpointGroupId!,
-      );
-      const contractAddress = getActualValue(
-        config?.contractAddress || "",
-        listVariable,
-      );
-      const gasPrice = getActualValue(
-        config?.transactionConfig?.gasPrice?.toString() || "",
-        listVariable,
-      );
-      const gasLimit = getActualValue(
-        config?.transactionConfig?.gasLimit?.toString() || "",
-        listVariable,
-      );
-      let transactionConfig: ITransactionConfigEVM = config?.transactionConfig;
-      transactionConfig = {
-        ...transactionConfig,
-        gasLimit,
-        gasPrice,
-      };
-
-      const timeout =
-        ((flowProfile?.config as IEVMWriteContractNodeConfig)?.timeout || 0) *
-        1000;
-      const privateKey = getSecretValue(config?.privateKey || "", listVariable);
-      const listInput = (config?.listInput || []).map((input: string) =>
-        getActualValue(input, listVariable),
-      );
-      const [txHash, err] = await this.evmProvider.writeToContract(
-        privateKey,
-        contractAddress,
-        JSON.parse(config?.contractAbi || "[]"),
-        config?.method || "",
-        listInput,
-        listNodeProvider,
-        transactionConfig,
-        timeout,
-      );
-      if (err) {
-        throw err;
-      }
-
-      let newListVariable = listVariable;
-      newListVariable = updateVariable(newListVariable, {
-        variable: config?.variable || "",
-        value: txHash,
-      });
-      const updatedProfile: IFlowProfile = {
-        ...flowProfile,
-        listVariable: newListVariable,
-      };
-
-      return updatedProfile;
-    };
-
-    return this.threadManager.runNormalTask<IEVMWriteContractNodeConfig>({
-      flowProfile,
-      taskFn: script,
-      timeout:
-        ((flowProfile?.config as IEVMWriteContractNodeConfig)?.timeout || 0) *
-        1000,
       taskName: "writeToContract",
       withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+        const contractAddress = getActualValue(
+          config?.contractAddress || "",
+          listVariable,
+        );
+        const gasPrice = getActualValue(
+          config?.transactionConfig?.gasPrice?.toString() || "",
+          listVariable,
+        );
+        const gasLimit = getActualValue(
+          config?.transactionConfig?.gasLimit?.toString() || "",
+          listVariable,
+        );
+        let transactionConfig: ITransactionConfigEVM =
+          config?.transactionConfig;
+        transactionConfig = {
+          ...transactionConfig,
+          gasLimit,
+          gasPrice,
+        };
+
+        const timeout = getTimeout(config);
+        const privateKey = getSecretValue(
+          config?.privateKey || "",
+          listVariable,
+        );
+        const listInput = (config?.listInput || []).map((input: string) =>
+          getActualValue(input, listVariable),
+        );
+        const [txHash, err] = await this.evmProvider.writeToContract(
+          privateKey,
+          contractAddress,
+          JSON.parse(config?.contractAbi || "[]"),
+          config?.method || "",
+          listInput,
+          listNodeProvider,
+          transactionConfig,
+          timeout,
+        );
+        if (err) {
+          throw err;
+        }
+
+        return saveVariable(flowProfile, config?.variable, txHash);
+      },
     });
-  };
 }
 
 export const registerOnChainHandlers = (

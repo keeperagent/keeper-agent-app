@@ -22,21 +22,20 @@ const LogViewer = (props: IProps) => {
     <Fragment>
       {isShowLog && <LogPanel />}
 
-      {!isWorkflowAgentPanelOpen && (
-        <Tooltip
-          title={isShowLog ? translate("close") : translate("schedule.viewLog")}
-          placement="left"
+      <Tooltip
+        title={isShowLog ? translate("close") : translate("schedule.viewLog")}
+        placement="left"
+      >
+        <LogToggleButtonWrapper
+          className={isWorkflowAgentPanelOpen ? "hidden" : ""}
+          isPressed={isShowLog}
+          onClick={() => props?.actSetIsShowLog(!isShowLog)}
         >
-          <LogToggleButtonWrapper
-            isPressed={isShowLog}
-            onClick={() => props?.actSetIsShowLog(!isShowLog)}
-          >
-            <span className="icon">
-              {isShowLog ? <CloseIcon /> : <TerminalIcon />}
-            </span>
-          </LogToggleButtonWrapper>
-        </Tooltip>
-      )}
+          <span className="icon">
+            {isShowLog ? <CloseIcon /> : <TerminalIcon />}
+          </span>
+        </LogToggleButtonWrapper>
+      </Tooltip>
     </Fragment>
   );
 };

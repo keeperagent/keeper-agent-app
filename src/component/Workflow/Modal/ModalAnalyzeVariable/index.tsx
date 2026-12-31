@@ -142,7 +142,7 @@ const ModalAnalyzeValue = (props: IProps) => {
                 </span>
 
                 <Tooltip title={translate("workflow.copyCode")} placement="top">
-                  <div className="icon" onClick={onCopyCode}>
+                  <div className="icon icon-motion" onClick={onCopyCode}>
                     <CopyIcon />
                   </div>
                 </Tooltip>

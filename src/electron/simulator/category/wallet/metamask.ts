@@ -7,7 +7,6 @@ import {
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
 import {
   sleep,
-  processSkipSetting,
   waitAndClickText,
   getActualValue,
   getSecretValue,
@@ -23,10 +22,6 @@ export class Metamask {
     flowProfile: IFlowProfile,
     browser: BrowserContext | null,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const isAlreadySetUp = await unlockIfAlreadySetUp(
       browser,
       {
@@ -144,10 +139,6 @@ export class Metamask {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await page?.goto(
       `chrome-extension://${config?.extensionID}/home.html#unlock`,
       { timeout: config?.timeout! * 3000 || DEFAULT_TIMEOUT },
@@ -177,10 +168,6 @@ export class Metamask {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await sleep(1000);
     const isClicked = await waitAndClickText("Connect", page);
     if (!isClicked) {
@@ -196,10 +183,6 @@ export class Metamask {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const isClicked = await waitAndClickText("Approve", page);
     if (!isClicked) {
       throw new Error(`Button "Approve" not found in MetaMask popup`);
@@ -213,10 +196,6 @@ export class Metamask {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const isClicked = await waitAndClickText("Cancel", page);
     if (!isClicked) {
       throw new Error(`Button "Cancel" not found in MetaMask popup`);
@@ -230,10 +209,6 @@ export class Metamask {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const isClicked = await waitAndClickText("Confirm", page);
     if (!isClicked) {
       throw new Error(`Button "Confirm" not found in MetaMask popup`);

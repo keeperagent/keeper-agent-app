@@ -1,4 +1,4 @@
-import { Form, Alert, FormInstance } from "antd";
+import { Form, FormInstance } from "antd";
 import { useTranslation } from "@/hook";
 import { PasswordInput } from "@/component/Input";
 import { PrimaryButton } from "@/component/Button";
@@ -14,6 +14,8 @@ type UnlockFormProps = {
   form: FormInstance;
   onSubmit: () => void;
   loading: boolean;
+  isSuccess: boolean;
+  shakeKey: number;
   errorMessage: string | null;
   onResetClick: () => void;
   onSignOutClick: () => void;
@@ -24,15 +26,18 @@ const UnlockForm = ({
   form,
   onSubmit,
   loading,
+  isSuccess,
+  shakeKey,
   errorMessage,
   onResetClick,
   onSignOutClick,
   onPasswordChange,
 }: UnlockFormProps) => {
   const { translate } = useTranslation();
+  const hasError = Boolean(errorMessage) && !loading;
 
   return (
-    <UnlockFormWrapper>
+    <UnlockFormWrapper className={hasError ? "has-error" : ""}>
       <Form form={form} layout="vertical" onFinish={onSubmit}>
         <PasswordInput
           name="masterPassword"
@@ -46,17 +51,18 @@ const UnlockForm = ({
           }}
         />
 
-        {!loading && errorMessage && (
-          <Alert type="error" title={errorMessage} />
-        )}
-
-        <HintText>{translate("masterPassword.unlockInfo")}</HintText>
+        <HintText className={hasError ? "error" : ""} role="status">
+          {hasError ? errorMessage : translate("masterPassword.unlockInfo")}
+        </HintText>
 
         <UnlockButtonWrapper>
           <PrimaryButton
             text={translate("masterPassword.unlockButton")}
+            successText={translate("masterPassword.unlocked")}
+            isPending={loading}
+            isSuccess={isSuccess}
+            shakeKey={shakeKey}
             onClick={onSubmit}
-            loading={loading}
           />
         </UnlockButtonWrapper>
 

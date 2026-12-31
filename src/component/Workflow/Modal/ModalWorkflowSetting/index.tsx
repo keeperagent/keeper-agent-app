@@ -1,13 +1,14 @@
-import { useEffect, useRef, Fragment, useState } from "react";
-import { Modal, Form, InputNumber } from "antd";
+import { useEffect, useState } from "react";
+import { Modal, Form } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { useTranslation, useUpdateWorkflow } from "@/hook";
-import { TagOption } from "@/component";
+import SectionCard from "@/component/SectionCard";
+import RoundForm from "@/component/ModalCampaign/RoundForm";
+import ScreenSizeField from "@/component/ModalCampaign/ScreenSizeField";
 import { actSaveSelectedWorkflow } from "@/redux/workflow";
 import { actSetShowModalSetting } from "@/redux/workflowRunner";
 import { IWorkflow } from "@/electron/type";
-import { Wrapper } from "./style";
 
 const defaultScreenSize = {
   width: 500,
@@ -26,11 +27,13 @@ const ModalWorkflowSetting = (props: IProps) => {
   const [isFullScreen, setFullScreen] = useState(true);
   const { translate } = useTranslation();
   const [form] = Form.useForm();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const { updateWorkflow, loading, isSuccess } = useUpdateWorkflow();
+  const { updateWorkflow, loading } = useUpdateWorkflow();
 
   useEffect(() => {
+    if (!isModalSettingOpen) {
+      return;
+    }
+
     form.setFieldsValue({
       numberOfThread: selectedWorkflow?.numberOfThread || 1,
       numberOfRound: selectedWorkflow?.numberOfRound || 1,
@@ -38,33 +41,11 @@ const ModalWorkflowSetting = (props: IProps) => {
       windowHeight: selectedWorkflow?.windowHeight || defaultScreenSize?.height,
     });
     setFullScreen(
-      selectedWorkflow?.isFullScreen !== undefined
-        ? Boolean(selectedWorkflow?.isFullScreen)
-        : true,
+      selectedWorkflow?.isFullScreen === undefined
+        ? true
+        : Boolean(selectedWorkflow?.isFullScreen),
     );
-  }, [selectedWorkflow, isModalSettingOpen]);
-
-  useEffect(() => {
-    if (!loading && isSuccess) {
-      onCloseModal();
-
-      const { numberOfThread, numberOfRound, windowWidth, windowHeight } =
-        form.getFieldsValue([
-          "numberOfThread",
-          "numberOfRound",
-          "windowWidth",
-          "windowHeight",
-        ]);
-      props?.actSaveSelectedWorkflow({
-        ...selectedWorkflow,
-        numberOfThread,
-        numberOfRound,
-        windowWidth,
-        windowHeight,
-        isFullScreen,
-      });
-    }
-  }, [loading, isSuccess]);
+  }, [isModalSettingOpen, form, selectedWorkflow]);
 
   const onCloseModal = () => {
     props?.actSetShowModalSetting(false);
@@ -72,23 +53,23 @@ const ModalWorkflowSetting = (props: IProps) => {
 
   const onSubmitForm = async () => {
     try {
-      const { numberOfThread, numberOfRound, windowWidth, windowHeight } =
-        await form.validateFields([
-          "numberOfThread",
-          "numberOfRound",
-          ...(isFullScreen ? [] : ["windowWidth", "windowHeight"]),
-        ]);
+      const values = await form.validateFields([
+        "numberOfThread",
+        "numberOfRound",
+        ...(isFullScreen ? [] : ["windowWidth", "windowHeight"]),
+      ]);
+      const setting = { ...values, isFullScreen };
 
-      updateWorkflow({
-        numberOfThread,
-        numberOfRound,
-        windowWidth: isFullScreen ? selectedWorkflow?.windowWidth : windowWidth,
-        windowHeight: isFullScreen
-          ? selectedWorkflow?.windowHeight
-          : windowHeight,
-        isFullScreen,
+      const isUpdated = await updateWorkflow({
+        ...setting,
         id: selectedWorkflow?.id,
       });
+      if (!isUpdated) {
+        return;
+      }
+
+      props?.actSaveSelectedWorkflow({ ...selectedWorkflow, ...setting });
+      onCloseModal();
     } catch {}
   };
 
@@ -96,123 +77,26 @@ const ModalWorkflowSetting = (props: IProps) => {
     <Modal
       open={isModalSettingOpen}
       title={translate("workflow.configToRunWorkflow")}
-      okText={
-        !selectedWorkflow
-          ? translate("button.createNew")
-          : translate("button.update")
-      }
+      okText={translate("button.update")}
       cancelText={translate("cancel")}
       width="50rem"
       onCancel={onCloseModal}
       onOk={onSubmitForm}
+      confirmLoading={loading}
     >
-      <Wrapper>
-        <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
-          <Form.Item
-            label={`${translate("campaign.numberOfThread")}:`}
-            name="numberOfThread"
-            rules={[
-              {
-                required: true,
-                message: translate("form.requiredField"),
-              },
-            ]}
-          >
-            <InputNumber
-              placeholder={translate("campaign.numberOfThreadPlaceholder")}
-              className="custom-input"
-              size="large"
-              style={{ width: "100%" }}
-              // @ts-ignore
-              ref={inputRef}
-              min={1}
-            />
-          </Form.Item>
+      <Form layout="vertical" form={form} style={{ marginTop: "2rem" }}>
+        <RoundForm hasSleepField={false} />
 
-          <Form.Item
-            label={`${translate("workflow.numberOfLoop")}:`}
-            name="numberOfRound"
-            rules={[
-              {
-                required: true,
-                message: translate("form.requiredField"),
-              },
-            ]}
-          >
-            <InputNumber
-              placeholder={translate("workflow.egNumberOfLoop")}
-              className="custom-input"
-              size="large"
-              style={{ width: "100%" }}
-              min={1}
-            />
-          </Form.Item>
-
-          <Form.Item label="Layout:" name="layout">
-            <div className="mode">
-              <TagOption
-                content={translate("campaign.fullScreen")}
-                checked={isFullScreen}
-                onClick={() => setFullScreen(true)}
-                style={{ fontSize: "1.1rem" }}
-              />
-
-              <TagOption
-                content={translate("campaign.customScreenSize")}
-                checked={!isFullScreen}
-                onClick={() => setFullScreen(false)}
-                style={{ fontSize: "1.1rem" }}
-              />
-            </div>
-          </Form.Item>
-
-          {!isFullScreen && (
-            <Fragment>
-              <Form.Item
-                label={`${translate("campaign.windowWidth")}`}
-                name="windowWidth"
-                rules={[
-                  {
-                    required: true,
-                    message: translate("form.requiredField"),
-                  },
-                ]}
-                style={{ marginTop: "-1.5rem" }}
-              >
-                <InputNumber
-                  placeholder={translate("campaign.windowWidthPlaceholder")}
-                  className="custom-input"
-                  size="large"
-                  // @ts-ignore
-                  ref={inputRef}
-                  style={{ width: "100%" }}
-                  min={1}
-                />
-              </Form.Item>
-
-              <Form.Item
-                label={`${translate("campaign.windowHeight")}:`}
-                name="windowHeight"
-                rules={[
-                  {
-                    required: true,
-                    message: translate("form.requiredField"),
-                  },
-                ]}
-                style={{ width: "100%" }}
-              >
-                <InputNumber
-                  placeholder={translate("campaign.windowHeightPlaceholder")}
-                  className="custom-input"
-                  size="large"
-                  style={{ width: "100%" }}
-                  min={1}
-                />
-              </Form.Item>
-            </Fragment>
-          )}
-        </Form>
-      </Wrapper>
+        <SectionCard
+          title={translate("campaign.browser")}
+          description={translate("campaign.browserDescription")}
+        >
+          <ScreenSizeField
+            isFullScreen={isFullScreen}
+            setFullScreen={setFullScreen}
+          />
+        </SectionCard>
+      </Form>
     </Modal>
   );
 };

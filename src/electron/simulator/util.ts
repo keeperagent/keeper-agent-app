@@ -20,7 +20,6 @@ import {
   IStaticProxy,
   IWorkflowVariable,
   INodeConfig,
-  ISkipSetting,
   WorkflowVariableSourceType,
 } from "@/electron/type";
 
@@ -290,54 +289,43 @@ export const getDeviceSize = () => {
   return { width, height };
 };
 
-const checkShouldSkipNode = (
-  listVariable: IWorkflowVariable[],
-  skipSetting?: ISkipSetting,
-): [boolean, Error | null] => {
-  if (!skipSetting || !skipSetting?.isSkip) {
-    return [false, null];
-  }
-
-  let { leftSide = "", condition, rightSide = "" } = skipSetting;
-  if (!condition) {
-    return [false, Error("missing config condition")];
-  }
-
-  leftSide = getActualValue(leftSide, listVariable);
-  rightSide = getActualValue(rightSide, listVariable);
-
-  let isConditionSuccess = false;
-  if (condition === COMPARISION_EXPRESSION.EQUAL) {
-    if (leftSide === rightSide) {
-      isConditionSuccess = true;
-    }
-  } else if (condition === COMPARISION_EXPRESSION.LARGER) {
-    if (Number(leftSide) > Number(rightSide)) {
-      isConditionSuccess = true;
-    }
-  } else if (condition === COMPARISION_EXPRESSION.SMALLER) {
-    if (Number(leftSide) < Number(rightSide)) {
-      isConditionSuccess = true;
-    }
-  } else if (condition === COMPARISION_EXPRESSION.NOT_EQUAL) {
-    if (leftSide !== rightSide) {
-      isConditionSuccess = true;
-    }
-  }
-
-  return [isConditionSuccess, null];
-};
-export const processSkipSetting = (
-  config: INodeConfig,
+// the condition of a "Check condition" node, or of the skip setting
+export const isConditionTrue = (
+  {
+    leftSide = "",
+    condition,
+    rightSide = "",
+  }: { leftSide?: string; condition?: string; rightSide?: string },
   listVariable: IWorkflowVariable[],
 ): boolean => {
-  const { skipSetting } = config;
-  const [shouldSkip, error] = checkShouldSkipNode(listVariable, skipSetting);
-  if (error) {
-    throw error;
+  if (!condition) {
+    throw Error("missing config condition");
   }
 
-  return shouldSkip;
+  const left = getActualValue(leftSide, listVariable);
+  const right = getActualValue(rightSide, listVariable);
+  if (condition === COMPARISION_EXPRESSION.EQUAL) {
+    return left === right;
+  }
+  if (condition === COMPARISION_EXPRESSION.NOT_EQUAL) {
+    return left !== right;
+  }
+  if (condition === COMPARISION_EXPRESSION.LARGER) {
+    return Number(left) > Number(right);
+  }
+  if (condition === COMPARISION_EXPRESSION.SMALLER) {
+    return Number(left) < Number(right);
+  }
+  return false;
+};
+
+export const processSkipSetting = (
+  { skipSetting }: INodeConfig,
+  listVariable: IWorkflowVariable[],
+): boolean => {
+  return (
+    Boolean(skipSetting?.isSkip) && isConditionTrue(skipSetting!, listVariable)
+  );
 };
 
 export const waitAndClickText = async (

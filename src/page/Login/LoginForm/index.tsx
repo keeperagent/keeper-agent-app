@@ -310,8 +310,12 @@ const LoginForm = (props: any) => {
                     <Col span={24}>
                       <PrimaryButton
                         text={translate("login")}
+                        pendingText={translate("login.signingIn")}
+                        successText={translate("login.signedIn")}
+                        isPending={isBtnLoading}
+                        isSuccess={isSigningIn}
+                        shakeKey={shakeKey}
                         onClick={onSubmitForm}
-                        loading={isBtnLoading || isSigningIn}
                       />
                     </Col>
                   </Row>

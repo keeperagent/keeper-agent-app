@@ -3,15 +3,14 @@ import path from "path";
 import fs from "fs-extra";
 import { MESSAGE } from "@/electron/constant";
 import { agentProfileDB } from "@/electron/database/agentProfile";
-import { agentTaskDB } from "@/electron/database/agentTask";
 import { agentTaskExecutionDB } from "@/electron/database/agentTaskExecution";
 import { pipelineExecutionDB } from "@/electron/database/pipelineExecution";
 import {
   type IAgentHistoryItem,
   type IAgentHistoryResponse,
 } from "@/electron/type";
-import { sendToRenderer } from "@/electron/main";
 import { getMemoryDir } from "@/electron/service/agentSkill";
+import { agentTaskService } from "@/electron/service/agentTask/service";
 import { MEMORY_TEMPLATE } from "@/electron/agentCore";
 import { getAgentMemoryFile } from "@/electron/agentCore/memoryFile";
 import { agentChatBridge } from "@/electron/chatGateway/bridge";
@@ -137,8 +136,7 @@ export const agentProfileController = () => {
       for (const agentProfileId of listId) {
         await agentTaskExecutionDB.deleteByAgentProfileId(agentProfileId);
       }
-      const [unassignedCount] =
-        await agentTaskDB.unassignTasksByAgentIds(listId);
+      await agentTaskService.leaveAgents(listId);
       const [res, deleteErr] = await agentProfileDB.deleteAgentProfile(listId);
       if (deleteErr) {
         event.reply(MESSAGE.DELETE_AGENT_PROFILE_RES, {
@@ -148,9 +146,6 @@ export const agentProfileController = () => {
       }
       for (const profileId of listId) {
         agentChatBridge.cleanupProfileSession(profileId).catch(() => {});
-      }
-      if (unassignedCount > 0) {
-        sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
       }
       event.reply(MESSAGE.DELETE_AGENT_PROFILE_RES, { data: res });
     },

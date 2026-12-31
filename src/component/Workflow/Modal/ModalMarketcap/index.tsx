@@ -113,7 +113,7 @@ const ModalMarketcap = (props: IProps) => {
       },
       yAxis: {
         type: "value",
-        name: "Marketcap ($)",
+        name: "Market cap ($)",
         nameLocation: "middle",
         nameGap: 55,
         nameTextStyle: { fontSize: 13, fontWeight: 600, color: textColor },
@@ -131,7 +131,7 @@ const ModalMarketcap = (props: IProps) => {
         formatter: (params: any) => {
           const param = Array.isArray(params) ? params[0] : params;
           const formattedTime = dayjs(param.data[0]).format("HH:mm:ss");
-          return `<div>Time: <b>${formattedTime}</b></div><div>Marketcap: <b>$ ${param.data[1]}</b></div>`;
+          return `<div>Time: <b>${formattedTime}</b></div><div>Market cap: <b>$ ${param.data[1]}</b></div>`;
         },
       },
       series: [
@@ -151,7 +151,7 @@ const ModalMarketcap = (props: IProps) => {
             label: {
               show: true,
               position: "insideEndTop",
-              formatter: "Trigger marketcap",
+              formatter: "Trigger market cap",
               color: textColor,
               fontSize: 12,
             },

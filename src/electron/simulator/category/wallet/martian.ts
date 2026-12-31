@@ -13,7 +13,6 @@ import {
 } from "@/electron/simulator/constant";
 import {
   sleep,
-  processSkipSetting,
   waitAndClickText,
   getActualValue,
   getSecretValue,
@@ -29,10 +28,6 @@ export class MartianWallet {
     flowProfile: IFlowProfile,
     browser: BrowserContext | null,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     const seedPhrase = getSecretValue(config?.seedPhrase || "", listVariable);
     const password = getActualValue(config?.password || "", listVariable);
 
@@ -152,10 +147,6 @@ export class MartianWallet {
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
     try {
-      if (processSkipSetting(config, listVariable)) {
-        return flowProfile;
-      }
-
       await page?.goto(`chrome-extension://${config?.extensionID}/index.html`, {
         timeout: 5000,
       });
@@ -186,10 +177,6 @@ export class MartianWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await waitAndClickText("APPROVE", page);
     return flowProfile;
   };
@@ -200,10 +187,6 @@ export class MartianWallet {
     listVariable: IWorkflowVariable[],
     flowProfile: IFlowProfile,
   ): Promise<IFlowProfile | null> => {
-    if (processSkipSetting(config, listVariable)) {
-      return flowProfile;
-    }
-
     await waitAndClickText("SWITCH", page);
     return flowProfile;
   };

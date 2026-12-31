@@ -12,7 +12,7 @@ export const LEAVE_DURATION = 350;
 
 const MOVE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-const isMotionReduced = (): boolean =>
+export const isMotionReduced = (): boolean =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // a logo pops in and turns a little, like a coin

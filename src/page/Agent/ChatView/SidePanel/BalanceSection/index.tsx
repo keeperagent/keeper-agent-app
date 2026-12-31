@@ -45,7 +45,7 @@ const BalanceSection = (props: IProps) => {
         {status === WALLET_BALANCE_STATUS.OK && (
           <button
             type="button"
-            className={isLoading ? "reload loading" : "reload"}
+            className={isLoading ? "reload loading" : "reload icon-motion"}
             onClick={onReload}
             disabled={isLoading}
           >

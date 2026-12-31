@@ -563,7 +563,7 @@ const ModalWalletTradeReplay = (props: IProps) => {
 
                 <Tooltip title={walletAddress}>
                   <span
-                    className="meta-value"
+                    className="meta-value icon-motion"
                     onClick={() => onCopyValue(walletAddress, "wallet")}
                   >
                     {ellipsisText(walletAddress)}
@@ -582,7 +582,7 @@ const ModalWalletTradeReplay = (props: IProps) => {
                 </span>
                 <Tooltip title={tokenAddress}>
                   <span
-                    className="meta-value"
+                    className="meta-value icon-motion"
                     onClick={() => onCopyValue(tokenAddress, "token")}
                   >
                     {tokenSymbol || ellipsisText(tokenAddress)}

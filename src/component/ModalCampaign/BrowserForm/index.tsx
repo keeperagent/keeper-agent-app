@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Form, InputNumber, Select } from "antd";
+import { Form, Select } from "antd";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import {
@@ -10,11 +10,9 @@ import {
 import { IStaticProxyGroup } from "@/electron/type";
 import { EMPTY_STRING } from "@/config/constant";
 import { USER_AGENT_CATEGORY } from "@/electron/constant";
-import { TagOption } from "@/component";
 import SectionCard from "@/component/SectionCard";
 import SwitchRow from "@/component/SwitchRow";
-import { FieldRow, OptionRow } from "../style";
-import { getOptionStyle } from "../util";
+import ScreenSizeField from "../ScreenSizeField";
 import { OptionWrapper } from "./style";
 
 let searchStaticProxyGroupTimeOut: any = null;
@@ -96,63 +94,10 @@ const BrowserForm = (props: IProps) => {
       isOpen={isOpen}
       setOpen={setOpen}
     >
-      <OptionRow>
-        <TagOption
-          content={translate("campaign.fullScreen")}
-          checked={isFullScreen}
-          onClick={() => setFullScreen(true)}
-          style={getOptionStyle(isFullScreen)}
-        />
-
-        <TagOption
-          content={translate("campaign.customScreenSize")}
-          checked={!isFullScreen}
-          onClick={() => setFullScreen(false)}
-          style={getOptionStyle(!isFullScreen)}
-        />
-      </OptionRow>
-
-      {!isFullScreen && (
-        <FieldRow $totalColumn={2}>
-          <Form.Item
-            label={`${translate("campaign.windowWidth")}:`}
-            name="windowWidth"
-            rules={[
-              {
-                required: true,
-                message: translate("form.requiredField"),
-              },
-            ]}
-          >
-            <InputNumber
-              placeholder={translate("campaign.windowWidthPlaceholder")}
-              className="custom-input"
-              size="large"
-              style={{ width: "100%" }}
-              min={1}
-            />
-          </Form.Item>
-
-          <Form.Item
-            label={`${translate("campaign.windowHeight")}:`}
-            name="windowHeight"
-            rules={[
-              {
-                required: true,
-                message: translate("form.requiredField"),
-              },
-            ]}
-          >
-            <InputNumber
-              placeholder={translate("campaign.windowHeightPlaceholder")}
-              className="custom-input"
-              size="large"
-              style={{ width: "100%" }}
-              min={1}
-            />
-          </Form.Item>
-        </FieldRow>
-      )}
+      <ScreenSizeField
+        isFullScreen={isFullScreen}
+        setFullScreen={setFullScreen}
+      />
 
       <SwitchRow
         name="isSaveProfile"

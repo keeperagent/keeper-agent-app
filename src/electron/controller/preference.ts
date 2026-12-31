@@ -8,8 +8,8 @@ import { keeperMcpServer } from "@/electron/mcpServer/index";
 import { logEveryWhere } from "@/electron/service/util";
 import { claudeCliAuth } from "@/electron/agentCore/claudeCli/claudeCliAuth";
 import { codexCliAuth } from "@/electron/agentCore/codexCli/codexCliAuth";
-import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
-import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
+import { agentTaskDispatcher } from "@/electron/service/agentTask/dispatcher";
+import { agentTaskService } from "@/electron/service/agentTask/service";
 import {
   DEFAULT_MAX_CONCURRENT_WORKFLOWS,
   getDefaultMaxBrowsers,
@@ -103,7 +103,7 @@ export const perferenceController = () => {
 
       if (data?.isStopAllAgentTask !== undefined) {
         if (res?.isStopAllAgentTask) {
-          agentTaskExecutor.cancelAllRunningTasks();
+          await agentTaskService.interruptAll();
         } else {
           agentTaskDispatcher.dispatch();
         }

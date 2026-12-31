@@ -1,13 +1,14 @@
 import { BrowserContext, Page } from "playwright-core";
 import UserAgent from "user-agents";
 import { BaseBrowser } from "./baseBrowser";
+import { runWithRetry } from "./nodeAttempt";
+import { getTimeout } from "./nodeHelper";
 import {
   ISimulator,
   getTempProfileName,
   removeTempProfile,
   sleep,
   processSkipSetting,
-  hideSecretsInError,
   safeCloseSimulator,
 } from "@/electron/simulator/util";
 import { DEFAULT_TIMEOUT } from "@/electron/simulator/constant";
@@ -17,47 +18,40 @@ import {
   IWorkflowVariable,
   IProfileProxy,
   INodeConfig,
-  IEVMSnipeContractNodeConfig,
-  ISnipeContractInput,
 } from "@/electron/type";
 import { WINDOW_TYPE, USER_AGENT_CATEGORY } from "@/electron/constant";
-import {
-  createChildController,
-  getNodeContext,
-  raceWithSignal,
-  runInNode,
-  waitWithSignal,
-  NODE_TIMEOUT_MESSAGE,
-} from "@/electron/simulator/nodeContext";
-import {
-  canSendAgain,
-  isTransactionMaybeSent,
-  ITransactionResult,
-} from "@/electron/simulator/category/onchain/transaction/service";
-import { buildEventAbi } from "@/electron/simulator/category/onchain/evmContractSniper/eventAbi";
+import { getNodeContext } from "@/electron/simulator/nodeContext";
 import type { ISlot } from "@/electron/service/limit/slotPool";
 import { browserSlotPool } from "@/electron/simulator/browserSlotPool";
 import { logEveryWhere } from "@/electron/service/util";
 import { IHandoffSession } from "@/electron/type";
-import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain/evmContractSniper";
-import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
-import { ContractSniper } from "@/electron/simulator/category/onchain/evmContractSniper/contractSniper";
 import { RunResources } from "@/electron/simulator/workflow/runResources";
 
-// A node hits its timeout, but it already sent a transaction: did it work or not?
-// It gets 15 more seconds to find out. It can not send anything new in this time
-const WAIT_FOR_RESULT_AFTER_TIMEOUT_MS = 15_000;
+const MAP_USER_AGENT_PLATFORM: { [category: string]: string } = {
+  [USER_AGENT_CATEGORY.MACOS]: "MacIntel",
+  [USER_AGENT_CATEGORY.WINDOW]: "Win32",
+};
 
 export type Thread = {
   simulator: ISimulator;
   opening: Promise<Error | null> | null; // set while the browser opens
 };
 
+const getUserAgent = (
+  campaignConfig: IFlowProfile["campaignConfig"],
+): string => {
+  const platform =
+    MAP_USER_AGENT_PLATFORM[campaignConfig?.userAgentCategory || ""];
+  if (!campaignConfig?.isUseRandomUserAgent || !platform) {
+    return "";
+  }
+  return new UserAgent([/Chrome/, { platform }]).random().toString();
+};
+
 // @ThreadManager class owns the browsers of one run
 export class ThreadManager {
   private baseBrowser: BaseBrowser;
   private mapThread: { [threadID: string]: Thread };
-  private evmContractSnipperManager: EVMContractSnipperManager;
   private runId: string;
   private numberOfLaunch = 0;
   private session: IHandoffSession | null = null;
@@ -68,12 +62,10 @@ export class ThreadManager {
   constructor({
     runId,
     resources,
-    evmContractSnipperManager,
     isOpenedByUser,
   }: {
     runId: string;
     resources: RunResources;
-    evmContractSnipperManager: EVMContractSnipperManager;
     isOpenedByUser?: boolean;
   }) {
     this.isOpenedByUser = Boolean(isOpenedByUser);
@@ -81,7 +73,6 @@ export class ThreadManager {
     this.resources = resources;
     this.baseBrowser = new BaseBrowser();
     this.mapThread = {};
-    this.evmContractSnipperManager = evmContractSnipperManager;
   }
 
   setSession = (session: IHandoffSession | null): void => {
@@ -134,10 +125,15 @@ export class ThreadManager {
         isForced: this.isOpenedByUser,
         signal: nodeContext?.signal,
       });
-    if (!nodeContext?.waitOutsideNodeSlot || browserSlotPool.isFree()) {
+    if (!nodeContext?.waitWithoutNodeSlot || browserSlotPool.isFree()) {
       return acquire();
     }
-    return nodeContext.waitOutsideNodeSlot(acquire);
+    nodeContext.setIsWaitingBrowser?.(true);
+    try {
+      return await nodeContext.waitWithoutNodeSlot(acquire);
+    } finally {
+      nodeContext.setIsWaitingBrowser?.(false);
+    }
   };
 
   private openBrowser = async (
@@ -192,32 +188,6 @@ export class ThreadManager {
     const profileName = keptProfileName || this.getProfileName(flowProfile);
     const isNewTempProfile = !keptProfileName && !flowProfile?.isSaveProfile;
 
-    // set user agent
-    let userAgent = "";
-    if (campaignConfig?.isUseRandomUserAgent) {
-      if (campaignConfig?.userAgentCategory === USER_AGENT_CATEGORY.MACOS) {
-        userAgent = new UserAgent([
-          /Chrome/,
-          {
-            platform: "MacIntel",
-          },
-        ])
-          ?.random()
-          ?.toString();
-      } else if (
-        campaignConfig?.userAgentCategory === USER_AGENT_CATEGORY.WINDOW
-      ) {
-        userAgent = new UserAgent([
-          /Chrome/,
-          {
-            platform: "Win32",
-          },
-        ])
-          ?.random()
-          .toString();
-      }
-    }
-
     const profileProxy: IProfileProxy = {
       isUseProxy: Boolean(campaignConfig?.isUseProxy),
       proxy: profile?.proxy,
@@ -229,7 +199,7 @@ export class ThreadManager {
       isTemporary: isNewTempProfile,
       threadID,
       profileProxy,
-      userAgent,
+      userAgent: getUserAgent(campaignConfig),
       windowWidth: campaignConfig?.windowWidth,
       windowHeight: campaignConfig?.windowHeight,
       isFullScreen: campaignConfig?.isFullScreen,
@@ -320,10 +290,14 @@ export class ThreadManager {
     await Promise.all(listThreadID.map(this.cleanUpThread));
   };
 
+  /**
+   * Runs one node: skip setting, browser, wallet popup, retry and timeout. A node only brings @taskFn.
+   * @timeout is the "Timeout" of the node, pass 0 when nothing may stop it
+   */
   runNormalTask = async <T>({
     flowProfile,
     taskFn,
-    timeout,
+    timeout = getTimeout(flowProfile.config),
     taskName,
     withExtensionPopup,
     withoutBrowser,
@@ -342,6 +316,12 @@ export class ThreadManager {
     withoutBrowser?: boolean;
   }): Promise<[IFlowProfile | null, Error | null]> => {
     try {
+      const { threadID, listVariable = [] } = flowProfile;
+      const config = flowProfile?.config as T;
+      if (processSkipSetting(config as INodeConfig, listVariable)) {
+        return [flowProfile, null];
+      }
+
       let err;
       [flowProfile, err] = await this.getOrCreateThread({
         flowProfile,
@@ -351,117 +331,54 @@ export class ThreadManager {
         return [flowProfile, err];
       }
 
-      const { threadID, listVariable = [] } = flowProfile;
-      const thread = this.mapThread?.[threadID];
-      const config = flowProfile?.config as T;
+      // the user can press Pause while the profile waits for a browser, or while it opens
+      const nodeContext = getNodeContext();
+      if (nodeContext?.holdWhilePaused) {
+        flowProfile = await nodeContext.holdWhilePaused(flowProfile);
+        nodeContext.signal.throwIfAborted(); // stopped while it was held
+      }
 
-      if (!thread?.simulator && !withoutBrowser) {
+      const simulator = this.mapThread[threadID]?.simulator;
+      if (!simulator && !withoutBrowser) {
         return [flowProfile, Error("empty browser")];
       }
       const {
         listPage = [],
         currentPageIndex = null,
         browser = null,
-      } = thread?.simulator || {};
+      } = simulator || {};
       if (currentPageIndex === null && !withoutBrowser) {
         return [flowProfile, Error("empty page")];
       }
       let page: any;
-
       if (currentPageIndex !== null) {
         page = listPage[currentPageIndex];
       }
 
-      let switchWindowConfig: ISwitchWindowNodeConfig = {
-        windowType: WINDOW_TYPE.POPUP_WINDOW,
-        name: "",
-        sleep: 0,
-        expectedExtensionID: (config as { extensionID?: string })?.extensionID,
-      };
-      let tempFlowProfile: IFlowProfile = {
-        config: switchWindowConfig,
-        threadID: flowProfile?.threadID,
-        listVariable: [],
-      };
-
-      const shouldSkipNode = processSkipSetting(
-        config as INodeConfig,
-        listVariable,
-      );
-      if (withExtensionPopup && !shouldSkipNode) {
-        // switch to popup
-        const [, err, extensionPage] =
-          await this.getExtensionPage(tempFlowProfile);
-        if (err) {
-          return [flowProfile, err];
-        }
-        if (!extensionPage) {
-          return [flowProfile, Error("can not find extenstion popup")];
-        }
-
-        page = extensionPage;
-      }
-
-      // run actual task here
-      const maxRetries = (config as any)?.retry || 0;
-      let attempt = 0;
-      let newFlowProfile: IFlowProfile | null = null;
-      let taskError: Error | null = null;
-
-      while (attempt <= maxRetries) {
-        const listTransaction: ITransactionResult[] = [];
-        try {
-          newFlowProfile = await this.runAttempt(
-            () => taskFn(page, config, listVariable, flowProfile, browser),
-            listTransaction,
-            timeout,
-          );
-          taskError = null;
-          break;
-        } catch (retryErr: any) {
-          hideSecretsInError(retryErr); // before the log, the node and Telegram get it
-          taskError = retryErr;
-          if (getNodeContext()?.signal.aborted) {
-            break; // stopped by the user
-          }
-          if (!canSendAgain(listTransaction)) {
-            logEveryWhere({
-              ...getNodeContext()?.logInfo,
-              message: `runNormalTask ${taskName}() does not retry, a transaction was sent: ${retryErr?.message}`,
-            });
-            break;
-          }
-          if (attempt < maxRetries) {
-            logEveryWhere({
-              message: `runNormalTask ${taskName}() failed (attempt ${attempt + 1}/${maxRetries + 1}), retrying error: ${retryErr?.message}`,
-            });
-          }
-          attempt++;
-        }
-      }
-
-      if (taskError) {
-        throw taskError;
-      }
-
-      if (withExtensionPopup && !shouldSkipNode) {
-        // switch back to main page
-        switchWindowConfig = {
-          ...switchWindowConfig,
-          windowType: WINDOW_TYPE.MAIN_WINDOW,
-        };
-        tempFlowProfile = { ...tempFlowProfile, config: switchWindowConfig };
-        const [, err] = await this.getExtensionPage(tempFlowProfile);
+      if (withExtensionPopup) {
+        [page, err] = await this.switchWindow(
+          flowProfile,
+          WINDOW_TYPE.POPUP_WINDOW,
+        );
         if (err) {
           return [flowProfile, err];
         }
       }
 
-      if (newFlowProfile) {
-        flowProfile = newFlowProfile;
-      }
+      const newFlowProfile = await runWithRetry({
+        task: () => taskFn(page, config, listVariable, flowProfile, browser),
+        taskName,
+        maxRetries: (config as any)?.retry || 0,
+        timeout,
+      });
 
-      return [flowProfile, null];
+      if (withExtensionPopup) {
+        [, err] = await this.switchWindow(flowProfile, WINDOW_TYPE.MAIN_WINDOW);
+        if (err) {
+          return [flowProfile, err];
+        }
+      }
+      return [newFlowProfile || flowProfile, null];
     } catch (err: any) {
       logEveryWhere({
         message: `runNormalTask ${taskName}() error: ${err?.message}`,
@@ -470,161 +387,94 @@ export class ThreadManager {
     }
   };
 
-  // One try of a node. When it is over, by a timeout or by Stop, its code can send nothing any more
-  private runAttempt = async <T>(
-    task: () => Promise<T>,
-    listTransaction: ITransactionResult[],
-    timeout?: number,
-  ): Promise<T> => {
-    const nodeContext = getNodeContext();
-    const { controller, removeListener } = createChildController(
-      nodeContext?.signal,
-    );
-    const { signal } = controller;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (timeout) {
-      timer = setTimeout(
-        () => controller.abort(Error(NODE_TIMEOUT_MESSAGE)),
-        timeout,
-      );
-    }
-
-    const running = runInNode(
-      {
-        signal,
-        listTransaction,
-        logInfo: nodeContext?.logInfo || {},
-        mapSecret: nodeContext?.mapSecret || new Map(),
-        waitOutsideNodeSlot: nodeContext?.waitOutsideNodeSlot,
-        pipelineExecutionId: nodeContext?.pipelineExecutionId,
-      },
-      task,
-    );
-
-    try {
-      return await raceWithSignal(running, signal);
-    } catch (err: any) {
-      const isTimeout = signal.aborted && !nodeContext?.signal.aborted;
-      if (isTimeout && listTransaction.some(isTransactionMaybeSent)) {
-        // it looks for the result one last time. Its answer says more than "Timeout"
-        return await Promise.race([
-          running,
-          waitWithSignal(
-            WAIT_FOR_RESULT_AFTER_TIMEOUT_MS,
-            nodeContext?.signal,
-          ).then(() => {
-            throw err;
-          }),
-        ]);
-      }
-      throw err;
-    } finally {
-      clearTimeout(timer);
-      removeListener();
-      controller.abort(Error("The processor already ended"));
-      nodeContext?.listTransaction.push(...listTransaction);
-    }
+  // goes to the wallet popup of the node, or back to the website
+  private switchWindow = async (
+    { threadID, config }: IFlowProfile,
+    windowType: WINDOW_TYPE,
+  ): Promise<[Page | null, Error | null]> => {
+    const switchWindowConfig: ISwitchWindowNodeConfig = {
+      windowType,
+      name: "",
+      sleep: 0,
+      expectedExtensionID: (config as { extensionID?: string })?.extensionID,
+    };
+    const [, err, page] = await this.getExtensionPage({
+      config: switchWindowConfig,
+      threadID,
+      listVariable: [],
+    });
+    return [page, err];
   };
 
+  // the "Switch window" node, and the wallet nodes that work in a popup
   getExtensionPage = async (
     flowProfile: IFlowProfile,
   ): Promise<[IFlowProfile | null, Error | null, Page | null]> => {
     try {
       const { threadID, listVariable = [] } = flowProfile;
       const config = flowProfile?.config as ISwitchWindowNodeConfig;
-      const thread = this.mapThread?.[threadID];
-      const { simulator } = thread;
-      let { listPage = [], currentPageIndex } = simulator;
-      let page = listPage[currentPageIndex || 0];
+      const simulator = this.mapThread[threadID]?.simulator;
+      const currentPage =
+        simulator?.listPage[simulator.currentPageIndex || 0] || null;
 
       if (processSkipSetting(config, listVariable)) {
-        return [flowProfile, null, page];
+        return [flowProfile, null, currentPage];
       }
-
-      if (!thread || !thread.simulator) {
-        return [flowProfile, Error("simulator is not running"), page];
-      }
-      const { browser } = thread?.simulator;
-      if (!browser) {
-        return [flowProfile, Error("browser is not running"), page];
+      if (!simulator?.browser) {
+        return [flowProfile, Error("browser is not running"), currentPage];
       }
 
       if (config?.windowType === WINDOW_TYPE.MAIN_WINDOW) {
-        listPage = await browser.pages();
-        page = listPage[0];
-        listPage = [page]; // clear other page
-        this.mapThread[threadID].simulator.listPage = listPage;
-        this.mapThread[threadID].simulator.currentPageIndex = 0;
-        return [flowProfile, null, page];
+        const [mainPage] = simulator.browser.pages();
+        simulator.listPage = [mainPage]; // clear other page
+        simulator.currentPageIndex = 0;
+        return [flowProfile, null, mainPage];
       }
 
-      let extensionPage = null;
-      let extensionPageIndex = null;
-      const startTime = new Date().getTime();
-      const timeout = (config?.timeout || 0) * 1000 || DEFAULT_TIMEOUT;
-      const extensionUrlPrefix = config?.expectedExtensionID
-        ? `chrome-extension://${config.expectedExtensionID}/`
-        : "chrome-extension://";
-
-      while (true) {
-        const currentTime = new Date().getTime();
-        if (currentTime - startTime > timeout) {
-          break;
-        }
-
-        listPage = await browser?.pages();
-        for (let i = 0; i < listPage.length; i++) {
-          if (listPage?.[i]?.url()?.startsWith(extensionUrlPrefix)) {
-            extensionPage = listPage?.[i];
-            extensionPageIndex = i;
-            break;
-          }
-        }
-
-        if (extensionPage !== null) {
-          break;
-        }
-
-        await sleep(1000);
+      const extensionPage = await this.waitForExtensionPage(
+        simulator.browser,
+        config,
+      );
+      if (!extensionPage) {
+        return [
+          flowProfile,
+          Error("Can not find extension popup"),
+          currentPage,
+        ];
       }
 
-      if (extensionPage === null) {
-        return [flowProfile, Error("Can not find extension popup"), page];
+      // the place in our own list. The browser can have more tabs, for example one the website opened
+      if (!simulator.listPage.includes(extensionPage)) {
+        simulator.listPage.push(extensionPage);
       }
-
-      this.mapThread[threadID].simulator.listPage.push(extensionPage);
-      this.mapThread[threadID].simulator.currentPageIndex = extensionPageIndex;
-      return [
-        flowProfile,
-        null,
-        this.mapThread[threadID].simulator.listPage[extensionPageIndex || 0],
-      ];
+      simulator.currentPageIndex = simulator.listPage.indexOf(extensionPage);
+      return [flowProfile, null, extensionPage];
     } catch (err: any) {
       logEveryWhere({ message: `getExtensionPage() error: ${err?.message}` });
       return [flowProfile, err, null];
     }
   };
 
-  getContractSniper = async (
-    nodeConfig: IEVMSnipeContractNodeConfig,
-  ): Promise<ContractSniper | null> => {
-    if (!nodeConfig?.nodeEndpointGroupId) {
-      return null;
-    }
-    const [listNodeProvider] = await nodeEndpointDB.getListEndpointUrl(
-      nodeConfig?.nodeEndpointGroupId!,
-    );
-    let input = nodeConfig?.input as ISnipeContractInput;
+  // a popup needs a moment to open: look for it every second
+  private waitForExtensionPage = async (
+    browser: BrowserContext,
+    config: ISwitchWindowNodeConfig,
+  ): Promise<Page | null> => {
+    const extensionUrlPrefix = config?.expectedExtensionID
+      ? `chrome-extension://${config.expectedExtensionID}/`
+      : "chrome-extension://";
+    const timeout = getTimeout(config, DEFAULT_TIMEOUT);
+    const endTime = Date.now() + timeout;
 
-    const parsedContractAbi: any[] = JSON.parse(
-      nodeConfig?.contractAbi || "[]",
-    );
-    const eventAbi = buildEventAbi(parsedContractAbi, nodeConfig?.eventName);
-    if (!eventAbi) {
-      throw new Error("Event not found in contract ABI");
+    while (Date.now() <= endTime) {
+      const extensionPage = browser
+        .pages()
+        .find((page) => page.url().startsWith(extensionUrlPrefix));
+      if (extensionPage) {
+        return extensionPage;
+      }
+      await sleep(1000);
     }
-    input = { ...input, eventAbi, listNodeEndpoint: listNodeProvider };
-
-    return this.evmContractSnipperManager.getContractSniper(input);
+    return null;
   };
 }

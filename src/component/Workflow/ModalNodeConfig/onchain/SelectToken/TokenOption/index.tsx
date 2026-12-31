@@ -23,21 +23,21 @@ const TokenOption = (props: IProps) => {
   const onChangeTokenName = (event: ChangeEvent<HTMLInputElement>) => {
     onChangeTokenOption(
       { ...tokenOption, tokenName: event?.target?.value },
-      index
+      index,
     );
   };
 
   const onChangeTokenAddress = (event: ChangeEvent<HTMLInputElement>) => {
     onChangeTokenOption(
       { ...tokenOption, tokenAddress: event?.target?.value },
-      index
+      index,
     );
   };
 
   const onChangeMinimumAmount = (event: ChangeEvent<HTMLInputElement>) => {
     onChangeTokenOption(
       { ...tokenOption, minimumAmount: event?.target?.value },
-      index
+      index,
     );
   };
 
@@ -107,7 +107,10 @@ const TokenOption = (props: IProps) => {
       {index > 0 && (
         <div className="tool">
           <Tooltip title={translate("remove")}>
-            <div className="delete" onClick={() => onRemoveTokenOption(index)}>
+            <div
+              className="delete icon-motion"
+              onClick={() => onRemoveTokenOption(index)}
+            >
               <TrashBoldIcon />
             </div>
           </Tooltip>

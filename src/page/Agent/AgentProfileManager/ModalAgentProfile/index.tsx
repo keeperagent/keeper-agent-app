@@ -609,7 +609,7 @@ const ModalAgentProfile = (props: Props) => {
                                           </div>
                                         ) : (
                                           <div
-                                            className="copy-icon"
+                                            className="copy-icon icon-motion"
                                             onClick={(e) => {
                                               e.stopPropagation();
                                               onCopyAddress(walletAddress);

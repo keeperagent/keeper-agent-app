@@ -113,7 +113,11 @@ const LoginFormWrapper = styled.div`
 
   .password {
     .ant-form-item {
-      margin-bottom: 0;
+      margin-bottom: 0 !important;
+    }
+
+    &:has(.ant-form-item-explain-error) {
+      margin-bottom: 0 !important;
     }
   }
 

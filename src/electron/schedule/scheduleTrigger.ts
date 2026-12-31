@@ -3,7 +3,7 @@ import { scheduleDB } from "@/electron/database/schedule";
 import { pipelineDB } from "@/electron/database/pipeline";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { executionHistoryService } from "@/electron/service/executionHistoryService";
-import { agentTaskExecutionService } from "@/electron/service/agentTaskExecutionService";
+import { agentTaskExecutionService } from "@/electron/service/agentTask/executionService";
 import { logEveryWhere, sleep } from "@/electron/service/util";
 import {
   startScheduleMaintenance,

@@ -1,6 +1,6 @@
 import _ from "lodash";
 import dayjs from "dayjs";
-import { AgentTaskStatus, IAgentAnalytics } from "@/electron/type";
+import { IAgentAnalytics } from "@/electron/type";
 import { MESSAGE } from "@/electron/constant";
 import { agentTaskDB } from "@/electron/database/agentTask";
 import {
@@ -9,9 +9,9 @@ import {
   type IAgentWork,
 } from "@/electron/database/agentAnalytics";
 import { agentTaskExecutionDB } from "@/electron/database/agentTaskExecution";
-import { agentTaskDispatcher } from "@/electron/service/agentTaskDispatcher";
-import { agentTaskExecutor } from "@/electron/service/agentTaskExecutor";
-import { sendToRenderer } from "@/electron/main";
+import { agentTaskExecutor } from "@/electron/service/agentTask/executor";
+import { agentTaskService } from "@/electron/service/agentTask/service";
+import { LIST_USER_ACTION } from "@/electron/service/agentTask/rule";
 import type {
   IpcGetAgentTaskBoardPayload,
   IpcGetOneAgentTaskPayload,
@@ -20,13 +20,15 @@ import type {
   IpcCreateAgentTaskPayload,
   IpcUpdateAgentTaskPayload,
   IpcDeletePayload,
-  IpcPauseAgentTaskPayload,
+  IpcSendAgentTaskActionPayload,
   IpcRerunAgentTaskPayload,
   IpcGetAgentAnalyticsPayload,
   IpcGetAgentTaskLogPayload,
   IpcGetLiveToolCallsPayload,
 } from "@/electron/ipcTypes";
 import { onIpc } from "./helpers";
+
+const CREATE_START_DELAY_MS = 3000; // the user sees the new card before an agent takes it
 
 // "1-15" = Tuesday 15:00-15:59, in local time
 const getHourKey = (time: number): string => {
@@ -82,15 +84,11 @@ export const agentTaskController = () => {
     MESSAGE.DELETE_ALL_AGENT_TASK_RES,
     async (event, payload) => {
       const { listStatus, filter } = payload;
-      const [count, err] = await agentTaskDB.deleteAllAgentTask(
-        listStatus,
-        filter,
-      );
+      const [count, err] = await agentTaskService.removeAll(listStatus, filter);
       event.reply(MESSAGE.DELETE_ALL_AGENT_TASK_RES, {
         data: count,
         error: err?.message,
       });
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
     },
   );
 
@@ -98,13 +96,12 @@ export const agentTaskController = () => {
     MESSAGE.RETRY_FAILED_AGENT_TASK,
     MESSAGE.RETRY_FAILED_AGENT_TASK_RES,
     async (event, payload) => {
-      const [count, err] = await agentTaskDB.retryFailedTask(payload.id);
+      const { filter } = payload;
+      const [count, err] = await agentTaskService.retryAllFailed(filter);
       event.reply(MESSAGE.RETRY_FAILED_AGENT_TASK_RES, {
         data: count,
         error: err?.message,
       });
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
-      agentTaskDispatcher.dispatch();
     },
   );
 
@@ -112,19 +109,14 @@ export const agentTaskController = () => {
     MESSAGE.CREATE_AGENT_TASK,
     MESSAGE.CREATE_AGENT_TASK_RES,
     async (event, payload) => {
-      const { data } = payload;
-      const [result, err] = await agentTaskDB.createAgentTask({
-        ...data,
-        status: AgentTaskStatus.INIT,
-        retryCount: 0,
+      const [task, err] = await agentTaskService.create(
+        payload.data,
+        CREATE_START_DELAY_MS,
+      );
+      event.reply(MESSAGE.CREATE_AGENT_TASK_RES, {
+        data: task,
+        error: err?.message,
       });
-      if (err) {
-        event.reply(MESSAGE.CREATE_AGENT_TASK_RES, { error: err.message });
-        return;
-      }
-      event.reply(MESSAGE.CREATE_AGENT_TASK_RES, { data: result });
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
-      setTimeout(() => agentTaskDispatcher.dispatch(), 3000);
     },
   );
 
@@ -133,17 +125,27 @@ export const agentTaskController = () => {
     MESSAGE.UPDATE_AGENT_TASK_RES,
     async (event, payload) => {
       const { id, data } = payload;
-      if (data.status === AgentTaskStatus.CANCELLED) {
-        agentTaskExecutor.cancelTask(id);
+      const [task, err] = await agentTaskService.edit(id, data);
+      event.reply(MESSAGE.UPDATE_AGENT_TASK_RES, {
+        data: task,
+        error: err?.message,
+      });
+    },
+  );
+
+  onIpc<IpcSendAgentTaskActionPayload>(
+    MESSAGE.SEND_AGENT_TASK_ACTION,
+    MESSAGE.SEND_AGENT_TASK_ACTION_RES,
+    async (event, payload) => {
+      const { id, action } = payload;
+      if (!LIST_USER_ACTION.includes(action)) {
+        throw new Error(`Unknown action: ${action}`);
       }
-      const [result, err] = await agentTaskDB.updateAgentTask(id, data);
-      if (err) {
-        event.reply(MESSAGE.UPDATE_AGENT_TASK_RES, { error: err.message });
-        return;
-      }
-      event.reply(MESSAGE.UPDATE_AGENT_TASK_RES, { data: result });
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
-      agentTaskDispatcher.dispatch();
+      const [task, err] = await agentTaskService.send(id, action);
+      event.reply(MESSAGE.SEND_AGENT_TASK_ACTION_RES, {
+        data: task,
+        error: err?.message,
+      });
     },
   );
 
@@ -151,28 +153,11 @@ export const agentTaskController = () => {
     MESSAGE.DELETE_AGENT_TASK,
     MESSAGE.DELETE_AGENT_TASK_RES,
     async (event, payload) => {
-      const ids = payload?.data || [];
-      for (const id of ids) {
-        agentTaskExecutor.cancelTask(id);
-      }
-      const [result, err] = await agentTaskDB.deleteAgentTask(ids);
-      if (err) {
-        event.reply(MESSAGE.DELETE_AGENT_TASK_RES, { error: err.message });
-        return;
-      }
-      event.reply(MESSAGE.DELETE_AGENT_TASK_RES, { data: result });
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
-      agentTaskDispatcher.dispatch();
-    },
-  );
-
-  onIpc<IpcPauseAgentTaskPayload>(
-    MESSAGE.PAUSE_AGENT_TASK,
-    MESSAGE.PAUSE_AGENT_TASK_RES,
-    async (event, payload) => {
-      const { id } = payload;
-      agentTaskExecutor.pauseTask(id);
-      event.reply(MESSAGE.PAUSE_AGENT_TASK_RES, { data: true });
+      const [count, err] = await agentTaskService.remove(payload?.data || []);
+      event.reply(MESSAGE.DELETE_AGENT_TASK_RES, {
+        data: count,
+        error: err?.message,
+      });
     },
   );
 
@@ -180,33 +165,11 @@ export const agentTaskController = () => {
     MESSAGE.RERUN_AGENT_TASK,
     MESSAGE.RERUN_AGENT_TASK_RES,
     async (event, payload) => {
-      const { id } = payload;
-      const [task, err] = await agentTaskDB.getOneAgentTask(id);
-      if (err || !task) {
-        event.reply(MESSAGE.RERUN_AGENT_TASK_RES, { error: "Task not found" });
-        return;
-      }
-      const [result, createErr] = await agentTaskDB.createAgentTask({
-        title: task.title,
-        description: task.description,
-        assignedAgentId: task.assignedAgentId,
-        priority: task.priority,
-        dueAt: task.dueAt,
-        timeout: task.timeout,
-        maxRetries: task.maxRetries,
-        metadata: task.metadata,
-        creatorType: task.creatorType,
-        status: AgentTaskStatus.PAUSED,
-        retryCount: 0,
+      const [task, err] = await agentTaskService.duplicate(payload.id);
+      event.reply(MESSAGE.RERUN_AGENT_TASK_RES, {
+        data: task,
+        error: err?.message,
       });
-      if (createErr || !result) {
-        event.reply(MESSAGE.RERUN_AGENT_TASK_RES, {
-          error: createErr?.message,
-        });
-        return;
-      }
-      event.reply(MESSAGE.RERUN_AGENT_TASK_RES, { data: result });
-      sendToRenderer(MESSAGE.AGENT_TASK_CHANGED);
     },
   );
 

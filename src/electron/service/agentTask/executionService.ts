@@ -9,7 +9,7 @@ import {
   serializeToolCalls,
   toSafeText,
   type IToolCallEntry,
-} from "./executionHistoryService";
+} from "@/electron/service/executionHistoryService";
 
 export type IFinishAttemptInput = {
   status: AgentTaskExecutionStatus;

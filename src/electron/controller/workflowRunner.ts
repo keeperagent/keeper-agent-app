@@ -18,6 +18,7 @@ import type {
   IpcTerminateThreadPayload,
   IpcStartWorkflowPayload,
   IpcStopWorkflowPayload,
+  IpcPauseWorkflowPayload,
   IpcSyncWorkflowPayload,
   IpcSetOpenInEditorPayload,
   IpcGetThreadVariablePayload,
@@ -82,6 +83,22 @@ export const runWorkflowRunnerController = () => {
       await run?.stopWorkflow();
 
       event.reply(MESSAGE.STOP_WORKFLOW_RES, { runId: run?.runId || runId });
+    },
+  );
+
+  onIpc<IpcPauseWorkflowPayload>(
+    MESSAGE.PAUSE_WORKFLOW,
+    MESSAGE.PAUSE_WORKFLOW_RES,
+    async (event, payload) => {
+      const { runId, isPaused } = payload;
+      const run = runManager.get(runId);
+      if (isPaused) {
+        run?.pause();
+      } else {
+        run?.resume();
+      }
+      // the monitor of the run sends the new state to the editor
+      event.reply(MESSAGE.PAUSE_WORKFLOW_RES, { runId });
     },
   );
 

@@ -38,13 +38,13 @@ const MasterPasswordPage = (props: any) => {
   const [unlockView, setUnlockView] = useState<UnlockView>(UnlockView.Unlock);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const unlockTimerRef = useRef(0);
-  const [mascotShakeKey, setMascotShakeKey] = useState(0);
+  const [shakeKey, setShakeKey] = useState(0);
 
   const { translate } = useTranslation();
   const navigate = useNavigate();
 
   const flinchMascot = () => {
-    setMascotShakeKey((count) => count + 1);
+    setShakeKey((count) => count + 1);
   };
 
   const { isChecking, isSetupMode } = useCheckMasterPasswordExists();
@@ -161,6 +161,10 @@ const MasterPasswordPage = (props: any) => {
 
       if (!password) {
         flinchMascot();
+        if (!isSetupMode) {
+          setErrorMessage(translate("masterPassword.required"));
+          return;
+        }
         createForm.setFields([
           {
             name: "masterPassword",
@@ -236,7 +240,7 @@ const MasterPasswordPage = (props: any) => {
               <div className="form-mascot">
                 <Mascot
                   size={MASCOT_SIZE}
-                  shakeKey={mascotShakeKey}
+                  shakeKey={shakeKey}
                   isDissolving={isUnlocking}
                 />
               </div>
@@ -246,8 +250,13 @@ const MasterPasswordPage = (props: any) => {
                   form={createForm}
                   onSubmit={onSubmitCreateForm}
                   loading={isBtnLoading || isUnlocking}
+                  isSuccess={isUnlocking}
+                  shakeKey={shakeKey}
                   errorMessage={errorMessage}
-                  onResetClick={() => setUnlockView(UnlockView.Change)}
+                  onResetClick={() => {
+                    setErrorMessage(null);
+                    setUnlockView(UnlockView.Change);
+                  }}
                   onPasswordChange={clearErrorMessage}
                   onSignOutClick={onSignOut}
                 />
@@ -273,6 +282,8 @@ const MasterPasswordPage = (props: any) => {
                             form={createForm}
                             onSubmit={onSubmitCreateForm}
                             loading={isBtnLoading || isUnlocking}
+                            isSuccess={isUnlocking}
+                            shakeKey={shakeKey}
                             errorMessage={errorMessage}
                             onSignOutClick={onSignOut}
                             onPasswordChange={clearErrorMessage}
@@ -283,6 +294,9 @@ const MasterPasswordPage = (props: any) => {
                           <ResetForm
                             onSubmit={onSubmitChangeForm}
                             loading={isBtnLoading || isUnlocking}
+                            isSuccess={isUnlocking}
+                            shakeKey={shakeKey}
+                            onInvalid={flinchMascot}
                             errorMessage={errorMessage}
                             onBack={() => {
                               setErrorMessage(null);

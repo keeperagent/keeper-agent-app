@@ -27,9 +27,8 @@ export const TaskResult = ({ task }: TaskResultProps) => {
   const [isOpen, setIsOpen] = useState(true);
 
   const isDone = task.status === AgentTaskStatus.DONE;
-  const isFailed = task.status === AgentTaskStatus.FAILED;
   const hasResult = isDone && task.result != null;
-  const hasError = isFailed && Boolean(task.errorMessage);
+  const hasError = !isDone && Boolean(task.errorMessage);
 
   if (!hasResult && !hasError) {
     return null;

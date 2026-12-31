@@ -28,6 +28,8 @@ const createThreadForUI = (flowProfile: IFlowProfile): IFlowProfile => ({
     "nodeID",
     "edgeID",
     "isPaused",
+    "isHeld",
+    "isWaitingBrowser",
     "initialTimestamp",
     "startTimestamp",
     "nextRunTimestamp",
@@ -44,6 +46,7 @@ export class Monitor {
   private campaignId: number;
   private isRunning = false;
   private isSleeping = false; // pause between two rounds
+  private isPaused = false; // the user pressed Pause
   currentRound = 0;
   mapThread: { [threadID: string]: IFlowProfile } = {};
   private mapNodeError: {
@@ -72,6 +75,7 @@ export class Monitor {
       mapMinMaxDuration: this.mapMinMaxDuration,
       currentRound: this.currentRound,
       isSleeping: this.isSleeping,
+      isPaused: this.isPaused,
       mapNodeSlots: this.mapNodeSlots,
     };
   };
@@ -112,6 +116,7 @@ export class Monitor {
   stop = () => {
     this.isRunning = false;
     this.isSleeping = false;
+    this.isPaused = false;
     this.mapThread = {};
     this.mapNodeSlots = {};
     if (this.syncIntervalId) {
@@ -133,6 +138,13 @@ export class Monitor {
   setIsSleeping = (isSleeping: boolean) => {
     this.isSleeping = isSleeping;
     this.markPendingUpdate();
+  };
+
+  // sent at once: the user waits for the button to change
+  setIsPaused = (isPaused: boolean) => {
+    this.isPaused = isPaused;
+    this.markPendingUpdate();
+    this.flushPendingUpdates();
   };
 
   private flushPendingUpdates = () => {

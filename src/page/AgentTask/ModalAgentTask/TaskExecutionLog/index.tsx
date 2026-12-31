@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Collapse, Empty, Spin } from "antd";
-import { IAgentTask, AgentTaskStatus } from "@/electron/type";
+import {
+  IAgentTask,
+  IAgentTaskExecution,
+  AgentTaskStatus,
+} from "@/electron/type";
 import { useTranslation } from "@/hook/useTranslation";
-import { useGetAgentTaskLog, useGetLiveToolCalls } from "@/hook/agentTask";
+import { useGetLiveToolCalls } from "@/hook/agentTask";
 import StoredToolCalls from "@/component/StoredToolCalls";
 import ToolCallGroup from "@/component/AgentChatView/ToolCallCard";
 import type { ToolCallState } from "@/component/AgentChatView/util";
@@ -15,15 +19,20 @@ const POLL_INTERVAL_MS = 500;
 
 interface TaskExecutionLogProps {
   task: IAgentTask;
+  logs: IAgentTaskExecution[];
+  loading: boolean;
 }
 
-export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
+export const TaskExecutionLog = ({
+  task,
+  logs,
+  loading,
+}: TaskExecutionLogProps) => {
   const { translate } = useTranslation();
   const isLive = task.status === AgentTaskStatus.IN_PROGRESS;
 
   const [isOpen, setIsOpen] = useState(isLive && !task.result);
 
-  const { logs, loading, getAgentTaskLog } = useGetAgentTaskLog();
   const [liveToolCalls, setLiveToolCalls] = useState<ToolCallState[]>([]);
 
   const { getLiveToolCalls } = useGetLiveToolCalls((data) => {
@@ -65,12 +74,6 @@ export const TaskExecutionLog = ({ task }: TaskExecutionLogProps) => {
         intervalRef.current = null;
       }
     };
-  }, [task.id, isLive]);
-
-  useEffect(() => {
-    if (!isLive && task.id) {
-      getAgentTaskLog(task.id);
-    }
   }, [task.id, isLive]);
 
   useEffect(() => {

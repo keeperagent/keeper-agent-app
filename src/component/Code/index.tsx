@@ -39,7 +39,7 @@ const Code = (props: IProps) => {
               <CheckIcon />
             </div>
           ) : (
-            <div className="icon" onClick={onCopy}>
+            <div className="icon icon-motion" onClick={onCopy}>
               <CopyIcon />
             </div>
           )}
