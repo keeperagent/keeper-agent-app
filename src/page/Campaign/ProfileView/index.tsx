@@ -97,6 +97,7 @@ import {
   useSetCacheEncryptKey,
   useTableScrollHeight,
   useListReset,
+  useBackToList,
 } from "@/hook";
 import {
   GroupColumnConfig,
@@ -473,6 +474,7 @@ const ManageCampaignProfile = (props: IProps) => {
 
   const location = useLocation();
   const navigate = useNavigate();
+  const { backToList } = useBackToList();
   const { search, pathname } = location;
   const { campaignId } = qs.parse(search, { ignoreQueryPrefix: true });
 
@@ -616,7 +618,10 @@ const ManageCampaignProfile = (props: IProps) => {
   }, [showProfileStatistic, campaignId]);
 
   const onBack = () => {
-    navigate(`/dashboard/campaign?mode=${CAMPAIGN_VIEW_MODE.VIEW_CAMPAIGN}`);
+    backToList(
+      `/dashboard/campaign?mode=${CAMPAIGN_VIEW_MODE.VIEW_CAMPAIGN}`,
+      "campaignId",
+    );
   };
 
   const onOpenModal = () => {

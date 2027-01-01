@@ -27,7 +27,7 @@ const LogoutPage = (props: any) => {
 
   useEffect(() => {
     if (!token) {
-      navigate("/");
+      navigate("/", { replace: true });
     }
   }, [token, navigate]);
 

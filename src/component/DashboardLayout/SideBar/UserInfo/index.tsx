@@ -21,7 +21,7 @@ const UserInfo = (props: any) => {
   const leavePage = useLeaveGuard();
 
   const onLogout = () => {
-    navigate("/logout");
+    navigate("/logout", { replace: true });
   };
 
   const onLockScreen = () => {
@@ -30,7 +30,7 @@ const UserInfo = (props: any) => {
 
     window?.electron?.send(MESSAGE.LOCK_MASTER_PASSWORD);
     props.actSetMasterKeyUnlocked(false);
-    navigate("/master-password");
+    navigate("/master-password", { replace: true });
   };
 
   const items: MenuProps["items"] = [

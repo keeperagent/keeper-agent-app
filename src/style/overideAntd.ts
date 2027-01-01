@@ -209,6 +209,11 @@ const OverideAntdStyle = createGlobalStyle`
     align-items: center;
   }
 
+  .ant-tabs-tab:not(.ant-tabs-tab-active):not(:hover)
+    .ant-tabs-tab-btn:focus:not(:focus-visible) {
+    color: inherit;
+  }
+
   .ant-tabs-tab-active .ant-tabs-tab-btn {
     color:  ${({ theme }: { theme: ITheme }) =>
       theme?.colorTextPrimary} !important;

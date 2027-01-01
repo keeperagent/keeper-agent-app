@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { connect } from "react-redux";
 import { useSearchParams } from "react-router-dom";
 import { Row, Col, Tabs, Divider } from "antd";
@@ -28,10 +28,8 @@ const TAB = {
 const SettingPage = (props: any) => {
   const { translate } = useTranslation();
   const { getPreference } = useGetPreference();
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(
-    searchParams.get("tab") || TAB.GENERAL_SETTING,
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") || TAB.GENERAL_SETTING;
 
   useEffect(() => {
     getPreference();
@@ -42,7 +40,7 @@ const SettingPage = (props: any) => {
   }, [translate]);
 
   const onChangeTab = (key: string) => {
-    setActiveTab(key);
+    setSearchParams({ tab: key });
   };
 
   return (

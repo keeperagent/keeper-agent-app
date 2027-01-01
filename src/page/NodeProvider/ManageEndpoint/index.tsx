@@ -17,6 +17,7 @@ import {
   useGetListNodeEndpointGroup,
   useGetOneNodeEndpointGroup,
   useListReset,
+  useBackToList,
 } from "@/hook";
 import {
   actSaveSelectedNodeEndpoint,
@@ -109,6 +110,7 @@ const NodeEndpoint = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [shouldRefetch, setShouldRefetch] = useState(false);
   const navigate = useNavigate();
+  const { backToList } = useBackToList();
   const intervalRef = useRef<any>(null);
 
   const location = useLocation();
@@ -271,7 +273,7 @@ const NodeEndpoint = (props: any) => {
   };
 
   const onBack = () => {
-    navigate(`/dashboard/connections?tab=node-provider`);
+    backToList("/dashboard/connections?tab=node-provider", "group");
   };
 
   const isStaleData =

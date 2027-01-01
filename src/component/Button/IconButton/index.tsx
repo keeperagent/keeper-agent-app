@@ -6,13 +6,21 @@ type IProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   title: string;
   icon: ReactNode;
   tooltipStyles?: TooltipProps["styles"];
+  isTooltipHidden?: boolean;
 };
 
 const IconButton = (props: IProps) => {
-  const { title, icon, tooltipStyles, className = "", ...buttonProps } = props;
+  const {
+    title,
+    icon,
+    tooltipStyles,
+    isTooltipHidden,
+    className = "",
+    ...buttonProps
+  } = props;
 
   return (
-    <Tooltip title={title} styles={tooltipStyles}>
+    <Tooltip title={isTooltipHidden ? "" : title} styles={tooltipStyles}>
       <IconButtonWrapper
         type="button"
         aria-label={title}

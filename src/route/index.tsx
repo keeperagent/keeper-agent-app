@@ -14,6 +14,7 @@ import { routesConfig } from "./config";
 import LoadingFallback from "./LoadingFallback";
 import NetworkListener from "./NetworkListener";
 import LogListener from "./LogListener";
+import SwipeNavigation from "./SwipeNavigation";
 
 const light: ThemeConfig = {
   token: { colorPrimary: "#4f46e5" },
@@ -54,6 +55,7 @@ const AppRoute = (props: any) => {
           <LogListener />
 
           <HashRouter>
+            <SwipeNavigation />
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
                 {routesConfig.map((routeInfo: IRoute, index: number) => {

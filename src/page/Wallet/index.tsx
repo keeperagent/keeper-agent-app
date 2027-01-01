@@ -14,7 +14,6 @@ import ManageWallet from "./ManageWallet";
 import WalletActivityView from "./WalletActivityView";
 
 const WalletPage = (props: any) => {
-  const [viewMode, setViewMode] = useState(VIEW_MODE.WALLET_GROUP);
   const [actionContainer, setActionContainer] = useState<HTMLElement | null>(
     null,
   );
@@ -23,19 +22,34 @@ const WalletPage = (props: any) => {
   const { translate } = useTranslation();
   const { mode, groupID } = qs.parse(search, { ignoreQueryPrefix: true });
   const navigate = useNavigate();
+  const viewMode =
+    mode && mode !== "undefined" ? mode.toString() : VIEW_MODE.WALLET_GROUP;
+  const [contentMode, setContentMode] = useState("");
 
   useEffect(() => {
     props?.actSetPageName(translate("sidebar.wallet"));
   }, [translate]);
 
   useEffect(() => {
-    setViewMode(
-      mode && mode !== "undefined" ? mode?.toString() : VIEW_MODE.WALLET_GROUP,
-    );
-  }, [mode]);
+    const timer = setTimeout(() => setContentMode(viewMode), 0);
+    return () => clearTimeout(timer);
+  }, [viewMode]);
 
   const onChangeViewMode = (mode: any) => {
     navigate(`/dashboard/wallet?group=${groupID}&mode=${mode}`);
+  };
+
+  const renderContent = () => {
+    if (contentMode !== viewMode) {
+      return null;
+    }
+    if (viewMode === VIEW_MODE.WALLET_ACTIVITY) {
+      return <WalletActivityView />;
+    }
+    if (viewMode === VIEW_MODE.WALLET) {
+      return <ManageWallet actionContainer={actionContainer} />;
+    }
+    return <WalletGroup />;
   };
 
   return (
@@ -63,15 +77,7 @@ const WalletPage = (props: any) => {
         <div className="tab-action" ref={setActionContainer} />
       </TabRow>
 
-      <div className="tab-content">
-        {viewMode === VIEW_MODE.WALLET_ACTIVITY ? (
-          <WalletActivityView />
-        ) : viewMode === VIEW_MODE.WALLET ? (
-          <ManageWallet actionContainer={actionContainer} />
-        ) : (
-          <WalletGroup />
-        )}
-      </div>
+      <div className="tab-content">{renderContent()}</div>
     </WalletPageWrapper>
   );
 };

@@ -9,7 +9,8 @@ const RedirectPage = (props: any) => {
 
   useEffect(() => {
     if (token) {
-      navigate("/dashboard/home");
+      // not one more step in the history: going back from home must not come here again
+      navigate("/dashboard/home", { replace: true });
     }
   }, [token]);
 

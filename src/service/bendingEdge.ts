@@ -8,8 +8,10 @@ const REST_FRAMES = 12;
 type BendingEdgeInput = {
   host: HTMLElement; // has the class "bending" while the edge moves
   edge: SVGSVGElement; // sits on the edge, with .edge-fill inside, .edge-line is optional
-  getEdgeX: () => number; // where the edge is on the screen now
-  insideX: 1 | -1; // the panel is right (1) or left (-1) of its edge
+  getEdgeX: () => number; // where the edge is on the screen now, its y for a top edge
+  insideX: 1 | -1; // the panel is right (1) or left (-1) of its edge, 1 for a top edge
+  // the edge is the top of the host, e.g. a panel that comes up from the bottom
+  isTopEdge?: boolean;
   bendRatio: number; // how far the edge stays behind when the panel moves
   stiffness: number; // higher = the edge swings back faster
   damping: number; // higher = less wobble
@@ -21,10 +23,20 @@ export const isMotionReduced = (): boolean =>
 const limitBend = (bend: number): number =>
   Math.max(-MAX_BEND, Math.min(MAX_BEND, bend));
 
-const getEdgePath = (bend: number, height: number): string => {
-  const bendY = height * BEND_POSITION;
-  const lowerControlY = height - (height - bendY) * 0.35;
-  return `M0,0 C0,${bendY * 0.55} ${bend},${bendY * 0.6} ${bend},${bendY} S0,${lowerControlY} 0,${height}`;
+// across: how far from the straight edge, along: how far down (or right) the edge
+const toPoint = (across: number, along: number, isTopEdge: boolean): string =>
+  isTopEdge ? `${along},${across}` : `${across},${along}`;
+
+const getEdgePath = (
+  bend: number,
+  length: number,
+  isTopEdge: boolean,
+): string => {
+  const bendAt = length * BEND_POSITION;
+  const lastControlAt = length - (length - bendAt) * 0.35;
+  const point = (across: number, along: number) =>
+    toPoint(across, along, isTopEdge);
+  return `M${point(0, 0)} C${point(0, bendAt * 0.55)} ${point(bend, bendAt * 0.6)} ${point(bend, bendAt)} S${point(0, lastControlAt)} ${point(0, length)}`;
 };
 
 /**
@@ -34,11 +46,12 @@ const getEdgePath = (bend: number, height: number): string => {
 export const bendEdge = (input: BendingEdgeInput) => {
   const { host, edge, getEdgeX, insideX } = input;
   const { bendRatio, stiffness, damping } = input;
+  const isTopEdge = Boolean(input.isTopEdge);
   host.classList.add("bending");
 
   const listFill = edge.querySelectorAll(".edge-fill");
   const line = edge.querySelector(".edge-line");
-  const height = host.clientHeight;
+  let length = isTopEdge ? host.clientWidth : host.clientHeight;
   let lastX = getEdgeX();
   let lastTime = performance.now();
   let bend = 0;
@@ -47,19 +60,31 @@ export const bendEdge = (input: BendingEdgeInput) => {
   let frameId = 0;
 
   const drawEdge = () => {
-    const path = getEdgePath(limitBend(bend), height);
+    if (isTopEdge) {
+      length = host.clientWidth;
+    }
+    const path = getEdgePath(limitBend(bend), length, isTopEdge);
     const isInward = bend * insideX > 0;
     const overlapX = isInward ? -insideX : insideX;
     edge.classList.toggle("inward", isInward);
     line?.setAttribute("d", path);
     listFill.forEach((fill) => {
-      fill.setAttribute("d", `${path} L${overlapX},${height} L${overlapX},0 Z`);
+      fill.setAttribute(
+        "d",
+        `${path} L${toPoint(overlapX, length, isTopEdge)} L${toPoint(overlapX, 0, isTopEdge)} Z`,
+      );
     });
+    if (isTopEdge) {
+      host.style.clipPath = `path("${path} L${length},9999 L0,9999 Z")`;
+    }
   };
 
   const stop = () => {
     cancelAnimationFrame(frameId);
     host.classList.remove("bending");
+    if (isTopEdge) {
+      host.style.clipPath = "";
+    }
   };
 
   const onFrame = (now: number) => {

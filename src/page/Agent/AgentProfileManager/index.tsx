@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { connect } from "react-redux";
 import { Button, Pagination } from "antd";
 import { SearchInput } from "@/component/Input";
@@ -41,7 +41,9 @@ const AgentProfileManager = (props: Props) => {
     onOpenChat,
     actSaveSelectedAgentProfile,
   } = props;
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const agentProfileId: number | null =
     Number(searchParams.get("agentProfileId")) || null;
   const { translate } = useTranslation();
@@ -55,7 +57,6 @@ const AgentProfileManager = (props: Props) => {
 
   const [searchText, setSearchText] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [detailProfileId, setDetailProfileId] = useState<number | null>(null);
 
   useEffect(() => {
     getListAgentProfile({
@@ -67,17 +68,17 @@ const AgentProfileManager = (props: Props) => {
 
   useEffect(() => {
     if (!agentProfileId) {
+      actSaveSelectedAgentProfile(null);
       return;
     }
     getOneAgentProfile(agentProfileId);
   }, [agentProfileId]);
 
   useEffect(() => {
-    if (!fetchedAgentProfile) {
+    if (!fetchedAgentProfile || fetchedAgentProfile.id !== agentProfileId) {
       return;
     }
     actSaveSelectedAgentProfile(fetchedAgentProfile);
-    onOpenDetail(fetchedAgentProfile);
   }, [fetchedAgentProfile]);
 
   const onSearch = (value: string) => {
@@ -127,27 +128,27 @@ const AgentProfileManager = (props: Props) => {
 
   const onOpenDetail = (profile: IAgentProfile) => {
     actSaveSelectedAgentProfile(profile);
-    setDetailProfileId(profile.id!);
+    const updatedParams = new URLSearchParams(searchParams);
+    updatedParams.set("agentProfileId", String(profile.id));
+    setSearchParams(updatedParams, { state: { isFromList: true } });
   };
 
   const onCloseDetail = () => {
-    setDetailProfileId(null);
-    actSaveSelectedAgentProfile(null);
+    if (location.state?.isFromList) {
+      navigate(-1);
+      return;
+    }
+    const updatedParams = new URLSearchParams(searchParams);
+    updatedParams.delete("agentProfileId");
+    setSearchParams(updatedParams, { replace: true });
   };
 
-  if (detailProfileId) {
+  if (agentProfileId && selectedAgentProfile?.id === agentProfileId) {
     return (
       <AgentProfileDetail
-        agentProfileId={detailProfileId}
+        agentProfileId={agentProfileId}
         onBack={onCloseDetail}
-        onOpenChat={
-          onOpenChat
-            ? (profile) => {
-                onCloseDetail();
-                onOpenChat(profile);
-              }
-            : undefined
-        }
+        onOpenChat={onOpenChat}
       />
     );
   }

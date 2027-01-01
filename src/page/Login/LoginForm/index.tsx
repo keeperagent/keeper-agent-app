@@ -61,7 +61,7 @@ const LoginForm = (props: any) => {
 
   useEffect(() => {
     if (token) {
-      navigate("/master-password");
+      navigate("/master-password", { replace: true });
     }
   }, [token, navigate]);
 
