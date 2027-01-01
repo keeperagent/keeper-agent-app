@@ -51,7 +51,7 @@ export const bendEdge = (input: BendingEdgeInput) => {
 
   const listFill = edge.querySelectorAll(".edge-fill");
   const line = edge.querySelector(".edge-line");
-  const length = isTopEdge ? host.clientWidth : host.clientHeight;
+  let length = isTopEdge ? host.clientWidth : host.clientHeight;
   let lastX = getEdgeX();
   let lastTime = performance.now();
   let bend = 0;
@@ -60,6 +60,9 @@ export const bendEdge = (input: BendingEdgeInput) => {
   let frameId = 0;
 
   const drawEdge = () => {
+    if (isTopEdge) {
+      length = host.clientWidth;
+    }
     const path = getEdgePath(limitBend(bend), length, isTopEdge);
     const isInward = bend * insideX > 0;
     const overlapX = isInward ? -insideX : insideX;

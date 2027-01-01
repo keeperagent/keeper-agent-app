@@ -21,13 +21,14 @@ interface MenuItemProps {
 
 const MenuItem = (props: MenuItemProps) => {
   const { label, icon: Icon, url, isSidebarOpen, isLightMode } = props;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
 
   const active = formatPathName(url) === pathname;
+  const isSameView = `${pathname}${search}` === url;
 
   const onClick = () => {
-    navigate(url, { replace: active });
+    navigate(url, { replace: isSameView });
   };
 
   const menuItemContent = (

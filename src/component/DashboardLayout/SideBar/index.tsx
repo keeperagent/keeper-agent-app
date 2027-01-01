@@ -33,18 +33,21 @@ interface IProps {
   isSidebarOpen: boolean;
   isAgentBusy: boolean;
   isWorkflowRunning: boolean;
+  agentTab: string;
   actSetSidebarOpen: (payload: boolean) => void;
 }
 
 interface SidebarContentProps {
   isSidebarOpen: boolean;
   isBusy: boolean; // an agent or a workflow works now
+  agentTab: string; // the last used tab of the Agent page
   translate: (key: string) => string;
 }
 
 const SidebarContent = ({
   isSidebarOpen,
   isBusy,
+  agentTab,
   translate,
 }: SidebarContentProps) => {
   const { pathname } = useLocation();
@@ -106,7 +109,7 @@ const SidebarContent = ({
         <MenuItem
           label={translate("sidebar.askAgent")}
           icon={<AgentIcon />}
-          url="/dashboard/ask-agent"
+          url={`/dashboard/ask-agent?tab=${agentTab}`}
         />
 
         <MenuItem
@@ -176,7 +179,7 @@ const SidebarContent = ({
 };
 
 const Sidebar = (props: IProps) => {
-  const { isSidebarOpen, isAgentBusy, isWorkflowRunning } = props;
+  const { isSidebarOpen, isAgentBusy, isWorkflowRunning, agentTab } = props;
   const { translate } = useTranslation();
   const sidebarRef = useRef<HTMLDivElement>(null);
   const edgeRef = useRef<SVGSVGElement>(null);
@@ -197,6 +200,7 @@ const Sidebar = (props: IProps) => {
       <SidebarContent
         isSidebarOpen={isSidebarOpen}
         isBusy={isAgentBusy || isWorkflowRunning}
+        agentTab={agentTab}
         translate={translate}
       />
 
@@ -221,6 +225,7 @@ export default connect(
   (state: RootState) => ({
     isSidebarOpen: state.Layout?.isSidebarOpen,
     isAgentBusy: state.AgentSupervisor?.isAgentBusy,
+    agentTab: state.Agent?.activeTab || "AGENT",
     // a run that waits in the queue or is paused does not count
     isWorkflowRunning: state.WorkflowRunner?.listRunningWorkflow.some(
       (running) => !running.isWaiting && !running.isPaused,

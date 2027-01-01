@@ -74,17 +74,27 @@ const useGetListAgentProfileSortedByLastMessage = () => {
 
 const useGetOneAgentProfile = () => {
   const [data, setData] = useState<IAgentProfile | null>(null);
+  const requestedIdRef = useRef<number | null>(null);
 
   const { execute, loading, isSuccess } =
     useIpcAction<IpcGetOneAgentProfilePayload>(
       MESSAGE.GET_ONE_AGENT_PROFILE,
       MESSAGE.GET_ONE_AGENT_PROFILE_RES,
       {
-        onSuccess: (payload) => setData(payload?.data || null),
+        onSuccess: (payload) => {
+          const profile = payload?.data || null;
+          if (profile && profile.id !== requestedIdRef.current) {
+            return;
+          }
+          setData(profile);
+        },
       },
     );
 
-  const getOneAgentProfile = (id: number) => execute({ id });
+  const getOneAgentProfile = (id: number) => {
+    requestedIdRef.current = id;
+    execute({ id });
+  };
 
   return { loading, isSuccess, data, getOneAgentProfile };
 };
