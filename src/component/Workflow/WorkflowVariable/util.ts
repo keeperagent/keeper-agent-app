@@ -20,6 +20,7 @@ import {
   IApproveRevokeEVMNodeConfig,
   ISwapUniswapNodeConfig,
   ISwapCetusNodeConfig,
+  ISwapDflowNodeConfig,
   IEVMSnipeContractNodeConfig,
   IEVMWriteContractNodeConfig,
   IEVMReadFromContractNodeConfig,
@@ -208,6 +209,19 @@ const getVariablesFromNodes = (
         const variable: IWorkflowVariable = {
           variable: config?.variable || "",
           sourceLabel: `${translate("from")} ${SCRIPT_NAME_EN[WORKFLOW_TYPE.SWAP_PANCAKESWAP]} Processor`,
+        };
+
+        if (variable?.variable) {
+          mapVariable[variable?.variable] = variable;
+        }
+        return;
+      }
+
+      case WORKFLOW_TYPE.SWAP_DFLOW: {
+        const config = node?.data?.config as ISwapDflowNodeConfig;
+        const variable: IWorkflowVariable = {
+          variable: config?.variable || "",
+          sourceLabel: `${translate("from")} ${SCRIPT_NAME_EN[WORKFLOW_TYPE.SWAP_DFLOW]} Processor`,
         };
 
         if (variable?.variable) {

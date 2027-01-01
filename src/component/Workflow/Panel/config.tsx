@@ -64,6 +64,7 @@ import pancakeswapImg from "@/asset/pancakeswap.png";
 import cetusImg from "@/asset/cetus.webp";
 import kyberswapImg from "@/asset/kyberswap.webp";
 import jupiterImg from "@/asset/jupiter.webp";
+import dflowImg from "@/asset/dflow.svg";
 import pumpfunImg from "@/asset/pumpfun.png";
 import {
   SCRIPT_NAME_EN,
@@ -114,6 +115,11 @@ export const mapNodeIcon: { [key: string]: ReactElement } = {
   [WORKFLOW_TYPE.SWAP_JUPITER]: (
     <NodeIconWrapper className="large">
       <img src={jupiterImg} alt="" />
+    </NodeIconWrapper>
+  ),
+  [WORKFLOW_TYPE.SWAP_DFLOW]: (
+    <NodeIconWrapper className="large">
+      <img src={dflowImg} alt="" />
     </NodeIconWrapper>
   ),
 
@@ -423,6 +429,19 @@ export const getListNode = (): INodeGroup[] => {
             sleep: DEFAULT_SLEEP_TIME,
             name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_JUPITER],
             workflowType: WORKFLOW_TYPE.SWAP_JUPITER,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_DFLOW],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_DFLOW],
+            workflowType: WORKFLOW_TYPE.SWAP_DFLOW,
             status: NODE_STATUS.INVALID,
             timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
           },

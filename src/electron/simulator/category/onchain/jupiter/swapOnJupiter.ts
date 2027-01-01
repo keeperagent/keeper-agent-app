@@ -23,7 +23,7 @@ import { buildJupiterTransaction } from "./transaction";
 const TOTAL_BPS = 10_000;
 
 // example: 0.3% of "1000000" => "3000"
-const getPlatformFee = (amount: string): string =>
+export const getPlatformFee = (amount: string): string =>
   new Big(amount)
     .mul(PLATFORM_SWAP_FEE_BPS)
     .div(TOTAL_BPS)
@@ -31,7 +31,7 @@ const getPlatformFee = (amount: string): string =>
     .toFixed();
 
 // The fee is SOL when the swap has SOL, else USDC or USDT when the swap has one of them
-const getFeeAccount = (swapInput: IJupiterSwapInput): string | null => {
+export const getFeeAccount = (swapInput: IJupiterSwapInput): string | null => {
   const swapPair = [swapInput.inputTokenAddress, swapInput.outputTokenAddress];
   if (swapPair.includes(SOL_MINT_ADDRESS)) {
     return null;

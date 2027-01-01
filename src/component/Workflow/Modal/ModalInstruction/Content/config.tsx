@@ -46,6 +46,16 @@ const getNodeContent = (workflowType: string, translate?: any) => {
     }
 
     // Swap token
+    case WORKFLOW_TYPE.SWAP_DFLOW: {
+      return {
+        description: (
+          <DescriptionWrapper>
+            <div>{translate("guide.swapDflow.desc")}</div>
+          </DescriptionWrapper>
+        ),
+      };
+    }
+
     case WORKFLOW_TYPE.SWAP_JUPITER: {
       return {
         description: (

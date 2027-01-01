@@ -9,6 +9,7 @@ import { EVMContractSnipperManager } from "@/electron/simulator/category/onchain
 import { SwapOnCetusManager } from "@/electron/simulator/category/onchain/cetus";
 import { KyberswapManager } from "@/electron/simulator/category/onchain/kyberswap";
 import { SwapOnJupiterManager } from "@/electron/simulator/category/onchain/jupiter";
+import { SwapOnDflowManager } from "@/electron/simulator/category/onchain/dflow";
 import { Pumpfun } from "@/electron/simulator/category/onchain/pumpfun";
 import { PriceCheckingManager } from "@/electron/simulator/category/pricing/priceChecking";
 import { MarketcapCheckingManager } from "@/electron/simulator/category/pricing/marketcapChecking";
@@ -25,6 +26,7 @@ export type WorkflowRunnerArgs = {
   pancakeswapMultichain: PancakeswapMultichain;
   kyberswapManager: KyberswapManager;
   jupiterManager: SwapOnJupiterManager;
+  dflowManager: SwapOnDflowManager;
   cetusManager: SwapOnCetusManager;
   randomOnOff: RandomOnOff;
   evmContractSnipperManager: EVMContractSnipperManager;

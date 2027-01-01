@@ -11,6 +11,7 @@ import pancakeswapImg from "@/asset/pancakeswap.png";
 import cetusImg from "@/asset/cetus.webp";
 import kyberswapImg from "@/asset/kyberswap.webp";
 import jupiterImg from "@/asset/jupiter.webp";
+import dflowImg from "@/asset/dflow.svg";
 import {
   CHAIN_TYPE,
   PORTFOLIO_APP,
@@ -208,6 +209,8 @@ const getProtocolImg = (protocol?: string): string => {
   let image = "";
   if (protocol === WALLET_ACTIVITY_PROTOCOL.JUPITER) {
     image = jupiterImg;
+  } else if (protocol === WALLET_ACTIVITY_PROTOCOL.DFLOW) {
+    image = dflowImg;
   } else if (protocol === WALLET_ACTIVITY_PROTOCOL.KYBERSWAP) {
     image = kyberswapImg;
   } else if (protocol === WALLET_ACTIVITY_PROTOCOL.UNISWAP) {

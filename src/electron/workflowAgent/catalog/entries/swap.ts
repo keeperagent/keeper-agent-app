@@ -9,6 +9,7 @@ import { DEFAULT_EXTENSION_TIMEOUT } from "@/electron/simulator/constant";
 import type {
   ISwapCetusNodeConfig,
   ISwapJupiterNodeConfig,
+  ISwapDflowNodeConfig,
   ISwapKyberswapNodeConfig,
   ISwapUniswapNodeConfig,
 } from "@/electron/type";
@@ -325,7 +326,64 @@ const jupiter = defineCatalogEntry<ISwapJupiterNodeConfig>({
   fixedDefaults: {
     ...SWAP_FIXED,
     "swapInput.inputTokenDecimals": 0,
-    "swapInput.pritorityFeeMicroLamport": "50",
+    "swapInput.pritorityFeeMicroLamport": "10000",
+  },
+  commonDefaults: commonDefaults(DEFAULT_EXTENSION_TIMEOUT),
+  version: "v1.1",
+  outputVariable: {
+    field: "variable",
+    type: "text",
+    description: "Swap transaction signature",
+  },
+  required: [
+    "swapInput.inputTokenAddress",
+    "swapInput.outputTokenAddress",
+    "swapInput.amount",
+    "nodeEndpointGroupId",
+    "variable",
+  ],
+  adapter: async (fields) =>
+    resolveSwapTokens(fields, CatalogChain.SOLANA, "address-only"),
+  examples: [
+    {
+      description: "Swap 0.1 SOL to USDC",
+      fields: {
+        "swapInput.inputTokenAddress": "SOL",
+        "swapInput.outputTokenAddress": "USDC",
+        "swapInput.amount": "0.1",
+        nodeEndpointGroupId: 1,
+        variable: "SWAP_TX_HASH",
+      },
+    },
+  ],
+});
+
+const dflow = defineCatalogEntry<ISwapDflowNodeConfig>({
+  type: WORKFLOW_TYPE.SWAP_DFLOW,
+  title: "Swap tokens on Solana through DFlow (signs with the wallet's key)",
+  category: CatalogCategory.ONCHAIN,
+  when: "Swap on Solana through DFlow, only when the user asks for DFlow.",
+  notWhen: "Solana only. Spends funds on every run.",
+  chain: CatalogChain.SOLANA,
+  needsBrowser: false,
+  movesFunds: true,
+  agentFields: [
+    tokenField("input", "Token sold (mint)"),
+    tokenField("output", "Token bought (mint)"),
+    amountField,
+    percentField("swapInput.slippagePercentage", 0.3, "Max slippage."),
+    percentField(
+      "swapInput.maxPriceImpactPercentage",
+      1,
+      "Max price impact; the swap fails above it.",
+    ),
+    nodeEndpointGroupField("Solana"),
+    outputVariableField("TX_HASH_SWAP_DFLOW", "the transaction hash"),
+  ],
+  fixedDefaults: {
+    ...SWAP_FIXED,
+    "swapInput.inputTokenDecimals": 0,
+    "swapInput.pritorityFeeMicroLamport": "10000",
   },
   commonDefaults: commonDefaults(DEFAULT_EXTENSION_TIMEOUT),
   version: "v1.1",
@@ -423,5 +481,6 @@ export const SWAP_ENTRIES: CatalogEntry[] = [
   buildUniswapLikeEntry(true),
   kyberswap,
   jupiter,
+  dflow,
   cetus,
 ];

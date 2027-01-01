@@ -178,15 +178,20 @@ class PreferenceService {
         );
       }
 
-      // DEX setting (jupiterApiKeys encrypted)
-      if (preference.jupiterApiKeys !== undefined) {
-        updates.push(
-          this.patchSetting(SETTING_TYPE.DEX_SETTING, {
-            jupiterApiKeys: encryptionService.encryptData(
-              JSON.stringify(preference.jupiterApiKeys || []),
+      const dexKeys = ["jupiterApiKeys", "dflowApiKeys"] as const;
+      const listChangedDexKey = dexKeys.filter(
+        (key) => preference[key] !== undefined,
+      );
+      if (listChangedDexKey.length > 0) {
+        const dexPatch = Object.fromEntries(
+          listChangedDexKey.map((key) => [
+            key,
+            encryptionService.encryptData(
+              JSON.stringify(preference[key] || []),
             ),
-          }),
+          ]),
         );
+        updates.push(this.patchSetting(SETTING_TYPE.DEX_SETTING, dexPatch));
       }
 
       // Telegram setting (botTokenTelegram encrypted)

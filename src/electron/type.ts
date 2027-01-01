@@ -902,6 +902,7 @@ export type INodeConfig =
   | ISwapUniswapNodeConfig
   | ISwapKyberswapNodeConfig
   | ISwapJupiterNodeConfig
+  | ISwapDflowNodeConfig
   | ISwapCetusNodeConfig
   | IExecuteTransactionNodeConfig
   | IEVMSnipeContractNodeConfig
@@ -1890,6 +1891,10 @@ export type ISwapJupiterNodeConfig = {
   nodeEndpointGroupId?: number; // node endpoint group id in database to swap the token
   numberOfTrasaction?: number; // number of transaction to swap the token
 };
+
+// SWAP_DFLOW @workflowType
+export type ISwapDflowNodeConfig = ISwapJupiterNodeConfig;
+
 export type IJupiterSwapInput = {
   inputTokenAddress: string; // input token address to swap the token
   inputTokenDecimals: number; // input token decimals to swap the token
@@ -2700,6 +2705,7 @@ export type IPreference = {
   ollamaBaseUrl?: string;
   ollamaModel?: string;
   jupiterApiKeys?: string[];
+  dflowApiKeys?: string[];
   tavilyApiKey?: string;
   exaApiKey?: string;
   masterPasswordVerifier?: string;
@@ -3316,6 +3322,7 @@ export type ILlmSetting = {
 
 export type IDexSetting = {
   jupiterApiKeys?: string[];
+  dflowApiKeys?: string[];
 };
 
 export type ITelegramSetting = {

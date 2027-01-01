@@ -3,9 +3,12 @@ import Big from "big.js";
 import { SUI_TYPE_ARG } from "@mysten/sui/utils";
 import {
   ICetusSwapInput,
+  IFlowProfile,
+  IWorkflowVariable,
   IJupiterSwapInput,
   IWalletActivity,
   ISwapCetusNodeConfig,
+  ISwapDflowNodeConfig,
   ISwapEVMInput,
   ISwapJupiterNodeConfig,
   ISwapKyberswapInput,
@@ -37,6 +40,8 @@ import { isSameCoin } from "@/electron/simulator/category/onchain/sui";
 import { KyberswapManager } from "@/electron/simulator/category/onchain/kyberswap";
 import type { ISwapTxData } from "@/electron/simulator/category/onchain/kyberswap/client";
 import { SwapOnJupiterManager } from "@/electron/simulator/category/onchain/jupiter";
+import { SwapOnDflowManager } from "@/electron/simulator/category/onchain/dflow";
+import type { SwapOnJupiter } from "@/electron/simulator/category/onchain/jupiter/swapOnJupiter";
 import { EVMProvider } from "@/electron/simulator/category/onchain/evm";
 import { getSolanaProvider } from "@/electron/inject";
 import { recordActivity } from "@/electron/service/walletActivity";
@@ -60,6 +65,7 @@ export class SwapWorkflow {
   private pancakeswapMultichain: PancakeswapMultichain;
   private kyberswapManager: KyberswapManager;
   private jupiterManager: SwapOnJupiterManager;
+  private dflowManager: SwapOnDflowManager;
   private cetusManager: SwapOnCetusManager;
 
   constructor({
@@ -68,6 +74,7 @@ export class SwapWorkflow {
     pancakeswapMultichain,
     kyberswapManager,
     jupiterManager,
+    dflowManager,
     cetusManager,
   }: WorkflowRunnerArgs) {
     this.threadManager = threadManager;
@@ -75,6 +82,7 @@ export class SwapWorkflow {
     this.pancakeswapMultichain = pancakeswapMultichain;
     this.kyberswapManager = kyberswapManager;
     this.jupiterManager = jupiterManager;
+    this.dflowManager = dflowManager;
     this.cetusManager = cetusManager;
   }
 
@@ -404,141 +412,171 @@ export class SwapWorkflow {
         const listNodeProvider = await getNodeEndpoints(
           config.nodeEndpointGroupId,
         );
-
-        const privateKey = getSecretValue(
-          config?.privateKey || "",
-          listVariable,
-        );
-        const numberOfTrasaction = getActualValue(
-          config?.numberOfTrasaction?.toString() || "",
-          listVariable,
-        );
-        const amount = getActualValue(
-          config?.swapInput?.amount || "0",
-          listVariable,
-        );
-        if (
-          isNaN(Number(numberOfTrasaction)) ||
-          Number(numberOfTrasaction) <= 0
-        ) {
-          throw Error("Total transaction must > 0");
-        }
-
-        const swapOnJupiter =
+        const swapper =
           await this.jupiterManager.getSwapOnJupiter(listNodeProvider);
-
-        let listHash: string[] = [];
-        let txHash: string | null = null;
-        let err: Error | null = null;
-        let outAmountRaw: string | null = null;
-        const timeout = getTimeout(config);
-        let swapInput: IJupiterSwapInput = config?.swapInput!;
-
-        swapInput = {
-          ...swapInput,
-          amount,
-        };
-
-        const jupiterProxy = buildAxiosProxy(
-          flowProfile.profile?.proxy,
-          Boolean(flowProfile.campaignConfig?.isUseProxy),
+        return this.runSolanaSwap(
+          flowProfile,
+          config,
+          listVariable,
+          listNodeProvider,
+          swapper,
+          WALLET_ACTIVITY_PROTOCOL.JUPITER,
         );
-        const jupiterLogInfo = {
-          campaignId: flowProfile.campaignConfig?.campaignId || 0,
-          workflowId: flowProfile.campaignConfig?.workflowId || 0,
-        };
-        if (Number(numberOfTrasaction) === 1) {
-          [txHash, err, outAmountRaw] = await swapOnJupiter.swapNormal(
-            swapInput,
-            privateKey,
-            timeout,
-            jupiterLogInfo,
-            jupiterProxy,
-          );
-        } else {
-          [listHash, err] = await swapOnJupiter.swapLikeBuyBot(
-            swapInput,
-            privateKey,
-            Number(numberOfTrasaction),
-            timeout,
-            jupiterLogInfo,
-            jupiterProxy,
-          );
-        }
-        if (err) {
-          throw err;
-        }
-        if (txHash) {
-          listHash = [txHash];
-        }
-
-        const walletAddress = flowProfile.profile?.wallet?.address;
-        if (listHash.length > 0 && walletAddress) {
-          runInBackground("recordActivity()", async () => {
-            const solanaProvider = getSolanaProvider();
-            const [connection] =
-              solanaProvider.getNextProvider(listNodeProvider);
-            if (connection) {
-              const [tokenOutDecimals, token1Symbol, token0Symbol] =
-                await Promise.all([
-                  solanaProvider.getTokenDecimal(
-                    swapInput.outputTokenAddress,
-                    connection,
-                  ),
-                  solanaProvider.getTokenSymbol(
-                    swapInput.outputTokenAddress,
-                    connection,
-                  ),
-                  solanaProvider.getTokenSymbol(
-                    swapInput.inputTokenAddress,
-                    connection,
-                  ),
-                ]);
-              const token1Amount = outAmountRaw
-                ? new Big(outAmountRaw)
-                    .div(new Big(10).pow(tokenOutDecimals || 0))
-                    .toString()
-                : undefined;
-
-              await recordSwaps(
-                listHash,
-                {
-                  walletId: flowProfile.profile?.walletId,
-                  walletGroupId: flowProfile.profile?.walletGroupId,
-                  walletAddress,
-                  chain: "solana",
-                  actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
-                  protocol: WALLET_ACTIVITY_PROTOCOL.JUPITER,
-                  source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
-                  token0Address: swapInput.inputTokenAddress,
-                  token0Symbol:
-                    token0Symbol ||
-                    (swapInput.inputTokenAddress === SOL_MINT_ADDRESS
-                      ? "SOL"
-                      : undefined),
-                  token0Amount: amount,
-                  token1Address: swapInput.outputTokenAddress,
-                  token1Symbol:
-                    token1Symbol ||
-                    (swapInput.outputTokenAddress === SOL_MINT_ADDRESS
-                      ? "SOL"
-                      : undefined),
-                  token1Amount,
-                },
-                {
-                  isToken0Native:
-                    swapInput.inputTokenAddress === SOL_MINT_ADDRESS,
-                  isToken1Native:
-                    swapInput.outputTokenAddress === SOL_MINT_ADDRESS,
-                },
-              );
-            }
-          });
-        }
-
-        return saveVariable(flowProfile, config?.variable, listHash.join(","));
       },
     });
+
+  swapDflow: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<ISwapDflowNodeConfig>({
+      flowProfile,
+      taskName: "swapDflow",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+        const swapper =
+          await this.dflowManager.getSwapOnDflow(listNodeProvider);
+        return this.runSolanaSwap(
+          flowProfile,
+          config,
+          listVariable,
+          listNodeProvider,
+          swapper,
+          WALLET_ACTIVITY_PROTOCOL.DFLOW,
+        );
+      },
+    });
+
+  // Jupiter and DFlow nodes have the same config, only the swapper differs
+  private runSolanaSwap = async (
+    flowProfile: IFlowProfile,
+    config: ISwapJupiterNodeConfig,
+    listVariable: IWorkflowVariable[],
+    listNodeProvider: string[],
+    swapper: Pick<SwapOnJupiter, "swapNormal" | "swapLikeBuyBot">,
+    protocol: WALLET_ACTIVITY_PROTOCOL,
+  ) => {
+    const privateKey = getSecretValue(config?.privateKey || "", listVariable);
+    const numberOfTrasaction = getActualValue(
+      config?.numberOfTrasaction?.toString() || "",
+      listVariable,
+    );
+    const amount = getActualValue(
+      config?.swapInput?.amount || "0",
+      listVariable,
+    );
+    if (isNaN(Number(numberOfTrasaction)) || Number(numberOfTrasaction) <= 0) {
+      throw Error("Total transaction must > 0");
+    }
+
+    let listHash: string[] = [];
+    let txHash: string | null = null;
+    let err: Error | null = null;
+    let outAmountRaw: string | null = null;
+    const timeout = getTimeout(config);
+    let swapInput: IJupiterSwapInput = config?.swapInput!;
+
+    swapInput = {
+      ...swapInput,
+      amount,
+    };
+
+    const swapProxy = buildAxiosProxy(
+      flowProfile.profile?.proxy,
+      Boolean(flowProfile.campaignConfig?.isUseProxy),
+    );
+    const logInfo = {
+      campaignId: flowProfile.campaignConfig?.campaignId || 0,
+      workflowId: flowProfile.campaignConfig?.workflowId || 0,
+    };
+    if (Number(numberOfTrasaction) === 1) {
+      [txHash, err, outAmountRaw] = await swapper.swapNormal(
+        swapInput,
+        privateKey,
+        timeout,
+        logInfo,
+        swapProxy,
+      );
+    } else {
+      [listHash, err] = await swapper.swapLikeBuyBot(
+        swapInput,
+        privateKey,
+        Number(numberOfTrasaction),
+        timeout,
+        logInfo,
+        swapProxy,
+      );
+    }
+    if (err) {
+      throw err;
+    }
+    if (txHash) {
+      listHash = [txHash];
+    }
+
+    const walletAddress = flowProfile.profile?.wallet?.address;
+    if (listHash.length > 0 && walletAddress) {
+      runInBackground("recordActivity()", async () => {
+        const solanaProvider = getSolanaProvider();
+        const [connection] = solanaProvider.getNextProvider(listNodeProvider);
+        if (connection) {
+          const [tokenOutDecimals, token1Symbol, token0Symbol] =
+            await Promise.all([
+              solanaProvider.getTokenDecimal(
+                swapInput.outputTokenAddress,
+                connection,
+              ),
+              solanaProvider.getTokenSymbol(
+                swapInput.outputTokenAddress,
+                connection,
+              ),
+              solanaProvider.getTokenSymbol(
+                swapInput.inputTokenAddress,
+                connection,
+              ),
+            ]);
+          const token1Amount = outAmountRaw
+            ? new Big(outAmountRaw)
+                .div(new Big(10).pow(tokenOutDecimals || 0))
+                .toString()
+            : undefined;
+
+          await recordSwaps(
+            listHash,
+            {
+              walletId: flowProfile.profile?.walletId,
+              walletGroupId: flowProfile.profile?.walletGroupId,
+              walletAddress,
+              chain: "solana",
+              actionType: WALLET_ACTIVITY_ACTION_TYPE.SWAP,
+              protocol,
+              source: WALLET_ACTIVITY_SOURCE.WORKFLOW,
+              token0Address: swapInput.inputTokenAddress,
+              token0Symbol:
+                token0Symbol ||
+                (swapInput.inputTokenAddress === SOL_MINT_ADDRESS
+                  ? "SOL"
+                  : undefined),
+              token0Amount: amount,
+              token1Address: swapInput.outputTokenAddress,
+              token1Symbol:
+                token1Symbol ||
+                (swapInput.outputTokenAddress === SOL_MINT_ADDRESS
+                  ? "SOL"
+                  : undefined),
+              token1Amount,
+            },
+            {
+              isToken0Native: swapInput.inputTokenAddress === SOL_MINT_ADDRESS,
+              isToken1Native: swapInput.outputTokenAddress === SOL_MINT_ADDRESS,
+            },
+          );
+        }
+      });
+    }
+
+    return saveVariable(flowProfile, config?.variable, listHash.join(","));
+  };
 
   swapCetus: NodeHandler = (flowProfile) =>
     this.threadManager.runNormalTask<ISwapCetusNodeConfig>({
@@ -685,5 +723,6 @@ export const registerSwapHandlers = (
   handlers.set(WORKFLOW_TYPE.SWAP_PANCAKESWAP, s.swapUniswap);
   handlers.set(WORKFLOW_TYPE.SWAP_KYBERSWAP, s.swapKyberswap);
   handlers.set(WORKFLOW_TYPE.SWAP_JUPITER, s.swapJupiter);
+  handlers.set(WORKFLOW_TYPE.SWAP_DFLOW, s.swapDflow);
   handlers.set(WORKFLOW_TYPE.SWAP_CETUS, s.swapCetus);
 };

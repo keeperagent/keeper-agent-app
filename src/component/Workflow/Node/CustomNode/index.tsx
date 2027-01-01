@@ -252,6 +252,15 @@ const CustomNode = (props: any) => {
     }
 
     if (
+      nodeData?.config?.workflowType === WORKFLOW_TYPE.SWAP_DFLOW &&
+      preference &&
+      !preference?.dflowApiKeys?.length
+    ) {
+      setWarning(translate("workflow.dflowApiKeyNotFound"));
+      return NODE_STATUS.INVALID;
+    }
+
+    if (
       nodeData?.config?.workflowType === WORKFLOW_TYPE.SWAP_JUPITER &&
       preference?.jupiterApiKeys?.length === 0
     ) {

@@ -99,7 +99,7 @@ const SwapJupiter = (props: Props) => {
         config?.swapInput?.maxPriceImpactPercentage || 1,
       numberOfTrasaction: config?.numberOfTrasaction || "1",
       pritorityFeeMicroLamport:
-        config?.swapInput?.pritorityFeeMicroLamport || "50",
+        config?.swapInput?.pritorityFeeMicroLamport || "10000",
       shouldWaitTransactionComfirmed:
         typeof config?.swapInput?.shouldWaitTransactionComfirmed === "undefined"
           ? true
@@ -548,10 +548,11 @@ const SwapJupiter = (props: Props) => {
                     <Fragment>
                       <Form.Item
                         name="pritorityFeeMicroLamport"
+                        tooltip={translate("workflow.maxPriorityFeeTooltip")}
                         label={
                           <FormLabelWrapper>
                             <span className="text">
-                              Priority fee (Micro lamport):
+                              Max priority fee (lamports):
                             </span>
                             <WorkflowVariable
                               form={form}

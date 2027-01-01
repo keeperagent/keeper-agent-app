@@ -433,6 +433,11 @@ const formatSetting = (raw: any): ISetting => {
               encryptionService.decryptData(parsed.jupiterApiKeys) || "[]",
             )
           : [],
+        dflowApiKeys: parsed.dflowApiKeys
+          ? JSON.parse(
+              encryptionService.decryptData(parsed.dflowApiKeys) || "[]",
+            )
+          : [],
       };
       formatedData.dexSetting = dexSetting;
     } else if (formatedData.type === SETTING_TYPE.TELEGRAM_SETTING) {
