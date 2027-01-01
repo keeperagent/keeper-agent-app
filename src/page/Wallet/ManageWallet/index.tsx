@@ -227,6 +227,9 @@ const ManageWallet = (props: any) => {
   const { tableSectionRef, scrollHeight: tableScrollHeight } =
     useTableScrollHeight({ bottomSpacingPx: 70, deps: [totalData] });
 
+  const getWalletGroupUrl = (groupID: any) =>
+    `/dashboard/wallet?group=${groupID}&mode=${mode || VIEW_MODE.WALLET}`;
+
   useEffect(() => {
     if (
       hasDependencyError &&
@@ -250,7 +253,7 @@ const ManageWallet = (props: any) => {
     if (group && group !== "undefined") {
       getOneWalletGroup(Number(group));
     } else if (listWalletGroup?.length > 0) {
-      onChangeWalletGroup(listWalletGroup[0]?.id);
+      navigate(getWalletGroupUrl(listWalletGroup[0]?.id), { replace: true });
     }
   }, [group, listWalletGroup]);
 
@@ -448,9 +451,7 @@ const ManageWallet = (props: any) => {
   };
 
   const onChangeWalletGroup = (groupID: any) => {
-    navigate(
-      `/dashboard/wallet?group=${groupID}&mode=${mode || VIEW_MODE.WALLET}`,
-    );
+    navigate(getWalletGroupUrl(groupID));
   };
 
   const onViewPortfolio = (walletAddress: string) => {

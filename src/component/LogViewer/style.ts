@@ -1,15 +1,31 @@
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 import GlassButton from "@/component/GlassButton";
 import {
   collapsedSidebarWidth,
   sidebarMotion,
   sidebarWidth,
 } from "@/component/DashboardLayout/style";
+import {
+  PANEL_SLIDE_EASING,
+  PANEL_SLIDE_MS,
+} from "@/component/Workflow/WorkflowAgentPanel/useAgentPanelMotion";
 
 interface LogPanelProps {
   isSidebarOpen: boolean;
   isFullScreen: boolean;
 }
+
+const slideUp = keyframes`
+  from {
+    transform: translateY(100%);
+  }
+`;
+
+const slideDown = keyframes`
+  to {
+    transform: translateY(100%);
+  }
+`;
 
 const LogPanelWrapper = styled.div<LogPanelProps>`
   position: fixed;
@@ -19,7 +35,7 @@ const LogPanelWrapper = styled.div<LogPanelProps>`
     props.isSidebarOpen ? sidebarWidth : collapsedSidebarWidth};
   height: ${(props) => (props.isFullScreen ? "100vh" : "39rem")};
   transition:
-    height 0.3s ease,
+    height ${PANEL_SLIDE_MS}ms ${PANEL_SLIDE_EASING},
     left ${sidebarMotion};
   z-index: 999;
 
@@ -30,6 +46,49 @@ const LogPanelWrapper = styled.div<LogPanelProps>`
   border-top: 1px solid #1e1e1e;
   font-size: 1.3rem;
   color: var(--color-text-secondary);
+  animation: ${slideUp} ${PANEL_SLIDE_MS}ms ${PANEL_SLIDE_EASING};
+
+  &.closing {
+    animation: ${slideDown} ${PANEL_SLIDE_MS}ms ${PANEL_SLIDE_EASING} forwards;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &.closing {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  .edge {
+    display: none;
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: 100%;
+    height: 1px;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .edge-fill {
+    fill: rgba(12, 12, 12, 0.85);
+  }
+
+  .edge-line {
+    fill: none;
+    stroke: #1e1e1e;
+  }
+
+  // the waving line takes the place of the straight border
+  &.bending {
+    border-top-color: transparent;
+
+    .edge {
+      display: block;
+    }
+  }
 
   .log-header {
     display: flex;
@@ -59,44 +118,18 @@ const LogPanelWrapper = styled.div<LogPanelProps>`
     gap: 0.4rem;
   }
 
-  .log-filter-toggle {
-    display: inline-flex;
-    align-items: center;
-    margin-right: 0.25rem;
-  }
-
-  .header-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 4px;
+  .log-header-actions button {
     margin-left: 0.5rem;
-    cursor: pointer;
+    color: rgb(150, 150, 150);
+    background-color: rgba(255, 255, 255, 0.07);
 
     &:hover {
-      background: var(--background-pink);
+      color: rgb(255, 255, 255);
+      background-color: rgba(80, 80, 80, 0.5);
     }
 
     &.active {
-      background: var(--color-bg-primary);
-
-      svg {
-        fill: var(--color-brown);
-      }
-
-      &:hover {
-        background: var(--background-pink);
-      }
-    }
-
-    svg {
-      height: 1.6rem;
-      width: 1.6rem;
-      min-width: 1.6rem;
-      min-height: 1.6rem;
-      fill: var(--color-primary);
+      color: var(--color-brown);
     }
   }
 
@@ -122,6 +155,19 @@ const LogPanelWrapper = styled.div<LogPanelProps>`
   }
 `;
 
+// the ">" moves right and comes back
+const nudgeChevron = keyframes`
+  50% {
+    transform: translateX(2px);
+  }
+`;
+
+const blinkCursor = keyframes`
+  50% {
+    opacity: 0;
+  }
+`;
+
 const LogToggleButtonWrapper = styled(GlassButton)`
   position: fixed;
   right: 1.2rem;
@@ -137,7 +183,12 @@ const LogToggleButtonWrapper = styled(GlassButton)`
 
   transition:
     opacity 0.2s 0.3s,
-    visibility 0s 0.3s;
+    visibility 0s 0.3s,
+    transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.92);
+  }
 
   &.hidden {
     opacity: 0;
@@ -147,16 +198,57 @@ const LogToggleButtonWrapper = styled(GlassButton)`
       visibility 0s 0.2s;
   }
 
+  // both icons sit in the same cell, on top of each other
   .icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
   }
 
   svg {
+    grid-area: 1 / 1;
     width: 1.6rem;
     height: 1.6rem;
     fill: currentColor;
+    transition:
+      opacity 0.2s,
+      transform 0.2s;
+  }
+
+  .close-icon,
+  &.is-pressed .open-icon {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+
+  &.is-pressed .close-icon {
+    opacity: 1;
+    transform: none;
+  }
+
+  &:hover:not(.is-pressed) {
+    .terminal-chevron {
+      animation: ${nudgeChevron} 0.6s ease-in-out;
+    }
+
+    .terminal-cursor {
+      animation: ${blinkCursor} 0.3s step-end 2;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    svg {
+      transition-property: opacity, visibility;
+    }
+
+    &:active {
+      transform: none;
+    }
+
+    &:hover:not(.is-pressed) .terminal-chevron,
+    &:hover:not(.is-pressed) .terminal-cursor {
+      animation: none;
+    }
   }
 `;
 

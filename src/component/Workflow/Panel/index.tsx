@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import _ from "lodash";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { connect } from "react-redux";
 import { RootState } from "@/redux/store";
 import { SearchInput } from "@/component/Input";
@@ -22,9 +22,10 @@ import {
 } from "@/redux/workflowRunner";
 import { IPreference } from "@/electron/type";
 import { MESSAGE, WORKFLOW_TYPE } from "@/electron/constant";
-import { useGetPreference, useTranslation } from "@/hook";
+import { useGetPreference, useTranslation, useBackToList } from "@/hook";
 import { IUndoRedo } from "@/redux/workflowRunner";
 import { actSetModalCampaignOpen } from "@/redux/campaign";
+import { SCRIPT_NAME_EN } from "@/config/constant";
 import { PanelWrapper } from "./style";
 import Node from "./Node";
 import { INode } from "./common";
@@ -32,7 +33,6 @@ import { getListNode, INodeGroup } from "./config";
 import ModalPreference from "./ModalPreference";
 import { removeSpecialCharacter } from "./util";
 import BeforeRouteChangeBlocker from "../../BeforeRouteChangeBlocker";
-import { SCRIPT_NAME_EN } from "@/config/constant";
 
 type IProps = {
   preference: IPreference | null;
@@ -52,7 +52,7 @@ const Panel = (props: IProps) => {
   const { translate } = useTranslation();
   const [searchText, onSetSearchText] = useState("");
 
-  const navigate = useNavigate();
+  const { backToList } = useBackToList();
   const { pathname } = useLocation();
 
   const { getPreference } = useGetPreference();
@@ -107,7 +107,7 @@ const Panel = (props: IProps) => {
         window?.electron?.send(MESSAGE.EXIT_FULL_SCREEN);
       }, 1000);
     }
-    navigate(pathname);
+    backToList(pathname, "workflowId");
   };
 
   const onOpenModalPreference = () => {

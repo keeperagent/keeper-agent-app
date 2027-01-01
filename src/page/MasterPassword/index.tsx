@@ -80,7 +80,7 @@ const MasterPasswordPage = (props: any) => {
     didNavigateRef.current = true;
     const lastRoute = sessionStorage.getItem(LAST_ROUTE_BEFORE_LOCK_KEY);
     sessionStorage.removeItem(LAST_ROUTE_BEFORE_LOCK_KEY);
-    navigate(lastRoute || "/dashboard/home");
+    navigate(lastRoute || "/dashboard/home", { replace: true });
   };
 
   useEffect(() => {
@@ -89,7 +89,7 @@ const MasterPasswordPage = (props: any) => {
     }
 
     if (!token) {
-      navigate("/");
+      navigate("/", { replace: true });
     }
   }, [token, isAuthPending, navigate]);
 
@@ -150,7 +150,7 @@ const MasterPasswordPage = (props: any) => {
   };
 
   const onSignOut = () => {
-    navigate("/logout");
+    navigate("/logout", { replace: true });
   };
 
   const onSubmitCreateForm = async () => {

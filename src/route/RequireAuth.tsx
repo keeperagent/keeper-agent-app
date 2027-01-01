@@ -28,11 +28,11 @@ const RequireAuth = (props: RequireAuthProps) => {
     }
 
     if (!token) {
-      navigate("/");
+      navigate("/", { replace: true });
     } else if (!isMasterKeyUnlocked) {
       const fullPath = location.pathname + location.search + location.hash;
       sessionStorage.setItem(LAST_ROUTE_BEFORE_LOCK_KEY, fullPath);
-      navigate("/master-password");
+      navigate("/master-password", { replace: true });
     }
   }, [token, isMasterKeyUnlocked, isAuthPending]);
 

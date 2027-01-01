@@ -50,6 +50,7 @@ export { default as SortIcon } from "./Sort";
 export { default as PopupIcon } from "./Popup";
 export { default as RocketIcon } from "./Rocket";
 export { default as FlameIcon } from "./Flame";
+export { default as FilterIcon } from "./Filter";
 export { default as MagicIcon } from "./Magic";
 export { default as BookMarkIcon } from "./BookMark";
 export { default as ExpandIcon } from "./Expand";

@@ -18,6 +18,7 @@ import {
   useGetListStaticProxyGroup,
   useGetOneStaticProxyGroup,
   useListReset,
+  useBackToList,
 } from "@/hook";
 import { actSaveSelectedStaticProxy } from "@/redux/staticProxy";
 import { actSetPageSize } from "@/redux/staticProxy";
@@ -105,10 +106,13 @@ const StaticProxyList = (props: any) => {
   const [selectedRowKeys, onSetSelectedRowKeys] = useState([]);
   const [shouldRefetch, setShouldRefetch] = useState(false);
   const navigate = useNavigate();
+  const { backToList } = useBackToList();
 
   const location = useLocation();
   const { search } = location;
   const { group } = qs.parse(search, { ignoreQueryPrefix: true });
+  const getStaticProxyGroupUrl = (groupID: any) =>
+    `/dashboard/connections?tab=proxy&group=${groupID}`;
 
   const { getListStaticProxy, loading: getDataLoading } =
     useGetListStaticProxy();
@@ -129,7 +133,9 @@ const StaticProxyList = (props: any) => {
     if (group && group !== "undefined") {
       getOneStaticProxyGroup(Number(group));
     } else if (listStaticProxyGroup?.length > 0) {
-      onChangeStaticProxyGroup(listStaticProxyGroup[0]?.id);
+      navigate(getStaticProxyGroupUrl(listStaticProxyGroup[0]?.id), {
+        replace: true,
+      });
     }
   }, [group, listStaticProxyGroup]);
 
@@ -234,7 +240,7 @@ const StaticProxyList = (props: any) => {
   );
 
   const onChangeStaticProxyGroup = (groupID: any) => {
-    navigate(`/dashboard/connections?tab=proxy&group=${groupID}`);
+    navigate(getStaticProxyGroupUrl(groupID));
   };
 
   const onSearchStaticProxyGroup = (text: string) => {
@@ -247,7 +253,7 @@ const StaticProxyList = (props: any) => {
   };
 
   const onBack = () => {
-    navigate(`/dashboard/connections?tab=proxy`);
+    backToList("/dashboard/connections?tab=proxy", "group");
   };
 
   const isStaleData =

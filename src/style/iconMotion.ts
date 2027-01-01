@@ -108,6 +108,9 @@ const iconMotionStyle = css`
         transform-origin: right;
         animation: iconPage 0.46s ease-in-out;
       }
+      .icon-filter path {
+        animation: iconFunnel 0.4s ease-in-out;
+      }
       .icon-flame {
         transform-origin: 50% 100%;
         animation: iconFlicker 0.5s ease-in-out;
@@ -130,6 +133,12 @@ const iconMotionStyle = css`
       .icon-pause rect:last-child {
         animation-delay: 0.08s;
       }
+    }
+  }
+
+  @keyframes iconFunnel {
+    50% {
+      transform: translateY(2px);
     }
   }
 

@@ -27,7 +27,7 @@ const MenuItem = (props: MenuItemProps) => {
   const active = formatPathName(url) === pathname;
 
   const onClick = () => {
-    navigate(url);
+    navigate(url, { replace: active });
   };
 
   const menuItemContent = (

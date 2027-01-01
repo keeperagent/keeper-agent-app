@@ -131,6 +131,8 @@ const ManageResource = (props: any) => {
   const location = useLocation();
   const { search } = location;
   const { group, mode } = qs.parse(search, { ignoreQueryPrefix: true });
+  const getResourceGroupUrl = (groupID: any) =>
+    `/dashboard/resource?group=${groupID}&mode=${mode}`;
 
   const { getListResource, loading: getDataLoading } = useGetListResource();
   const {
@@ -158,7 +160,9 @@ const ManageResource = (props: any) => {
     if (group && group !== "undefined") {
       getOneResourceGroup(Number(group));
     } else if (listResourceGroup?.length > 0) {
-      onChangeResourceGroup(listResourceGroup[0]?.id);
+      navigate(getResourceGroupUrl(listResourceGroup[0]?.id), {
+        replace: true,
+      });
     }
   }, [group, listResourceGroup]);
 
@@ -300,7 +304,7 @@ const ManageResource = (props: any) => {
   };
 
   const onChangeResourceGroup = (groupID: IResourceGroup) => {
-    navigate(`/dashboard/resource?group=${groupID}&mode=${mode}`);
+    navigate(getResourceGroupUrl(groupID));
   };
 
   const onSearchResourceGroup = (text: string) => {

@@ -151,31 +151,34 @@ const PageWrapper = styled.div`
       theme?.colorBgWorkflow};
 
     .react-flow__controls {
+      padding: 0.4rem;
+      gap: 0.2rem;
       background-color: ${({ theme }: { theme: ITheme }) =>
-        theme?.colorBgInput};
+        theme?.colorBgPrimary};
       border: 1px solid ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-      border-radius: var(--border-radius);
+      border-radius: 1rem;
       box-shadow: none;
 
       .react-flow__controls-button {
-        background-color: ${({ theme }: { theme: ITheme }) =>
-          theme?.colorBgInput};
-        border-bottom: 1px solid
-          ${({ theme }: { theme: ITheme }) => theme?.colorBorder};
-
-        svg {
-          fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
-          max-width: 1.2rem;
-          max-height: 1.2rem;
-        }
+        width: 2.4rem;
+        height: 2.4rem;
+        padding: 0;
+        border: none;
+        border-radius: 0.8rem;
+        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+        background-color: transparent;
+        transition: background-color 0.2s ease-in-out;
 
         &:hover {
+          color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
           background-color: ${({ theme }: { theme: ITheme }) =>
-            theme?.colorBgTag};
+            theme?.colorBorderSubtle};
         }
 
-        &:last-child {
-          border-bottom: none;
+        svg {
+          fill: currentColor;
+          max-width: 1.2rem;
+          max-height: 1.2rem;
         }
       }
     }

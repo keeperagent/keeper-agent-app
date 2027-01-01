@@ -101,7 +101,7 @@ const DashboardLayout = (props: IProps) => {
     }
 
     if (errorCount >= maxErrorCount) {
-      navigate("/logout");
+      navigate("/logout", { replace: true });
       return;
     }
     props?.actSetErrorCount(errorCount + 1);

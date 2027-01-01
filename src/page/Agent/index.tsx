@@ -73,10 +73,9 @@ const AgentPage = (props: any) => {
   const currentProvider =
     (selectedAgentProfile?.llmProvider as LLMProvider) || LLMProvider.CLAUDE;
 
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(
-    searchParams.get("tab") || savedTab || TAB.AGENT,
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get("tab");
+  const activeTab = tabFromUrl || savedTab || TAB.AGENT;
 
   const [encryptKey, setEncryptKey] = useState("");
   const [contentReady, setContentReady] = useState(false);
@@ -87,6 +86,15 @@ const AgentPage = (props: any) => {
   useEffect(() => {
     actSetActiveTab(activeTab);
   }, [activeTab]);
+
+  useEffect(() => {
+    if (tabFromUrl) {
+      return;
+    }
+    const updatedParams = new URLSearchParams(searchParams);
+    updatedParams.set("tab", activeTab);
+    setSearchParams(updatedParams, { replace: true });
+  }, [tabFromUrl]);
 
   useEffect(() => {
     setEncryptKey("");
@@ -104,12 +112,12 @@ const AgentPage = (props: any) => {
   useAgentReadyStats(activeTab !== TAB.AGENT);
 
   const onChangeTab = (key: string) => {
-    setActiveTab(key);
+    setSearchParams({ tab: key });
   };
 
   const onOpenProfileChat = (profile: IAgentProfile) => {
     actSaveSelectedAgentProfile(profile);
-    setActiveTab(TAB.AGENT);
+    setSearchParams({ tab: TAB.AGENT });
   };
 
   const resolveModelForProvider = (provider: LLMProvider): string => {

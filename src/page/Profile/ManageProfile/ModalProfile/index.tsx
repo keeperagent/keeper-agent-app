@@ -89,6 +89,7 @@ const ModalProfile = (props: IModalProfileProps) => {
     setModalOpen(false);
     navigate(
       `/dashboard/profile?group=${selectedProfileGroup?.id}&mode=${VIEW_MODE.PROFILE}`,
+      { replace: true },
     );
   };
 
