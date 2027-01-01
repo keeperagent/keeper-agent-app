@@ -1,9 +1,17 @@
 import _ from "lodash";
-import fs from "fs-extra";
+import path from "path";
 import { resourceGroupDB } from "@/electron/database/resourceGroup";
-import { FILE_KEY, NUMBER_OF_COLUMN } from "@/electron/constant";
-import { logEveryWhere, removeLastTrailingSlash } from "./util";
-import { encryptionService } from "./encrypt";
+import { NUMBER_OF_COLUMN } from "@/electron/constant";
+import { logEveryWhere } from "./util";
+import { readJsonFile, writeJsonFile } from "./jsonFile";
+
+const LIST_SHARED_FIELD = Array.from(
+  { length: NUMBER_OF_COLUMN },
+  (_value, index) => {
+    const column = `col${index + 1}`;
+    return [`${column}Variable`, `${column}Label`, `${column}IsEncrypt`];
+  },
+).flat();
 
 export const exportResourceGroupConfig = async (
   resourceGroupId: number,
@@ -20,16 +28,10 @@ export const exportResourceGroupConfig = async (
       return new Error("ResourceGroup not found");
     }
 
-    const columnKeys = Array.from({ length: NUMBER_OF_COLUMN }, (_, i) => {
-      const num = i + 1;
-      return [`col${num}Variable`, `col${num}Label`, `col${num}IsEncrypt`];
-    }).flat();
-    const configInfo = _.pick(resourceGroup, columnKeys);
-    const fileData = JSON.stringify(configInfo);
-    const encryptedData = encryptionService.encryptData(fileData, FILE_KEY);
-    await fs.writeFile(
-      `${removeLastTrailingSlash(folderPath)}/${`${fileName}.txt`}`,
-      encryptedData,
+    await writeJsonFile(
+      folderPath,
+      fileName,
+      _.pick(resourceGroup, LIST_SHARED_FIELD),
     );
     return null;
   } catch (err: any) {
@@ -45,19 +47,18 @@ export const importResourceGroupConfig = async (
   filePath: string,
 ): Promise<Error | null> => {
   try {
-    const encryptedData = await fs.readFile(filePath, "utf8");
-    const decryptedData = encryptionService.decryptData(
-      encryptedData,
-      FILE_KEY,
-    );
-    const configInfo = JSON.parse(decryptedData);
-    const resourceGroup = {
-      id: resourceGroupId,
-      ...configInfo,
-    };
+    const fileData = await readJsonFile(filePath);
+    const configInfo = _.pick(fileData, LIST_SHARED_FIELD);
+    if (_.isEmpty(configInfo)) {
+      return Error(
+        `"${path.basename(filePath)}" is not a resource group settings file`,
+      );
+    }
 
-    const [, errUpdate] =
-      await resourceGroupDB.updateResourceGroup(resourceGroup);
+    const [, errUpdate] = await resourceGroupDB.updateResourceGroup({
+      ...configInfo,
+      id: resourceGroupId,
+    });
     return errUpdate;
   } catch (err: any) {
     logEveryWhere({

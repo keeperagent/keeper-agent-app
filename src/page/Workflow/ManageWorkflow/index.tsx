@@ -422,7 +422,7 @@ const ManageWorkflow = (props: any) => {
   };
 
   const onUpdateColor = async (workflow: IWorkflow, color: string) => {
-    await updateWorkflow({ ...workflow, color });
+    await updateWorkflow({ id: workflow?.id, color });
   };
 
   const onEditWorkflow = (workflow: IWorkflow) => {

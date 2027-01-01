@@ -3,6 +3,8 @@ import { Tooltip, message, QRCode, Modal } from "antd";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import copy from "copy-to-clipboard";
 import { CopyIcon, QRCodeIcon, CheckIcon } from "@/component/Icon";
+import EncryptedText from "@/component/EncryptedText";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { useTranslation } from "@/hook";
 import { WalletAddressWrapper, QRCodeWrapper } from "./style";
 import { removeSpecialCharacter } from "../Workflow/Panel/util";
@@ -40,6 +42,10 @@ const WalletAddress = (props: IWalletAddressProps) => {
   const onToggleModal = () => {
     setModalOpen(!isModalOpen);
   };
+
+  if (isEncryptedText(address)) {
+    return <EncryptedText />;
+  }
 
   return (
     <WalletAddressWrapper>

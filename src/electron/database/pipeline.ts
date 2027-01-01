@@ -7,6 +7,7 @@ import {
   ISorter,
 } from "@/electron/type";
 import {
+  db,
   PipelineModel,
   PipelineStepModel,
   WorkflowModel,
@@ -208,25 +209,29 @@ class PipelineDB {
     try {
       const { listStep = [], ...pipelineData } = pipeline;
 
-      const createdPipeline: any = await PipelineModel.create(
-        {
-          ...pipelineData,
-          createAt: new Date().getTime(),
-          updateAt: new Date().getTime(),
-        },
-        { raw: false },
-      );
+      const pipelineId = await db.transaction(async (transaction) => {
+        const createdPipeline: any = await PipelineModel.create(
+          {
+            ...pipelineData,
+            createAt: new Date().getTime(),
+            updateAt: new Date().getTime(),
+          },
+          { raw: false, transaction },
+        );
 
-      for (let i = 0; i < listStep.length; i++) {
-        const job = listStep[i];
-        await pipelineStepDB.createStep({
-          ...job,
-          order: i,
-          pipelineId: createdPipeline?.id,
-        });
-      }
+        for (let i = 0; i < listStep.length; i++) {
+          const stepErr = await pipelineStepDB.createStep(
+            { ...listStep[i], order: i, pipelineId: createdPipeline?.id },
+            transaction,
+          );
+          if (stepErr) {
+            throw stepErr;
+          }
+        }
+        return createdPipeline?.id;
+      });
 
-      const [pipelineInfo] = await this.getOnePipeline(createdPipeline?.id);
+      const [pipelineInfo] = await this.getOnePipeline(pipelineId);
       return [pipelineInfo, null];
     } catch (err: any) {
       logEveryWhere({ message: `createPipeline() error: ${err?.message}` });
@@ -244,58 +249,62 @@ class PipelineDB {
         updateAt: new Date().getTime(),
       };
 
-      await PipelineModel.update(_.omit(updatePipelineData, ["id"]), {
-        where: { id: pipeline?.id },
+      const listStepToUpdate: IPipelineStep[] = [];
+      const listNewStep: IPipelineStep[] = [];
+      listStep.forEach((step, index) => {
+        const newStep = { ...step, order: index, pipelineId: pipeline?.id! };
+        if (step?.id) {
+          listStepToUpdate.push(newStep);
+        } else {
+          listNewStep.push(newStep);
+        }
       });
 
-      if (listStep?.length > 0) {
-        const [existedPipeline] = await this.getOnePipeline(pipeline?.id!);
-        const listExistedStep = existedPipeline?.listStep || [];
-        const listStepToUpdate: IPipelineStep[] = [];
-        const listStepToDelete: number[] = [];
-        const listNewStep: IPipelineStep[] = [];
-
-        for (let i = 0; i < listStep.length; i++) {
-          const job = listStep[i];
-          if (job?.id) {
-            listStepToUpdate.push({
-              ...job,
-              order: i,
-              pipelineId: pipeline?.id!,
-            });
-          } else {
-            listNewStep.push({ ...job, order: i });
-          }
+      let listStepToDelete: number[] = [];
+      if (listStep.length > 0) {
+        const [existedPipeline, existedErr] = await this.getOnePipeline(
+          pipeline?.id!,
+        );
+        if (existedErr) {
+          throw existedErr;
         }
-
-        for (let i = 0; i < listExistedStep?.length; i++) {
-          const job = listExistedStep[i];
-          if (!listStepToUpdate.find((item) => item?.id === job?.id)) {
-            listStepToDelete.push(job?.id!);
-          }
-        }
-
-        if (listStepToDelete?.length > 0) {
-          await pipelineStepDB.deleteStep({
-            id: { [Op.in]: listStepToDelete },
-          });
-        }
-        if (listNewStep?.length > 0) {
-          await Promise.all(
-            listNewStep.map((job) =>
-              pipelineStepDB.createStep({
-                ...job,
-                pipelineId: pipeline?.id!,
-              }),
-            ),
-          );
-        }
-        if (listStepToUpdate?.length > 0) {
-          await Promise.all(
-            listStepToUpdate.map((job) => pipelineStepDB.updateStep(job)),
-          );
-        }
+        const listExistedId = (existedPipeline?.listStep || []).map(
+          (step) => step?.id!,
+        );
+        listStepToDelete = _.difference(
+          listExistedId,
+          listStepToUpdate.map((step) => step?.id!),
+        );
       }
+
+      await db.transaction(async (transaction) => {
+        await PipelineModel.update(_.omit(updatePipelineData, ["id"]), {
+          where: { id: pipeline?.id },
+          transaction,
+        });
+
+        if (listStepToDelete.length > 0) {
+          const deleteErr = await pipelineStepDB.deleteStep(
+            { id: { [Op.in]: listStepToDelete } },
+            transaction,
+          );
+          if (deleteErr) {
+            throw deleteErr;
+          }
+        }
+        for (const step of listNewStep) {
+          const createErr = await pipelineStepDB.createStep(step, transaction);
+          if (createErr) {
+            throw createErr;
+          }
+        }
+        for (const step of listStepToUpdate) {
+          const updateErr = await pipelineStepDB.updateStep(step, transaction);
+          if (updateErr) {
+            throw updateErr;
+          }
+        }
+      });
 
       const [pipelineInfo] = await this.getOnePipeline(pipelineData?.id!);
       return [pipelineInfo, null];

@@ -21,9 +21,6 @@ export const SAMPLE_FILE_TYPE = {
 };
 export const DEFAULT_MCP_PORT = 53535;
 
-//  Shared key for campaign config, workflow, database, and resource config export/import so files can be shared between users.
-export const FILE_KEY = "67keeperA@";
-
 export const MESSAGE = {
   // WalletGroup
   CREATE_WALLET_GROUP: "CREATE_WALLET_GROUP",

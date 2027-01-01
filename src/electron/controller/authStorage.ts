@@ -6,6 +6,7 @@ import {
   clearAuth,
 } from "@/electron/service/authSafeStorage";
 import { masterPasswordManager } from "@/electron/service/masterPassword";
+import { clearKeysInMemory } from "@/electron/service/encrypt";
 import { preferenceService } from "@/electron/service/preference";
 import { licenseService } from "@/electron/service/licenseService";
 
@@ -16,7 +17,8 @@ export const authStorageController = () => {
     event.reply(MESSAGE.GET_AUTH_STATE_RES, {
       token: auth?.token || null,
       user: auth?.user || null,
-      isMasterKeyUnlocked: masterPasswordManager.isMasterPasswordSet(),
+      // false when the screen is locked, so a reload can't unlock it
+      isMasterKeyUnlocked: masterPasswordManager.isAppUnlocked(),
     });
   });
 
@@ -34,7 +36,7 @@ export const authStorageController = () => {
   // Renderer clears token on logout
   ipcMain.on(MESSAGE.CLEAR_AUTH_TOKEN, async () => {
     clearAuth();
-    masterPasswordManager.clearMasterPassword();
+    clearKeysInMemory();
     licenseService.onAuthChange();
 
     await preferenceService.updateMasterPasswordVerifier("");

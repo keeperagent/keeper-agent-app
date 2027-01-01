@@ -69,7 +69,7 @@ const ModalImportWorkflow = (props: any) => {
         <UploadFile
           listFile={listFile}
           setListFile={setListFile}
-          listExt={[FILE_TYPE.TXT]}
+          listExt={[FILE_TYPE.JSON]}
           mapErrorWithFile={{}}
         />
       </ModalWrapper>

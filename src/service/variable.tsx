@@ -2,6 +2,8 @@ import _ from "lodash";
 import { ICampaign, IResourceGroup, ColumnConfig } from "@/electron/type";
 import { TrimText } from "@/component";
 import EmptyText from "@/component/EmptyText";
+import EncryptedText from "@/component/EncryptedText";
+import { isEncryptedText } from "@/electron/encryptedText";
 import {
   getCampaignAdditionalColumn,
   getResourceColumn,
@@ -33,6 +35,9 @@ const getResourceGroupColumn = (
       render: (value: any, record: any) => {
         const resource: any = _.find(record?.listResource, { groupId });
         const text = resource?.[config?.dataIndex as any];
+        if (isEncryptedText(text)) {
+          return <EncryptedText />;
+        }
         return text ? <TrimText text={text} maxLength={25} /> : <EmptyText />;
       },
     }));

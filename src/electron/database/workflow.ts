@@ -204,19 +204,14 @@ class WorkflowDB {
     workflow: IWorkflow,
   ): Promise<[IWorkflow | null, Error | null]> {
     try {
-      await WorkflowModel.update(
-        _.omit(
-          {
-            ...workflow,
-            listVariable: JSON.stringify(workflow?.listVariable || []),
-            updateAt: new Date().getTime(),
-          },
-          ["id"],
-        ),
-        {
-          where: { id: workflow?.id },
-        },
-      );
+      const newData: Record<string, any> = {
+        ..._.omit(workflow, ["id", "listVariable"]),
+        updateAt: new Date().getTime(),
+      };
+      if (workflow?.listVariable) {
+        newData.listVariable = JSON.stringify(workflow.listVariable);
+      }
+      await WorkflowModel.update(newData, { where: { id: workflow?.id } });
 
       return this.getOneWorkflow(workflow?.id!);
     } catch (err: any) {

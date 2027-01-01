@@ -75,6 +75,7 @@ const ModalWorkflowSetting = (props: IProps) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalSettingOpen}
       title={translate("workflow.configToRunWorkflow")}
       okText={translate("button.update")}

@@ -94,6 +94,7 @@ const ModalImportWallet = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title="Import extension"
       onCancel={onCloseModal}

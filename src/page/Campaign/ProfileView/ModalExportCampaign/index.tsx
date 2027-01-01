@@ -77,6 +77,7 @@ const ModalExportCampaign = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("campaign.exportConfig")}
       onCancel={onCloseModal}
@@ -130,7 +131,7 @@ const ModalExportCampaign = (props: any) => {
                   }
 
                   return Promise.reject(
-                    Error(translate("workflow.validateNameFile"))
+                    Error(translate("workflow.validateNameFile")),
                   );
                 },
               },
@@ -140,7 +141,7 @@ const ModalExportCampaign = (props: any) => {
               className="custom-input"
               placeholder={translate("workflow.exportFileNamePlaceholder")}
               size="large"
-              addonAfter=".txt"
+              addonAfter=".json"
             />
           </Form.Item>
         </Form>
@@ -153,5 +154,5 @@ export default connect(
   (state: RootState) => ({
     selectedCampaign: state?.Campaign?.selectedCampaign,
   }),
-  {}
+  {},
 )(ModalExportCampaign);

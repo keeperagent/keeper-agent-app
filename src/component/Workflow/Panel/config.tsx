@@ -357,68 +357,6 @@ export const getListNode = (): INodeGroup[] => {
 
   return [
     {
-      label: NODE_CATEGORY_LABEL.LAUNCH_TOKEN,
-      children: [
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN],
-            workflowType: WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN,
-            status: NODE_STATUS.INVALID,
-            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
-          },
-          version: "v1.1",
-        },
-      ],
-    },
-    {
-      label: NODE_CATEGORY_LABEL.AGENT,
-      children: [
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.RUN_AGENT],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.RUN_AGENT],
-            workflowType: WORKFLOW_TYPE.RUN_AGENT,
-            status: NODE_STATUS.INVALID,
-            timeout: (DEFAULT_EXTENSION_TIMEOUT * 4) / 1000,
-          },
-          version: "v1.1",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.DEBATE],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.DEBATE],
-            workflowType: WORKFLOW_TYPE.DEBATE,
-            status: NODE_STATUS.INVALID,
-            timeout: (DEFAULT_EXTENSION_TIMEOUT * 6) / 1000,
-          },
-          version: "v1.0",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.GENERATE_IMAGE],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.GENERATE_IMAGE],
-            workflowType: WORKFLOW_TYPE.GENERATE_IMAGE,
-            status: NODE_STATUS.INVALID,
-            timeout: (DEFAULT_EXTENSION_TIMEOUT * 3) / 1000,
-          },
-          version: "v1.1",
-        },
-      ],
-    },
-    {
       label: NODE_CATEGORY_LABEL.SWAP,
       children: [
         {
@@ -496,6 +434,68 @@ export const getListNode = (): INodeGroup[] => {
             workflowType: WORKFLOW_TYPE.SWAP_CETUS,
             status: NODE_STATUS.INVALID,
             timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+      ],
+    },
+    {
+      label: NODE_CATEGORY_LABEL.PUMPFUN,
+      children: [
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN],
+            workflowType: WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+      ],
+    },
+    {
+      label: NODE_CATEGORY_LABEL.AGENT,
+      children: [
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.RUN_AGENT],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.RUN_AGENT],
+            workflowType: WORKFLOW_TYPE.RUN_AGENT,
+            status: NODE_STATUS.INVALID,
+            timeout: (DEFAULT_EXTENSION_TIMEOUT * 4) / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.DEBATE],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.DEBATE],
+            workflowType: WORKFLOW_TYPE.DEBATE,
+            status: NODE_STATUS.INVALID,
+            timeout: (DEFAULT_EXTENSION_TIMEOUT * 6) / 1000,
+          },
+          version: "v1.0",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.GENERATE_IMAGE],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.GENERATE_IMAGE],
+            workflowType: WORKFLOW_TYPE.GENERATE_IMAGE,
+            status: NODE_STATUS.INVALID,
+            timeout: (DEFAULT_EXTENSION_TIMEOUT * 3) / 1000,
           },
           version: "v1.1",
         },

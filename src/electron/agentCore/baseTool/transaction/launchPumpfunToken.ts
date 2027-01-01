@@ -84,7 +84,7 @@ export const launchPumpfunTokenTool = (toolContext?: ToolContext) =>
 ONLY use when chainKey from context is "solana". Uses one wallet: the first selected wallet with enough SOL.
 It shows the user an approval card with the wallet and the token, waits for the answer, then launches. Do not ask for approval before it.
 Required: tokenName, symbol. If imageUrl omitted, the first image in the user's attached files is used.
-Optional: imageUrl (URL or local file path), description, twitter, telegram, website, buyAmountSol, slippagePercentage, unitLimit, unitPrice, enableCashback.`,
+Optional: imageUrl (URL or local file path), description, twitter, telegram, website, buyAmountSol, unitLimit, unitPrice, enableCashback.`,
     schema: z.object({
       tokenName: z
         .string()
@@ -115,14 +115,12 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
         .describe(
           "SOL to buy immediately after launch. Pass 0 to skip initial buy.",
         ),
-      slippagePercentage: z
-        .number()
-        .nonnegative()
-        .describe("Slippage % for the initial buy. Pass 0 for default."),
-      unitLimit: z.string().describe("Gas limit (default: '300000')."),
+      unitLimit: z.string().describe("Compute unit limit (default: '300000')."),
       unitPrice: z
         .string()
-        .describe("Gas price in microLamports (default: '100')."),
+        .describe(
+          "Priority fee in micro lamports per compute unit (default: '100000').",
+        ),
       enableCashback: z
         .boolean()
         .optional()
@@ -140,7 +138,6 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
         telegram,
         website,
         buyAmountSol,
-        slippagePercentage,
         unitLimit,
         unitPrice,
         enableCashback,
@@ -234,7 +231,6 @@ Optional: imageUrl (URL or local file path), description, twitter, telegram, web
           telegram,
           website,
           buyAmountSol: buyAmountSol?.toString(),
-          slippagePercentage,
           unitLimit,
           unitPrice,
           enableCashback,

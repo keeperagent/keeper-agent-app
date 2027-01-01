@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import path from "path";
 import { app } from "electron";
 import { db } from "@/electron/database";
-import { TEMP_FOLDER, FILE_KEY } from "@/electron/constant";
+import { TEMP_FOLDER } from "@/electron/constant";
 import { getDbPath } from "@/electron/database/common";
 import { removeLastTrailingSlash, logEveryWhere } from "./util";
 import { encryptionService } from "./encrypt";
@@ -50,9 +50,8 @@ const exportDatabase = async (folderPath: string): Promise<Error | null> => {
       return err;
     }
 
-    // encrypt file (FILE_KEY so export can be shared between users)
     const sqlCommand = await fs.readFile(tempFilePath, "utf8");
-    const encryptedSql = encryptionService.encryptData(sqlCommand, FILE_KEY);
+    const encryptedSql = encryptionService.encryptData(sqlCommand);
     // the time is in the name, so an export never replaces an older backup
     const fileName = `database_${dayjs().format("YYYY-MM-DD_HH-mm-ss")}.txt`;
     await fs.writeFile(
@@ -90,9 +89,11 @@ const importDatabase = async (filePath: string): Promise<Error | null> => {
     }
 
     const encryptedSql = await fs.readFile(filePath, "utf8");
-    const decryptedSql = encryptionService.decryptData(encryptedSql, FILE_KEY);
+    const decryptedSql = encryptionService.decryptData(encryptedSql);
     if (!decryptedSql) {
-      return Error("This is not a valid backup file");
+      return Error(
+        "Can't open this file. It needs the same email and master password as when you exported it",
+      );
     }
     await fs.writeFile(tempFilePath, decryptedSql);
 

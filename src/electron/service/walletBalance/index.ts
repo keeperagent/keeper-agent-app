@@ -37,7 +37,8 @@ import { nodeEndpointGroupDB } from "@/electron/database/nodeEndpointGroup";
 import { tokenInfoDB } from "@/electron/database/tokenInfo";
 import { walletDB } from "@/electron/database/wallet";
 import { walletActivityDB } from "@/electron/database/walletActivity";
-import { encryptionService, isEncryptedText } from "../encrypt";
+import { isEncryptedText } from "@/electron/encryptedText";
+import { encryptionService } from "../encrypt";
 import {
   NATIVE_TOKEN_ADDRESS,
   SOLANA_CHAIN_KEY,

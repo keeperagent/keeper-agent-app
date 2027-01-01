@@ -2536,7 +2536,6 @@ export type ILaunchTokenPumpfunNodeConfig = {
   telegram?: string; // telegram of the token
   website?: string; // website of the token
   buyAmountSol?: string; // amount of SOL to buy the token
-  slippagePercentage?: number; // slippage percentage to buy the token
   unitLimit?: string; // gas limit
   unitPrice?: string; // gas price in microLamports
   nodeEndpointGroupId?: number; // node endpoint group id in database to launch token pumpfun;

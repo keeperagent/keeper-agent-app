@@ -2,7 +2,7 @@ import Big from "big.js";
 import _ from "lodash";
 import { ICampaignProfile, IWallet } from "@/electron/type";
 import { decryptWallet } from "@/electron/service/wallet";
-import { isEncryptedText } from "@/electron/service/encrypt";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
 import { nodeEndpointDB } from "@/electron/database/nodeEndpoint";
 import { ToolContext } from "@/electron/agentCore/toolContext";

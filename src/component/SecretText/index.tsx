@@ -7,6 +7,8 @@ import {
   EyeClosedIcon,
   CheckIcon,
 } from "@/component/Icon";
+import EncryptedText from "@/component/EncryptedText";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { useTranslation } from "@/hook";
 import SpoilerText from "@/component/SpoilerText";
 import { SecretTextWrapper } from "./style";
@@ -41,6 +43,10 @@ const SecretText = (props: ISecretTextProps) => {
       onClick();
     }
   };
+
+  if (isEncryptedText(text)) {
+    return <EncryptedText />;
+  }
 
   return (
     <SecretTextWrapper style={style}>

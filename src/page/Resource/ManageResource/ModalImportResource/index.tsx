@@ -116,6 +116,7 @@ const ModalImportResource = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("resource.importResource")}
       onCancel={onCloseModal}

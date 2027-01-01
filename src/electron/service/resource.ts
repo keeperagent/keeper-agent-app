@@ -1,11 +1,11 @@
 import xlsx from "xlsx";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { resourceDB } from "@/electron/database/resource";
 import { IResource, IResourceGroup } from "@/electron/type";
 import { exportDataToExcel, logEveryWhere } from "./util";
 import {
   encryptionService,
   checkDecryptResult,
-  isEncryptedText,
   unlockItem,
   CANNOT_DECRYPT_ERROR,
 } from "./encrypt";

@@ -49,7 +49,11 @@ const ModalExportWorkflow = (props: any) => {
           "folderPath",
           "fileName",
         ]);
-        exportWorkflow({ folderPath, listWorkflowId: selectedRowKeys, fileName });
+        exportWorkflow({
+          folderPath,
+          listWorkflowId: selectedRowKeys,
+          fileName,
+        });
       } catch {}
     }
   };
@@ -69,6 +73,7 @@ const ModalExportWorkflow = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("workflow.exportWorkflow")}
       onCancel={onCloseModal}
@@ -122,7 +127,7 @@ const ModalExportWorkflow = (props: any) => {
                   }
 
                   return Promise.reject(
-                    Error(translate("workflow.validateNameFile"))
+                    Error(translate("workflow.validateNameFile")),
                   );
                 },
               },
@@ -132,7 +137,7 @@ const ModalExportWorkflow = (props: any) => {
               className="custom-input"
               placeholder={translate("workflow.exportFileNamePlaceholder")}
               size="large"
-              addonAfter=".txt"
+              addonAfter=".json"
             />
           </Form.Item>
         </Form>

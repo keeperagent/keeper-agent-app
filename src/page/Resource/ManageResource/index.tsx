@@ -12,6 +12,8 @@ import {
   LockIcon,
 } from "@/component/Icon";
 import EmptyText from "@/component/EmptyText";
+import EncryptedText from "@/component/EncryptedText";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
 import { TotalData } from "@/component";
@@ -82,8 +84,12 @@ const renderColumns = (
     ),
     dataIndex: config?.dataIndex!,
     width: config?.width,
-    render: (value: string) =>
-      value ? (
+    render: (value: string) => {
+      if (isEncryptedText(value)) {
+        return <EncryptedText />;
+      }
+
+      return value ? (
         <Highlighter
           textToHighlight={value}
           searchWords={[searchText]}
@@ -91,7 +97,8 @@ const renderColumns = (
         />
       ) : (
         <EmptyText />
-      ),
+      );
+    },
   })),
   {
     title: "",

@@ -1,9 +1,19 @@
 import _ from "lodash";
-import fs from "fs-extra";
-import { logEveryWhere, removeLastTrailingSlash } from "./util";
-import { encryptionService } from "./encrypt";
+import path from "path";
+import { logEveryWhere } from "./util";
+import { readJsonFile, writeJsonFile } from "./jsonFile";
 import { campaignDB } from "@/electron/database/campaign";
-import { FILE_KEY, NUMBER_OF_COLUMN } from "@/electron/constant";
+import { NUMBER_OF_COLUMN } from "@/electron/constant";
+
+const LIST_SHARED_FIELD = [
+  ...Array.from({ length: NUMBER_OF_COLUMN }, (_value, index) => {
+    const column = `col${index + 1}`;
+    return [`${column}Variable`, `${column}Label`];
+  }).flat(),
+  "sortField",
+  "sortOrder",
+  "listTokenAddress",
+];
 
 export const exportCampaignConfig = async (
   campaignId: number,
@@ -19,21 +29,10 @@ export const exportCampaignConfig = async (
       return new Error("Campaign not found");
     }
 
-    const columnKeys = Array.from({ length: NUMBER_OF_COLUMN }, (_, i) => {
-      const num = i + 1;
-      return [`col${num}Variable`, `col${num}Label`];
-    }).flat();
-    const campaignInfo = _.pick(campaign, [
-      ...columnKeys,
-      "sortField",
-      "sortOrder",
-      "listTokenAddress",
-    ]);
-    const fileData = JSON.stringify(campaignInfo);
-    const encryptedData = encryptionService.encryptData(fileData, FILE_KEY);
-    await fs.writeFile(
-      `${removeLastTrailingSlash(folderPath)}/${`${fileName}.txt`}`,
-      encryptedData,
+    await writeJsonFile(
+      folderPath,
+      fileName,
+      _.pick(campaign, LIST_SHARED_FIELD),
     );
     return null;
   } catch (err: any) {
@@ -47,18 +46,18 @@ export const importCampaignConfig = async (
   filePath: string,
 ): Promise<Error | null> => {
   try {
-    const encryptedData = await fs.readFile(filePath, "utf8");
-    const decryptedData = encryptionService.decryptData(
-      encryptedData,
-      FILE_KEY,
-    );
-    const campaignInfo = JSON.parse(decryptedData);
-    const campaign = {
-      id: campaignId,
-      ...campaignInfo,
-    };
+    const fileData = await readJsonFile(filePath);
+    const campaignInfo = _.pick(fileData, LIST_SHARED_FIELD);
+    if (_.isEmpty(campaignInfo)) {
+      return Error(
+        `"${path.basename(filePath)}" is not a campaign settings file`,
+      );
+    }
 
-    const [, errUpdate] = await campaignDB.updateCampaign(campaign!);
+    const [, errUpdate] = await campaignDB.updateCampaign({
+      ...campaignInfo,
+      id: campaignId,
+    });
     return errUpdate;
   } catch (err: any) {
     logEveryWhere({ message: `importCampaignConfig() error: ${err?.message}` });

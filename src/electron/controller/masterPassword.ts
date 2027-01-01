@@ -169,8 +169,7 @@ export const masterPasswordController = () => {
     },
   );
 
-  // User explicitly locked the screen - clear the cached master key so a reload can't silently unlock again
   ipcMain.on(MESSAGE.LOCK_MASTER_PASSWORD, () => {
-    masterPasswordManager.clearMasterPassword();
+    masterPasswordManager.lockScreen();
   });
 };

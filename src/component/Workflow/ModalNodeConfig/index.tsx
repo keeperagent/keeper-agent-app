@@ -435,7 +435,7 @@ const ModalNodeConfig = (props: IModalProps) => {
 
   return (
     <Modal
-      destroyOnHidden={false}
+      destroyOnHidden
       open={isModalOpen}
       okText={translate("button.update")}
       cancelText={translate("cancel")}

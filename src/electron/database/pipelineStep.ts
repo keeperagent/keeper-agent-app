@@ -1,14 +1,18 @@
 import _ from "lodash";
-import { PipelineStepModel, PipelineModel } from "./index";
+import { Transaction } from "sequelize";
 import { IPipelineStep } from "@/electron/type";
 import { logEveryWhere } from "@/electron/service/util";
 import { encryptionService } from "@/electron/service/encrypt";
-import { formatDBResponse, formatStep } from "@/electron/service/formatData";
+import { formatDBResponse } from "@/electron/service/formatData";
+import { PipelineStepModel } from "./index";
 
 class PipelineStepDB {
-  createStep = async (data: any): Promise<[any, Error | null]> => {
+  createStep = async (
+    data: any,
+    transaction?: Transaction,
+  ): Promise<Error | null> => {
     try {
-      const createdStep: any = await PipelineStepModel.create(
+      await PipelineStepModel.create(
         {
           ...data,
           encryptKey: data?.encryptKey
@@ -17,41 +21,20 @@ class PipelineStepDB {
           createAt: new Date().getTime(),
           updateAt: new Date().getTime(),
         },
-        {
-          raw: false,
-        },
+        { raw: false, transaction },
       );
 
-      return [createdStep, null];
+      return null;
     } catch (err: any) {
       logEveryWhere({ message: `createStep() error: ${err?.message}` });
-      return [null, err];
-    }
-  };
-
-  getOneStep = async (
-    id: number,
-  ): Promise<[IPipelineStep | null, Error | null]> => {
-    try {
-      const data = await PipelineStepModel.findOne({
-        where: { id },
-        include: [{ model: PipelineModel, required: false, as: "pipeline" }],
-        raw: false,
-      });
-
-      if (!data) {
-        return [null, null];
-      }
-      return [formatStep(data), null];
-    } catch (err: any) {
-      logEveryWhere({ message: `getOneStep() error: ${err?.message}` });
-      return [null, err];
+      return err;
     }
   };
 
   updateStep = async (
     data: IPipelineStep,
-  ): Promise<[IPipelineStep | null, Error | null]> => {
+    transaction?: Transaction,
+  ): Promise<Error | null> => {
     try {
       const updateData: any = _.omit(
         {
@@ -70,12 +53,13 @@ class PipelineStepDB {
 
       await PipelineStepModel.update(updateData, {
         where: { id: data?.id },
+        transaction,
       });
 
-      return await this.getOneStep(data?.id!);
+      return null;
     } catch (err: any) {
       logEveryWhere({ message: `updateStep() error: ${err?.message}` });
-      return [null, err];
+      return err;
     }
   };
 
@@ -101,9 +85,12 @@ class PipelineStepDB {
     }
   };
 
-  deleteStep = async (condition: any): Promise<Error | null> => {
+  deleteStep = async (
+    condition: any,
+    transaction?: Transaction,
+  ): Promise<Error | null> => {
     try {
-      await PipelineStepModel.destroy({ where: condition });
+      await PipelineStepModel.destroy({ where: condition, transaction });
       return null;
     } catch (err: any) {
       logEveryWhere({ message: `deleteStep() error: ${err?.message}` });
