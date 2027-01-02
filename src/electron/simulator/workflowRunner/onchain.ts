@@ -887,12 +887,17 @@ export class OnChainWorkflow {
           config?.transactionConfig?.gasLimit?.toString() || "",
           listVariable,
         );
+        const nativeTokenAmount = getActualValue(
+          config?.transactionConfig?.nativeTokenAmount?.toString() || "",
+          listVariable,
+        );
         let transactionConfig: ITransactionConfigEVM =
           config?.transactionConfig;
         transactionConfig = {
           ...transactionConfig,
           gasLimit,
           gasPrice,
+          nativeTokenAmount,
         };
 
         const timeout = getTimeout(config);

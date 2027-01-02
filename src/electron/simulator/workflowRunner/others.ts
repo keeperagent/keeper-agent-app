@@ -48,7 +48,6 @@ import {
   NUMBER_OF_COLUMN,
   ENCRYPT_MODE,
 } from "@/electron/constant";
-import { workflowDB } from "@/electron/database/workflow";
 import { resourceGroupDB } from "@/electron/database/resourceGroup";
 import { walletDB } from "@/electron/database/wallet";
 import { campaignProfileDB } from "@/electron/database/campaignProfile";
@@ -61,6 +60,7 @@ import { HttpRequest } from "@/electron/simulator/category/httpRequest";
 import { getResourceColumn } from "@/service/tableView";
 import { getNodeContext } from "@/electron/simulator/nodeContext";
 import { getTimeout, saveVariable } from "./nodeHelper";
+import { saveWorkflowVariable } from "./workflowVariable";
 import { ThreadManager } from "./threadManager";
 import type { NodeHandler } from "./index";
 import { WorkflowRunnerArgs } from "./index";
@@ -747,25 +747,10 @@ export class OtherWorkflow {
 
         const workflowId = flowProfile?.campaignConfig?.workflowId;
         if (workflowId && variableName) {
-          const [workflowRecord, err] =
-            await workflowDB.getOneWorkflow(workflowId);
-          if (err) {
-            throw err;
-          }
-          if (workflowRecord) {
-            let workflowVariables = workflowRecord?.listVariable || [];
-            workflowVariables = updateVariable(workflowVariables, {
-              variable: variableName,
-              value: resolvedValue,
-            });
-            const [, err] = await workflowDB.updateWorkflow({
-              ...workflowRecord,
-              listVariable: workflowVariables,
-            });
-            if (err) {
-              throw err;
-            }
-          }
+          await saveWorkflowVariable(workflowId, {
+            variable: variableName,
+            value: resolvedValue,
+          });
         }
 
         return saveVariable(flowProfile, variableName, resolvedValue);

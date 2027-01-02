@@ -17,7 +17,8 @@ import {
 } from "@/service/tableView";
 import { exportDataToExcel, logEveryWhere } from "./util";
 import { unlockProfile } from "./profile";
-import { CANNOT_DECRYPT_ERROR, isEncryptedText } from "./encrypt";
+import { isEncryptedText } from "@/electron/encryptedText";
+import { CANNOT_DECRYPT_ERROR } from "./encrypt";
 
 const exportCampaignProfile = async ({
   campaignId,

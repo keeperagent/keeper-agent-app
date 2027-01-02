@@ -141,6 +141,7 @@ const ModalResetCampaignProfile = (props: IProps) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("campaign.resetData")}
       onCancel={onCloseModal}

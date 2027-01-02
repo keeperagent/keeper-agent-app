@@ -14,6 +14,22 @@ const OverideAntdStyle = createGlobalStyle`
   .ant-table-wrapper .ant-table {
     --ant-table-sticky-scroll-bar-bg: unset !important;
     scrollbar-color: unset !important;
+    border-radius: 1.4rem;
+    overflow: clip;
+  }
+
+  .ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+    border-bottom: none !important;
+  }
+
+  .ant-table-tbody-virtual-holder-inner
+    > .ant-table-row:last-child
+    > .ant-table-cell,
+  .ant-table-tbody-virtual-holder-inner
+    > div:last-child:not(.ant-table-row)
+    > div:last-child
+    > .ant-table-cell {
+    border-bottom-color: transparent !important;
   }
 
   /**
@@ -36,6 +52,20 @@ const OverideAntdStyle = createGlobalStyle`
   .ant-table-wrapper .ant-table-tbody-virtual-scrollbar-thumb {
     background: ${({ theme }: { theme: ITheme }) => theme?.scrollBarThumbColor} !important;
     border-radius: 1px !important;
+  }
+
+ 
+  .ant-table-wrapper
+    .ant-table:not(:hover)
+    .ant-table-tbody-virtual-scrollbar:not(
+      :has(.ant-table-tbody-virtual-scrollbar-thumb-moving)
+    ) {
+    opacity: 0;
+  }
+
+  .ant-table-wrapper .ant-table:not(:hover) ::-webkit-scrollbar-thumb,
+  .ant-table-wrapper .ant-table:not(:hover) ::-webkit-scrollbar-track {
+    background: transparent !important;
   }
 
   .ant-pagination .ant-pagination-item,

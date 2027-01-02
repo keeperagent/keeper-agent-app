@@ -12,6 +12,7 @@ import { Keypair } from "@solana/web3.js";
 import { HDKey } from "micro-key-producer/slip10.js";
 import bs58 from "bs58";
 import { CHAIN_TYPE } from "@/electron/constant";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { walletDB } from "@/electron/database/wallet";
 import { IWallet } from "@/electron/type";
 import { exportDataToExcel, logEveryWhere } from "./util";
@@ -19,7 +20,6 @@ import { normalizeSeedPhrase } from "./secretGuard";
 import {
   encryptionService,
   checkDecryptResult,
-  isEncryptedText,
   unlockItem,
   CANNOT_DECRYPT_ERROR,
 } from "./encrypt";

@@ -77,6 +77,7 @@ const ModalExportConfig = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("resource.exportConfig")}
       onCancel={onCloseModal}
@@ -130,7 +131,7 @@ const ModalExportConfig = (props: any) => {
                   }
 
                   return Promise.reject(
-                    Error(translate("workflow.validateNameFile"))
+                    Error(translate("workflow.validateNameFile")),
                   );
                 },
               },
@@ -140,7 +141,7 @@ const ModalExportConfig = (props: any) => {
               className="custom-input"
               placeholder={translate("workflow.exportFileNamePlaceholder")}
               size="large"
-              addonAfter=".txt"
+              addonAfter=".json"
             />
           </Form.Item>
         </Form>
@@ -153,5 +154,5 @@ export default connect(
   (state: RootState) => ({
     selectedResourceGroup: state?.ResourceGroup?.selectedResourceGroup,
   }),
-  {}
+  {},
 )(ModalExportConfig);

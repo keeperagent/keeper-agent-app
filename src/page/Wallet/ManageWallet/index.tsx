@@ -13,13 +13,8 @@ import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
 import { RootState } from "@/redux/store";
-import {
-  DownArrowIcon,
-  UpArrowIcon,
-  EditIcon,
-  ExpandLineIcon,
-  CollapseLineIcon,
-} from "@/component/Icon";
+import { EditIcon, ExpandLineIcon, CollapseLineIcon } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { WalletAddress, SecretText, TotalData } from "@/component";
@@ -69,7 +64,6 @@ import ModalImportWallet from "./ModalImportWallet";
 import ModalUpdateWallet from "./ModalUpdateWallet";
 import {
   ManageWalletWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   PortfolioAppWrapper,
   OptionWrapper,
@@ -420,17 +414,12 @@ const ManageWallet = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={() => handleExpand(expanded, record)}
+    />
+  );
 
   const onOpenModalImport = () => {
     setModalImportOpen(true);
@@ -525,7 +514,7 @@ const ManageWallet = (props: any) => {
         <PasswordInput
           name="encryptKey"
           placeholder={translate("wallet.encryptKey")}
-          width="15rem"
+          width="20rem"
           onChange={setEncryptKey}
           extendClass="encryptKey-header"
         />
@@ -598,6 +587,7 @@ const ManageWallet = (props: any) => {
             <DeleteButton
               text={translate("button.delete")}
               loading={deleteWalletLoading || getDependencyLoading}
+              disabled={selectedRowKeys?.length === 0}
             />
           </span>
         </Popconfirm>

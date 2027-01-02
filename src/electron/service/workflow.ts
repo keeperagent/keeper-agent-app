@@ -1,10 +1,21 @@
 import _ from "lodash";
-import fs from "fs-extra";
+import path from "path";
 import { workflowDB } from "@/electron/database/workflow";
 import { IWorkflow } from "@/electron/type";
-import { FILE_KEY } from "@/electron/constant";
-import { removeLastTrailingSlash, logEveryWhere } from "./util";
-import { encryptionService } from "./encrypt";
+import { logEveryWhere } from "./util";
+import { readJsonFile, writeJsonFile } from "./jsonFile";
+
+const LIST_SHARED_FIELD = [
+  "name",
+  "note",
+  "data",
+  "listVariable",
+  "numberOfThread",
+  "numberOfRound",
+  "windowWidth",
+  "windowHeight",
+  "isFullScreen",
+];
 
 const exportWorkflow = async (params: {
   listWorkflowId: number[];
@@ -25,25 +36,11 @@ const exportWorkflow = async (params: {
       return err;
     }
 
-    const listWorkflowInfo = res?.map((workflow: IWorkflow) =>
-      _.pick(workflow, [
-        "name",
-        "note",
-        "data",
-        "listVariable",
-        "numberOfThread",
-        "numberOfRound",
-        "windowWidth",
-        "windowHeight",
-        "isFullScreen",
-      ]),
-    );
-    const fileData = JSON.stringify(listWorkflowInfo);
-    const encryptedData = encryptionService.encryptData(fileData, FILE_KEY);
-    await fs.writeFile(
-      `${removeLastTrailingSlash(folderPath)}/${`${fileName}.txt`}`,
-      encryptedData,
-    );
+    const listWorkflowInfo = (res || []).map((workflow: IWorkflow) => ({
+      ..._.pick(workflow, LIST_SHARED_FIELD),
+      data: JSON.parse(workflow?.data || "{}"),
+    }));
+    await writeJsonFile(folderPath, fileName, listWorkflowInfo);
 
     return null;
   } catch (err: any) {
@@ -52,23 +49,28 @@ const exportWorkflow = async (params: {
   }
 };
 
+const readWorkflowFile = async (filePath: string): Promise<IWorkflow[]> => {
+  const listWorkflowInfo = await readJsonFile(filePath);
+  const isValid =
+    Array.isArray(listWorkflowInfo) &&
+    listWorkflowInfo.length > 0 &&
+    listWorkflowInfo.every((workflow) => _.isPlainObject(workflow?.data));
+  if (!isValid) {
+    throw Error(`"${path.basename(filePath)}" is not a workflow file`);
+  }
+
+  return listWorkflowInfo.map((workflow) => ({
+    ..._.pick(workflow, LIST_SHARED_FIELD),
+    data: JSON.stringify(workflow.data),
+  }));
+};
+
 const importWorkflow = async (
   listFilePath: string[],
 ): Promise<Error | null> => {
   try {
-    for (let i = 0; i < listFilePath.length; i++) {
-      try {
-        const encryptedData = await fs.readFile(listFilePath[i], "utf8");
-        const decryptedData = encryptionService.decryptData(
-          encryptedData,
-          FILE_KEY,
-        );
-        const listWorkflowInfo = JSON.parse(decryptedData);
-        await workflowDB.createBulkWorkflow(listWorkflowInfo);
-      } catch {}
-    }
-
-    return null;
+    const listFile = await Promise.all(listFilePath.map(readWorkflowFile));
+    return await workflowDB.createBulkWorkflow(listFile.flat());
   } catch (err: any) {
     logEveryWhere({ message: `importWorkflow() error: ${err?.message}` });
     return err;

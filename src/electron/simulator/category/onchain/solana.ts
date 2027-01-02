@@ -497,7 +497,7 @@ export class SolanaProvider {
         transaction.add(instruction);
       }
 
-      let microLamports = gasPrice ? Number(gasPrice) : 0;
+      let microLamports = gasPrice ? Math.ceil(Number(gasPrice)) : 0;
       if (isNaN(microLamports) || microLamports < 0) {
         microLamports = 0;
       }
@@ -564,7 +564,7 @@ export class SolanaProvider {
           medianFee = (nonZeroFees[midIndex - 1] + nonZeroFees[midIndex]) / 2;
         }
       }
-      return [medianFee, null];
+      return [Math.ceil(medianFee), null];
     } catch (err: any) {
       logEveryWhere({ message: `getPriorityFee() error: ${err?.message}` });
       return [null, err];

@@ -102,6 +102,7 @@ const ModalConfig = (props: any) => {
   return (
     <Fragment>
       <Modal
+        destroyOnHidden
         open={isModalOpen}
         onCancel={onCloseModal}
         title={translate("campaign.configSubColumn")}

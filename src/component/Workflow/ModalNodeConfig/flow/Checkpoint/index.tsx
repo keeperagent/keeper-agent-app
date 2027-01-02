@@ -14,7 +14,10 @@ import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sh
 import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
 import SkipSetting from "@/component/Workflow/ModalNodeConfig/common/SkipSetting";
 import { Wrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import {
+  TAB_NAME_EN,
+  TAB,
+} from "@/component/Workflow/ModalNodeConfig/common/util";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
 
 type Props = {
@@ -65,6 +68,7 @@ const Checkpoint = (props: Props) => {
       condition: config?.skipSetting?.condition,
       rightSide: config?.skipSetting?.rightSide,
       alertTelegramWhenError: config?.alertTelegramWhenError,
+      retry: config?.retry || 0,
       maxConcurrency: config?.maxConcurrency || 0,
     });
     setActiveTab(TAB.DETAIL);

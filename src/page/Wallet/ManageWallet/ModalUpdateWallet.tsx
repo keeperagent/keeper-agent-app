@@ -84,6 +84,7 @@ const ModalUpdateWallet = (props: IModalUpdateWalletProps) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("wallet.editWallet")}
       onCancel={onCloseModal}

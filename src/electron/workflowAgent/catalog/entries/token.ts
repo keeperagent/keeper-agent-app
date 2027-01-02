@@ -954,14 +954,6 @@ const launchTokenPumpfun = defineCatalogEntry<ILaunchTokenPumpfunNodeConfig>({
       allowVariable: true,
     },
     {
-      path: "slippagePercentage",
-      type: "number",
-      unit: "percent (5 = 5%)",
-      default: 5,
-      description: "Slippage of the first buy.",
-      allowVariable: false,
-    },
-    {
       path: "vanityAddressPrivateKey",
       type: "string",
       sensitive: true,
@@ -992,7 +984,7 @@ const launchTokenPumpfun = defineCatalogEntry<ILaunchTokenPumpfunNodeConfig>({
     ...FIXED_ACTIONS,
     privateKey: PRIVATE_KEY_VARIABLE,
     unitLimit: "300000",
-    unitPrice: "100",
+    unitPrice: "100000",
   },
   commonDefaults: commonDefaults(DEFAULT_EXTENSION_TIMEOUT),
   version: "v1.1",

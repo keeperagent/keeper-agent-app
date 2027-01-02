@@ -476,8 +476,8 @@ const writeToContract = defineCatalogEntry<IEVMWriteContractNodeConfig>({
       type: "string",
       default: "0",
       description:
-        'ETH (native) value sent with the call, in ETH units, written literally (variables are not replaced here). "0" for most calls.',
-      allowVariable: false,
+        'ETH (native) value sent with the call, in ETH units, e.g. "0.1" or {{MINT_PRICE}}. "0" for most calls.',
+      allowVariable: true,
     },
     nodeEndpointGroupField(),
     outputVariableField(

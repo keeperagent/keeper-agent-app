@@ -58,9 +58,16 @@ export const masterPasswordController = () => {
       const passwordBuffer = masterPasswordManager.derivePassword(password);
       const verifier = masterPasswordManager.createVerifier(passwordBuffer);
 
-      await preferenceService.updatePreference({
+      const [, err] = await preferenceService.updatePreference({
         masterPasswordVerifier: verifier,
       });
+      if (err) {
+        event.reply(MESSAGE.SETUP_MASTER_PASSWORD_RES, {
+          code: RESPONSE_CODE.ERROR,
+          message: "Failed to set master password",
+        });
+        return;
+      }
 
       masterPasswordManager.setMasterPassword(passwordBuffer);
       onMasterPasswordUnlock();
@@ -169,8 +176,7 @@ export const masterPasswordController = () => {
     },
   );
 
-  // User explicitly locked the screen - clear the cached master key so a reload can't silently unlock again
   ipcMain.on(MESSAGE.LOCK_MASTER_PASSWORD, () => {
-    masterPasswordManager.clearMasterPassword();
+    masterPasswordManager.lockScreen();
   });
 };

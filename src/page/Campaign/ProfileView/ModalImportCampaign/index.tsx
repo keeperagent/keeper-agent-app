@@ -54,7 +54,7 @@ const ModalImportCampaign = (props: any) => {
         <UploadFile
           listFile={listFile}
           setListFile={setListFile}
-          listExt={[FILE_TYPE.TXT]}
+          listExt={[FILE_TYPE.JSON]}
           mapErrorWithFile={{}}
           single={true}
         />

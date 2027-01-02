@@ -21,11 +21,7 @@ const encryptValue = (value: string): string => {
   if (!masterPasswordManager.isMasterPasswordSet()) {
     throw new Error("App is locked, unlock it to save a secret variable");
   }
-  const encryptedValue = encryptionService.encryptData(value);
-  if (!encryptedValue) {
-    throw new Error("Can not encrypt this variable");
-  }
-  return encryptedValue;
+  return encryptionService.encryptData(value);
 };
 
 // the whole name only: "KEY" is not used by a workflow that has "{{API_KEY}}"

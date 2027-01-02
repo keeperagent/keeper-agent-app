@@ -902,6 +902,7 @@ export type INodeConfig =
   | ISwapUniswapNodeConfig
   | ISwapKyberswapNodeConfig
   | ISwapJupiterNodeConfig
+  | ISwapDflowNodeConfig
   | ISwapCetusNodeConfig
   | IExecuteTransactionNodeConfig
   | IEVMSnipeContractNodeConfig
@@ -1890,6 +1891,10 @@ export type ISwapJupiterNodeConfig = {
   nodeEndpointGroupId?: number; // node endpoint group id in database to swap the token
   numberOfTrasaction?: number; // number of transaction to swap the token
 };
+
+// SWAP_DFLOW @workflowType
+export type ISwapDflowNodeConfig = ISwapJupiterNodeConfig;
+
 export type IJupiterSwapInput = {
   inputTokenAddress: string; // input token address to swap the token
   inputTokenDecimals: number; // input token decimals to swap the token
@@ -2531,7 +2536,6 @@ export type ILaunchTokenPumpfunNodeConfig = {
   telegram?: string; // telegram of the token
   website?: string; // website of the token
   buyAmountSol?: string; // amount of SOL to buy the token
-  slippagePercentage?: number; // slippage percentage to buy the token
   unitLimit?: string; // gas limit
   unitPrice?: string; // gas price in microLamports
   nodeEndpointGroupId?: number; // node endpoint group id in database to launch token pumpfun;
@@ -2700,6 +2704,7 @@ export type IPreference = {
   ollamaBaseUrl?: string;
   ollamaModel?: string;
   jupiterApiKeys?: string[];
+  dflowApiKeys?: string[];
   tavilyApiKey?: string;
   exaApiKey?: string;
   masterPasswordVerifier?: string;
@@ -3316,6 +3321,7 @@ export type ILlmSetting = {
 
 export type IDexSetting = {
   jupiterApiKeys?: string[];
+  dflowApiKeys?: string[];
 };
 
 export type ITelegramSetting = {

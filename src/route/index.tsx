@@ -21,8 +21,17 @@ const light: ThemeConfig = {
   algorithm: theme.defaultAlgorithm,
 };
 
+const darkTable = {
+  headerBg: "#1a1a1a",
+  borderColor: "#222222",
+  colorSplit: "rgba(0, 0, 0, 0.5)",
+  rowSelectedBg: "#1b1a2d",
+  rowSelectedHoverBg: "#1f1d3a",
+};
+
 const dark: ThemeConfig = {
   token: { colorPrimary: "#4f46e5" },
+  components: { Table: darkTable },
   algorithm: theme.darkAlgorithm,
 };
 

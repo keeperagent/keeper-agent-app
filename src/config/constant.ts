@@ -46,6 +46,7 @@ export const DEFAULT_COLOR_PICKER = "#97bac9";
 
 export const FILE_TYPE = {
   TXT: "txt",
+  JSON: "json",
   XLSX: "xlsx",
   ZIP: "zip",
   CRX: "crx",
@@ -68,7 +69,7 @@ export const SCRIPT_NAME_EN = {
   [WORKFLOW_TYPE.DEBATE]: "Debate",
   [WORKFLOW_TYPE.CHECKPOINT]: "Checkpoint",
 
-  [WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN]: "Pump Fun",
+  [WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN]: "Launch token",
 
   [WORKFLOW_TYPE.OPEN_URL]: "Open URL",
   [WORKFLOW_TYPE.CLICK]: "Click",
@@ -133,7 +134,7 @@ export const SCRIPT_NAME_EN = {
   [WORKFLOW_TYPE.EVM_APPROVE_REVOKE_TOKEN]: "Approve token",
   [WORKFLOW_TYPE.EVM_SNIPE_CONTRACT]: "Contract sniper",
   [WORKFLOW_TYPE.EVM_READ_FROM_CONTRACT]: "Read contract",
-  [WORKFLOW_TYPE.EVM_WRITE_TO_CONTRACT]: "Write to contract",
+  [WORKFLOW_TYPE.EVM_WRITE_TO_CONTRACT]: "Write contract",
   [WORKFLOW_TYPE.EXECUTE_TRANSACTION]: "Execute tx",
   [WORKFLOW_TYPE.CONVERT_TOKEN_AMOUNT]: "Convert decimals",
   [WORKFLOW_TYPE.GET_GAS_PRICE]: "Get gas price",
@@ -141,7 +142,7 @@ export const SCRIPT_NAME_EN = {
   [WORKFLOW_TYPE.GENERATE_VANITY_ADDRESS]: "Vanity address",
   [WORKFLOW_TYPE.GET_TOKEN_PRICE]: "Get token price",
   [WORKFLOW_TYPE.CHECK_TOKEN_PRICE]: "Check token price",
-  [WORKFLOW_TYPE.CHECK_MARKETCAP]: "Check marketcap",
+  [WORKFLOW_TYPE.CHECK_MARKETCAP]: "Check market cap",
   [WORKFLOW_TYPE.SELECT_TOKEN]: "Select token",
   [WORKFLOW_TYPE.SELECT_CHAIN]: "Select chain",
   [WORKFLOW_TYPE.SAVE_WALLET]: "Save wallet",
@@ -157,6 +158,7 @@ export const SCRIPT_NAME_EN = {
   [WORKFLOW_TYPE.SWAP_CETUS]: "Swap Cetus",
   [WORKFLOW_TYPE.SWAP_KYBERSWAP]: "Swap Kyberswap",
   [WORKFLOW_TYPE.SWAP_JUPITER]: "Swap Jupiter",
+  [WORKFLOW_TYPE.SWAP_DFLOW]: "Swap DFlow",
 };
 
 export const NODE_CATEGORY_LABEL_EN = {
@@ -171,7 +173,7 @@ export const NODE_CATEGORY_LABEL_EN = {
   TELEGRAM: "Telegram",
   OTHER: "Others",
   SWAP: "Swap",
-  LAUNCH_TOKEN: "Launch token",
+  PUMPFUN: "Pump.fun",
   AGENT: "Agent",
 };
 

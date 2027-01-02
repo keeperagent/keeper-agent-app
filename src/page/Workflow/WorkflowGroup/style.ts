@@ -19,23 +19,6 @@ const WorkflowGroupWrapper = styled.div`
   }
 `;
 
-const ExpandIconWrapper = styled.div`
-  cursor: pointer;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 2rem;
-  width: 1.5rem;
-  overflow: hidden;
-
-  svg {
-    height: 2rem;
-    width: 2rem;
-    min-width: 2rem;
-    min-height: 2rem;
-  }
-`;
-
 const ExpandRowWrapper = styled.div`
   display: flex;
   justify-content: flex-end;
@@ -85,7 +68,6 @@ const TableSectionWrapper = styled(TableFillWrapper)``;
 
 export {
   WorkflowGroupWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
   TableSectionWrapper,

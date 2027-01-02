@@ -49,6 +49,7 @@ const ModalConfigLog = (props: IProps) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("schedule.configDeleteLog")}
       onCancel={onCloseModal}

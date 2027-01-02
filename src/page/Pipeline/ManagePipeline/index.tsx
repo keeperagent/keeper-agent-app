@@ -69,11 +69,10 @@ import {
   PlayOutlineIcon,
   StopOutlineIcon,
   EyeOpenIcon,
-  DownArrowIcon,
-  UpArrowIcon,
   CollapseLineIcon,
   ExpandLineIcon,
 } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import {
   CAMPAIGN_VIEW_MODE,
   EMPTY_STRING,
@@ -81,11 +80,7 @@ import {
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import { CAMPAIGN_STATUS, SORT_ORDER } from "@/electron/constant";
-import {
-  PageWrapper,
-  LinkHoverWrapper,
-  ExpandIconWrapper,
-} from "@/page/Workflow/style";
+import { PageWrapper, LinkHoverWrapper } from "@/page/Workflow/style";
 import { IconWrapper, ExpandRowWrapper, SegmentedIconWrapper } from "./style";
 import ModalPipeline from "./ModalPipeline";
 import ModalRunPipeline from "./ModalRunPipeline";
@@ -626,17 +621,12 @@ const ManagePipeline = (props: any) => {
     }
   }, [tableViewMode, pipelineIdKey]);
 
-  const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, onExpand, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={(event) => onExpand(record, event)}
+    />
+  );
 
   const expandedRowRender = (record: IPipeline) => (
     <ExpandedPipelineRow
@@ -741,6 +731,7 @@ const ManagePipeline = (props: any) => {
             <DeleteButton
               text={translate("button.delete")}
               loading={isDeleteLoading}
+              disabled={selectedRowKeys?.length === 0}
             />
           </span>
         </Popconfirm>

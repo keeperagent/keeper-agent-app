@@ -12,8 +12,7 @@ import {
   handleDeeplinkMacOS,
   handleDeeplinkWindow,
 } from "./service/deeplink";
-import { masterPasswordManager } from "./service/masterPassword";
-import { encryptKeyCache } from "./service/encryptKeyCache";
+import { clearKeysInMemory } from "./service/encrypt";
 import { cleanupAllAgentSessions } from "./controller/appAgent";
 import { browserSessionManager } from "./workflowAgent/browser/browserSessionManager";
 import { applyScreenCaptureProtection } from "./controller/preference";
@@ -155,8 +154,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("will-quit", async () => {
-  encryptKeyCache.clear();
-  masterPasswordManager.clearMasterPassword();
+  clearKeysInMemory();
   await cleanupAllAgentSessions();
   await browserSessionManager.closeAll().catch(() => {});
   try {

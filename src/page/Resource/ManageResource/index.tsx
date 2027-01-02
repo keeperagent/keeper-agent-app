@@ -5,13 +5,11 @@ import qs from "qs";
 import { useLocation, useNavigate } from "react-router-dom";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { RootState } from "@/redux/store";
-import {
-  DownArrowIcon,
-  UpArrowIcon,
-  EditIcon,
-  LockIcon,
-} from "@/component/Icon";
+import { EditIcon, LockIcon } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import EmptyText from "@/component/EmptyText";
+import EncryptedText from "@/component/EncryptedText";
+import { isEncryptedText } from "@/electron/encryptedText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
 import { TotalData } from "@/component";
@@ -45,7 +43,6 @@ import ModalImportResource from "./ModalImportResource";
 import ModalResource from "./ModalResource";
 import {
   PageWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   OptionWrapper,
   SecretTitle,
@@ -82,8 +79,12 @@ const renderColumns = (
     ),
     dataIndex: config?.dataIndex!,
     width: config?.width,
-    render: (value: string) =>
-      value ? (
+    render: (value: string) => {
+      if (isEncryptedText(value)) {
+        return <EncryptedText />;
+      }
+
+      return value ? (
         <Highlighter
           textToHighlight={value}
           searchWords={[searchText]}
@@ -91,7 +92,8 @@ const renderColumns = (
         />
       ) : (
         <EmptyText />
-      ),
+      );
+    },
   })),
   {
     title: "",
@@ -278,17 +280,12 @@ const ManageResource = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, onExpand, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={(event) => onExpand(record, event)}
+    />
+  );
 
   const onOpenModalImport = () => {
     setModalImportOpen(true);
@@ -369,7 +366,7 @@ const ManageResource = (props: any) => {
         <PasswordInput
           name="encryptKey"
           placeholder={translate("wallet.encryptKey")}
-          width="15rem"
+          width="20rem"
           onChange={setEncryptKey}
           extendClass="encryptKey-header"
         />
@@ -417,6 +414,7 @@ const ManageResource = (props: any) => {
             <DeleteButton
               text={translate("button.delete")}
               loading={deleteResourceLoading}
+              disabled={selectedRowKeys?.length === 0}
             />
           </span>
         </Popconfirm>

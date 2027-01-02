@@ -2,6 +2,7 @@ import { Tag, Tooltip } from "antd";
 import { CloseIcon, CheckCircleIcon, CloseCircleIcon } from "@/component/Icon";
 import sheetIcon from "@/asset/sheets.png";
 import txtIcon from "@/asset/txt.png";
+import jsonIcon from "@/asset/json.svg";
 import zipIcon from "@/asset/zip.png";
 import crxIcon from "@/asset/crx.png";
 import defaultIcon from "@/asset/folder.png";
@@ -28,6 +29,8 @@ const FileItem = (props: FileItemProps) => {
         return sheetIcon;
       case FILE_TYPE.TXT:
         return txtIcon;
+      case FILE_TYPE.JSON:
+        return jsonIcon;
       case FILE_TYPE.ZIP:
         return zipIcon;
       case FILE_TYPE.CRX:

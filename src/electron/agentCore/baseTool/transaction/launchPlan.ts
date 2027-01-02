@@ -25,7 +25,7 @@ export type ILaunchText = {
 const LAUNCH_COST = 0.006;
 const MAX_VALUE_LENGTH = 300;
 
-// example: unitLimit "300000" and unitPrice "100" cost 0.00000003 SOL
+// example: unitLimit "300000" and unitPrice "100000" cost 0.00003 SOL
 export const getNeededSol = (
   buyAmountSol: number,
   unitLimit: string,

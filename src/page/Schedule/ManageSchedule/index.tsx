@@ -62,8 +62,6 @@ import type { IpcGetListSchedulePayload } from "@/electron/ipcTypes";
 import { IRunningWorkflow, ISchedule } from "@/electron/type";
 import {
   EditIcon,
-  DownArrowIcon,
-  UpArrowIcon,
   CollapseLineIcon,
   ExpandLineIcon,
   EyeOpenIcon,
@@ -71,6 +69,7 @@ import {
   SpinIcon,
   CalendarIcon,
 } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import {
   actSaveSelectedSchedule,
   actSetTableViewMode,
@@ -93,7 +92,6 @@ import CalendarView from "./CalendarView";
 import StepChain from "./StepChain";
 import {
   Wrapper,
-  ExpandIconWrapper,
   IconWrapper,
   ScheduleNameWrapper,
   ExpandRowWrapper,
@@ -586,17 +584,12 @@ const ManageSchedule = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={() => handleExpand(expanded, record)}
+    />
+  );
 
   const onToggleSchedule = async (checked: boolean) => {
     await updatePreference({
@@ -792,6 +785,7 @@ const ManageSchedule = (props: any) => {
             <DeleteButton
               text={translate("button.delete")}
               loading={isDeleteLoading}
+              disabled={selectedRowKeys?.length === 0}
             />
           </span>
         </Popconfirm>

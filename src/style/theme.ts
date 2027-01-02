@@ -12,6 +12,7 @@ export interface ITheme {
   scrollBarThumbColor: string;
   scrollBarTrackColor: string;
   colorBgWorkflow: string;
+  colorAlignmentLine: string;
   colorBgNode: string;
   boxShadowNode: string;
   boxShadowNodeBold: string;
@@ -54,6 +55,7 @@ const lightTheme: ITheme = {
   scrollBarThumbColor: "rgba(0, 0, 0, 0.5)",
   scrollBarTrackColor: "rgba(0, 0, 0, 0.1)",
   colorBgWorkflow: "rgba(0, 0, 0, 0.03)",
+  colorAlignmentLine: "rgba(2, 132, 199, 0.8)",
   colorBgNode: "white",
   boxShadowNode: "0px 0px 20px rgba(0, 0, 0, 0.05)",
   boxShadowNodeBold: "0px 0px 20px rgba(0, 0, 0, 0.2)",
@@ -93,6 +95,7 @@ const darkTheme: ITheme = {
   scrollBarThumbColor: "rgba(80, 80, 80, 1)",
   scrollBarTrackColor: "rgba(80, 80, 80, 0.5)",
   colorBgWorkflow: "rgba(50, 50, 50, 0.6)",
+  colorAlignmentLine: "rgba(56, 189, 248, 0.6)",
   colorBgNode: "rgb(20, 20, 20)",
   boxShadowNode: "transparent",
   boxShadowNodeBold: "0px 0px 20px rgba(255, 255, 255, 0.2)",

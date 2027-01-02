@@ -13,6 +13,7 @@ import { PriceCheckingManager } from "./simulator/category/pricing/priceChecking
 import { MarketcapCheckingManager } from "./simulator/category/pricing/marketcapChecking";
 import { KyberswapManager } from "./simulator/category/onchain/kyberswap";
 import { SwapOnJupiterManager } from "./simulator/category/onchain/jupiter";
+import { SwapOnDflowManager } from "./simulator/category/onchain/dflow";
 import { Pumpfun } from "./simulator/category/onchain/pumpfun";
 import { RunResources } from "./simulator/workflow/runResources";
 
@@ -75,6 +76,7 @@ const getNewExecutor = (runId: string, resources: RunResources): Executor => {
   const kyberswapManager = new KyberswapManager();
 
   const jupiterManager = new SwapOnJupiterManager();
+  const dflowManager = new SwapOnDflowManager();
   const cetusManager = new SwapOnCetusManager();
   const evmContractSnipperManager = new EVMContractSnipperManager(resources);
   const threadManager = getNewThreadManager(runId, resources);
@@ -91,6 +93,7 @@ const getNewExecutor = (runId: string, resources: RunResources): Executor => {
     kyberswapManager,
 
     jupiterManager,
+    dflowManager,
     cetusManager,
     randomOnOff: new RandomOnOff(),
     evmContractSnipperManager,

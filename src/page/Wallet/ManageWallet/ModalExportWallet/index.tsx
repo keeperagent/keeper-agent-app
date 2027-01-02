@@ -76,6 +76,7 @@ const ModalExportWallet = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("wallet.export.wallet")}
       onCancel={onCloseModal}

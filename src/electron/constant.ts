@@ -21,9 +21,6 @@ export const SAMPLE_FILE_TYPE = {
 };
 export const DEFAULT_MCP_PORT = 53535;
 
-//  Shared key for campaign config, workflow, database, and resource config export/import so files can be shared between users.
-export const FILE_KEY = "67keeperA@";
-
 export const MESSAGE = {
   // WalletGroup
   CREATE_WALLET_GROUP: "CREATE_WALLET_GROUP",
@@ -680,6 +677,7 @@ export enum WORKFLOW_TYPE {
   SWAP_CETUS = "SWAP_CETUS",
   SWAP_KYBERSWAP = "SWAP_KYBERSWAP",
   SWAP_JUPITER = "SWAP_JUPITER",
+  SWAP_DFLOW = "SWAP_DFLOW",
   GET_TOKEN_PRICE = "GET_TOKEN_PRICE",
   CHECK_TOKEN_PRICE = "CHECK_TOKEN_PRICE",
   CHECK_MARKETCAP = "CHECK_MARKETCAP",
@@ -874,6 +872,7 @@ export enum WALLET_ACTIVITY_SOURCE {
 
 export enum WALLET_ACTIVITY_PROTOCOL {
   JUPITER = "jupiter",
+  DFLOW = "dflow",
   KYBERSWAP = "kyberswap",
   UNISWAP = "uniswap",
   PANCAKESWAP = "pancakeswap",

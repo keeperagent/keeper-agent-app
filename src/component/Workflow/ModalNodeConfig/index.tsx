@@ -83,6 +83,7 @@ import GenerateVanityAddress from "./onchain/GenerateVanityAddress";
 import SwapKyberswap from "./onchain/SwapKyberswap";
 import ExecuteTransaction from "./onchain/ExecuteTransaction";
 import SwapJupiter from "./onchain/SwapJupiter";
+import SwapDflow from "./onchain/SwapDflow";
 import StopWorkflow from "./flow/StopWorkflow";
 import LaunchTokenPumpfun from "./onchain/LaunchTokenPumpfun";
 import GenerateImage from "./browser/GenerateImage";
@@ -198,6 +199,9 @@ const ModalNodeConfig = (props: IModalProps) => {
 
       case WORKFLOW_TYPE.SWAP_JUPITER:
         return <SwapJupiter {...propsNodeConfig} />;
+
+      case WORKFLOW_TYPE.SWAP_DFLOW:
+        return <SwapDflow {...propsNodeConfig} />;
 
       case WORKFLOW_TYPE.SWAP_CETUS:
         return <SwapCetus {...propsNodeConfig} />;
@@ -431,7 +435,7 @@ const ModalNodeConfig = (props: IModalProps) => {
 
   return (
     <Modal
-      destroyOnHidden={false}
+      destroyOnHidden
       open={isModalOpen}
       okText={translate("button.update")}
       cancelText={translate("cancel")}

@@ -7,12 +7,8 @@ import { RootState } from "@/redux/store";
 import { formatTime, trimText } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
-import {
-  EditIcon,
-  DownArrowIcon,
-  UpArrowIcon,
-  EyeOpenIcon,
-} from "@/component/Icon";
+import { EditIcon, EyeOpenIcon } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import { TotalData, AnimatedNumber } from "@/component";
 import TabAction from "@/component/TabAction";
 import {
@@ -37,7 +33,6 @@ import {
 import ModalWorkflowGroup from "./ModalWorkflowGroup";
 import {
   WorkflowGroupWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
   TableSectionWrapper,
@@ -254,17 +249,12 @@ const WorkflowGroup = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, onExpand, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={(event) => onExpand(record, event)}
+    />
+  );
 
   const onViewGroup = (groupID: number) => {
     navigate(`/dashboard/workflow?group=${groupID}&mode=${VIEW_MODE.WORKFLOW}`);

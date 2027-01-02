@@ -4,10 +4,12 @@ const PBKDF2_ITERATIONS = 600_000;
 const KEY_LENGTH = 32; // 256 bits
 const DIGEST = "sha256";
 const VERIFY_PLAINTEXT = "keeper-agent-verify";
+export const AUTH_TAG_LENGTH = 16;
 
 export class MasterPasswordManager {
   private masterPassword: Buffer | null = null;
   private salt: string = "";
+  private isScreenLocked = false;
 
   /*   
 - Use email as salt to derive the master password, each user has a different salt. If a user changes their email, the master password will be invalidated.
@@ -20,6 +22,7 @@ export class MasterPasswordManager {
   setMasterPassword(key: Buffer): void {
     this.clearMasterPassword();
     this.masterPassword = key;
+    this.isScreenLocked = false;
   }
 
   getMasterPassword(): Buffer | null {
@@ -35,6 +38,15 @@ export class MasterPasswordManager {
 
   isMasterPasswordSet(): boolean {
     return this.masterPassword !== null;
+  }
+
+  lockScreen(): void {
+    this.isScreenLocked = true;
+  }
+
+  // the UI can be shown
+  isAppUnlocked(): boolean {
+    return this.isMasterPasswordSet() && !this.isScreenLocked;
   }
 
   /**
@@ -74,6 +86,7 @@ export class MasterPasswordManager {
         "aes-256-gcm",
         passwordBuffer,
         iv,
+        { authTagLength: AUTH_TAG_LENGTH },
       );
       decipher.setAuthTag(authTag);
       const decrypted = Buffer.concat([

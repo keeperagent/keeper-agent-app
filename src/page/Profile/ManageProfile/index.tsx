@@ -13,13 +13,8 @@ import qs from "qs";
 import { connect } from "react-redux";
 import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { RootState } from "@/redux/store";
-import {
-  DownArrowIcon,
-  UpArrowIcon,
-  EditIcon,
-  ExpandLineIcon,
-  CollapseLineIcon,
-} from "@/component/Icon";
+import { EditIcon, ExpandLineIcon, CollapseLineIcon } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import { formatTime } from "@/service/util";
@@ -54,7 +49,6 @@ import ModalProfile from "./ModalProfile";
 import ModalProfileName from "./ModalProfileName";
 import {
   PageWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   ProfileNameWrapper,
   OptionWrapper,
@@ -354,17 +348,12 @@ const ManageProfile = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={() => handleExpand(expanded, record)}
+    />
+  );
 
   const onOpenModalProfile = () => {
     setModalOpen(true);
@@ -480,7 +469,7 @@ const ManageProfile = (props: any) => {
         <PasswordInput
           name="encryptKey"
           placeholder={translate("wallet.encryptKey")}
-          width="15rem"
+          width="20rem"
           onChange={setEncryptKey}
           extendClass="encryptKey-header"
         />

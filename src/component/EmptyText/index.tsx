@@ -6,7 +6,8 @@ const Wrapper = styled.span`
   color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
 `;
 
-// The gray "--" of an empty table cell
-const EmptyText = () => <Wrapper>{EMPTY_STRING}</Wrapper>;
+const EmptyText = ({ text = EMPTY_STRING }: { text?: string }) => (
+  <Wrapper>{text}</Wrapper>
+);
 
 export default EmptyText;

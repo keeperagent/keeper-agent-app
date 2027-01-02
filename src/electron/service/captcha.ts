@@ -16,7 +16,7 @@ const STATUS_CODE = {
 };
 
 const api = axios.create({
-  baseURL: "http://2captcha.com",
+  baseURL: "https://2captcha.com",
   timeout: 30000,
 });
 
@@ -48,8 +48,9 @@ const solveCaptcha = async (
       return Error("captchaKey not found");
     }
 
+    const pageUrl = encodeURIComponent(page?.url());
     const res = await api.get(
-      `/in.php?key=${twoCaptchaAPIKey}&method=${method}&${requestKeyFormat}=${captchaKey}&pageurl=${page?.url()}&json=1`,
+      `/in.php?key=${twoCaptchaAPIKey}&method=${method}&${requestKeyFormat}=${captchaKey}&pageurl=${pageUrl}&json=1`,
     );
     const captchaID = res?.data?.request;
     logEveryWhere({ message: `Captcha ID: ${captchaID}` });

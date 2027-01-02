@@ -35,7 +35,7 @@ const ModalSaveWorkflowBeforeQuit = (props: IProps) => {
     };
 
     const isWorkflowSaved = await updateWorkflow({
-      ...selectedWorkflow,
+      id: selectedWorkflow.id,
       data: JSON.stringify(workflowData),
     });
     if (!isWorkflowSaved) {

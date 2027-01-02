@@ -92,6 +92,7 @@ export { default as NewTabIcon } from "./NewTab";
 export { default as SensorIcon } from "./Sensor";
 export { default as RefreshIcon } from "./Refresh";
 export { default as TransferIcon } from "./Transfer";
+export { default as SwitchVerticalIcon } from "./SwitchVertical";
 export { default as ApproveIcon } from "./Approve";
 export { default as PriceCryptoIcon } from "./PriceCrypto";
 export { default as CameraIcon } from "./Camera";

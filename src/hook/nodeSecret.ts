@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { message } from "antd";
 import { uid } from "uid";
 import { MESSAGE } from "@/electron/constant";
 
@@ -10,7 +11,7 @@ const useSaveNodeSecret = () => {
     nodeId: string,
     encryptKey: string,
   ): Promise<void> => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const requestId = uid(25);
       setLoading(true);
       window?.electron?.send(MESSAGE.UPSERT_NODE_SECRET, {
@@ -25,6 +26,11 @@ const useSaveNodeSecret = () => {
         if (payload?.requestId !== requestId) return;
         unsubscribe?.();
         setLoading(false);
+        if (payload?.error) {
+          message.error(payload.error);
+          reject(new Error(payload.error));
+          return;
+        }
         resolve();
       };
 

@@ -34,7 +34,7 @@ const ModalCalculate = (props: any) => {
       getCampaignProfileCalculatedValue(
         selectedCampaign?.id!,
         listColumn,
-        true
+        true,
       );
     } else {
       getCampaignProfileCalculatedValue(selectedCampaign?.id!);
@@ -97,6 +97,7 @@ const ModalCalculate = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       title={translate("campaign.calculateTotalColumn")}
       open={isModalOpen}
       onCancel={onCloseModal}
@@ -163,5 +164,5 @@ export default connect(
     selectedCampaign: state?.Campaign?.selectedCampaign,
     calculatedValue: state?.CampaignProfile?.calculatedValue,
   }),
-  { actSaveSelectedCampaign }
+  { actSaveSelectedCampaign },
 )(ModalCalculate);

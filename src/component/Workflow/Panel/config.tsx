@@ -64,6 +64,7 @@ import pancakeswapImg from "@/asset/pancakeswap.png";
 import cetusImg from "@/asset/cetus.webp";
 import kyberswapImg from "@/asset/kyberswap.webp";
 import jupiterImg from "@/asset/jupiter.webp";
+import dflowImg from "@/asset/dflow.svg";
 import pumpfunImg from "@/asset/pumpfun.png";
 import {
   SCRIPT_NAME_EN,
@@ -114,6 +115,11 @@ export const mapNodeIcon: { [key: string]: ReactElement } = {
   [WORKFLOW_TYPE.SWAP_JUPITER]: (
     <NodeIconWrapper className="large">
       <img src={jupiterImg} alt="" />
+    </NodeIconWrapper>
+  ),
+  [WORKFLOW_TYPE.SWAP_DFLOW]: (
+    <NodeIconWrapper className="large">
+      <img src={dflowImg} alt="" />
     </NodeIconWrapper>
   ),
 
@@ -351,7 +357,90 @@ export const getListNode = (): INodeGroup[] => {
 
   return [
     {
-      label: NODE_CATEGORY_LABEL.LAUNCH_TOKEN,
+      label: NODE_CATEGORY_LABEL.SWAP,
+      children: [
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_JUPITER],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_JUPITER],
+            workflowType: WORKFLOW_TYPE.SWAP_JUPITER,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_DFLOW],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_DFLOW],
+            workflowType: WORKFLOW_TYPE.SWAP_DFLOW,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_KYBERSWAP],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_KYBERSWAP],
+            workflowType: WORKFLOW_TYPE.SWAP_KYBERSWAP,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_UNISWAP],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_UNISWAP],
+            workflowType: WORKFLOW_TYPE.SWAP_UNISWAP,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_PANCAKESWAP],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_PANCAKESWAP],
+            workflowType: WORKFLOW_TYPE.SWAP_PANCAKESWAP,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_CETUS],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_CETUS],
+            workflowType: WORKFLOW_TYPE.SWAP_CETUS,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+      ],
+    },
+    {
+      label: NODE_CATEGORY_LABEL.PUMPFUN,
       children: [
         {
           type: NODE_TYPE.CUSTOM_NODE,
@@ -407,76 +496,6 @@ export const getListNode = (): INodeGroup[] => {
             workflowType: WORKFLOW_TYPE.GENERATE_IMAGE,
             status: NODE_STATUS.INVALID,
             timeout: (DEFAULT_EXTENSION_TIMEOUT * 3) / 1000,
-          },
-          version: "v1.1",
-        },
-      ],
-    },
-    {
-      label: NODE_CATEGORY_LABEL.SWAP,
-      children: [
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_JUPITER],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_JUPITER],
-            workflowType: WORKFLOW_TYPE.SWAP_JUPITER,
-            status: NODE_STATUS.INVALID,
-            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
-          },
-          version: "v1.1",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_KYBERSWAP],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_KYBERSWAP],
-            workflowType: WORKFLOW_TYPE.SWAP_KYBERSWAP,
-            status: NODE_STATUS.INVALID,
-            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
-          },
-          version: "v1.1",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_UNISWAP],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_UNISWAP],
-            workflowType: WORKFLOW_TYPE.SWAP_UNISWAP,
-            status: NODE_STATUS.INVALID,
-            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
-          },
-          version: "v1.1",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_PANCAKESWAP],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_PANCAKESWAP],
-            workflowType: WORKFLOW_TYPE.SWAP_PANCAKESWAP,
-            status: NODE_STATUS.INVALID,
-            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
-          },
-          version: "v1.1",
-        },
-        {
-          type: NODE_TYPE.CUSTOM_NODE,
-          icon: mapNodeIcon[WORKFLOW_TYPE.SWAP_CETUS],
-          config: {
-            ...commonNodeConfig,
-            sleep: DEFAULT_SLEEP_TIME,
-            name: SCRIPT_NAME[WORKFLOW_TYPE.SWAP_CETUS],
-            workflowType: WORKFLOW_TYPE.SWAP_CETUS,
-            status: NODE_STATUS.INVALID,
-            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
           },
           version: "v1.1",
         },

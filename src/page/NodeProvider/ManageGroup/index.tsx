@@ -307,6 +307,7 @@ const NodeProviderGroup = (props: any) => {
             <DeleteButton
               text={translate("button.delete")}
               loading={isDeleteLoading}
+              disabled={selectedRowKeys?.length === 0}
             />
           </span>
         </Popconfirm>

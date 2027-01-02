@@ -57,6 +57,7 @@ const ModalProfileName = (props: IProps) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("campaign.editProfile")}
       onCancel={onCloseModal}

@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { ITheme } from "@/style/theme";
 
 export const AlignmentGuidesWrapper = styled.div`
   position: absolute;
@@ -8,7 +9,8 @@ export const AlignmentGuidesWrapper = styled.div`
 
   .guide {
     position: absolute;
-    background-color: var(--color-primary);
+    background-color: ${({ theme }: { theme: ITheme }) =>
+      theme?.colorAlignmentLine};
   }
 
   .vertical {

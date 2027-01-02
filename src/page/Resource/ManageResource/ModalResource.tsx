@@ -169,6 +169,7 @@ const ModalResource = (props: IModalResourceProps) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={
         selectedResource

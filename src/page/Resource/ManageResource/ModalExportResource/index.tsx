@@ -74,6 +74,7 @@ const ModalExportResource = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("resource.exportResource")}
       onCancel={onCloseModal}

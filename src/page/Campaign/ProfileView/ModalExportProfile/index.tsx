@@ -76,6 +76,7 @@ const ModalExportProfile = (props: any) => {
 
   return (
     <Modal
+      destroyOnHidden
       open={isModalOpen}
       title={translate("campaign.exportProfile")}
       onCancel={onCloseModal}

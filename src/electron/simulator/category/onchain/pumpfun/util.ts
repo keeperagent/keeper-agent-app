@@ -31,7 +31,7 @@ export const sendTx = async (
   if (priorityFees.unitPrice) {
     newTx.add(
       ComputeBudgetProgram.setComputeUnitPrice({
-        microLamports: priorityFees.unitPrice,
+        microLamports: Math.ceil(priorityFees.unitPrice),
       }),
     );
   }
