@@ -47,6 +47,47 @@ import { getSolanaProvider } from "@/electron/inject";
 import { recordActivity } from "@/electron/service/walletActivity";
 import { WorkflowRunnerArgs, NodeHandler } from "./index";
 
+const getActualAddress = (
+  label: string,
+  value: string | undefined,
+  listVariable: IWorkflowVariable[],
+): string => {
+  const address = getActualValue(value || "", listVariable).trim();
+  if (!address || address.includes("{{")) {
+    throw Error(`${label} is not valid: ${value || "empty"}`);
+  }
+  return address;
+};
+
+const getActualTokenPair = (
+  swapInput: { inputTokenAddress: string; outputTokenAddress: string },
+  listVariable: IWorkflowVariable[],
+) => ({
+  inputTokenAddress: getActualAddress(
+    "Input token address",
+    swapInput?.inputTokenAddress,
+    listVariable,
+  ),
+  outputTokenAddress: getActualAddress(
+    "Output token address",
+    swapInput?.outputTokenAddress,
+    listVariable,
+  ),
+});
+
+const getActualPriorityFee = (
+  value: string | number | undefined,
+  listVariable: IWorkflowVariable[],
+): number => {
+  const priorityFee = Number(
+    getActualValue(value?.toString() || "", listVariable),
+  );
+  if (!Number.isFinite(priorityFee) || priorityFee < 0) {
+    throw Error(`Max priority fee is not valid: ${value}`);
+  }
+  return priorityFee;
+};
+
 // one activity for each swap that was sent
 const recordSwaps = async (
   listHash: string[],
@@ -145,7 +186,16 @@ export class SwapWorkflow {
         let outputAmount: string | null = null;
         const timeout = getTimeout(config);
         let swapInput: ISwapEVMInput = config?.swapInput!;
-        swapInput = { ...swapInput, amount };
+        swapInput = {
+          ...swapInput,
+          ...getActualTokenPair(swapInput, listVariable),
+          poolAddress: getActualAddress(
+            "Pool address",
+            swapInput?.poolAddress,
+            listVariable,
+          ),
+          amount,
+        };
         swapInput = {
           ...swapInput,
           gasPrice: ethers.utils.parseUnits(gasPrice || "0", "gwei"),
@@ -258,7 +308,7 @@ export class SwapWorkflow {
       flowProfile,
       taskName: "swapKyberswap",
       withoutBrowser: true,
-      taskFn: async (_page, config, listVariable) => {
+      taskFn: async (_page, config, listVariable, currentProfile) => {
         const listNodeProvider = await getNodeEndpoints(
           config.nodeEndpointGroupId,
         );
@@ -299,7 +349,11 @@ export class SwapWorkflow {
         let swapTxData: ISwapTxData | null = null;
         const timeout = getTimeout(config);
         let swapInput: ISwapKyberswapInput = config?.swapInput!;
-        swapInput = { ...swapInput, amount };
+        swapInput = {
+          ...swapInput,
+          ...getActualTokenPair(swapInput, listVariable),
+          amount,
+        };
         swapInput = {
           ...swapInput,
           gasPrice: ethers.utils.parseUnits(gasPrice || "0", "gwei"),
@@ -332,10 +386,7 @@ export class SwapWorkflow {
             proxy,
           );
         }
-        if (err) {
-          throw err;
-        }
-        if (txHash) {
+        if (txHash && !err) {
           listHash = [txHash];
         }
 
@@ -399,6 +450,19 @@ export class SwapWorkflow {
           });
         }
 
+        if (err) {
+          if (listHash.length > 0) {
+            Object.assign(
+              currentProfile,
+              saveVariable(
+                currentProfile,
+                config?.variable,
+                listHash.join(","),
+              ),
+            );
+          }
+          throw err;
+        }
         return saveVariable(flowProfile, config?.variable, listHash.join(","));
       },
     });
@@ -408,14 +472,14 @@ export class SwapWorkflow {
       flowProfile,
       taskName: "swapJupiter",
       withoutBrowser: true,
-      taskFn: async (_page, config, listVariable) => {
+      taskFn: async (_page, config, listVariable, currentProfile) => {
         const listNodeProvider = await getNodeEndpoints(
           config.nodeEndpointGroupId,
         );
         const swapper =
           await this.jupiterManager.getSwapOnJupiter(listNodeProvider);
         return this.runSolanaSwap(
-          flowProfile,
+          currentProfile,
           config,
           listVariable,
           listNodeProvider,
@@ -430,14 +494,14 @@ export class SwapWorkflow {
       flowProfile,
       taskName: "swapDflow",
       withoutBrowser: true,
-      taskFn: async (_page, config, listVariable) => {
+      taskFn: async (_page, config, listVariable, currentProfile) => {
         const listNodeProvider = await getNodeEndpoints(
           config.nodeEndpointGroupId,
         );
         const swapper =
           await this.dflowManager.getSwapOnDflow(listNodeProvider);
         return this.runSolanaSwap(
-          flowProfile,
+          currentProfile,
           config,
           listVariable,
           listNodeProvider,
@@ -478,6 +542,11 @@ export class SwapWorkflow {
 
     swapInput = {
       ...swapInput,
+      ...getActualTokenPair(swapInput, listVariable),
+      pritorityFeeMicroLamport: getActualPriorityFee(
+        swapInput?.pritorityFeeMicroLamport,
+        listVariable,
+      ),
       amount,
     };
 
@@ -507,10 +576,7 @@ export class SwapWorkflow {
         swapProxy,
       );
     }
-    if (err) {
-      throw err;
-    }
-    if (txHash) {
+    if (txHash && !err) {
       listHash = [txHash];
     }
 
@@ -575,6 +641,15 @@ export class SwapWorkflow {
       });
     }
 
+    if (err) {
+      if (listHash.length > 0) {
+        Object.assign(
+          flowProfile,
+          saveVariable(flowProfile, config?.variable, listHash.join(",")),
+        );
+      }
+      throw err;
+    }
     return saveVariable(flowProfile, config?.variable, listHash.join(","));
   };
 
@@ -624,7 +699,17 @@ export class SwapWorkflow {
         if (gasPrice < 0) {
           gasPrice = 0;
         }
-        swapInput = { ...swapInput, amount, gasPrice };
+        swapInput = {
+          ...swapInput,
+          ...getActualTokenPair(swapInput, listVariable),
+          poolAddress: getActualAddress(
+            "Pool address",
+            swapInput?.poolAddress,
+            listVariable,
+          ),
+          amount,
+          gasPrice,
+        };
 
         if (Number(numberOfTrasaction) === 1) {
           [txHash, err, outputAmount] = await swapOnCetus.swapNormal(

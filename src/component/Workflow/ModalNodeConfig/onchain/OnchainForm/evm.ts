@@ -1,6 +1,6 @@
 import { EVM_TRANSACTION_TYPE } from "@/electron/constant";
 import { ISwapEVMInput, ISwapKyberswapInput } from "@/electron/type";
-import { DEFAULT_SLIPPAGE } from "./SlippageRow";
+import { DEFAULT_SLIPPAGE, getMaxPriceImpact } from "./SlippageRow";
 
 export const getEvmSwapValue = (
   swapInput: ISwapEVMInput | ISwapKyberswapInput | undefined,
@@ -9,7 +9,7 @@ export const getEvmSwapValue = (
   isInputNativeToken: swapInput?.isInputNativeToken,
   isOutputNativeToken: swapInput?.isOutputNativeToken,
   slippage: swapInput?.slippage || DEFAULT_SLIPPAGE,
-  priceImpact: swapInput?.priceImpact || 1,
+  priceImpact: getMaxPriceImpact(swapInput?.priceImpact),
   dealineInSecond: swapInput?.dealineInSecond || defaultDeadline,
   gasLimit: swapInput?.gasLimit?.toString() || "",
   gasPrice: swapInput?.gasPrice?.toString() || "",

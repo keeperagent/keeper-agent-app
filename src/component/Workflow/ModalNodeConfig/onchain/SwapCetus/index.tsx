@@ -6,7 +6,10 @@ import FormLayout from "../OnchainForm/FormLayout";
 import TokenPair from "../OnchainForm/TokenPair";
 import PoolField from "../OnchainForm/PoolField";
 import WalletFields from "../OnchainForm/WalletFields";
-import SlippageRow, { DEFAULT_SLIPPAGE } from "../OnchainForm/SlippageRow";
+import SlippageRow, {
+  DEFAULT_SLIPPAGE,
+  getMaxPriceImpact,
+} from "../OnchainForm/SlippageRow";
 import AdvancedRow from "../OnchainForm/AdvancedRow";
 import VariableInput from "../OnchainForm/VariableInput";
 import { IProcessorProps } from "../OnchainForm/useOnchainForm";
@@ -30,7 +33,9 @@ const SwapCetus = (props: IProcessorProps<ISwapCetusNodeConfig>) => {
       swapValue: {
         poolAddress: swapInput?.poolAddress,
         slippagePercentage: swapInput?.slippagePercentage || DEFAULT_SLIPPAGE,
-        priceImpactPercentage: swapInput?.priceImpactPercentage || 1,
+        priceImpactPercentage: getMaxPriceImpact(
+          swapInput?.priceImpactPercentage,
+        ),
         gasPrice: swapInput?.gasPrice?.toString() || "0",
       },
       onSave: (baseConfig, newSwapInput) => {

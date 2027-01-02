@@ -5,7 +5,10 @@ import { useTranslation } from "@/hook";
 import FormLayout from "../OnchainForm/FormLayout";
 import TokenPair from "../OnchainForm/TokenPair";
 import WalletFields from "../OnchainForm/WalletFields";
-import SlippageRow, { DEFAULT_SLIPPAGE } from "../OnchainForm/SlippageRow";
+import SlippageRow, {
+  DEFAULT_SLIPPAGE,
+  getMaxPriceImpact,
+} from "../OnchainForm/SlippageRow";
 import AdvancedRow from "../OnchainForm/AdvancedRow";
 import VariableInput from "../OnchainForm/VariableInput";
 import { IProcessorProps } from "../OnchainForm/useOnchainForm";
@@ -40,7 +43,9 @@ const SwapSolana = (props: IProps) => {
             ? DEFAULT_SLIPPAGE
             : swapInput?.slippagePercentage,
         dynamicSlippage: swapInput?.dynamicSlippage,
-        maxPriceImpactPercentage: swapInput?.maxPriceImpactPercentage || 1,
+        maxPriceImpactPercentage: getMaxPriceImpact(
+          swapInput?.maxPriceImpactPercentage,
+        ),
         pritorityFeeMicroLamport:
           swapInput?.pritorityFeeMicroLamport || "10000",
       },

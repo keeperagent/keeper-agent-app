@@ -6,7 +6,10 @@ import { applyAppLimits } from "@/electron/service/limit/appLimits";
 
 class PreferenceService {
   private readPreference = async (type: string): Promise<any> => {
-    const [setting] = await settingDB.getSettingByType(type);
+    const [setting, err] = await settingDB.getSettingByType(type);
+    if (err) {
+      throw err;
+    }
     try {
       return JSON.parse(setting?.data || "{}");
     } catch {
@@ -18,7 +21,13 @@ class PreferenceService {
     type: string,
     blobData: any,
   ): Promise<void> => {
-    await settingDB.upsertSettingByType(type, JSON.stringify(blobData));
+    const [, err] = await settingDB.upsertSettingByType(
+      type,
+      JSON.stringify(blobData),
+    );
+    if (err) {
+      throw err;
+    }
   };
 
   private patchSetting = async (type: string, patch: object): Promise<void> => {

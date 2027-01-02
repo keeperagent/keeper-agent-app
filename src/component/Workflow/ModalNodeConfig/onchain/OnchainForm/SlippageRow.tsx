@@ -4,7 +4,15 @@ import SectionCard from "@/component/SectionCard";
 import SwitchRow from "@/component/SwitchRow";
 import { FieldRow } from "@/component/ModalCampaign/style";
 
-export const DEFAULT_SLIPPAGE = 0.3;
+export const DEFAULT_SLIPPAGE = 1;
+const DEFAULT_MAX_PRICE_IMPACT = 2;
+
+export const getMaxPriceImpact = (savedValue?: number) => {
+  if (savedValue === undefined) {
+    return DEFAULT_MAX_PRICE_IMPACT;
+  }
+  return savedValue;
+};
 
 type IProps = {
   form: FormInstance;
