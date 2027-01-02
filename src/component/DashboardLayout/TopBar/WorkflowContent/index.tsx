@@ -216,17 +216,17 @@ const WorkflowContent = (props: IProps) => {
       edges,
     };
 
-    const updatedData = {
-      ...selectedWorkflow,
-      data: JSON.stringify(workflowData),
-    };
-    const isWorkflowSaved = await updateWorkflow(updatedData);
+    const data = JSON.stringify(workflowData);
+    const isWorkflowSaved = await updateWorkflow({
+      id: selectedWorkflow?.id,
+      data,
+    });
     if (!isWorkflowSaved) {
       return;
     }
 
     props?.actSetIsSaved(true);
-    props?.actSaveSelectedWorkflow(updatedData);
+    props?.actSaveSelectedWorkflow({ ...selectedWorkflow, data });
     // during a run the canvas shows live data, keep it
     if (!isRunning) {
       props?.actClearWhenStop();
@@ -468,7 +468,7 @@ const WorkflowContent = (props: IProps) => {
             <div className="encryptKey">
               <PasswordInput
                 placeholder={translate("wallet.encryptKey")}
-                width="15rem"
+                width="20rem"
                 onChange={onChangeEncryptKey}
                 extendClass="encryptKey-campaign"
                 name="encryptKey"

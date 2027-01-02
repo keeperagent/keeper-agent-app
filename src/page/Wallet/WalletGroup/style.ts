@@ -27,6 +27,7 @@ const WalletGroupWrapper = styled.div`
     display: flex;
     align-items: center;
     flex-shrink: 0;
+    padding-right: 0.4rem; // room for the shadow of the Delete button
   }
 `;
 
@@ -50,23 +51,6 @@ const PortfolioAppWrapper = styled.div`
 
   .text {
     font-size: 1.2rem;
-  }
-`;
-
-const ExpandIconWrapper = styled.div`
-  cursor: pointer;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 2rem;
-  width: 1.5rem;
-  overflow: hidden;
-
-  svg {
-    height: 2rem;
-    width: 2rem;
-    min-width: 2rem;
-    min-height: 2rem;
   }
 `;
 
@@ -128,7 +112,6 @@ const TableSectionWrapper = styled(TableFillWrapper)``;
 export {
   WalletGroupWrapper,
   PortfolioAppWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
   TableSectionWrapper,

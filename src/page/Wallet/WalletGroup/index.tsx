@@ -8,12 +8,8 @@ import { formatTime, getPortfolioAppImg } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import EmptyText from "@/component/EmptyText";
 import { SearchInput } from "@/component/Input";
-import {
-  EditIcon,
-  DownArrowIcon,
-  UpArrowIcon,
-  EyeOpenIcon,
-} from "@/component/Icon";
+import { EditIcon, EyeOpenIcon } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
 import { onShowFullText } from "@/component/ListItemCell";
 import {
@@ -46,7 +42,6 @@ import WalletStats from "../WalletStats";
 import {
   WalletGroupWrapper,
   PortfolioAppWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   LinkHoverWrapper,
   TableSectionWrapper,
@@ -323,17 +318,12 @@ const WalletGroup = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, onExpand, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={(event) => onExpand(record, event)}
+    />
+  );
 
   const onViewGroup = (groupID: number) => {
     navigate(`/dashboard/wallet?group=${groupID}&mode=${VIEW_MODE.WALLET}`);

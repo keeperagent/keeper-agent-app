@@ -14,17 +14,18 @@ const UploadButtonWrapper = styled.div`
     cursor: pointer;
     border: 0;
     min-width: 9rem;
-    padding: 0.4rem 1rem 0.6rem 0.5rem;
+    padding: 0 1rem 0 0.5rem;
     border-radius: 0.7rem;
     height: 3.2rem;
     font-family: inherit;
-    font-size: 1.2rem;
+    font-size: 1.3rem;
     color: var(--text);
     background: transparent;
     border: 1px solid var(--color-primary) !important;
     color: ${({ theme }: any) => theme?.colorTextPrimary};
-    transition: color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-                box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition:
+      color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 4px 4px 0px 0px rgba(79, 70, 229, 0.4);
     overflow: hidden;
 

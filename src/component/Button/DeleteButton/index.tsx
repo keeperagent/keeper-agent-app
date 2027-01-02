@@ -1,5 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { DeleteButtonWrapper } from "./style";
+
+const ANIMATION_TIME_MS = 3200;
 
 // reference: https://dribbble.com/shots/10276145-Trash-Delete-Button
 
@@ -13,25 +15,28 @@ interface DeleteButtonProps {
 
 const DeleteButton = (props: DeleteButtonProps) => {
   const { style, disabled, loading = false, text, onClick } = props;
-  const btnRef = useRef<HTMLDivElement>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
     if (loading) {
-      const deleteBtn = btnRef.current;
-
-      if (deleteBtn && !deleteBtn.classList.contains("delete")) {
-        deleteBtn.classList.add("delete");
-        setTimeout(() => deleteBtn.classList.remove("delete"), 3200);
-      }
+      setIsAnimating(true);
     }
   }, [loading]);
 
+  useEffect(() => {
+    if (!isAnimating) {
+      return;
+    }
+    const timer = setTimeout(() => setIsAnimating(false), ANIMATION_TIME_MS);
+    return () => clearTimeout(timer);
+  }, [isAnimating]);
+
   return (
     <DeleteButtonWrapper
-      ref={btnRef}
+      className={isAnimating ? "delete" : ""}
       onClick={onClick}
       style={style}
-      disabled={disabled}
+      disabled={disabled && !isAnimating}
       isLoading={loading}
     >
       <div className="trash">

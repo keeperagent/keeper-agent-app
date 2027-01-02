@@ -568,7 +568,7 @@ const RelationshipGraph = ({ isLightMode }: IProps) => {
             <PasswordInput
               name="relationshipGraphEncryptKey"
               placeholder={translate("wallet.encryptKey")}
-              width="16rem"
+              width="20rem"
               extendClass="relationship-graph"
               onChange={onChangeEncryptKey}
               initialValue={encryptKeyInputValue}

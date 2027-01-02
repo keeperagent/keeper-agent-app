@@ -1,18 +1,34 @@
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 
 interface BtnProps {
   disabled?: boolean;
   isLoading?: boolean;
 }
 
+const disabledStyle = css`
+  opacity: 0.5;
+
+  &:hover,
+  &:active {
+    color: var(--color-orange-red);
+    box-shadow: 4px 4px 0px 0px rgba(255, 103, 103, 0.4);
+  }
+
+  &::after {
+    display: none;
+  }
+`;
+
 const DeleteButtonWrapper = styled.div`
   display: flex;
   justify-content: center;
+  align-items: center;
+  height: 3.2rem;
   position: relative;
   border: none;
   outline: none;
   background: transparent;
-  padding: 0.3rem 2.3rem;
+  padding: 0 1.6rem;
   border-radius: var(--border-radius);
   white-space: nowrap;
   color: var(--color-orange-red);
@@ -22,7 +38,6 @@ const DeleteButtonWrapper = styled.div`
     color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
     box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 4px 4px 0px 0px rgba(255, 103, 103, 0.4);
-  opacity: ${(props: BtnProps) => (props?.disabled ? 0.7 : 1)};
   cursor: ${(props: BtnProps) =>
     props?.isLoading || props?.disabled ? "not-allowed" : "pointer"};
 
@@ -280,6 +295,8 @@ const DeleteButtonWrapper = styled.div`
       transform: translate(-0.5px, 2.4rem) scaleX(0.5);
     }
   }
+
+  ${(props: BtnProps) => props?.disabled && disabledStyle}
 `;
 
 export { DeleteButtonWrapper };

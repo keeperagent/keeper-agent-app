@@ -15,14 +15,8 @@ import { formatTime } from "@/service/util";
 import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import TabAction from "@/component/TabAction";
 import { SearchInput } from "@/component/Input";
-import {
-  EditIcon,
-  BubbleIcon,
-  ListIcon,
-  EyeOpenIcon,
-  DownArrowIcon,
-  UpArrowIcon,
-} from "@/component/Icon";
+import { EditIcon, BubbleIcon, ListIcon, EyeOpenIcon } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import { TotalData, AnimatedNumber, ListItemCell } from "@/component";
 import { RootState } from "@/redux/store";
 import {
@@ -57,7 +51,6 @@ import {
   IconWrapper,
   LinkHoverWrapper,
   ExpandRowWrapper,
-  ExpandIconWrapper,
   TableSectionWrapper,
 } from "./style";
 import { VIEW_MODE } from "../constant";
@@ -343,17 +336,12 @@ const ProfileGroup = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, onExpand, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(e: any) => onExpand(record, e)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, onExpand, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={(event) => onExpand(record, event)}
+    />
+  );
 
   const onViewGroup = (groupID: number) => {
     navigate(

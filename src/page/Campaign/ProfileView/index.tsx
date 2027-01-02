@@ -35,8 +35,6 @@ import {
   PAGE_SIZE_CHANGER,
 } from "@/config/constant";
 import {
-  DownArrowIcon,
-  UpArrowIcon,
   BackIcon,
   ColumnIcon,
   EditIcon,
@@ -47,6 +45,7 @@ import {
   ScriptIcon,
   ReloadIcon,
 } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import EmptyText from "@/component/EmptyText";
 import { SearchInput, PasswordInput } from "@/component/Input";
 import {
@@ -127,7 +126,6 @@ import ModalProfileName from "./ModalProfileName";
 import ModalDeleteProfile from "../ModalDeleteProfile";
 import {
   PageWrapper,
-  ExpandIconWrapper,
   ExpandRowWrapper,
   OpenBrowserWrapper,
   ProfileNameWrapper,
@@ -202,7 +200,6 @@ const renderColumns = (
       title: translate("indexTable"),
       dataIndex: "index",
       width: 60,
-      align: "right",
     },
     {
       title: "",
@@ -839,17 +836,12 @@ const ManageCampaignProfile = (props: IProps) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={() => handleExpand(expanded, record)}
+    />
+  );
 
   const onToggleActiveStatus = async (profileId: number, isActive: boolean) => {
     await updateCampaignProfile(
@@ -1054,7 +1046,7 @@ const ManageCampaignProfile = (props: IProps) => {
           <PasswordInput
             name="encryptKey"
             placeholder={translate("wallet.encryptKey")}
-            width="17rem"
+            width="20rem"
             onChange={onChangeEncryptKey}
             extendClass="encryptKey-header"
             initialValue={hasEncryptKey ? "•" : ""}
@@ -1095,6 +1087,7 @@ const ManageCampaignProfile = (props: IProps) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
+              loading={deleteCampaignProfileLoading}
               disabled={selectedRowKeys?.length === 0}
             />
           </span>

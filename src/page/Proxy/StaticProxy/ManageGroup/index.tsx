@@ -251,6 +251,7 @@ const StaticProxyGroupList = (props: any) => {
             <DeleteButton
               text={translate("button.delete")}
               loading={deleteLoading}
+              disabled={selectedRowKeys?.length === 0}
             />
           </span>
         </Popconfirm>

@@ -61,13 +61,12 @@ import {
   EditIcon,
   ScriptIcon,
   MixIcon,
-  DownArrowIcon,
-  UpArrowIcon,
   PlayOutlineIcon,
   ExpandLineIcon,
   CollapseLineIcon,
   LookupIcon,
 } from "@/component/Icon";
+import ExpandIcon from "@/component/ExpandIcon";
 import {
   EMPTY_STRING,
   CAMPAIGN_VIEW_MODE,
@@ -82,7 +81,6 @@ import ListItemCell, { onShowFullText } from "@/component/ListItemCell";
 import {
   PageWrapper,
   ExpandRowWrapper,
-  ExpandIconWrapper,
   OptionWrapper,
   IconWrapper,
   LinkHoverWrapper,
@@ -629,17 +627,12 @@ const ManageCampaign = (props: any) => {
     );
   };
 
-  const renderExpandIcon = ({ expanded, record }: any) => {
-    return expanded ? (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <DownArrowIcon />
-      </ExpandIconWrapper>
-    ) : (
-      <ExpandIconWrapper onClick={(_e: any) => handleExpand(expanded, record)}>
-        <UpArrowIcon />
-      </ExpandIconWrapper>
-    );
-  };
+  const renderExpandIcon = ({ expanded, record }: any) => (
+    <ExpandIcon
+      expanded={expanded}
+      onClick={() => handleExpand(expanded, record)}
+    />
+  );
 
   const onUpdateColor = (campaign: ICampaign, color: string) => {
     updateCampaign({ ...campaign, color });
@@ -751,6 +744,7 @@ const ManageCampaign = (props: any) => {
           <span>
             <DeleteButton
               text={translate("button.delete")}
+              loading={isDeleteLoading}
               disabled={selectedRowKeys?.length === 0}
             />
           </span>

@@ -96,23 +96,6 @@ const LinkHoverWrapper = styled.span`
   }
 `;
 
-const ExpandIconWrapper = styled.div`
-  cursor: pointer;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 2rem;
-  width: 100%;
-  overflow: hidden;
-
-  svg {
-    height: 1.5rem;
-    width: 1.5rem;
-    min-width: 1.5rem;
-    min-height: 1.5rem;
-  }
-`;
-
 const ExpandRowWrapper = styled.div`
   display: flex;
   justify-content: flex-end;
@@ -145,5 +128,4 @@ export {
   LinkHoverWrapper,
   OptionWrapper,
   ExpandRowWrapper,
-  ExpandIconWrapper,
 };
