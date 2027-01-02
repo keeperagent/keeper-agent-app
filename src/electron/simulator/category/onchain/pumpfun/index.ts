@@ -12,7 +12,10 @@ import {
   getBuyTokenAmountFromSolAmount,
 } from "@pump-fun/pump-sdk";
 import { SolanaProvider } from "@/electron/simulator/category/onchain/solana";
-import { ILaunchTokenPumpfunNodeConfig } from "@/electron/type";
+import {
+  ILaunchTokenPumpfunNodeConfig,
+  IClaimCreatorFeePumpfunNodeConfig,
+} from "@/electron/type";
 import { CreateTokenMetadata } from "./types";
 import { getKeypairFromPrivateKey } from "@/electron/simulator/category/onchain/util";
 import { getImageBlob, sendTx } from "./util";
@@ -156,6 +159,56 @@ export class Pumpfun {
       return [hash, tokenMint.publicKey.toBase58(), error];
     } catch (error: any) {
       return [null, null, new Error(error?.message || "Transaction failed")];
+    }
+  };
+
+  claimCreatorFee = async (
+    privateKey: string,
+    listNodeEndpoint: string[],
+    config: IClaimCreatorFeePumpfunNodeConfig,
+    timeout?: number,
+  ): Promise<[string | null, string, Error | null]> => {
+    const [connection, , err] = this.provider.getNextProvider(listNodeEndpoint);
+    if (!connection || err) {
+      return [null, "0", Error("can not get connection " + err?.message)];
+    }
+
+    const [creator, errCreator] = getKeypairFromPrivateKey(privateKey);
+    if (!creator || errCreator) {
+      return [null, "0", errCreator];
+    }
+
+    try {
+      const onlineSdk = new OnlinePumpSdk(connection);
+      const balance = await onlineSdk.getCreatorVaultBalanceBothPrograms(
+        creator.publicKey,
+      );
+      const balanceSol = new Big(balance.toString()).div(LAMPORTS_PER_SOL);
+      if (balanceSol.lte(0) || balanceSol.lt(config?.minClaimAmountSol || 0)) {
+        return [null, "0", null];
+      }
+
+      const instructions = await onlineSdk.collectCoinCreatorFeeInstructions(
+        creator.publicKey,
+      );
+      const tx = new Transaction();
+      instructions.forEach((instruction) => tx.add(instruction));
+
+      const { hash, error } = await sendTx(
+        connection,
+        tx,
+        creator.publicKey,
+        [creator],
+        {
+          unitLimit: config?.unitLimit ? Number(config?.unitLimit) : 0,
+          unitPrice: config?.unitPrice ? Number(config?.unitPrice) : 0,
+        },
+        timeout,
+        "Pump.fun claim creator fee",
+      );
+      return [hash, balanceSol.toFixed(), error];
+    } catch (error: any) {
+      return [null, "0", new Error(error?.message || "Transaction failed")];
     }
   };
 }

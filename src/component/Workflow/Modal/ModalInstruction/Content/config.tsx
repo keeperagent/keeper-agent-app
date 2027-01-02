@@ -4,7 +4,17 @@ import { DescriptionWrapper } from "./style";
 
 const getNodeContent = (workflowType: string, translate?: any) => {
   switch (workflowType) {
-    // Lanch token
+    // Pumpfun
+    case WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN: {
+      return {
+        description: (
+          <DescriptionWrapper>
+            <div>{translate("guide.claimCreatorFeePumpfun.desc")}</div>
+          </DescriptionWrapper>
+        ),
+      };
+    }
+
     case WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN: {
       return {
         description: (

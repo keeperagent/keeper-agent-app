@@ -640,8 +640,9 @@ export enum LOG_TYPE {
 }
 
 export enum WORKFLOW_TYPE {
-  // Launch token
+  // Pumpfun
   LAUNCH_TOKEN_PUMPFUN = "LAUNCH_TOKEN_PUMPFUN",
+  CLAIM_CREATOR_FEE_PUMPFUN = "CLAIM_CREATOR_FEE_PUMPFUN",
 
   // Agent
   GENERATE_IMAGE = "GENERATE_IMAGE",

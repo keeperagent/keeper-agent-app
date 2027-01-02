@@ -1,4 +1,7 @@
-import { ILaunchTokenPumpfunNodeConfig } from "@/electron/type";
+import {
+  ILaunchTokenPumpfunNodeConfig,
+  IClaimCreatorFeePumpfunNodeConfig,
+} from "@/electron/type";
 import { getActualValue, getSecretValue } from "@/electron/simulator/util";
 import { getNodeEndpoints, getTimeout, saveVariables } from "./nodeHelper";
 import { ThreadManager } from "./threadManager";
@@ -88,6 +91,50 @@ export class LaunchTokenWorkflow {
         });
       },
     });
+
+  claimCreatorFeePumpfun: NodeHandler = (flowProfile) =>
+    this.threadManager.runNormalTask<IClaimCreatorFeePumpfunNodeConfig>({
+      flowProfile,
+      taskName: "claimCreatorFeePumpfun",
+      withoutBrowser: true,
+      taskFn: async (_page, config, listVariable) => {
+        const listNodeProvider = await getNodeEndpoints(
+          config.nodeEndpointGroupId,
+        );
+
+        const privateKey = getSecretValue(
+          config?.privateKey || "",
+          listVariable,
+        );
+        const minClaimAmountSol = getActualValue(
+          config?.minClaimAmountSol || "0",
+          listVariable,
+        );
+        const unitLimit = getActualValue(
+          config?.unitLimit || "0",
+          listVariable,
+        );
+        const unitPrice = getActualValue(
+          config?.unitPrice || "0",
+          listVariable,
+        );
+
+        const [txHash, claimedAmount, err] = await this.pumpfun.claimCreatorFee(
+          privateKey,
+          listNodeProvider,
+          { ...config, minClaimAmountSol, unitLimit, unitPrice },
+          getTimeout(config),
+        );
+        if (err) {
+          throw err;
+        }
+
+        return saveVariables(flowProfile, {
+          [config?.variableTxHash || ""]: txHash || "",
+          [config?.variableAmount || ""]: claimedAmount,
+        });
+      },
+    });
 }
 
 export const registerLaunchTokenHandlers = (
@@ -96,4 +143,8 @@ export const registerLaunchTokenHandlers = (
 ) => {
   const s = new LaunchTokenWorkflow(args);
   handlers.set(WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN, s.launchTokenPumpfun);
+  handlers.set(
+    WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN,
+    s.claimCreatorFeePumpfun,
+  );
 };

@@ -29,6 +29,7 @@ import type {
   IGenerateVanityAddressNodeConfig,
   IGetPriorityFeeNodeConfig,
   ILaunchTokenPumpfunNodeConfig,
+  IClaimCreatorFeePumpfunNodeConfig,
   ISelectChainNodeConfig,
   ISelectTokenNodeConfig,
 } from "@/electron/type";
@@ -1023,6 +1024,70 @@ const launchTokenPumpfun = defineCatalogEntry<ILaunchTokenPumpfunNodeConfig>({
   ],
 });
 
+const claimCreatorFeePumpfun =
+  defineCatalogEntry<IClaimCreatorFeePumpfunNodeConfig>({
+    type: WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN,
+    title: "Claim Pump.fun creator fees (signs with the wallet's key)",
+    category: CatalogCategory.ONCHAIN,
+    when: "Collect the SOL creator fees that a wallet earned from the Pump.fun tokens it created.",
+    notWhen:
+      "It can not pick one token: the fees of all tokens of the wallet are claimed together.",
+    chain: CatalogChain.SOLANA,
+    needsBrowser: false,
+    movesFunds: true,
+    agentFields: [
+      {
+        path: "minClaimAmountSol",
+        type: "string",
+        default: "0.001",
+        description: "Claim only when at least this much SOL is waiting.",
+        allowVariable: true,
+      },
+      nodeEndpointGroupField(),
+      outputVariableField(
+        "TX_HASH_CLAIM_CREATOR_FEE",
+        "the transaction hash",
+        "variableTxHash",
+      ),
+      outputVariableField(
+        "CLAIMED_CREATOR_FEE_SOL",
+        "the claimed SOL",
+        "variableAmount",
+      ),
+    ],
+    fixedDefaults: {
+      ...FIXED_ACTIONS,
+      privateKey: PRIVATE_KEY_VARIABLE,
+      unitLimit: "200000",
+      unitPrice: "100000",
+    },
+    commonDefaults: commonDefaults(DEFAULT_EXTENSION_TIMEOUT),
+    version: "v1.1",
+    outputVariable: {
+      field: "variableTxHash",
+      type: "string",
+      description: "Transaction hash, empty when nothing was claimed",
+    },
+    extraOutputs: [
+      {
+        field: "variableAmount",
+        description: "Claimed SOL",
+      },
+    ],
+    required: ["nodeEndpointGroupId", "variableTxHash", "variableAmount"],
+    examples: [
+      {
+        description: "Claim the creator fees when 0.05 SOL or more is waiting",
+        fields: {
+          minClaimAmountSol: "0.05",
+          nodeEndpointGroupId: 7,
+          variableTxHash: "CLAIM_TX_HASH",
+          variableAmount: "CLAIMED_SOL",
+        },
+      },
+    ],
+  });
+
 export const TOKEN_ENTRIES: CatalogEntry[] = [
   checkTokenPrice,
   checkMarketcap,
@@ -1035,4 +1100,5 @@ export const TOKEN_ENTRIES: CatalogEntry[] = [
   getPriorityFee,
   generateVanityAddress,
   launchTokenPumpfun,
+  claimCreatorFeePumpfun,
 ];
