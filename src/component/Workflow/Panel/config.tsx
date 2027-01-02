@@ -88,6 +88,11 @@ export const mapNodeIcon: { [key: string]: ReactElement } = {
       <img src={pumpfunImg} alt="" />
     </NodeIconWrapper>
   ),
+  [WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN]: (
+    <NodeIconWrapper>
+      <img src={pumpfunImg} alt="" />
+    </NodeIconWrapper>
+  ),
   [WORKFLOW_TYPE.RUN_AGENT]: <AgentIcon color="var(--color-primary)" />,
   [WORKFLOW_TYPE.GENERATE_IMAGE]: <ImageIcon color="var(--color-primary)" />,
   [WORKFLOW_TYPE.DEBATE]: <SpeakIcon color="var(--color-primary)" />,
@@ -450,6 +455,19 @@ export const getListNode = (): INodeGroup[] => {
             sleep: DEFAULT_SLEEP_TIME,
             name: SCRIPT_NAME[WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN],
             workflowType: WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN,
+            status: NODE_STATUS.INVALID,
+            timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
+          },
+          version: "v1.1",
+        },
+        {
+          type: NODE_TYPE.CUSTOM_NODE,
+          icon: mapNodeIcon[WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN],
+          config: {
+            ...commonNodeConfig,
+            sleep: DEFAULT_SLEEP_TIME,
+            name: SCRIPT_NAME[WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN],
+            workflowType: WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN,
             status: NODE_STATUS.INVALID,
             timeout: DEFAULT_EXTENSION_TIMEOUT / 1000,
           },

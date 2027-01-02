@@ -86,6 +86,7 @@ import SwapJupiter from "./onchain/SwapJupiter";
 import SwapDflow from "./onchain/SwapDflow";
 import StopWorkflow from "./flow/StopWorkflow";
 import LaunchTokenPumpfun from "./onchain/LaunchTokenPumpfun";
+import ClaimCreatorFeePumpfun from "./onchain/ClaimCreatorFeePumpfun";
 import GenerateImage from "./browser/GenerateImage";
 import RunAgent from "./flow/RunAgent";
 import ClickExtension from "./browser/ClickExtension";
@@ -176,6 +177,8 @@ const ModalNodeConfig = (props: IModalProps) => {
       case NODE_TYPE.END_NODE:
         return <EndOutputs {...propsNodeConfig} />;
 
+      case WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN:
+        return <ClaimCreatorFeePumpfun {...propsNodeConfig} />;
       case WORKFLOW_TYPE.LAUNCH_TOKEN_PUMPFUN:
         return <LaunchTokenPumpfun {...propsNodeConfig} />;
 

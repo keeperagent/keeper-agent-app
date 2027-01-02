@@ -12,6 +12,10 @@ interface RequireAuthProps {
   isMasterKeyUnlocked?: boolean;
 }
 
+// TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+// Set to false to restore the real login + master-password gate.
+const TEMP_SKIP_AUTH_FOR_TESTING = true;
+
 const RequireAuth = (props: RequireAuthProps) => {
   const { isFullScreen, isMasterKeyUnlocked } = props;
   const token = useSelector((state: RootState) => state?.Auth?.token);
@@ -20,6 +24,16 @@ const RequireAuth = (props: RequireAuthProps) => {
   );
   const navigate = useNavigate();
   const location = useLocation();
+
+  if (TEMP_SKIP_AUTH_FOR_TESTING) {
+    return isFullScreen ? (
+      <Fragment>{props?.children}</Fragment>
+    ) : (
+      <Fragment>
+        <DashboardLayout>{props?.children}</DashboardLayout>
+      </Fragment>
+    );
+  }
 
   useEffect(() => {
     // Wait until main process has replied with auth state before redirecting

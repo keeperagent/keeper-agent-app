@@ -916,6 +916,7 @@ export type INodeConfig =
   | ICheckTokenPriceNodeConfig
   | IStopWorkflowNodeConfig
   | ILaunchTokenPumpfunNodeConfig
+  | IClaimCreatorFeePumpfunNodeConfig
   | IGenerateImageNodeConfig
   | IRunAgentNodeConfig
   | IDebateNodeConfig
@@ -2512,6 +2513,30 @@ export type IStopWorkflowNodeConfig = {
   retry?: number; // number of retries on failure
   skipSetting?: ISkipSetting; // skip setting for the node
   alertTelegramWhenError?: boolean; // alert telegram when error occurs
+};
+
+// CLAIM_CREATOR_FEE_PUMPFUN @workflowType
+export type IClaimCreatorFeePumpfunNodeConfig = Pick<
+  ILaunchTokenPumpfunNodeConfig,
+  | "workflowType"
+  | "status"
+  | "name"
+  | "onError"
+  | "onSuccess"
+  | "sleep"
+  | "timeout"
+  | "retry"
+  | "maxConcurrency"
+  | "skipSetting"
+  | "alertTelegramWhenError"
+  | "unitLimit"
+  | "unitPrice"
+  | "nodeEndpointGroupId"
+  | "privateKey"
+  | "variableTxHash"
+> & {
+  minClaimAmountSol?: string; // no claim when the creator vault has less than this
+  variableAmount?: string; // variable name to store the claimed SOL
 };
 
 // LAUNCH_TOKEN_PUMPFUN @workflowType

@@ -11,17 +11,26 @@ const ListWrapper = styled.div`
 
     .icon {
       border: 1px dashed
-        ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+        ${({ theme }: { theme: ITheme }) => theme?.colorBorderInput};
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: 0.5rem;
+      gap: 0.6rem;
+      padding: 0.5rem 1.2rem;
       border-radius: 0.5rem;
+      background: none;
+      font-size: 1.1rem;
+      color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
       cursor: pointer;
+      transition:
+        border-color 0.2s ease,
+        color 0.2s ease;
 
-      &:hover {
-        border: 1px dashed
-          ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
+      &:hover,
+      &:focus-visible {
+        border-color: ${({ theme }: { theme: ITheme }) =>
+          theme?.colorTextSecondary};
+        color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
 
         svg {
           fill: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};

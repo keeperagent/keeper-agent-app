@@ -1,7 +1,7 @@
 import axios from "axios";
 import { loadAuth } from "./authSafeStorage";
 
-const GRAPHQL_ENDPOINT = "https://api.keeperagent.com/graphql";
+const GRAPHQL_ENDPOINT = "https://api.WEB_DOMAIN/graphql";
 const REFRESH_INTERVAL_MS = 55 * 60 * 1000; // 55 minutes
 const REQUEST_TIMEOUT_MS = 10_000;
 const STALE_GRACE_PERIOD_MS = 2 * 60 * 60 * 1000;

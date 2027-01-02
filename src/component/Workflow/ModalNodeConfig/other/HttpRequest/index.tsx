@@ -1,31 +1,19 @@
-import { Fragment, useEffect, useState, useMemo } from "react";
-import {
-  Tabs,
-  Form,
-  Input,
-  Row,
-  Button,
-  Select,
-  Collapse,
-  Tooltip,
-} from "antd";
-import { connect } from "react-redux";
+import { useEffect, useState } from "react";
+import { Form, Input, Select, Tooltip } from "antd";
 import CodeEditor from "@/component/CodeEditor";
+import SectionCard from "@/component/SectionCard";
 import { IKeyValue, IHttpRequestNodeConfig } from "@/electron/type";
 import { DEFAULT_TIMEOUT, NODE_ACTION } from "@/electron/simulator/constant";
 import { HTTP_METHOD, NODE_STATUS } from "@/electron/constant";
 import { useTranslation } from "@/hook";
 import { QuestionIcon } from "@/component/Icon";
-import { Wrapper } from "./style";
-import { TAB_NAME_EN, TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
+import { TAB } from "@/component/Workflow/ModalNodeConfig/common/util";
 import WorkflowVariable from "@/component/Workflow/WorkflowVariable";
-import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";
-import CommonSetting from "@/component/Workflow/ModalNodeConfig/common/CommonSetting";
-import SkipSetting from "@/component/Workflow/ModalNodeConfig/common/SkipSetting";
+import FormLayout from "@/component/Workflow/ModalNodeConfig/onchain/OnchainForm/FormLayout";
+import ResultVariableField from "@/component/Workflow/ModalNodeConfig/onchain/OnchainForm/ResultVariableField";
+import { RowPanel } from "@/component/Workflow/ModalNodeConfig/onchain/OnchainForm/style";
 import { ListKeyValue } from "./ListKeyValue";
-
-const { TextArea } = Input;
-const { Option } = Select;
+import { RequestWrapper, CodeLabel, HintText, HelpIcon } from "./style";
 
 const defaultHeaders: IKeyValue[] = [
   {
@@ -47,8 +35,42 @@ type Props = {
   isModalOpen: boolean;
 };
 
+const ROW = {
+  PARAMS: "params",
+  HEADERS: "headers",
+  BODY: "body",
+  EXTRACT: "extract",
+  ADVANCED: "advanced",
+};
+const LIST_METHOD = [
+  { value: HTTP_METHOD.GET, color: "var(--color-success)" },
+  { value: HTTP_METHOD.POST, color: "var(--color-brown)" },
+  { value: HTTP_METHOD.PUT, color: "var(--color-blue)" },
+  { value: HTTP_METHOD.DELETE, color: "var(--color-error)" },
+];
+// a variable can be the start of the URL, example: "{{API_HOST}}/price"
+const URL_PATTERN = /^\s*(https?:\/\/|\{\{)/i;
+
+// a variable counts as a number, example: {"amount": {{AMOUNT}}} is valid
+const isJsonBody = (requestBody: string): boolean => {
+  try {
+    JSON.parse(requestBody.replace(/\{\{[^{}]+\}\}/g, "0"));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const getSummary = (method: string, url: string): string => {
+  try {
+    return `${method} ${new URL(url).host}`;
+  } catch {
+    return method;
+  }
+};
+
 const HttpRequest = (props: Props) => {
-  const { translate, locale } = useTranslation();
+  const { translate } = useTranslation();
   const { onCloseModal, onSaveNodeConfig, config, isModalOpen } = props;
 
   const [activeTab, setActiveTab] = useState(TAB.DETAIL);
@@ -58,11 +80,7 @@ const HttpRequest = (props: Props) => {
   const [params, setParams] = useState<IKeyValue[]>([]);
   const [requestBody, setRequestBody] = useState("");
   const [extractResponseCode, setExtractResponseCode] = useState("");
-  const [method, setMethod] = useState(HTTP_METHOD.GET);
-
-  const TAB_NAME = useMemo(() => {
-    return TAB_NAME_EN;
-  }, [locale]);
+  const [listOpenRow, setListOpenRow] = useState<string[]>([]);
 
   useEffect(() => {
     form.setFieldsValue({
@@ -84,19 +102,15 @@ const HttpRequest = (props: Props) => {
     setActiveTab(TAB.DETAIL);
     setIsSkip(Boolean(config?.skipSetting?.isSkip));
     if (!config?.variable) {
-      setHeaders(defaultHeaders); // if creating config
+      setHeaders(defaultHeaders);
     } else {
       setHeaders(config?.headers || []);
     }
     setParams(config?.params || []);
     setRequestBody(config?.requestBody || "");
     setExtractResponseCode(config?.extractResponseCode || defaultCode);
-    setMethod(config?.method || HTTP_METHOD.GET);
+    setListOpenRow([]);
   }, [isModalOpen, config, form]);
-
-  const onChange = (key: string) => {
-    setActiveTab(key);
-  };
 
   const onSubmit = async () => {
     try {
@@ -159,277 +173,181 @@ const HttpRequest = (props: Props) => {
     } catch {}
   };
 
-  const handleRequestBodyChange = (value?: string) => {
-    setRequestBody(value || "");
+  const method = Form.useWatch("method", { form, preserve: true });
+  const url = Form.useWatch("url", { form, preserve: true });
+  const variable = Form.useWatch("variable", { form, preserve: true });
+  const hasBody = method === HTTP_METHOD.POST || method === HTTP_METHOD.PUT;
+
+  const onSubmitFailed = (error: { errorFields: { name: any[] }[] }) => {
+    const listErrorField = error.errorFields.map((field) => field.name[0]);
+    if (listErrorField.includes("variable")) {
+      setListOpenRow([...listOpenRow, ROW.ADVANCED]);
+    }
   };
 
-  const handleExtractResponseCodeChange = (value?: string) => {
-    setExtractResponseCode(value || "");
+  const getRowProps = (row: string) => ({
+    isOpen: listOpenRow.includes(row),
+    setOpen: (isOpen: boolean) => {
+      const listOtherRow = listOpenRow.filter((openRow) => openRow !== row);
+      setListOpenRow(isOpen ? [...listOtherRow, row] : listOtherRow);
+    },
+  });
+
+  const getCountSummary = (listKeyValue: IKeyValue[]): string => {
+    const total = listKeyValue.filter((keyValue) => keyValue?.key).length;
+    return total > 0 ? String(total) : translate("workflow.none");
   };
 
-  const onChangeMethod = (value: HTTP_METHOD) => {
-    setMethod(value);
+  const getBodySummary = (): string => {
+    if (!requestBody.trim()) {
+      return translate("workflow.none");
+    }
+    return isJsonBody(requestBody) ? "JSON" : "Text";
+  };
+
+  const getExtractSummary = (): string => {
+    const code = extractResponseCode.trim();
+    if (!code || code === defaultCode) {
+      return translate("workflow.none");
+    }
+    return translate("workflow.custom");
+  };
+
+  const requiredRule = {
+    required: true,
+    message: translate("form.requiredField"),
   };
 
   return (
-    <Wrapper>
-      <Tabs
-        onChange={onChange}
-        type="card"
-        size="small"
-        items={[
-          {
-            label: TAB_NAME[TAB.DETAIL],
-            key: TAB.DETAIL,
-          },
-          {
-            label: TAB_NAME[TAB.SETTING],
-            key: TAB.SETTING,
-          },
-          {
-            label: TAB_NAME[TAB.SKIP],
-            key: TAB.SKIP,
-          },
-        ]}
-        activeKey={activeTab}
-      />
-
-      <Form layout="vertical" form={form} initialValues={{ sleep: 0 }}>
-        {activeTab === TAB.DETAIL && (
-          <Fragment>
-            <Form.Item
-              label={`${translate("workflow.variableToSaveResult")}:`}
-              name="variable"
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
-            >
-              <Input
-                placeholder={translate(
-                  "workflow.variableToSaveResultPlaceholder",
-                )}
-                className="custom-input"
-                size="large"
-                onInput={(e) =>
-                  ((e.target as HTMLInputElement).value = (
-                    e.target as HTMLInputElement
-                  ).value
-                    ?.toUpperCase()
-                    ?.replaceAll(" ", ""))
-                }
-              />
-            </Form.Item>
-
-            <Form.Item
-              label="Method:"
-              name="method"
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
-            >
-              <Select
-                className="custom-select"
-                size="large"
-                onChange={onChangeMethod}
-              >
-                <Option value={HTTP_METHOD.GET}>
-                  <span
-                    style={{ color: "var(--color-success)", fontWeight: 500 }}
-                  >
-                    GET
-                  </span>
-                </Option>
-                <Option value={HTTP_METHOD.POST}>
-                  <span
-                    style={{ color: "var(--color-brown)", fontWeight: 500 }}
-                  >
-                    POST
-                  </span>
-                </Option>
-                <Option value={HTTP_METHOD.PUT}>
-                  <span style={{ color: "var(--color-blue)", fontWeight: 500 }}>
-                    PUT
-                  </span>
-                </Option>
-                <Option value={HTTP_METHOD.DELETE}>
-                  <span
-                    style={{ color: "var(--color-error)", fontWeight: 500 }}
-                  >
-                    DELETE
-                  </span>
-                </Option>
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              label={
-                <FormLabelWrapper>
-                  <span className="text">URL:</span>
-                  <WorkflowVariable
-                    form={form}
-                    fieldName="url"
-                    isAppend={true}
-                  />
-                </FormLabelWrapper>
-              }
-              name="url"
-              rules={[
-                {
-                  required: true,
-                  message: translate("form.requiredField"),
-                },
-              ]}
-            >
-              <TextArea
-                placeholder={translate("workflow.enterValidateLinkURL")}
-                className="custom-input"
-                size="large"
-                rows={3}
-              />
-            </Form.Item>
-
-            <Collapse
-              bordered={false}
-              ghost
-              className="collapse"
-              items={[
-                {
-                  label: "Headers",
-                  children: (
-                    <ListKeyValue
-                      listKeyValue={headers}
-                      setListKeyValue={setHeaders}
-                    />
-                  ),
-                },
-              ]}
-            />
-
-            <Collapse
-              bordered={false}
-              ghost
-              className="collapse"
-              items={[
-                {
-                  label: "Query params",
-                  children: (
-                    <ListKeyValue
-                      listKeyValue={params}
-                      setListKeyValue={setParams}
-                    />
-                  ),
-                },
-              ]}
-            />
-
-            {(method === HTTP_METHOD.POST || method === HTTP_METHOD.PUT) && (
-              <Collapse
-                bordered={false}
-                ghost
-                className="collapse"
-                items={[
-                  {
-                    label: "Body",
-                    children: (
-                      <Form.Item
-                        label={
-                          <FormLabelWrapper>
-                            <span
-                              className="text"
-                              style={{ fontSize: "1.1rem" }}
-                            >
-                              JSON request body:
-                            </span>
-                            <WorkflowVariable />
-                          </FormLabelWrapper>
-                        }
-                      >
-                        <CodeEditor
-                          height="20rem"
-                          language="json"
-                          className="code-editor"
-                          fontSize={13}
-                          value={requestBody}
-                          onChange={handleRequestBodyChange}
-                        />
-                      </Form.Item>
-                    ),
-                  },
-                ]}
-              />
-            )}
-
-            <Collapse
-              bordered={false}
-              ghost
-              className="collapse"
-              items={[
-                {
-                  label: "Extract response",
-                  children: (
-                    <Form.Item
-                      label={
-                        <FormLabelWrapper>
-                          <span className="text" style={{ fontSize: "1.1rem" }}>
-                            {translate("workflow.jsCodeToExtractResponse")}:
-                          </span>
-                          <WorkflowVariable useJavascriptVariable={true} />
-
-                          <Tooltip
-                            title={translate(
-                              "workflow.jsCodeToAnalyzeVariableHelper",
-                            )}
-                            placement="top"
-                          >
-                            <span className="question-icon">
-                              <QuestionIcon />
-                            </span>
-                          </Tooltip>
-                        </FormLabelWrapper>
-                      }
-                    >
-                      <CodeEditor
-                        height="20rem"
-                        language="javascript"
-                        className="code-editor"
-                        fontSize={13}
-                        value={extractResponseCode}
-                        onChange={handleExtractResponseCodeChange}
-                      />
-                    </Form.Item>
-                  ),
-                },
-              ]}
-            />
-          </Fragment>
-        )}
-
-        {activeTab === TAB.SETTING && <CommonSetting />}
-
-        {activeTab === TAB.SKIP && (
-          <SkipSetting form={form} setIsSkip={setIsSkip} isSkip={isSkip} />
-        )}
-      </Form>
-
-      <Row justify="end">
-        <Button
-          onClick={onCloseModal}
-          style={{ marginRight: "var(--margin-right)" }}
+    <FormLayout
+      form={form}
+      activeTab={activeTab}
+      setActiveTab={setActiveTab}
+      isSkip={isSkip}
+      setIsSkip={setIsSkip}
+      summary={getSummary(method || "", url || "")}
+      focusField="url"
+      onSubmit={onSubmit}
+      onSubmitFailed={onSubmitFailed}
+      onCloseModal={onCloseModal}
+    >
+      <RequestWrapper>
+        <Form.Item
+          label={translate("workflow.httpMethod")}
+          name="method"
+          required={false}
+          rules={[requiredRule]}
         >
-          {translate("cancel")}
-        </Button>
-        <Button onClick={onSubmit} type="primary">
-          {translate("button.update")}
-        </Button>
-      </Row>
-    </Wrapper>
+          <Select
+            className="custom-select"
+            size="large"
+            options={LIST_METHOD.map(({ value, color }) => ({
+              value,
+              label: <span style={{ color, fontWeight: 500 }}>{value}</span>,
+            }))}
+          />
+        </Form.Item>
+
+        <Form.Item
+          label="URL"
+          name="url"
+          required={false}
+          rules={[
+            requiredRule,
+            { pattern: URL_PATTERN, message: translate("workflow.invalidUrl") },
+          ]}
+        >
+          <Input
+            placeholder="https://"
+            className="custom-input"
+            size="large"
+            suffix={
+              <WorkflowVariable form={form} fieldName="url" isAppend hideText />
+            }
+          />
+        </Form.Item>
+      </RequestWrapper>
+
+      <RowPanel>
+        <SectionCard
+          {...getRowProps(ROW.PARAMS)}
+          title="Query params"
+          summary={getCountSummary(params)}
+        >
+          <ListKeyValue listKeyValue={params} setListKeyValue={setParams} />
+        </SectionCard>
+
+        <SectionCard
+          {...getRowProps(ROW.HEADERS)}
+          title="Headers"
+          summary={getCountSummary(headers)}
+        >
+          <ListKeyValue listKeyValue={headers} setListKeyValue={setHeaders} />
+        </SectionCard>
+
+        {hasBody && (
+          <SectionCard
+            {...getRowProps(ROW.BODY)}
+            title="Body"
+            summary={getBodySummary()}
+          >
+            <CodeLabel>
+              <span className="text">JSON request body:</span>
+              <WorkflowVariable />
+            </CodeLabel>
+            <CodeEditor
+              height="20rem"
+              language="json"
+              className="code-editor"
+              fontSize={13}
+              value={requestBody}
+              onChange={(value?: string) => setRequestBody(value || "")}
+            />
+            {requestBody.trim() && !isJsonBody(requestBody) && (
+              <HintText>{translate("workflow.bodyNotJson")}</HintText>
+            )}
+          </SectionCard>
+        )}
+
+        <SectionCard
+          {...getRowProps(ROW.EXTRACT)}
+          title="Extract response"
+          summary={getExtractSummary()}
+        >
+          <CodeLabel>
+            <span className="text">
+              {translate("workflow.jsCodeToExtractResponse")}:
+            </span>
+            <WorkflowVariable useJavascriptVariable={true} />
+            <Tooltip
+              title={translate("workflow.jsCodeToAnalyzeVariableHelper")}
+              placement="top"
+            >
+              <HelpIcon>
+                <QuestionIcon />
+              </HelpIcon>
+            </Tooltip>
+          </CodeLabel>
+          <CodeEditor
+            height="20rem"
+            language="javascript"
+            className="code-editor"
+            fontSize={13}
+            value={extractResponseCode}
+            onChange={(value?: string) => setExtractResponseCode(value || "")}
+          />
+        </SectionCard>
+
+        <SectionCard
+          {...getRowProps(ROW.ADVANCED)}
+          title={translate("workflow.advanced")}
+          summary={variable || ""}
+        >
+          <ResultVariableField />
+        </SectionCard>
+      </RowPanel>
+    </FormLayout>
   );
 };
 
-export default connect(() => ({}), {})(HttpRequest);
+export default HttpRequest;

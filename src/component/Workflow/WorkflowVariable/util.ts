@@ -30,6 +30,7 @@ import {
   IExecuteCodeNodeConfig,
   IGenerateVanityAddressNodeConfig,
   ILaunchTokenPumpfunNodeConfig,
+  IClaimCreatorFeePumpfunNodeConfig,
   IGenerateProfileNodeConfig,
 } from "@/electron/type";
 import {
@@ -398,6 +399,17 @@ const getVariablesFromNodes = (
         if (privateKeyVariable?.variable) {
           mapVariable[privateKeyVariable?.variable] = privateKeyVariable;
         }
+        return;
+      }
+
+      case WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN: {
+        const config = node?.data?.config as IClaimCreatorFeePumpfunNodeConfig;
+        const sourceLabel = `${translate("from")} ${SCRIPT_NAME_EN[WORKFLOW_TYPE.CLAIM_CREATOR_FEE_PUMPFUN]} Processor`;
+        [config?.variableTxHash, config?.variableAmount].forEach((name) => {
+          if (name) {
+            mapVariable[name] = { variable: name, sourceLabel };
+          }
+        });
         return;
       }
 

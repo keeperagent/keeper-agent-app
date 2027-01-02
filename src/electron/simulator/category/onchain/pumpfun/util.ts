@@ -19,6 +19,7 @@ export const sendTx = async (
   signers: Keypair[],
   priorityFees: PriorityFee,
   timeout?: number,
+  name: string = "Pump.fun create token",
 ): Promise<ITransactionResult> => {
   const newTx = new Transaction();
   if (priorityFees.unitLimit) {
@@ -40,7 +41,7 @@ export const sendTx = async (
   return sendSolanaTransaction({
     connection,
     walletAddress: payer.toBase58(),
-    name: "Pump.fun create token",
+    name,
     shouldWait: true,
     timeout,
     shouldSimulate: true,

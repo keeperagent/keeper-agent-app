@@ -8,7 +8,7 @@ const Wrapper = styled.div`
   transform: scale(0.5);
 
   .content {
-    font-size: 1rem;
+    font-size: 2rem;
     padding: 1rem 0.7rem;
     height: 100%;
     display: flex;
@@ -22,6 +22,10 @@ const Wrapper = styled.div`
       border: none;
       outline: none;
       background-color: transparent;
+      font-size: inherit;
+      line-height: 1.4;
+      resize: none;
+      overflow: hidden;
       font-weight: 500;
       color: ${({ theme }: { theme: ITheme }) => theme?.colorTextPrimary};
     }

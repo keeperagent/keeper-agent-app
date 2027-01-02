@@ -1,3 +1,3 @@
-const graphQLEndPoint = "https://api.keeperagent.com/graphql";
+const graphQLEndPoint = "https://api.WEB_DOMAIN/graphql";
 
 export { graphQLEndPoint };
