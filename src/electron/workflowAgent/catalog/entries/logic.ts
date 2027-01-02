@@ -416,7 +416,7 @@ const httpRequest = defineCatalogEntry<IHttpRequestNodeConfig>({
   category: CatalogCategory.DATA,
   when: "Call a web API and store its response (JSON text) in a variable.",
   notWhen:
-    "A failed request does NOT fail the node (the variable becomes empty): check it with CHECK_CONDITION.",
+    "A failed request (network error or 4xx/5xx status) fails the node, and its onError action runs.",
   needsBrowser: false,
   movesFunds: false,
   agentFields: [

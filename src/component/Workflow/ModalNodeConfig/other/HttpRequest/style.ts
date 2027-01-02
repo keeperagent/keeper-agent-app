@@ -1,47 +1,33 @@
 import styled from "styled-components";
+import { ITheme } from "@/style/theme";
+import { FormLabelWrapper } from "@/component/Workflow/ModalNodeConfig/common/sharedStyle";
+import { WalletWrapper } from "@/component/Workflow/ModalNodeConfig/onchain/OnchainForm/style";
 
-const Wrapper = styled.div`
-  .collapse {
-    margin-bottom: 0.5rem;
-    margin-top: -0.7rem;
-    margin-left: -0.3rem;
+const RequestWrapper = styled(WalletWrapper)`
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: start;
+`;
 
-    .ant-collapse-header {
-      padding: 0.5rem 0;
-      font-size: 1.3rem;
-      display: flex;
-      align-items: center;
+const CodeLabel = styled(FormLabelWrapper)`
+  margin-bottom: 0.8rem;
+  font-size: 1.1rem;
+  color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+`;
 
-      .ant-collapse-arrow {
-        font-size: 1rem;
-      }
-    }
+const HintText = styled.div`
+  margin-bottom: 1rem;
+  font-size: 1.1rem;
+  color: ${({ theme }: { theme: ITheme }) => theme?.colorTextSecondary};
+`;
 
-    .ant-collapse-content-box {
-      padding-block: 0 !important;
-      padding: 0 !important;
-    }
+const HelpIcon = styled.span`
+  display: inline-flex;
+  margin-left: 0.7rem;
 
-    .ant-collapse-header-text {
-      margin-left: -0.5rem;
-    }
-  }
-
-  .question-icon {
-    height: 1.5rem;
+  svg {
     width: 1.5rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-left: 0.7rem;
-
-    svg {
-      height: 1.5rem;
-      width: 1.5rem;
-      min-width: 1.5rem;
-      min-height: 1.5rem;
-    }
+    height: 1.5rem;
   }
 `;
 
-export { Wrapper };
+export { RequestWrapper, CodeLabel, HintText, HelpIcon };

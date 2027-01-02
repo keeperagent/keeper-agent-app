@@ -1,4 +1,3 @@
-import { Tooltip } from "antd";
 import { IKeyValue } from "@/electron/type";
 import { deleteItemInList, updateItemInList } from "@/service/util";
 import { PlusIcon } from "@/component/Icon";
@@ -40,11 +39,10 @@ const ListKeyValue = (props: IProps) => {
       ))}
 
       <div className="add">
-        <Tooltip title={translate("add")}>
-          <div className="icon" onClick={onAddKeyValue}>
-            <PlusIcon />
-          </div>
-        </Tooltip>
+        <button type="button" className="icon" onClick={onAddKeyValue}>
+          <PlusIcon />
+          {translate("add")}
+        </button>
       </div>
     </ListWrapper>
   );

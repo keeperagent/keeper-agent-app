@@ -106,9 +106,8 @@ import {
   recenterAddedNodes,
 } from "@/component/WorkflowAgent/applyProposal";
 
-// size of a node right after it is dropped from the panel
 const NEW_PROCESSOR_SIZE = { width: 150, height: 66 };
-const NEW_COMMENT_SIZE = { width: 157, height: 42 };
+const NEW_COMMENT_SIZE = { width: 300, height: 132 };
 
 let draggingNodeId: string | null = null;
 
@@ -616,6 +615,11 @@ const Workflow = (props: IProps) => {
         },
         type: nodeData.type,
       };
+
+      if (nodeData.type === NODE_TYPE.COMMENT_NODE) {
+        newNode.width = NEW_COMMENT_SIZE.width;
+        newNode.height = NEW_COMMENT_SIZE.height;
+      }
 
       actSetNodes({ nodes: nodes.concat(newNode), saveHistory: true });
       actSaveSelectedNode(newNode?.id);
