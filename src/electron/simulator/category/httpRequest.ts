@@ -6,7 +6,7 @@ import { HTTP_METHOD } from "@/electron/constant";
 const MAX_ERROR_BODY_LENGTH = 500;
 
 // rows with an empty key are skipped. Example: ids=1 and ids=2 => { ids: ["1", "2"] }
-const toKeyValueObject = (
+const toQueryParams = (
   listKeyValue: IKeyValue[],
 ): { [key: string]: string | string[] } => {
   const result: { [key: string]: string | string[] } = {};
@@ -19,6 +19,16 @@ const toKeyValueObject = (
         return;
       }
       result[key] = [oldValue, String(value)].flat();
+    });
+  return result;
+};
+
+const toHeaders = (listKeyValue: IKeyValue[]): { [key: string]: string } => {
+  const result: { [key: string]: string } = {};
+  listKeyValue
+    .filter((keyValue) => keyValue?.key?.trim())
+    .forEach(({ key, value }) => {
+      result[key] = String(value);
     });
   return result;
 };
@@ -59,12 +69,12 @@ class HttpRequest {
     proxy?: AxiosProxyConfig,
   ): Promise<[string | null, Error | null]> => {
     try {
-      const requestHeaders = toKeyValueObject(headers);
+      const requestHeaders = toHeaders(headers);
       const config: AxiosRequestConfig = {
         method: method as Method,
         url: url,
         headers: requestHeaders,
-        params: toKeyValueObject(params),
+        params: toQueryParams(params),
         // a list is sent as ids=1&ids=2, not ids[]=1
         paramsSerializer: { indexes: null },
         timeout,

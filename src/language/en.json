@@ -1399,7 +1399,7 @@
   "guide.contractSniper.example": "This processor allows you to build many different features as long as you know the ABI of the smart contract. For example: track transactions to receive and send tokens; track newly created Uniswap pools; track buy and sell orders of tokens on DEX...",
   "guide.checkWallet.title": "Checks if a wallet is saved in the database. Can search by wallet address, seed phrase, or private key.",
   "guide.checkResource.title": "Checks if a resource is saved in the database. Can search by any of the 10 columns of the resource.",
-  "guide.httpRequest.title": "Calls an API using GET, POST, PUT, or DELETE methods. This processor supports custom JavaScript code to parse the API response.",
+  "guide.httpRequest.title": "Calls an API with an HTTP request (GET, POST, PUT or DELETE). This processor supports custom JavaScript code to parse the API response.",
   "guide.launchTokenPumpfun.desc": "Launches a new token on Pump.fun, on the Solana blockchain. Enter the token name, symbol and image URL, and the token launches within seconds.",
   "guide.claimCreatorFeePumpfun.desc": "Claims the Pump.fun creator fees of a wallet. The fees of all tokens created by that wallet are claimed together, in SOL.",
   "guide.generateImage.desc": "Generates an image using OpenAI (DALL-E) or Google (Imagen / Nano Banana). Select your provider, enter the corresponding API key, and configure the size or aspect ratio. The file path of the saved image is stored in the output variable.",

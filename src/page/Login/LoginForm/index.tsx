@@ -27,7 +27,7 @@ import Mascot, { UNLOCK_SECONDS } from "@/component/Mascot";
 import { MESSAGE } from "@/electron/constant";
 import { LoginFormWrapper, LoginColumn } from "./style";
 
-const LANDING_PAGE_URL = "https://keeperagent.com";
+const LANDING_PAGE_URL = "https://WEB_DOMAIN";
 const MASCOT_SIZE = 170;
 
 const LoginForm = (props: any) => {

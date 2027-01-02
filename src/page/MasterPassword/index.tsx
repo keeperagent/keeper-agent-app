@@ -23,6 +23,9 @@ import ResetForm from "./ResetForm";
 import CreateForm from "./CreateForm";
 import { MasterPasswordPageWrapper, MasterPasswordFormWrapper } from "./style";
 
+// TEMP_AUTH_BYPASS — local testing only, revert before committing/shipping.
+const TEMP_SKIP_AUTH_FOR_TESTING = true;
+
 const MASCOT_SIZE = 170;
 
 enum UnlockView {
@@ -32,7 +35,10 @@ enum UnlockView {
 
 const MasterPasswordPage = (props: any) => {
   const { token, user, isMasterKeyUnlocked, isAuthPending } = props;
-  const email = user?.email;
+  // TEMP_AUTH_BYPASS — no real user here, a fixed email is used for the salt
+  const email =
+    user?.email ||
+    (TEMP_SKIP_AUTH_FOR_TESTING ? "trancongtr1071997@gmail.com" : undefined);
   const [createForm] = Form.useForm();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [unlockView, setUnlockView] = useState<UnlockView>(UnlockView.Unlock);
@@ -84,6 +90,10 @@ const MasterPasswordPage = (props: any) => {
   };
 
   useEffect(() => {
+    if (TEMP_SKIP_AUTH_FOR_TESTING) {
+      return;
+    }
+
     if (isAuthPending) {
       return;
     }

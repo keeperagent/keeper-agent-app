@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef, ComponentType } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Table, PaginationProps, Button, Select, Popconfirm } from "antd";
-import HighlighterLib, { HighlighterProps } from "react-highlight-words";
 import { connect } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import qs from "qs";
@@ -10,6 +9,7 @@ import { DeleteButton, IconButton, IconButtonGroup } from "@/component/Button";
 import { SearchInput } from "@/component/Input";
 import { EditIcon, BackIcon } from "@/component/Icon";
 import { TotalData, Status, DataUpdateAt } from "@/component";
+import WalletAddress from "@/component/WalletAddress";
 import {
   useGetListNodeEndpoint,
   useDeleteNodeEndpoint,
@@ -32,8 +32,6 @@ import {
 import ModalEndpoint from "./ModalEndpoint";
 import { PageWrapper, OptionWrapper } from "./style";
 
-const Highlighter = HighlighterLib as ComponentType<HighlighterProps>;
-
 const { Option } = Select;
 let searchNodeEndpointGroupTimeOut: any = null;
 let searchTimeOut: any = null;
@@ -52,11 +50,7 @@ const renderColumns = (
     dataIndex: "endpoint",
     width: "50%",
     render: (value: string) => (
-      <Highlighter
-        textToHighlight={value}
-        searchWords={[searchText]}
-        highlightClassName="highlight"
-      />
+      <WalletAddress address={value} searchText={searchText} hideQRCode />
     ),
   },
   {
